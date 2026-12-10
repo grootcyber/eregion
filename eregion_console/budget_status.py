@@ -59,19 +59,22 @@ def _iso_day(day: str) -> bool:
 
 
 def _unknown(budget: dict, today: str) -> str:
-    """The count not read as today's: a day of before is no spend yet today (the watch rolls at midnight UTC, at its
-    next call); absent, said as the console says it; anything else, unreadable."""
+    """The count not read as today's: a day of before is no call counted yet today (the watch rolls at midnight UTC,
+    at its next call; the file proves no absence of spend: the day's journal is not read); absent, said as the console
+    says it; anything else, unreadable."""
     why = _clean(budget.get("why") or "not read", 200)
     day = m.group(1) if (m := _ANOTHER_DAY.fullmatch(why)) else ""
     if day and _iso_day(day) and day < today:
-        return f"  ✓ model budget: no spend yet today (its last count is of {day})"
+        return (f"  · model budget: no call counted by the watch yet today (its count is of {day}; the day's journal "
+                "not read)")
     if why.startswith("no count written"):
         return f"  ⚠ model budget: {why}"
     return f"  ✗ model budget: unreadable — {why}"
 
 
 def _envelope(name: str, x: dict, campaign_limit) -> str:
-    """One envelope: its spent today against its bound; ✗ tripped or at its bound, ⚠ near it or a share spent."""
+    """One envelope: its spent today against its bound; ✗ tripped or at its bound, ⚠ near it or a share spent, · its
+    bound unknown."""
     spent, limit, calls = x.get("spent"), x.get("limit"), x.get("calls")
     if spent is None:
         return f"  ✗ model budget {_LABEL[name]}: its spent unreadable"
@@ -84,6 +87,8 @@ def _envelope(name: str, x: dict, campaign_limit) -> str:
         mark = "✗"
     elif x.get("apart") or (limit is not None and spent >= WARM * limit):
         mark = "⚠"
+    elif limit is None:
+        mark = "·"
     else:
         mark = "✓"
     return f"  {mark} model budget {_LABEL[name]}: " + ", ".join(said)
@@ -105,7 +110,8 @@ def _reserve(real: dict, count: int) -> str:
     if left >= reserve - 1e-9:
         return f"  ✓ graves' reserve: {_usd(left)} left of {_usd(reserve)} ({of})"
     if left > 0:
-        return f"  ⚠ graves' reserve: {_usd(left)} left of {_usd(reserve)} ({of}) — touched: the graves spend it"
+        return (f"  ⚠ graves' reserve: {_usd(left)} left of {_usd(reserve)} ({of}) — touched: the real's spend is "
+                "past what the ordinaries may take")
     return (f"  ✗ graves' reserve: {_usd(0.0)} left of {_usd(reserve)} ({of}) — spent: a grave goes the code's path "
             "until 00:00 UTC")
 
@@ -161,7 +167,7 @@ def _provider(cards: list[dict] | None, today: str) -> list[str]:
     said = (f"HTTP {m.group(1)}, {m.group(2)}" if m.group(1) else m.group(2)) if m else "its kind unreadable"
     times = f"; {len(hits)} times today" if len(hits) > 1 else ""
     card = "; its card open" if last.get("status") == "pending" else ""
-    return [f"  ⚠ model provider's limit reached at {_hm(last.get('first_seen'))} ({said}): the watch slows down "
+    return [f"  ⚠ model provider's limit reached at {_hm(last.get('first_seen'))} ({said}): the watch slowed down "
             f"until a call is served{times}{card}"]
 
 
@@ -170,19 +176,25 @@ def lines(budget: dict, prio: dict | None, count: int, cards: list[dict] | None,
     (`config_state.priorities`, None: the config not read) and their count, the cards (None: not read)."""
     out = [f"== Model budget, {today} (UTC)"]
     ok = isinstance(budget, dict) and budget.get("state") == "ok"
+    spents = []                                 # each envelope's spent today; None: unreadable, never « no spend »
     if not ok:
         out.append(_unknown(budget if isinstance(budget, dict) else {}, today))
     else:
         out += [_envelope(n, budget.get(n) or {}, budget.get("campaign_limit")) for n in ("real", "exercise")]
-        if not any((budget.get(n) or {}).get("spent") for n in ("real", "exercise")):
+        spents = [(budget.get(n) or {}).get("spent") for n in ("real", "exercise")]
+        if all(s == 0 for s in spents):
             out.append("  · no spend yet today")
         out.append(_reserve(budget.get("real") or {}, count))
     out.append(_essentials(prio))
     breaker = [s for n in ("real", "exercise") if ok
                for s in (_tripped(n, budget.get(n) or {}), _shares(n, budget.get(n) or {})) if s]
     breaker += _provider(cards, today)
-    if not breaker:
-        breaker = ["  ✓ model breaker: closed" if ok else "  · model breaker: not known (its count not read)"]
+    if not breaker and not ok:
+        breaker = ["  · model breaker: not known (its count not read)"]
+    elif not breaker and None in spents:
+        breaker = ["  · model breaker: not known (a sum of its count unreadable)"]
+    elif not breaker:
+        breaker = ["  ✓ model breaker: closed"]
     return out + breaker
 
 

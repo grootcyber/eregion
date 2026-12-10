@@ -101,7 +101,7 @@ echo "  · disk $(df -h / | awk 'NR==2{print $5}') · available memory $(free -m
 # the essential VMs, the breaker. The logic is Python (eregion_console/budget_status.py), run in the watch's
 # container, read only; a container that does not answer is said, the rest of the status goes on.
 docker exec eregion-watch python -m eregion_console.budget_status 2>/dev/null \
-  || printf '== Model budget\n  ✗ model budget: unreadable (the watch did not answer, or its image predates STB1)\n'
+  || printf '== Model budget, %s (UTC)\n  ✗ model budget: unreadable (the watch did not answer, or its image predates STB1)\n' "$(date -u +%F)"
 REMOTE
 
 echo "== Workstation"

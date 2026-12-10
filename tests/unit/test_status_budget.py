@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import sys
 import textwrap
@@ -82,10 +83,12 @@ def test_empty_no_count_on_the_vm_is_said_and_the_breaker_not_claimed_closed():
     assert not any("closed" in x for x in out)
 
 
-def test_a_count_of_a_day_before_is_no_spend_yet_today():
-    """M6089: a count of a day before is the day not begun, never « unreadable »; a day to come is."""
+def test_a_count_of_a_day_before_is_no_call_counted_yet_today():
+    """M6089: a count of a day before is no call counted yet today, never « unreadable » — nor a spend proved nil (the
+    day's journal is not read: ·, not ✓); a day to come is unreadable."""
     _write(day="2026-12-09")
-    assert _section()[1] == "  ✓ model budget: no spend yet today (its last count is of 2026-12-09)"
+    assert _section()[1] == ("  · model budget: no call counted by the watch yet today (its count is of 2026-12-09; the "
+                             "day's journal not read)")
     _write(day="2026-12-11")
     assert _section()[1] == "  ✗ model budget: unreadable — its count is of another day (2026-12-11)"
     _write(day="yesterday")
@@ -111,7 +114,7 @@ def test_a_partial_spend_each_envelope_against_its_bound_the_breaker_closed():
 def test_a_bound_the_watch_did_not_write_is_unknown_never_this_process_s():
     _write(limits=None)
     out = _section()
-    assert out[1] == "  ✓ model budget real: $1.90 today, its bound unknown (the watch did not write it), 40 calls"
+    assert out[1] == "  · model budget real: $1.90 today, its bound unknown (the watch did not write it), 40 calls"
     assert _line(out, "graves' reserve") == "  · graves' reserve: not known (the real's bound or its spent not read)"
 
 
@@ -172,13 +175,13 @@ def test_the_provider_s_limit_its_status_and_kind_never_its_words():
     old = {**card, "first_seen": "2026-12-09T23:00:00+00:00"}
     other = {**card, "signal_id": "model-budget-2026-12-10-real", "reason": "Model breaker tripped …"}
     out = _section(cards=[old, other, card])
-    want = ("  ⚠ model provider's limit reached at 13:55 UTC (HTTP 429, rate limit): the watch slows down until a call "
+    want = ("  ⚠ model provider's limit reached at 13:55 UTC (HTTP 429, rate limit): the watch slowed down until a call "
             "is served; its card open")
     assert want in out and not any("SECRET" in x for x in out)
     assert not any("closed" in x for x in out)
     later = {**card, "first_seen": "2026-12-10T15:10:00+00:00", "status": "resolved",
              "reason": "Model breaker on …: the model provider's limit (credit spent) reached, a cool-down of 30 s."}
-    assert ("  ⚠ model provider's limit reached at 15:10 UTC (credit spent): the watch slows down until a call is "
+    assert ("  ⚠ model provider's limit reached at 15:10 UTC (credit spent): the watch slowed down until a call is "
             "served; 2 times today") in _section(cards=[card, later])
     bad = {**card, "reason": "the provider said: quota exceeded for org-SECRET"}
     assert any("(its kind unreadable)" in x for x in _section(cards=[bad]))
@@ -204,7 +207,7 @@ def test_the_reserve_touched_then_spent():
     _write(spent={"real": 3.4, "real/rest": 3.0})
     assert _line(_section(), "graves' reserve") == (
         "  ⚠ graves' reserve: $1.60 left of $2.00 (floor $1.00 + $1.00 for 2 essential entries, their graves alone) "
-        "— touched: the graves spend it")
+        "— touched: the real's spend is past what the ordinaries may take")
     _write(spent={"real": 5.0, "real/rest": 3.0})
     assert _line(_section(), "graves' reserve").startswith("  ✗ graves' reserve: $0.00 left of $2.00")
     _write(spent={"real": 2.0, "real/rest": 2.0})
@@ -241,6 +244,21 @@ def test_unreadable_or_of_another_form_is_said_the_rest_goes_on():
     out = _section()
     assert out[1] == "  ✗ model budget real: its spent unreadable"
     assert _line(out, "graves' reserve") == "  · graves' reserve: not known (the real's bound or its spent not read)"
+
+
+def test_a_spent_unreadable_is_neither_no_spend_nor_the_breaker_closed():
+    """M6188, M6189: the real's spent unreadable beside an exercise at $0 — no « no spend yet today », and the breaker
+    not claimed closed (the ledger reads that count as lost)."""
+    _write(spent={"real": "x", "exercise": 0.0})
+    out = _section()
+    assert out[1] == "  ✗ model budget real: its spent unreadable"
+    assert out[2].startswith("  ✓ model budget exercises: $0.00 of $5.00 today")
+    assert "  · no spend yet today" not in out
+    assert out[-1] == "  · model breaker: not known (a sum of its count unreadable)"
+    assert not any("closed" in x for x in out)
+    _write(spent={"real": 0.0, "exercise": 0.0})
+    out = _section()
+    assert "  · no spend yet today" in out and out[-1] == "  ✓ model breaker: closed"
 
 
 def test_a_name_with_control_characters_stays_on_its_line():
@@ -287,10 +305,14 @@ case "${@: -1}" in *--show*) cat > /dev/null; echo "  ✓ deployed reference: fa
 cd "$FAKE_VM_HOME" && exec bash -c "${@: -1}"
 '''
 # The watch's container: the budget's module run for real (this checkout, the test's HOME), anything else answered.
+# Its config is the test's own: the search paths (`glorfindel.config._DEFAULT_PATHS`, the checkout's
+# glorfindel-config.yaml among them) set on a file of the tmp before `main` — never the operator's local config.
+_RUN = ("import os, pathlib, glorfindel.config as c; c._DEFAULT_PATHS = [pathlib.Path(os.environ['FAKE_CONFIG'])]; "
+        "from eregion_console import budget_status as b; raise SystemExit(b.main())")
 _DOCKER = '''#!/bin/bash
 if [ "$1 $2 $3 $4 $5" = "exec eregion-watch python -m eregion_console.budget_status" ]; then
   [ -n "$FAKE_WATCH_DOWN" ] && { echo "Error: No such container: eregion-watch" >&2; exit 1; }
-  cd "$FAKE_REPO" && exec "$FAKE_PYTHON" -m eregion_console.budget_status
+  cd "$FAKE_REPO" && exec "$FAKE_PYTHON" -c "$FAKE_RUN"
 fi
 case "$1" in inspect) echo "running since 2026-12-10T08:00:00Z";; exec) echo 0;; esac
 exit 0
@@ -310,9 +332,13 @@ def test_status_sh_runs_it_in_the_watch_s_container_and_goes_on_without_it(tmp_p
     (tmp_path / "vm" / ".glorfindel").mkdir()
     (tmp_path / "vm" / ".glorfindel" / "model_budget.json").write_text(json.dumps(
         {"version": 1, "day": "2020-01-01", "spent": {}, "calls": {}, "unknown": {}, "tripped": {}}))
+    config = tmp_path / "vm" / "glorfindel-config.yaml"                # the test's config, never the checkout's
+    config.write_text("assets:\n  default_mode: human_only\n  list:\n    - match: vm-test-essential\n"
+                      "      priority: essential\n")
     env = {**os.environ, "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}", "HOST_IP": "203.0.113.9",
            "HOME": str(tmp_path / "vm"), "FAKE_VM_HOME": str(tmp_path / "vm"), "FAKE_REPO": str(ROOT),
-           "FAKE_PYTHON": sys.executable, "PYTHONPATH": str(ROOT), "HOST_BACKUPS": str(tmp_path / "backups")}
+           "FAKE_PYTHON": sys.executable, "FAKE_RUN": _RUN, "FAKE_CONFIG": str(config), "PYTHONPATH": str(ROOT),
+           "HOST_BACKUPS": str(tmp_path / "backups")}
     env.pop("EREGION_CONFIG_QUEUE", None)
     if down:
         env["FAKE_WATCH_DOWN"] = "1"
@@ -321,7 +347,10 @@ def test_status_sh_runs_it_in_the_watch_s_container_and_goes_on_without_it(tmp_p
     assert res.returncode == 0, out + res.stderr
     assert "== Model budget" in out and "== Workstation" in out.split("== Model budget", 1)[1]
     if down:
-        assert ("  ✗ model budget: unreadable (the watch did not answer, or its image predates STB1)" in out)
+        assert re.search(r"== Model budget, \d{4}-\d{2}-\d{2} \(UTC\)\n  ✗ model budget: unreadable \(the watch did not "
+                         r"answer, or its image predates STB1\)\n", out), out
     else:
-        assert "  ✓ model budget: no spend yet today (its last count is of 2020-01-01)" in out
+        assert ("  · model budget: no call counted by the watch yet today (its count is of 2020-01-01; the day's "
+                "journal not read)") in out
+        assert "  · essential VMs: vm-test-essential (" in out                 # the tmp's config read, not the checkout's
         assert "  · disk " in out.split("== Model budget", 1)[0]                     # the rest of the status before it
