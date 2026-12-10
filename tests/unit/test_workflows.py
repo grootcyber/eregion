@@ -2859,28 +2859,10 @@ def test_ci10b_the_pull_request_s_components_job_pins_its_actions_as_the_gate_do
 
 
 # ── CIJ1 (#1923, Jonathan, 09/12): Azure's invariant machine in a job of its own ─────────────────────────
-CIJ1_PATCH = ROOT / "docs" / "patches" / "CIJ1-invariants-job.patch"
-CIJ1_FILES = (".github/workflows/ci.yml", "tests/unit/test_workflows.py", "scripts/mutants/CI12-workflow.py",
-              "scripts/mutants/CIJ1-workflow.py")
-
-
-def test_cij1_the_patch_applies_or_is_applied_and_the_job_is_there_once_it_is_gone():
-    """The App of the sessions has no Workflows right: ci.yml changes only by Jonathan's hand, from
-    docs/patches/CIJ1-invariants-job.patch (docs/sessions.md, « La nuit », « Le job des invariants, le patch
-    de Jonathan »). While the patch is
-    in the tree, it applies to it, or is applied — its own files only, never one the docs move; once
-    applied, Jonathan removes it, and ci.yml has the job."""
-    import subprocess
-    if not CIJ1_PATCH.exists():
-        assert "invariants" in _load(CI)["jobs"], "the patch is gone and ci.yml has no « invariants » job"
-        return
-    text = CIJ1_PATCH.read_text(encoding="utf-8")
-    files = re.findall(r"^diff --git a/(\S+) b/", text, re.M)
-    assert files and set(files) <= set(CIJ1_FILES) and files[0] == ".github/workflows/ci.yml", files
-    assert "+    name: invariants (py${{ matrix.python-version }})" in text
-    assert "docs/patches/" not in "".join(files)          # never itself
-    only = [f"--include={f}" for f in CIJ1_FILES]
-    forward = subprocess.run(["git", "-C", str(ROOT), "apply", "--check", *only, str(CIJ1_PATCH)], capture_output=True)
-    backward = subprocess.run(["git", "-C", str(ROOT), "apply", "--check", "-R", *only, str(CIJ1_PATCH)],
-                              capture_output=True)
-    assert forward.returncode == 0 or backward.returncode == 0, (forward.stderr, backward.stderr)
+def test_cij1_ci_yml_carries_the_invariants_job_and_its_two_checks_are_required():
+    """The App of the sessions has no Workflows right: ci.yml changed only by Jonathan's hand, from his
+    patch, applied and gone from the tree (docs/sessions.md, « La nuit », « Le job des invariants, le patch
+    de Jonathan »). The job stays in ci.yml, and its two checks stay required: the rule of main and
+    Imladris's CD wait for them."""
+    assert "invariants" in _load(CI)["jobs"], "ci.yml has no « invariants » job"
+    assert {"invariants (py3.11)", "invariants (py3.12)"} <= set(_required()), _required()
