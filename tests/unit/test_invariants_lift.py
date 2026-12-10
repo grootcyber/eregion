@@ -391,6 +391,8 @@ def test_the_machine_lifts_sometimes():
         m.teardown()
 
 
+# (60, 60, False), the third party on the VM itself: held at tour 4 by REC1b (restore_again, the VM's own
+# runCommand), before the door read again up to the clock — a real guard, not the one REL084b corrects.
 @pytest.mark.parametrize("after_s, gesture_s, child", [(None, 0, True), (0, 0, True), (60, 60, True),
                                                        (60, 120, True), (300, 300, True), (60, 60, False)])
 def test_a_third_party_after_the_exercise_verdict_holds_the_gesture(after_s, gesture_s, child):

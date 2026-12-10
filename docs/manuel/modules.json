@@ -5809,7 +5809,8 @@
    "etat": "main",
    "release": "0.7",
    "lots": [
-    "MKI2"
+    "MKI2",
+    "MIN085"
    ],
    "issue": 1938,
    "doc": "docs/operations.md"

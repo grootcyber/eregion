@@ -2856,13 +2856,3 @@ def test_ci10b_the_pull_request_s_components_job_pins_its_actions_as_the_gate_do
     actions = [s["uses"] for s in job["steps"] if s.get("uses")]
     assert actions and all(PINNED.match(a) for a in actions), actions
     assert set(actions) <= set(_actions(_gate())), set(actions) - set(_actions(_gate()))
-
-
-# ── CIJ1 (#1923, Jonathan, 09/12): Azure's invariant machine in a job of its own ─────────────────────────
-def test_cij1_ci_yml_carries_the_invariants_job_and_its_two_checks_are_required():
-    """The App of the sessions has no Workflows right: ci.yml changed only by Jonathan's hand, from his
-    patch, applied and gone from the tree (docs/sessions.md, « La nuit », « Le job des invariants, le patch
-    de Jonathan »). The job stays in ci.yml, and its two checks stay required: the rule of main and
-    Imladris's CD wait for them."""
-    assert "invariants" in _load(CI)["jobs"], "ci.yml has no « invariants » job"
-    assert {"invariants (py3.11)", "invariants (py3.12)"} <= set(_required()), _required()

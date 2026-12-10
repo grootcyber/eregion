@@ -1,8 +1,9 @@
 """CIJ1 (#1923, Jonathan, 09/12): Azure's invariant machine in a job of its own, « invariants (py…) »,
 required as « lint + tests » is. Imladris's CD holds a release on its two checks (REQUIRED_CHECKS); the
 night's guard reads that job with the « lint + tests » of its Python, its tests summed with theirs, the
-mutants' count in « lint + tests » alone. M8638–M8641; ci.yml's own, M8642–M8647, come with Jonathan's
-patch (docs/patches/CIJ1-invariants-job.patch, scripts/mutants/CIJ1-workflow.py).
+mutants' count in « lint + tests » alone. M8638–M8641; ci.yml's own, M8642–M8647, came with Jonathan's
+patch (docs/patches/CIJ1-invariants-job.patch, applied, then removed from the tree;
+scripts/mutants/CIJ1-workflow.py).
 """
 CD = "infra/glorfindel-host/cd/eregion_cd.py"
 GUARD = "scripts/night_guard.py"

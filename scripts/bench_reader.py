@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """bench_reader — the bench's read identity, for the Claude session « Banc » alone (BRO1, #614;
-docs/operations.md, « L'identité de lecture du banc (BRO1) »; infra/terraform/bench_reader.tf).
+docs/operations.md, « L'identité de lecture du banc (BRO1, #614) »; infra/terraform/bench_reader.tf).
 
   bench_reader.py keygen            the maintainer: a key pair and a certificate, DAYS long (30; 90 at most)
   bench_reader.py profile           the maintainer: the session's profile, from `terraform output -json bench_reader` on stdin
@@ -99,7 +99,7 @@ def banc_session_refusal(env: dict[str, str] | None = None, cwd: str | None = No
     if env.get("EREGION_BANC_SESSION") != "1":
         return ((
             "EREGION_BANC_SESSION is not 1: start the Bench session from its own directory "
-            "(docs/operations.md, “L'identité de lecture du banc (BRO1)”)"
+            "(docs/operations.md, “L'identité de lecture du banc (BRO1, #614)”)"
         ))
     own = reader_dir(env) / "az"
     cfg = env.get("AZURE_CONFIG_DIR", "")

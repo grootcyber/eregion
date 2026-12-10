@@ -1,8 +1,8 @@
 """CIJ1 (#1923, Jonathan, 09/12): Azure's invariant machine in a job of its own, « invariants (py…) »,
 beside « lint + tests » and required as it is (the rule of main, Imladris's CD, the night's guard): on
 09/12 the suite took 22:50 on Python 3.12 and the machine, its last step, was cut by their shared 30 min.
-M8642–M8647, with Jonathan's patch of ci.yml (docs/patches/CIJ1-invariants-job.patch: the App of the
-sessions has no Workflows right); measured by tests/unit/test_workflows.py. The CD's and the guard's
+M8642–M8647, with Jonathan's patch of ci.yml (docs/patches/CIJ1-invariants-job.patch, applied, then removed
+from the tree: the App of the sessions has no Workflows right); measured by tests/unit/test_workflows.py. The CD's and the guard's
 mutants, M8638–M8641, are in scripts/mutants/CIJ1.py.
 """
 CI = ".github/workflows/ci.yml"

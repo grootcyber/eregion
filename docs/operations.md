@@ -59,10 +59,13 @@ ses gardes (sous make 4.3, `make -i --eval=MAKEFLAGS=` vidait ce que lit le refu
 la variable interne que make définit pour tout `--eval` (`-*-eval-flags-*-`, qu'aucun texte ne change),
 puis le mot `--eval=…` parmi les options de `MAKEFLAGS`, avant son premier mot `--` ; il le dit avec ses
 mots (`puts text before the Makefile and could undo its guards: nothing done. Run it again without
---eval`). Une valeur tapée qui contient `--eval` passe, sous make 4.3 comme 4.4.1, tapée, exportée après
-le `--` d'un `MAKEFLAGS` ou passée à un sous-make, même après un blanc (`NOTE=--eval`, `NOTE='une
---eval=X=1'`, que make 4.4.1 écrit `NOTE=une\ --eval=X=1` après ce `--`) ; la garde du drill, plus
-prudente, la refuse. Restent hors de ces refus, hors de
+--eval`). Une valeur tapée qui contient `--eval` passe, sous make 4.3 comme 4.4.1 : sur la ligne de
+commande, exportée après le `--` d'un `MAKEFLAGS` ou passée à un sous-make, même après un blanc
+(`NOTE=--eval`, `NOTE='une --eval=X=1'`, que make 4.4.1 écrit `NOTE=une\ --eval=X=1` après ce `--`) ; la
+garde du drill, plus prudente, la refuse. Sous make 4.4.1, un dossier `-I` dont le nom contient
+` --eval=` est refusé aussi (une limite connue). Le mot `--eval=…` n'est qu'un repli, si un make à venir
+renommait la variable interne : seul, il ne verrait pas tout (sous 4.4.1, `--eval=MAKEFLAGS=`,
+`--eval='override MAKEFLAGS='`, un `-I` dont le nom contient `¤--¤`). Restent hors de ces refus, hors de
 la décision : ce que le texte d'un `--eval` lance lui-même (un `$(shell …)`, un `include`), lu avant la
 tête, un `MAKEFILES` exporté, `make -f <autre fichier>`.
 
@@ -6668,7 +6671,7 @@ chaque mutant sur l'arbre publié, une fois, sans travail en double. Le côté h
   derniers pushs, le job prenait de 18 à 31 min : la suite a grossi, la machine après elle n'avait plus
   sa place.
   - **Ce qui change** (`.github/workflows/ci.yml`, par le patch `docs/patches/CIJ1-invariants-job.patch`
-    que Jonathan pose : l'App n'a pas le droit Workflows). L'étape de la machine quitte `lint + tests`
+    que Jonathan a posé, puis retiré de l'arbre : l'App n'a pas le droit Workflows). L'étape de la machine quitte `lint + tests`
     pour un job `invariants`, nommé `invariants (py${{ matrix.python-version }})` : les mêmes événements
     (jamais la nuit, qui est à macOS et aux 10 000 séquences d'`invariants.yml`), le même runner, 3.11 et
     3.12, `fail-fast: false`, jamais `needs: test` (son verdict, quel que soit celui du reste, comme
@@ -6690,13 +6693,14 @@ chaque mutant sur l'arbre publié, une fois, sans travail en double. Le côté h
     (`docs/sessions.md`, « La nuit »). **Le prix accepté** : le CD refuse, faute des deux checks, un
     retour arrière vers une release d'avant CIJ1 (la 0.8.3 et avant) ; le secours reste `make
     imladris-start REF=<tag>`.
-  - **Les gestes de Jonathan, dans l'ordre** : (1) sur la branche de la PR, `git apply
-    docs/patches/CIJ1-invariants-job.patch`, `git rm docs/patches/CIJ1-invariants-job.patch`, un commit,
-    le push, puis la fusion dans l'interface, CI verte ; (2) **après la fusion**, ajouter
+  - **Les gestes de Jonathan, dans l'ordre** : (1) **fait** (le patch posé, puis retiré de l'arbre) : sur
+    la branche de la PR, `git apply docs/patches/CIJ1-invariants-job.patch`, `git rm
+    docs/patches/CIJ1-invariants-job.patch`, un commit, le push, puis la fusion dans l'interface, CI
+    verte ; (2) **fait** (lu dans le ruleset « main » le 10/12) : **après la fusion**, ajouter
     `invariants (py3.11)` et `invariants (py3.12)` aux checks requis du ruleset « main » (avant, un
-    check qu'aucun job ne produit ferait attendre chaque PR) ; (3) **après que le CD a déployé la
-    0.8.4**, `make imladris-cd-install` depuis un checkout de `main` à jour, puis `make
-    imladris-cd-check`.
+    check qu'aucun job ne produit ferait attendre chaque PR) ; (3) **fait** (le 10/12,
+    `imladris-cd-check` vert) : **après que le CD a déployé la 0.8.4**, `make imladris-cd-install`
+    depuis un checkout de `main` à jour, puis `make imladris-cd-check`.
 - **Sur un poste, la suite en priorité basse** (NICE1, #620). Hors CI (`CI` absente ou
   vide), dès que pytest charge `tests/unit/conftest.py`, chaque processus qui collecte (le pytest seul,
   chaque worker de xdist, chaque run d'un mutant) se monte à `nice 10`, jamais plus bas que ce qu'il
@@ -8989,7 +8993,7 @@ Ce qui reste ouvert :
 La session lit le dépôt (les règles, les docs) par `--add-dir`. Son premier message :
 
 > Tu es la session Banc d'Eregion. Lis ~/eregion/CLAUDE.md, puis ~/eregion/docs/operations.md,
-> « L'identité de lecture du banc (BRO1) ». Ton premier geste : la vérification des noms de ton
+> « L'identité de lecture du banc (BRO1, #614) ». Ton premier geste : la vérification des noms de ton
 > environnement (« La remise à la session Banc »), `CLAUDE_CODE_*` et `ANTHROPIC_*` écartés ;
 > autre chose qu'`AZURE_CONFIG_DIR` et `GH_CONFIG_DIR`, tu t'arrêtes et tu le dis. Tu lis les détections et les rapports du banc par
 > `python3 ~/eregion/scripts/bench_reader.py` seul. Tu n'écris rien, nulle part ; une action sur le banc

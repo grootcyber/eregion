@@ -653,7 +653,7 @@ _BRO1 (#614), 06/11. Décision de Jonathan : une session Claude « Banc » lit l
 | D | La session privée de lecture : certificat expiré, principal désactivé | Rien ne bascule sur une autre identité : la connexion échoue, et l'erreur est dite. `status` dit la fin du certificat. Glorfindel ne dépend pas d'elle |
 | E | L'identité sert de marche vers plus de droits : un autre workspace, Imladris, Graph, un rôle d'annuaire | Aucune permission Graph, aucun rôle d'annuaire, aucun tag d'inscription (ce n'est jamais une cible d'IDI1). Le rôle est à la portée du workspace seul, sans aucune ressource d'Imladris ni d'Orodruin. `az` tourne sans les variables `AZURE_*` ni `ARM_*` de l'appelant, dans son propre `AZURE_CONFIG_DIR` (M4423) |
 
-**Où c'est** : `infra/terraform/bench_reader.tf`, `scripts/bench_reader.py`, le `Makefile` (`celebrimbor-reader-*`), `docs/operations.md` (« L'identité de lecture du banc (BRO1) »), `docs/sessions.md` ; tests `infra/terraform/tests/bench_reader.tftest.hcl`, `tests/unit/test_bench_reader.py`.
+**Où c'est** : `infra/terraform/bench_reader.tf`, `scripts/bench_reader.py`, le `Makefile` (`celebrimbor-reader-*`), `docs/operations.md` (« L'identité de lecture du banc (BRO1, #614) »), `docs/sessions.md` ; tests `infra/terraform/tests/bench_reader.tftest.hcl`, `tests/unit/test_bench_reader.py`.
 
 **Ce qui reste, assumé** :
 - Un secret hérité du shell qui lance la session Banc, sous un nom que ni le script ni la vérification des noms ne reconnaissent : le terminal neuf, où `.envrc` n'a jamais été sourcé, est ce qui le ferme, pas la liste.

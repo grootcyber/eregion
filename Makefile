@@ -4,7 +4,8 @@
 # donc le premier, et ne lit pas que MAKEFLAGS : make définit, pour tout --eval, sa variable interne
 # -*-eval-flags-*- (origine « automatic », mesuré sous 4.3 et 4.4.1), qu'aucun texte ne change, ni
 # affectation, ni override, ni undefine ; le mot --eval=… de MAKEFLAGS en second, si un make à venir la
-# renommait. Ce mot n'est cherché que parmi les options de MAKEFLAGS, avant son premier mot -- (chaque
+# renommait (seul, ce repli ne verrait pas tout : sous 4.4.1, --eval=MAKEFLAGS= ou un -I dont le nom
+# contient ¤--¤). Ce mot n'est cherché que parmi les options de MAKEFLAGS, avant son premier mot -- (chaque
 # blanc devient ¤, puis ¤--¤ coupe ; le x devant tient la place d'options vides) : make 4.4.1 écrit après
 # ce -- les affectations tapées, où le blanc échappé d'une valeur (NOTE='a --eval=b', écrit
 # NOTE=a\ --eval=b) couperait un faux mot --eval=b. Une valeur tapée qui contient --eval n'est donc pas un
