@@ -1226,7 +1226,8 @@ def test_a_missed_slot_under_a_disagreement_is_red_in_the_console(world):
         d = c.get("/api/dagorlad/drill").json()
     html = _line(d)
     assert '<span class="chip c-bad" title=' in html and "rearm_expected · rhythm · @" in html, html
-    # A re-arming expected, as the watch judged it: the same rhythm's line is shown, without the apply.
+    # A re-arming expected, as the watch judged it: the same rhythm's line is shown, the check saying whether
+    # the apply comes first (DRL2g).
     assert d["rearm"] and "the same rhythm, re-armed: <code>make orodruin-drill-check " in html, html
     assert "</code>. The check says whether the Logic App needs its apply first" in html and "no apply" not in html
     proof = _line({**d, "verdict": {**d["verdict"], "slot": {"state": "proof", "code": ""}}})
