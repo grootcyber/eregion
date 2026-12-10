@@ -5464,6 +5464,19 @@
    "doc": "infra/orodruin/README.md"
   },
   {
+   "id": "o-adresse-illisible",
+   "composant": "orodruin",
+   "poste": "o-armer",
+   "nom": "An address of Orodruin or Imladris that does not read is said with its cause and its gesture (terraform not initialised, no state on this station, no output in the state, an empty output, terraform missing), read by one script that checks it is an IPv4 address; nothing reaches ssh, ssh-keyscan or scp without an address, Orodruin is not started without one; an unread watch address said before up and down; a release whose Terraform provider lock changed says the init in its draft; mutants M6051-M6056 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "OI4"
+   ],
+   "issue": 586,
+   "doc": "docs/operations.md"
+  },
+  {
    "id": "o-kill-stratus",
    "composant": "orodruin",
    "poste": "o-armer",

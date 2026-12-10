@@ -32,6 +32,11 @@ pièges mesurés au banc le 11/11). Un mode opératoire de variable les suit aus
   porte `!` ou un accent grave (un littéral JMESPath) s'écrit entre guillemets simples :
   `` --query '[?enabled == `false`]' `` ; entre guillemets doubles, chaque accent grave s'échappe
   (`` \` ``). Aucune requête de ce document ne porte ni l'un ni l'autre.
+- **Une cible d'Orodruin ou d'Imladris qui dit « the address of … does not read »** : l'adresse vient de
+  `terraform output public_ip`, lu sur ce poste, et rien ne part sans elle (ni `ssh`, ni `ssh-keyscan`,
+  ni `az vm start` pour `orodruin-start`). La ligne dit la cause et le geste : le plus souvent un
+  fournisseur ajouté ou monté depuis le dernier `init` (`make orodruin-init`, `make imladris-init`).
+  Le détail, cas par cas : « Une adresse qui ne se lit pas » plus bas (OI4).
 - **Un plan de Terraform est en couleurs** : `grep '^Plan:'` n'y trouve rien. Pour en lire une ligne,
   `TF_CLI_ARGS_plan=-no-color` devant la cible (`TF_CLI_ARGS_plan=-no-color make imladris-plan |
   tee /tmp/eregion-plan.txt`, puis `grep '^Plan:' /tmp/eregion-plan.txt`) ; Terraform le lit à
@@ -6523,6 +6528,58 @@ Décidé par Jonathan le 31/10, sur le modèle du verrou Python. Chaque module (
 - **Le check est requis** : Jonathan rend « terraform test (mock providers) » requis dans la
   protection de `main`, comme les autres jobs de la CI. Sans cela, une PR rouge sur ce job reste
   fusionnable.
+- **Un verrou changé dans une release** (OI4, #586) : `make release-draft` lit par Git les
+  `.terraform.lock.hcl` changés depuis le tag d'avant, et termine les notes du brouillon par une section
+  « Terraform providers », un module par ligne avec sa cible (`make orodruin-init`, `make imladris-init`,
+  `make celebrimbor-init`, `make dir-tenant-init`). Sur chaque poste qui sert ces modules, ce geste
+  d'abord, après le `pull` : sans lui, `terraform output` refuse, et avec lui chaque cible qui lit une
+  adresse.
+
+### Une adresse qui ne se lit pas (OI4, #586)
+
+Les adresses d'Orodruin et d'Imladris viennent de leur état Terraform, sur ce poste :
+`terraform output public_ip`. Un seul script les lit, `scripts/tf_ip.py`, appelé par le Makefile
+(`ORO_IP`, `HOST_IP`, et l'adresse d'Imladris donnée au plan d'Orodruin). Il rend une IPv4, ou rien et
+une ligne sur la sortie d'erreur : « ✗ the address of Orodruin does not read (terraform output
+public_ip, infra/orodruin): … », la cause puis le geste. Avant (#586), l'erreur de `terraform` partait
+dans `/dev/null` et le Makefile lançait `ssh orodruin@` sans hôte : « Could not resolve hostname », sans
+rien dire de la vraie cause.
+
+| Ce que le poste voit | Ce que la ligne dit | Le geste |
+|---|---|---|
+| L'adresse lue | rien : l'IPv4 seule, la cible continue | — |
+| Un fournisseur ajouté ou monté depuis le dernier `init` (« Required plugins are not installed », un verrou incohérent, un backend à initialiser) | `Run make orodruin-init on this station (a provider was added or updated), then again.` | `make orodruin-init` (`make imladris-init` pour Imladris) |
+| Aucun état ici (le module jamais appliqué de ce poste, ou depuis un autre) | `no state on this station (…/terraform.tfstate has no outputs): … is not deployed, or was deployed from another station. make orodruin-up to deploy it.` | `make orodruin-up`, ou le poste qui tient l'état |
+| Un état sans output `public_ip` (appliqué par une version plus ancienne du module) | `the state has no output public_ip (applied by an older version of the module). make orodruin-plan, then make orodruin-up.` | le plan, puis l'apply |
+| Un output vide | `the output is empty. Its public IP is static (it reads with the VM stopped): the state does not carry it. make orodruin-plan, then make orodruin-up.` | le plan, puis l'apply |
+| `terraform` absent du PATH | `terraform is not installed or not on PATH.` | l'installer |
+
+L'erreur de `terraform` passe en une ligne, bornée, sans identifiant d'abonnement (un
+`/subscriptions/…` ou un GUID y est masqué). Les deux IP publiques sont **statiques** (les deux
+modules le déclarent) : VM désallouée, elles restent dans l'état. Un output vide n'est donc jamais
+« la VM est arrêtée », c'est un état à reprendre.
+
+Ce que les cibles font d'une adresse vide :
+
+- **`orodruin-known` et `imladris-known`** (et `HOST_KNOWN_CHECK`, la même vérification dans
+  `bench-run-go`, `bench-restore-go`, `identity-act-go`, `imladris-restore-code-go`) refusent avant
+  `known_host.sh`, qui laissait passer une adresse vide : « ✗ No Orodruin address (ORO_IP empty):
+  nothing is sent. » Chaque cible qui parle à Orodruin ou à Imladris passe par l'une d'elles, ou teste
+  l'adresse elle-même avant (`tests/unit/test_tf_ip.py` le vérifie sur tout le Makefile).
+- **`orodruin-start`** lit l'adresse avant `az vm start` (`orodruin-start-address`) : sans elle, la VM
+  n'est pas démarrée, rien n'est payé pour une mise à jour qui ne pourrait pas joindre la VM.
+  `NO_UPDATE=1` ne parle pas à la VM et n'a pas besoin de l'adresse.
+- **`orodruin-plan`, `-up`, `-lock`, `-down`** passent l'adresse d'Imladris à Terraform
+  (`TF_VAR_watch_public_ip`, la règle d'IP du pare-feu du compte du canal). Vide, la cible le dit avec
+  sa cause et continue, sans rien changer à Terraform : le module la retire de `ip_rules`
+  (`compact`), et le compte n'admet alors Imladris que par son sous-réseau, assez si Imladris est dans
+  la région du canal. Rien avec `NO_WATCH=1`.
+- **`orodruin-drill-disarm`** ne s'arrête pas : ses deux pas sur Orodruin sont dits manqués (« no
+  address: its state does not read here »), le permis et le démarrage planifié retirés quand même.
+
+Une cible qui lit l'adresse sur plusieurs lignes la relit à chaque ligne (un `$(shell)` de make) : sans
+adresse, la cause peut s'y lire deux fois avant le refus. Les gardes la lisent une seule fois, dans une
+variable du shell.
 
 ---
 
