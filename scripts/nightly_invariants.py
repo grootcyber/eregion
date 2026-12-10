@@ -22,7 +22,9 @@ they ran:
   Whether a counterexample is the product's defect, the oracle's or the fake's is a human's triage;
 - **the slices** (NGT2, #1941): Linux plays its night in slices, one job each (`invariants (ubuntu-latest,
   slice 2)`), macOS in one; every job is read. A red batch under a time budget names its own seed and size
-  (`its batch seed S, N sequences`), the ones that replay it, read before the run's;
+  (`its batch seed S, N sequences`), the ones that replay it, read before the run's. A job that did not
+  succeed under a name neither a machine's nor one of the night's others (`OTHER_JOBS`) is said unread,
+  by its name (NGT2b, #1945): the night is not counted green behind a job renamed;
 - **one issue per invariant and class** (`counterexample` and `error`, whatever slice or system), opened while none is open, else
   the open one commented — a later night never opens another. An issue is the bot's
   (github-actions[bot]) and carries its key in its body (`<!-- eregion-invariant-night: {...} -->`):
@@ -78,6 +80,11 @@ SYSTEMS = {"ubuntu": "Linux", "macos": "macOS"}
 # A job of the night: `invariants (ubuntu-latest)`, and since NGT2 (#1941) a slice of Linux's,
 # `invariants (ubuntu-latest, slice 2)` — each slice read, none left out.
 JOB_NAME = re.compile(r"invariants \((ubuntu|macos)-[\w.-]+(?:, slice (\d{1,2}))?\)")
+# The night's other jobs, no machine in them: `issues` (this one) and, with NGT2's patch, the merge of the
+# slices' databases. NGT2b (#1945): a job of any other name that did not succeed is said unread, by its
+# name — a machine's job renamed in the workflow would otherwise let a red night count green. One that
+# succeeded is passed over, as these are: it carries no red, and saying it would redden nothing.
+OTHER_JOBS = frozenset({"a counterexample of the night, an issue", "the night's database, both slices"})
 SLUG = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")
 SERVER = re.compile(r"https://[A-Za-z0-9.-]+")
 SHA = re.compile(r"[0-9a-f]{40}")
@@ -102,6 +109,9 @@ RAISED = re.compile(r"^FAILED \S+ - ([A-Za-z_][\w.]{0,120}?)(?::|$| \()")
 SUB_RAISED = re.compile(r"^(?:E\s+)?[\s+|-]*\|\s+((?:[a-z_]\w*\.)*[A-Z]\w{0,60})(?::|$)")
 # What wraps or carries the failures, never one of its own: an invariant's assertion, a group, Hypothesis's.
 WRAPPERS = {"AssertionError", "ExceptionGroup", "BaseExceptionGroup", "FlakyFailure", "Flaky", "MultipleFailures"}
+# Hypothesis's own words drawn like a sub-exception, never one (NGT2b, #1945): its explain phase writes
+# `| Explanation:` in a group, then the lines only failing examples ran — read, it opened `error / Explanation`.
+NOT_RAISED = {"Explanation"}
 NAME = re.compile(r"(?:[ILU]\d{1,2}|[A-Za-z_]\w{0,60})")
 KEY = re.compile(r"<!-- eregion-invariant-night: (\{[^<>]*\}) -->")
 # What an issue never says (`neutral`): each with what it is.
@@ -183,7 +193,7 @@ def _raised(lines: list[str]) -> list[str]:
     for line in lines:
         if m := RAISED.match(line) or SUB_RAISED.match(line):
             name = m.group(1).rsplit(".", 1)[-1]
-            if NAME.fullmatch(name):
+            if NAME.fullmatch(name) and name not in NOT_RAISED:
                 names.append(name)
     return sorted(set(names))
 
@@ -314,7 +324,11 @@ def read_night(gh, slug: str, run_id: int, server: str = "https://github.com") -
             night.unread.append(f"a job of another shape ({type(job).__name__})")
             continue
         name, conclusion = str(job.get("name") or ""), job.get("conclusion")
-        if not JOB_NAME.fullmatch(name) or conclusion in ("success", None, "skipped"):
+        if conclusion in ("success", None, "skipped") or name in OTHER_JOBS:
+            continue
+        if not JOB_NAME.fullmatch(name):
+            night.unread.append(f"{_strip_terminal(name)[:120]}: a job of no name expected, "
+                                f"{_strip_terminal(str(conclusion))[:20]}, not read")
             continue
         job_id = job.get("id")
         if not isinstance(job_id, int) or isinstance(job_id, bool):
