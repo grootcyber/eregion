@@ -739,7 +739,8 @@ Jonathan, dans l'ordre** :
 2. **fait** (lu dans le ruleset « main » le 10/12 : `invariants (py3.11)` et `invariants (py3.12)` y sont
    requis) : **après la fusion**, ajouter les deux checks aux checks requis du ruleset « main » (plus bas,
    « Les règles du dépôt ») — avant, un check qu'aucun job ne produit ferait attendre chaque PR ;
-3. **après que le CD a déployé la 0.8.4**, `make imladris-cd-install` depuis un checkout de `main` à jour,
+3. **fait** (le 10/12, après le déploiement de la 0.8.4 par le CD ; `imladris-cd-check` vert) : **après que le CD a
+   déployé la 0.8.4**, `make imladris-cd-install` depuis un checkout de `main` à jour,
    puis `make imladris-cd-check` (`infra/glorfindel-host/README.md`, « CIJ1 change l'agent ») — avant,
    l'agent refuserait toute release d'avant CIJ1.
 

@@ -6680,9 +6680,9 @@ chaque mutant sur l'arbre publié, une fois, sans travail en double. Le côté h
     docs/patches/CIJ1-invariants-job.patch`, un commit, le push, puis la fusion dans l'interface, CI
     verte ; (2) **fait** (lu dans le ruleset « main » le 10/12) : **après la fusion**, ajouter
     `invariants (py3.11)` et `invariants (py3.12)` aux checks requis du ruleset « main » (avant, un
-    check qu'aucun job ne produit ferait attendre chaque PR) ; (3) **après que le CD a déployé la
-    0.8.4**, `make imladris-cd-install` depuis un checkout de `main` à jour, puis `make
-    imladris-cd-check`.
+    check qu'aucun job ne produit ferait attendre chaque PR) ; (3) **fait** (le 10/12,
+    `imladris-cd-check` vert) : **après que le CD a déployé la 0.8.4**, `make imladris-cd-install`
+    depuis un checkout de `main` à jour, puis `make imladris-cd-check`.
 - **Sur un poste, la suite en priorité basse** (NICE1, #620). Hors CI (`CI` absente ou
   vide), dès que pytest charge `tests/unit/conftest.py`, chaque processus qui collecte (le pytest seul,
   chaque worker de xdist, chaque run d'un mutant) se monte à `nice 10`, jamais plus bas que ce qu'il
