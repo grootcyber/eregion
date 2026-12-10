@@ -97,7 +97,8 @@ def _envelope(name: str, x: dict, campaign_limit) -> str:
 def _reserve(real: dict, count: int | None) -> str:
     """The graves' reserve: the last dollars of the real's day, which the ordinaries never take — what is left of it is
     what the real's bound leaves above what is spent, at most the reserve (`reserve_of`, the ledger's reckoning).
-    ``count`` None: the essential entries not read — the reserve is at least its floor, never « no essential entry »."""
+    ``count`` None: the essential entries not read — the reserve is at least its floor, never « no essential entry »;
+    what is left is still known when the real's bound leaves less than the floor above its spend (touched, spent)."""
     from glorfindel.model_budget import reserve_of
     limit, spent = real.get("limit"), real.get("spent")
     if limit is None or spent is None:
@@ -105,17 +106,21 @@ def _reserve(real: dict, count: int | None) -> str:
     reserve, floor, part = reserve_of(count or 0, limit)
     if reserve <= 0:
         return "  ✗ graves' reserve: none (the real's bound is $0.00)"
-    if count is None:
-        return f"  ⚠ graves' reserve: not known — at least its floor {_usd(floor)}, the essential entries not read"
     left = min(reserve, max(0.0, limit - spent))
-    of = (f"floor {_usd(floor)} + {_usd(part)} for {count} essential entr{'y' if count == 1 else 'ies'}, "
-          "their graves alone" if count else f"its floor {_usd(floor)}, no essential entry")
-    if left >= reserve - 1e-9:
-        return f"  ✓ graves' reserve: {_usd(left)} left of {_usd(reserve)} ({of})"
+    if count is None and left >= floor - 1e-9:      # the floor whole: the rest hangs on the count not read
+        return f"  ⚠ graves' reserve: not known — at least its floor {_usd(floor)}, the essential entries not read"
+    if count is None:                               # below the floor: what is left is the bound less the spend
+        of, total = "the essential entries not read", f"at least {_usd(floor)}"
+    else:
+        of = (f"floor {_usd(floor)} + {_usd(part)} for {count} essential entr{'y' if count == 1 else 'ies'}, "
+              "their graves alone" if count else f"its floor {_usd(floor)}, no essential entry")
+        total = _usd(reserve)
+        if left >= reserve - 1e-9:
+            return f"  ✓ graves' reserve: {_usd(left)} left of {total} ({of})"
     if left > 0:
-        return (f"  ⚠ graves' reserve: {_usd(left)} left of {_usd(reserve)} ({of}) — touched: the real's spend is "
+        return (f"  ⚠ graves' reserve: {_usd(left)} left of {total} ({of}) — touched: the real's spend is "
                 "past what the ordinaries may take")
-    return (f"  ✗ graves' reserve: {_usd(0.0)} left of {_usd(reserve)} ({of}) — spent: a grave goes the code's path "
+    return (f"  ✗ graves' reserve: {_usd(0.0)} left of {total} ({of}) — spent: a grave goes the code's path "
             "until 00:00 UTC")
 
 

@@ -321,6 +321,44 @@ def test_the_essential_entries_not_read_never_say_no_essential_entry(monkeypatch
         "  ✓ graves' reserve: $2.00 left of $2.00 (floor $1.00 + $1.00 for 2 essential entries")
 
 
+def test_the_essential_entries_not_read_still_say_the_reserve_touched_or_spent(monkeypatch, capsys):
+    """M6098: the essential entries not read never hide a reserve touched or spent — below its floor, what is left is
+    the real's bound less its spend, whatever the count; it is said, the essential entries not read with it."""
+    from glorfindel import model_budget as mb
+    monkeypatch.setattr(mb, "_default_autonomy", _autonomy)
+    monkeypatch.setattr(config_state, "_discovered", lambda: (NAMES, ""))
+    monkeypatch.setattr(config_state, "_designates", lambda *a, **k: 1 / 0)
+    _write(spent={"real": 4.5, "real/rest": 3.0})
+    assert bs.main(TODAY) == 0
+    assert _line(capsys.readouterr().out.splitlines(), "graves' reserve") == (
+        "  ⚠ graves' reserve: $0.50 left of at least $1.00 (the essential entries not read) — touched: the real's "
+        "spend is past what the ordinaries may take")
+    _write(spent={"real": 5.0, "real/rest": 3.0})
+    assert bs.main(TODAY) == 0
+    assert _line(capsys.readouterr().out.splitlines(), "graves' reserve") == (
+        "  ✗ graves' reserve: $0.00 left of at least $1.00 (the essential entries not read) — spent: a grave goes the "
+        "code's path until 00:00 UTC")
+    # At its floor or above, the rest hangs on the count not read: not known, at least its floor.
+    _write(spent={"real": 4.0, "real/rest": 3.0})
+    assert bs.main(TODAY) == 0
+    assert _line(capsys.readouterr().out.splitlines(), "graves' reserve") == (
+        "  ⚠ graves' reserve: not known — at least its floor $1.00, the essential entries not read")
+
+
+def test_the_config_not_read_through_main_counts_no_essential_entry(monkeypatch, capsys):
+    """M6099: the config not read (the watch's reading gives None) — no essential entry, as the watch counts them then:
+    the reserve is its floor, whole, never « not known »."""
+    from glorfindel import model_budget as mb
+    _write()
+    monkeypatch.setattr(mb, "_default_autonomy", lambda: None)
+    monkeypatch.setattr(config_state, "_discovered", lambda: (NAMES, ""))
+    assert bs.main(TODAY) == 0
+    out = capsys.readouterr().out.splitlines()
+    assert _line(out, "graves' reserve") == ("  ✓ graves' reserve: $1.00 left of $1.00 (its floor $1.00, no essential "
+                                             "entry)")
+    assert not any("not known" in x for x in out)
+
+
 # ── status.sh calls it, in the watch's container ──────────────────────────────────────────────────
 
 _SSH = '''#!/bin/bash
