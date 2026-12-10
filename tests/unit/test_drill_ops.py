@@ -1346,6 +1346,68 @@ def test_a_makeflags_of_flags_alone_a_sub_make_and_a_dry_make_go_on(tmp_path, ta
     assert "drill_ops.py " in res.stdout
 
 
+# ── DRL2g: make -i ignores a recipe line's error — the guard and the call, one shell ─────────
+#
+# Under -i (typed, or an i in an exported MAKEFLAGS or GNUMAKEFLAGS), make ignores the error of a recipe
+# line and runs the next one: the guard's exit 1 on a line of its own, drill_ops.py ran with the values it
+# refused. The oracle is the fake python's log and the guard's words; never the exit code (-i exits 0).
+# The assignment in MAKEFLAGS after its "--": a form make 4.3 and make 4.4.1 both read (4.4 makes a goal of
+# a word that is no assignment, and refuses an invalid option from the environment).
+_IGNORE = {
+    "typed": (("-i",), {}),
+    "MAKEFLAGS": ((), {"MAKEFLAGS": "i"}),
+    "GNUMAKEFLAGS": ((), {"GNUMAKEFLAGS": "i"}),
+}
+_ORIGIN_SAID = "comes from the environment: nothing done"
+_FLAGS_SAID = "in an exported MAKEFLAGS or GNUMAKEFLAGS: nothing done"
+
+
+@needs_make
+@pytest.mark.parametrize("ignore", sorted(_IGNORE))
+@pytest.mark.parametrize("target, case", [
+    ("orodruin-drill-check", "days_exported"), ("orodruin-drill-arm", "days_exported"),
+    ("orodruin-drill-check", "assignment_in_makeflags"), ("orodruin-drill-arm", "assignment_in_makeflags"),
+    ("orodruin-drill-arm", "arming_without_targets"),       # the check needs no TARGETS
+])
+def test_under_make_i_a_refused_check_or_arming_never_reaches_drill_ops(tmp_path, target, ignore, case):
+    flags, environ = _IGNORE[ignore]
+    args = ("DRILL=banc-hebdo", "TARGETS=vm-a")
+    if case == "days_exported":
+        environ, said = {**environ, "DAYS": "tue,fri"}, _ORIGIN_SAID
+    elif case == "assignment_in_makeflags":
+        var = "GNUMAKEFLAGS" if ignore == "GNUMAKEFLAGS" else "MAKEFLAGS"
+        environ = {**environ, var: f"{environ.get(var, '')} -- EREGION_DRILL_TARGETS=vm-b".lstrip()}
+        said = _FLAGS_SAID
+    else:
+        args, said = ("DRILL=banc-hebdo",), "TARGETS=VM_NAME[,VM_NAME…] required (never all): nothing armed"
+    res, ran = _make_drill(tmp_path, target, *flags, *args, environ=environ)
+    assert ran == [], (ran, res.stderr)
+    assert said in res.stderr, res.stderr
+
+
+@needs_make
+@pytest.mark.parametrize("target", ["orodruin-drill-check", "orodruin-drill-arm"])
+@pytest.mark.parametrize("flags, environ", [
+    (("-i",), {}), ((), {"MAKEFLAGS": "i"}), (("-j4",), {}), (("-k",), {}), (("-j4", "-k"), {}),
+])
+def test_a_legitimate_call_under_i_j4_or_k_reaches_drill_ops_once(tmp_path, target, flags, environ):
+    """DRL2g: the guard and the call in one shell — a call the guard lets through goes on as before, -C and
+    -s included (_make_drill gives both), under make -i too."""
+    res, ran = _make_drill(tmp_path, target, *flags, "DRILL=banc-hebdo", "TARGETS=vm-a", "DAYS=tue,fri", "AT=19:00",
+                           environ=environ)
+    assert res.returncode == 0, res.stderr
+    assert ran == [f"infra/orodruin/drill_ops.py {target.split('-')[-1]}|tue,fri|19:00|||banc-hebdo|vm-a"], ran
+
+
+@needs_make
+@pytest.mark.parametrize("flags, environ", [(("-i",), {"DAYS": "tue,fri"}), ((), {"MAKEFLAGS": "i", "AT": "19:00"})])
+def test_the_disarming_under_make_i_is_untouched(tmp_path, flags, environ):
+    """DRL2g: the disarming has no guard and gets none — under -i, a DAYS or an AT exported, it disarms."""
+    res, ran = _make_drill(tmp_path, "orodruin-drill-disarm", *flags, environ=environ)
+    assert res.returncode == 0, res.stderr
+    assert ran == ["infra/orodruin/drill_ops.py disarm||||||"] and "nothing done" not in res.stderr
+
+
 # ── The service's docker run: the options of Annatar's runs on Orodruin (DRL1d) ──────────
 #
 # The drill plays Annatar's runs (a technique, never a fault in v1: eregion_core/drill.py, eligible),
