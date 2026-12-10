@@ -98,6 +98,12 @@ def test_a_token_within_its_reads_reads_graph(roles, caplog):
     assert not caplog.records                       # nothing to say: every read there
 
 
+def test_a_default_wid_in_capitals_is_an_applications_token_too():
+    reader, session = _reader(_jwt(_claims(wids=[w.upper() for w in DEFAULT_WIDS])))
+    reader.get(f"/applications/{APP}")
+    assert len(session.sent) == 1
+
+
 def test_no_wids_at_all_is_an_applications_token_too():
     reader, session = _reader(_jwt(_claims(wids=None)))
     reader.get(f"/applications/{APP}")
@@ -148,7 +154,12 @@ def test_the_list_is_the_four_reads_and_auditlog_alone():
     ({"wids": [GLOBAL_READER.upper()]}, ("directory role", GLOBAL_READER)),
     ({"roles": "Application.Read.All"}, ("not lists",)),
     ({"wids": GLOBAL_READER}, ("not lists",)),
-], ids=["scp", "scp-empty", "directory-role", "directory-role-upper", "roles-not-a-list", "wids-not-a-list"])
+    ({"roles": ""}, ("not lists",)),            # iterated, these would carry nothing beyond: only the form refuses
+    ({"roles": {}}, ("not lists",)),
+    ({"wids": ""}, ("not lists",)),
+    ({"wids": {}}, ("not lists",)),
+], ids=["scp", "scp-empty", "directory-role", "directory-role-upper", "roles-not-a-list", "wids-not-a-list",
+        "roles-empty-string", "roles-a-dict", "wids-empty-string", "wids-a-dict"])
 def test_a_token_of_another_form_is_refused(over, words, caplog):
     reader, session = _reader(_jwt(_claims(**over)))
     _refused(reader, session, caplog, *words)

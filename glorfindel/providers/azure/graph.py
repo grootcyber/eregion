@@ -237,7 +237,7 @@ class WatchReader(GraphReader):
     """The watch's reader of its own tenant (V28a, #1946): `GraphReader`, its token judged before any read
     (`watch_refusal`) — the first, and each new one: a right added while the watch runs is seen at the renewal,
     a right taken away gives the reads back. Refused, no request leaves: each read `Unreadable` (`right`), why
-    said in the watch's log once per token. The watch runs on: only Graph is not read."""
+    said in the watch's log once per token and per reader (a card, a pass of Verify, the freshness). The watch runs on: only Graph is not read."""
 
     def __init__(self, credential=None, session=None, timeout=TIMEOUT_S):
         super().__init__(credential=credential, session=session, timeout=timeout)
@@ -245,9 +245,12 @@ class WatchReader(GraphReader):
 
     def _token(self) -> str:
         token = super()._token()
-        if token != self._judged[0]:
-            self._judged = (token, _judge(token))
-        why = self._judged[1]
+        # judged in a local, kept once: a reader shared by two threads never applies the other's token's verdict
+        judged = self._judged
+        if token != judged[0]:
+            judged = (token, _judge(token))
+            self._judged = judged
+        why = judged[1]
         if why:
             raise Unreadable(f"the watch's Graph token refused: {why}", "right", refused=why)
         return token
