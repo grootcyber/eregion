@@ -3,7 +3,7 @@
 #
 # Azure side (local az): the VMs of the defender and of the bench, the last backups.
 # On the VM (two ssh: the deployed reference, then the rest): containers, errors of the last 24 h, discovery,
-# bot, cards to judge and the week's count, disk and memory. Nothing is written anywhere;
+# bot, cards to judge and the week's count, disk and memory, then the model's budget (STB1). Nothing is written anywhere;
 # the console's token is read on the VM and never printed, nor put on a command line: under
 # its name, EREGION_CONSOLE_TOKEN, when it is not empty, else under its former name,
 # GLORFINDEL_WARROOM_TOKEN (H0's .env has only that one: nothing to rename) — the console's
@@ -97,6 +97,11 @@ d = r["disruptive"]
 rate = "—" if d["false_rate"] is None else "%d%%" % round(d["false_rate"] * 100)
 print("  · 7 days: %s cards, %s reviewed, false isolations or blocks %s, exercises excluded %s" % (r["cards"], r["judged"], rate, r["exercises"]))'
 echo "  · disk $(df -h / | awk 'NR==2{print $5}') · available memory $(free -m | awk 'NR==2{print $7}') MB · $(uptime -p)"
+# STB1 (#1962): the model's budget as the watch holds it — each envelope against its bound, the graves' reserve,
+# the essential VMs, the breaker. The logic is Python (eregion_console/budget_status.py), run in the watch's
+# container, read only; a container that does not answer is said, the rest of the status goes on.
+docker exec eregion-watch python -m eregion_console.budget_status 2>/dev/null \
+  || printf '== Model budget, %s (UTC)\n  ✗ model budget: unreadable (the watch did not answer, or its image predates STB1)\n' "$(date -u +%F)"
 REMOTE
 
 echo "== Workstation"

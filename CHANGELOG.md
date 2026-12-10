@@ -4,6 +4,56 @@ Notable changes to Eregion. The format follows [Keep a Changelog](https://keepac
 
 ## [Unreleased]
 
+## [0.8.5] — 2026-12-10 — "the watch checks its Graph token before it reads"
+
+### Security
+- **`make --eval` (or `-E`) is refused at the head of the Makefile, before anything runs** (MKI2,
+  #1938; `docs/operations.md`, « CLI — référence complète »; `docs/design/modele-de-menace.md`). The
+  text of a `--eval` is read before the Makefile and could undo its guards: under GNU Make 4.3,
+  `make -i --eval=MAKEFLAGS=` emptied the variable MKI1's `-i` refusal reads, and the guard's error
+  was then ignored. The refusal comes first, typed (`--eval=…`, `--eval …`, `-E …`, `-sE …`) or in an
+  exported `MAKEFLAGS` or `GNUMAKEFLAGS` (`MAKEFLAGS='-E X=1'`), whatever its text, and says
+  `make --eval (or -E, typed or in an exported MAKEFLAGS or GNUMAKEFLAGS) puts text before the Makefile
+  and could undo its guards: nothing done. Run it again without --eval`. It reads make's own variable
+  for every `--eval` (`-*-eval-flags-*-`, origin « automatic »: no assignment, `override` or
+  `undefine` changes it, measured under 4.3 and 4.4.1), then an `--eval=…` word among the options of
+  `MAKEFLAGS`, before its first `--` word, should a later make rename that variable. A typed value
+  holding `--eval` is no `--eval` and goes on, under make 4.3 and 4.4.1, typed, exported after the `--`
+  of a `MAKEFLAGS` or handed to a sub-make, even after a blank (`NOTE=--eval`, `NOTE='some
+  --eval=X=1'`, which make 4.4.1 writes `NOTE=some\ --eval=X=1` after that `--`: a filter of the whole
+  `MAKEFLAGS` took it for an option); the drill's guard, more cautious, still refuses it. Still not
+  refused, deliberately: what
+  the `--eval` text runs itself (a `$(shell …)`, an `include`), read before the head; an exported
+  `MAKEFILES`; `make -f <other file>`. Nothing else changes for the operator: no recipe, workflow or
+  documented gesture passes `--eval`; to read a variable of the Makefile, pass
+  `-f Makefile -f probe.mk` instead.
+  - Tests: `tests/unit/test_make_ignore.py` (20 forms of `--eval` — typed, `-E`, `-sE`, with `-i`,
+    emptying or overriding `MAKEFLAGS`, undefining make's own variable, exported in `MAKEFLAGS` or
+    `GNUMAKEFLAGS` — on `fault-rate`, the drill's check and a local read: the fake python's journal
+    empty, the refusal in stderr, never MKI1's words; the `MAKEFLAGS` word still refusing on a copy
+    without make's own variable, read among `MAKEFLAGS`' options only; a value holding `--eval` going
+    on, after a blank too, typed, exported or handed to a real sub-make; a read `$(shell)` after the
+    head never run; no recipe handing make an `--eval`; `-i GNUMAKEFLAGS=` refused), and
+    `tests/unit/test_drill_ops.py` (the drill's own `--eval` refusal, on a copy without the head
+    block); `tests/unit/test_profiles.py`, `test_host_ssh.py` and `test_identity_act.py` probe the
+    Makefile with `-f Makefile -f probe.mk` instead of `--eval`; mutants M5169 to M5174
+    (`scripts/mutants/MKI2.py`).
+- **The watch judges its own Graph token before it reads, and refuses any right beyond its reads** (V28a, #1946, part of #638; `docs/operations.md`, « La lecture de Microsoft Graph par la watch »; `docs/design/modele-de-menace.md`). `graph.WatchReader`, the watch's reader of its own tenant, judges its token at the first read and at each new token (a right added while the watch runs is seen at the renewal), from its claims, with no call: the four reads of IR1a (`Application.Read.All`, `DelegatedPermissionGrant.Read.All`, `RoleManagement.Read.Directory`, `User.Read.All`), and `AuditLog.Read.All` (LOGF2) allowed too — one list, `WATCH_READS` and `WATCH_ALSO`. A user's token (`scp`, `az login` as a user), any other application right (a write, any other `*.Read.All`), a directory role (`wids` beyond an application's defaults), claims that are no lists or a token not readable: Graph is not read with that token — no request leaves, the plan keeps what the log gives, Verify says « unreadable », never « held » — and the reason, the rights beyond named, is said once per token and per reader (a card, a pass of Verify, the freshness) in the watch's log, in the plan's parameters not read, in Verify and in the logs' freshness (« the watch's Graph token refused (…) »). The watch runs on; a token back within the list gives the reads back. A read missing refuses nothing: it is said. The identity executor's and the test tenant's readers keep judging their own tokens; `GraphReader` itself judges none.
+  - Tests: `tests/unit/test_watch_graph_rights.py`; mutants M6012–M6019 (`scripts/mutants/V28a.py`).
+
+### Changed
+- **The minor points of the reviews since 0.8.3: texts and tests made precise, no behaviour changed** (MIN085, #1947). Jonathan's three gestures of CIJ1 said done (the patch applied and removed from the tree; the two `invariants` checks required by the rule of main, read on 10/12; `imladris-cd-check` green after the CD deployed 0.8.4, on 10/12), and the historical mentions of its patch say it is gone; the bench reader's docstring and message cite the title as it is (« BRO1, #614 »); `docs/operations.md` says the limits of `--eval`'s fallback word alone and of a `-I` directory whose name holds ` --eval=`, and the Makefile's comment says those of the fallback; the README's status names 0.6 to 0.8; the 0.8.4 line of `ROADMAP.md` says the invariant machine of the lift and the console that no longer promises « no apply ». The third criterion before the autonomous mode (the measured suite, the control set never falling back) is checked: the release gate of 0.8.4 and the night of 10/12 say the floor held, and each of its conditions is held by a test.
+  - Tests: `tests/unit/test_workflows.py` loses a CIJ1 test two others already hold (the job read by name, its two checks required); `tests/unit/test_invariants_lift.py` says which guard holds the case of a third party on the VM itself; a stale comment of `tests/unit/test_drill_watch.py` follows DRL2g.
+- **The night of the invariants runs on Linux as two bounded slices of 5 000 sequences, each stopping green under its time budget and saying what it played** (NGT2, #1941; Jonathan, 10/12: « Deux tranches bornées »; `docs/design/preuves.md`, « Deux tranches bornées »; `docs/operations.md`). Azure's machine no longer held its 10 000 sequences under its 125 min bound on Linux: a step cut by its bound loses its end and is red with nothing broken. With `GLORFINDEL_INVARIANT_BUDGET_S`, a machine plays its sequences in batches of `GLORFINDEL_INVARIANT_BATCH` (500), each a whole Hypothesis run, the budget read only between two batches (a batch starts only if the longest one seen still fits): nothing of Hypothesis is cut, a counterexample is shrunk whole and stays red. The batches depend on the seed alone (batch k under the first 8 bytes of `sha256("G:k")`, modulo 10⁹), the clock only on how many run; the database key is unchanged. Each machine says one stable line, in its output and the job's summary: `NGT2 Azure machine, slice 2: 3500/5000 sequences, budget reached (6312 s of 6600 s), seed G`; a red says its batch's seed and size, which `scripts/nightly_invariants.py` reads to replay that batch alone. Without the variable nothing changes (60, 200 on a pull request, 500 on a push). `GLORFINDEL_INVARIANT_SLICE` above 1 draws its own seed even when a dispatch gives one: a given seed replays slice 1 and macOS. `scripts/nightly_invariants.py` reads `invariants (ubuntu-latest, slice N)` beside macOS: the same invariant red in several jobs is one issue and counts once a week per system. `invariants.yml` changes by Jonathan's patch (the sessions' App has no Workflows right): two Linux slices of 5 000 and macOS 10 000, budgets of 6 600 s for Azure (under its 125 min step) and 2 220 s for AWS (under its 45), each slice saving its own database and a `database` job merging both under the key `ci.yml` restores. The margins rest on estimated batches (500 sequences: 5 to 6.5 min for Azure on Linux, from the nights cut on 04/12 and 09/12; 1 to 2.1 for AWS, whose whole step took 21 to 42 min for 10 000 on November's green nights): 110 + 6.5 + 5 min of shrinking < 125, 37 + 2.1 + 5 < 45; a batch that never ends is not stopped by the budget, only CI13's watchdog says it. Until the `database` job has saved the night's merge, the newest key under the shared prefix is one slice's: a push and the release gate replay the other slice's counterexample only from the next night (its issue is already open, with its seed). That the merge is a union (content-named files, extracted without emptying the directory) is read in actions/cache v5's code, not measured: a hypothesis the first night checks.
+  - Tests: `tests/unit/test_invariant_budget.py`, `tests/unit/test_hypothesis_seed.py`, `tests/unit/test_nightly_invariants.py`, `tests/unit/test_night_guard.py`, `tests/unit/test_workflows.py` (with the patch); mutants M6002–M6006 (`scripts/mutants/NGT2.py`).
+- **The night's slices are said exactly** (`docs/design/preuves.md`, « Deux tranches bornées »): a batch's seed replays it alone except a red of the database (Hypothesis's reuse phase), which only the database replays; the count line counts what the finished batches were asked, not Hypothesis's valid sequences, and a red's `a red in batch …` line replaces it; a batch seed is the first 8 bytes of `sha256("G:k")` modulo 10⁹; two slices draw the same seed only by an equal draw (about 1 in 10⁹); AWS's batch of 500 takes 1 to 2.1 min (21 to 42 min for 10 000 on green nights).
+
+### Fixed
+- **A red job of the invariants night under a name no one expects is said unread, never passed over** (NGT2b, #1945; `docs/operations.md`, « Un contre-exemple de la nuit d'invariants »). `scripts/nightly_invariants.py` read only the jobs named like a machine's: a machine's job renamed in the workflow, red, let the night count green. A job that did not succeed, whose name is neither a machine's nor one of the night's others (`issues`, the merge of the slices' databases), is now unread by its name (exit 1); a job that succeeded carries no red and is still passed over. Hypothesis's `| Explanation:` line (its explain phase, drawn like a sub-exception) no longer opens an « error / Explanation » issue beside the counterexample.
+- **The budget's longest batch is tested**: a slow batch then quick ones, the next starts only if the longest seen still fits, never the last one's time.
+- **`scripts/mutation_check.py` drops `GLORFINDEL_INVARIANT_SLICE`, `_BUDGET_S` and `_BATCH` from its runs' environment**: run where a night's step set them, a slice past the first would draw over the round's seed, a budget would stop a mutated machine short of its sequences.
+  - Tests: `tests/unit/test_invariant_budget.py`, `tests/unit/test_nightly_invariants.py`; mutants M6007–M6011 (`scripts/mutants/NGT2b.py`).
+
 ## [0.8.4] — 2026-12-10 — "the drill keeps its armed rhythm"
 
 ### Security

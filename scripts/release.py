@@ -426,6 +426,37 @@ def contracts_since(root: Path, version: str, ref: str) -> tuple[list, str]:
     return release_contracts.compare(contract_tables(root, ref), before), previous
 
 
+# OI4 (#586): a module's provider lock changed since the tag before — on each station that runs it,
+# `make <x>-init` first: until then `terraform output` refuses (« Required plugins are not installed »),
+# and so does every target that reads an address. Said in the draft's notes, found by Git, never by hand.
+LOCK_INIT = {"infra/terraform": "celebrimbor-init", "infra/glorfindel-host": "imladris-init",
+             "infra/orodruin": "orodruin-init", "infra/dir-tenant": "dir-tenant-init"}
+LOCK_FILE = ".terraform.lock.hcl"
+
+
+def locks_changed(root: Path, previous: str, ref: str) -> list[str]:
+    """The modules whose provider lock changed between the tag before and `ref`: none without a tag
+    before (the first release has no station to update)."""
+    if not previous:
+        return []
+    out = git(root, "diff", "--name-only", previous, ref, "--", f"*{LOCK_FILE}")
+    return sorted({path.rsplit("/", 1)[0] for path in out.splitlines()
+                   if path.endswith(f"/{LOCK_FILE}")})
+
+
+def locks_md(modules: list[str], previous: str) -> str:
+    """The notes' section for the locks changed, "" without one."""
+    if not modules:
+        return ""
+    rows = "\n".join(f"- `{m}`: `" + (f"make {LOCK_INIT[m]}" if m in LOCK_INIT else f"terraform -chdir={m} init")
+                     + "`" for m in modules)
+    return ("### Terraform providers\n\n"
+            f"A provider lock changed since {previous}. On each station that runs these modules, first:\n\n"
+            f"{rows}\n\n"
+            "Until then `terraform output` refuses (Required plugins are not installed), and so does every "
+            "target that reads an address (`make orodruin-ssh`, `make imladris-known`…): said with this gesture.")
+
+
 # ── prepare: the version's pull request ─────────────────────────────────────────────
 
 def _remote_has(root: Path, kind: str, name: str) -> bool:
@@ -1017,7 +1048,10 @@ def draft(root: Path, version: str, notes_file: str = "", *, dry_run: bool = Fal
         refused.append("empty notes (or only headings)")
     title = f"{tag} — {heading}" if heading else tag
     contracts_table = release_contracts.table_md(changes, previous)
-    notes_text = f"{text}\n\n{contracts_table}" if contracts_table else text   # #releases keeps the text
+    locks = locks_changed(root, previous, sha)
+    locks_section = locks_md(locks, previous)
+    # #releases keeps the text; the notes end with the contracts' table and the providers' gesture (OI4).
+    notes_text = "\n\n".join(x for x in (text, contracts_table, locks_section) if x)
 
     say(f"Release to publish {tag} “{title}” on origin/main {sha}")
     if green:
@@ -1026,6 +1060,8 @@ def draft(root: Path, version: str, notes_file: str = "", *, dry_run: bool = Fal
         say(f"  ✗ {r}")
     for c in contracts_said:
         say(f"  · {c}")
+    if locks:
+        say(f"  · Terraform providers: lock changed in {', '.join(locks)} — said in the notes (make …-init)")
     if refused:
         say("Refused: nothing was created.")
         return 1
@@ -1035,6 +1071,8 @@ def draft(root: Path, version: str, notes_file: str = "", *, dry_run: bool = Fal
         say("\n".join(text.splitlines()[:12]) + ("\n…" if len(text.splitlines()) > 12 else ""))
         if contracts_table:
             say(f"\nthen, at the end of the notes:\n{contracts_table}")
+        if locks_section:
+            say(f"\nthen:\n{locks_section}")
         say("\nDry run (DRY_RUN=1) — nothing is created, nothing is sent. Would run:")
         say(f"  {show(['gh', 'release', 'create', tag, '--draft', '--target', sha, '--title', title, '--notes-file', '<notes>'])}")
         say("  then the release's line on #agents, and its ping, and its card on #releases "

@@ -24,16 +24,27 @@ Here, in the RulePoller, before any signal (`settle`), each row is read:
     (`Sensitive`). An expected administrator (ADM1) is held to the list as for sudo;
   - read whole and not sensitive: no card. That is the rule, not an exemption: a root shell's
     every `ls` is no finding; its sudo was judged by `sudo-privilege-escalation`;
-  - anything else is a card that says why (`AuditRead`, A0): no SYSCALL or no EXECVE record, two
-    of either for one event (a line written to look like it — an intruder root on the VM can
-    write a line at its own event's serial — never chooses which one is read), an argument cut
-    or split, a field unreadable, a command longer than what is read.
+  - a launch that failed (AUD2, #1960): one SYSCALL record exactly, an execve or execveat
+    (x86_64: 59, 322; aarch64: 221, 281; or ENRICHED's `SYSCALL=execve`/`execveat`, the two
+    agreeing when both are written) with `success=no` and an errno for `exit` (-1 to -4095), and
+    no EXECVE record: nothing ran — no card. Measured on the bench on 10/12: `env python3`, in the
+    motd's scripts at an SSH login, tries each folder of the PATH, each miss a SYSCALL
+    `success=no exit=-2` with no EXECVE. Counted (`failed`), said in the watch's log once per
+    pass (`said_failed`). A limit, written: a program tried and absent is no card — nothing ran,
+    and what then runs keeps its EXECVE;
+  - anything else is a card that says why (`AuditRead`, A0): no SYSCALL or no EXECVE record
+    (but a launch that failed), two of either for one event (a line written to look like it — an
+    intruder root on the VM can write a line at its own event's serial — never chooses which one
+    is read: the rule of the duplicates goes before the failed launch's), an argument cut or
+    split, a field unreadable, a command longer than what is read, a SYSCALL `success=no` beside
+    an EXECVE, a `success` or an `exit` absent, unreadable or at odds with the other.
 
 The program is read with its arguments: `exe` (the kernel's path, which argv[0] cannot hide)
 then argv. What is not an exec is not seen (a file read by a program already running, a
 renamed copy of a binary); a silenced plugin is not seen either — both are written as limits
 (`docs/design/correlation.md`, « Ce que ferme AUD1 »). The records' form is a hypothesis until
-measured on the bench (`docs/operations.md`, « Les hypothèses d'AUD1 », A1–A13).
+measured on the bench (`docs/operations.md`, « Les hypothèses d'AUD1 », A1–A13) — the motd's
+failed launches were (A13, 10/12).
 """
 from __future__ import annotations
 
@@ -81,7 +92,17 @@ RECORD_KEPT = 2000
 
 # What the rule's window holds at its last poll (`rule_status.json`, `auditd`): a gauge, not a
 # total — a row read and not sensitive is read again at the next poll, and never marked sent.
-COUNTS = ("events", "sensitive", "unreadable")
+COUNTS = ("events", "sensitive", "unreadable", "failed")
+
+# A launch that failed (AUD2): execve and execveat by their number, per architecture (the raw
+# `arch` field), and by their ENRICHED name. An errno is -1 to -4095 (the kernel's MAX_ERRNO: a
+# return in that range is what makes `success=no`).
+_EXEC_CALLS = {"c000003e": (59, 322), "c00000b7": (221, 281)}     # x86_64, aarch64
+_EXEC_NAMES = ("execve", "execveat")
+_ERRNO_MAX = 4095
+# What the watch's log names of a failed launch's login: a name of these characters, or its auid alone.
+_SAFE_NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9._-]{0,31}")
+_LOGINS_SAID = 5
 
 _TYPE = re.compile(r"(?:^|\s)type=([A-Z_]+)\s")
 _EVENT = re.compile(r"msg=audit\(([0-9]+\.[0-9]+:[0-9]+)\)")
@@ -128,6 +149,21 @@ def _records(value) -> list[str]:
     if not isinstance(value, list):
         return []
     return sorted({v for v in value if isinstance(v, str)})
+
+
+def _failed_launch(syscall: str) -> int | None:
+    """The errno of an execve or execveat that failed — nothing ran (AUD2) — or None: any other
+    call, a `success` or an `exit` absent, unreadable or at odds with the other."""
+    arch, number = _field(syscall, "arch"), _number(syscall, "syscall")
+    raw = number in _EXEC_CALLS[arch] if arch in _EXEC_CALLS and number is not None else None
+    name = re.search(r"(?:^|\s)SYSCALL=([a-z0-9_]+)(?=\s|$)", syscall)
+    named = name.group(1) in _EXEC_NAMES if name else None
+    if raw is False or named is False or (raw is None and named is None):
+        return None
+    success, exit_ = _field(syscall, "success"), _field(syscall, "exit")
+    if success != "no" or exit_ is None or not re.fullmatch(r"-[1-9][0-9]{0,3}", exit_):
+        return None
+    return int(exit_) if int(exit_) >= -_ERRNO_MAX else None
 
 
 def _argv(execve: str) -> list[str] | str:
@@ -177,9 +213,13 @@ def read(row: dict) -> dict:
         # The query keeps only a human login's exec as root: a row that says otherwise was
         # not written by this rule's records — never cleared on what it says.
         return {**out, "why": f"key={key} auid={auid} euid={euid} : pas une commande root d'un humain"}
+    if not execves and (errno := _failed_launch(syscall)) is not None:
+        return {**out, "failed": errno}     # a launch that failed: nothing ran (AUD2)
     if len(execves) != 1:
         return {**out, "why": "aucun enregistrement EXECVE" if not execves
                 else f"{len(execves)} enregistrements EXECVE pour un événement"}
+    if _field(syscall, "success") == "no":
+        return {**out, "why": "a SYSCALL that failed (success=no) beside an EXECVE record"}
     execve = execves[0]
     other, kind = _EVENT.search(execve), _TYPE.search(execve)
     if kind is None or kind.group(1) != "EXECVE" or other is None or other.group(1) != event.group(1):
@@ -230,18 +270,43 @@ def settle(ttp: str, rows: list[dict], extra=()) -> tuple[list[dict], dict]:
     counts = dict.fromkeys(COUNTS, 0)
     if ttp != TTP:
         return rows, counts
-    kept = []
+    kept, logins = [], set()
     for row in rows:
         counts["events"] += 1
         try:
-            card = _settle_row(row, extra)
+            said = read(row)
+            if "failed" in said and "why" not in said:     # a launch that failed: counted, no card
+                counts["failed"] += 1
+                logins.add(_login_said(said))
+                continue
+            card = _settle_row(row, said, extra)
         except Exception as exc:  # a line written to make the reading fail is a card, never a silence
             card = _unread(row, {}, f"lecture en erreur ({type(exc).__name__})")
         if card is None:
             continue
         counts["unreadable" if "AuditRead" in card else "sensitive"] += 1
         kept.append(card)
+    if logins:
+        counts["failed_logins"] = sorted(logins)
     return kept, counts
+
+
+def _login_said(said: dict) -> str:
+    """A failed launch's login, for the watch's log: its auid, and its name only if of safe
+    characters — the line's name is any local user's to write (`logger`)."""
+    auid, name = said.get("auid"), said.get("account") or ""
+    return f"{name} (auid {auid})" if _SAFE_NAME.fullmatch(name) else f"auid {auid}"
+
+
+def said_failed(counts: dict) -> str | None:
+    """The watch's line for a pass's failed launches (AUD2), or None: none this pass."""
+    n = counts.get("failed") or 0
+    if not n:
+        return None
+    logins = list(counts.get("failed_logins") or [])
+    more = f", +{len(logins) - _LOGINS_SAID}" if len(logins) > _LOGINS_SAID else ""
+    return (f"{n} launch(es) that failed (execve, an errno, no EXECVE record: nothing ran) of a human "
+            f"login as root, no card (AUD2) — {', '.join(logins[:_LOGINS_SAID])}{more}")
 
 
 def _unread(row: dict, said: dict, why: str) -> dict:
@@ -254,9 +319,8 @@ def _unread(row: dict, said: dict, why: str) -> dict:
     return {**card, "AuditRead": {"status": "unreadable", "why": why[:200]}}
 
 
-def _settle_row(row: dict, extra) -> dict | None:
-    """One row: its card (sensitive, or unreadable), or None — read whole, not sensitive."""
-    said = read(row)
+def _settle_row(row: dict, said: dict, extra) -> dict | None:
+    """One row, as read: its card (sensitive, or unreadable), or None — read whole, not sensitive."""
     if "why" in said:
         return _unread(row, said, said["why"])
     category = expected_sudo.listed(said["text"], extra)

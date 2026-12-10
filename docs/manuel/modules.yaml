@@ -757,6 +757,16 @@ briques:
     issue: 407
     doc: docs/design/correlation.md
 
+  - id: g-auditd-lancement-rate
+    composant: glorfindel
+    poste: g-detecter
+    nom: "A human login's root exec that failed, read in auditd's lines without a card, as measured at the bench: one SYSCALL, an execve that failed with an errno, no EXECVE record, nothing ran; counted, said once a pass in the watch's log, a login name only if safe; two SYSCALL for one event, a success, an exit or a call unread or at odds, a failed SYSCALL beside an EXECVE stay cards; mutants M6083-M6088 caught"
+    etat: main
+    release: "0.7"
+    lots: [AUD2]
+    issue: 1960
+    doc: docs/design/correlation.md
+
   - id: g-enquete-raisonnee
     composant: glorfindel
     poste: g-enqueter
@@ -1791,10 +1801,22 @@ briques:
     composant: glorfindel
     poste: g-agir
     nom: "The watch judges its own Graph token before it reads, at the first token and at each new one: the four reads of the identity plan and the audit log's read, nothing else; a user's token, any other right, a directory role or claims not readable, and no request leaves — the plan keeps what the log gives, Verify says unreadable —, the rights beyond named in the watch's log, the plan, Verify and the logs' freshness; the watch runs on, a token back within its reads reads again; mutants M6012-M6019 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.5"
     lots: [V28a]
     issue: 1946
+    doc: docs/operations.md
+
+  - id: g-identite-jeton-mal-forme
+    composant: glorfindel
+    poste: g-agir
+    nom: "The watch refuses an empty or malformed Graph token before any request: the first token is judged whatever it is, the empty one too; a token that is no compact JWT (not exactly three base64url segments, a header or claims that are no JSON objects) is not readable and no request leaves; mutants M6057-M6059 caught, M6017 re-anchored"
+    etat: main
+    release: "0.7"
+    lots: [V28b]
+    issue: 1955
+    pr: 1956
     doc: docs/operations.md
 
   - id: g-identite-geste-operateur
@@ -4240,6 +4262,16 @@ briques:
     issue: 522
     doc: infra/orodruin/README.md
 
+  - id: o-adresse-illisible
+    composant: orodruin
+    poste: o-armer
+    nom: "An address of Orodruin or Imladris that does not read is said with its cause and its gesture (terraform not initialised, no state on this station, no output in the state, an empty output, terraform missing), read by one script that checks it is an IPv4 address; nothing reaches ssh, ssh-keyscan or scp without an address, Orodruin is not started without one; an unread watch address said before up and down; a release whose Terraform provider lock changed says the init in its draft; mutants M6051-M6056 caught"
+    etat: main
+    release: "0.7"
+    lots: [OI4]
+    issue: 586
+    doc: docs/operations.md
+
   - id: o-kill-stratus
     composant: orodruin
     poste: o-armer
@@ -4505,8 +4537,9 @@ briques:
     composant: socle
     poste: s-signer
     nom: "make --eval (or -E) refused at the head of the Makefile, before the -i refusal it could undo: typed, or in an exported MAKEFLAGS or GNUMAKEFLAGS, whatever its text; read from make's own variable for every --eval, which no text changes, then from an --eval= word among the options of MAKEFLAGS, before its first --; a typed value holding --eval, even after a blank (NOTE='a --eval=b', typed, exported or handed to a sub-make), is no --eval and goes on; MAKEFILES and -f still left out, said; 20 forms measured under make 4.3 and 4.4.1; mutants M5169-M5174 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.5"
     lots: [MKI2, MIN085]
     issue: 1938
     doc: docs/operations.md
@@ -5742,6 +5775,16 @@ briques:
     pr: 784
     doc: infra/glorfindel-host/README.md
 
+  - id: s-status-budget-modele
+    composant: socle
+    poste: s-heberger
+    nom: "make imladris-status says the model's budget as the watch holds it on Imladris, read only in the watch's container through the console's reading: each envelope's spend today against its bound, the graves' reserve and what is left of it, the essential VMs that draw on it, the breaker open since when and on what, the provider's limit by its status and kind, never its text; a count absent, of another day, unreadable or of another form said on its line, a spend unreadable never no spend nor the breaker closed, the rest of the status going on; mutants M6089-M6094, M6188 and M6189 caught"
+    etat: main
+    release: "0.7"
+    lots: [STB1]
+    issue: 1962
+    doc: docs/operations.md
+
   - id: s-identite-imladris
     composant: socle
     poste: s-heberger
@@ -6127,10 +6170,32 @@ briques:
     composant: socle
     poste: s-prouver
     nom: "The nightly invariants run on Linux as two slices of 5,000 sequences, each with its own seed, each machine stopping green under its time budget and saying what it played, of what was asked, and its seed; a counterexample stays red with the seed and size of its batch, read by the night's issues; the workflow's patch is Jonathan's; mutants M6002-M6006 caught; a red job of no name expected said unread, the harness never inheriting the night's variables, mutants M6007-M6011 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.5"
     lots: [NGT2, NGT2b]
     issue: 1941
+    doc: docs/design/preuves.md
+
+  - id: s-nuit-mineurs
+    composant: socle
+    poste: s-prouver
+    nom: "The night's two slices say each chance with its base: the same seed about 1 in 10^9, one batch on the seed of a batch of the other slice of the order of 1 in 10^7, that batch alone replayed; the watch's Graph token refusal said once per token and per reader, in the code as in the doc"
+    etat: main
+    release: "0.7"
+    lots: [MIN086]
+    issue: 1951
+    pr: 1952
+    doc: docs/design/preuves.md
+
+  - id: s-nuit-workflow-lu
+    composant: socle
+    poste: s-prouver
+    nom: "The nightly invariants workflow is tested row by row of its matrix, as GitHub runs it: each slice's job named as the night's issues read it, each slice saving its database, a dispatch left at its defaults playing what the night plays, each budget holding a whole batch and a shrink under its step's bound; the night's figures the measured ones; mutants M6073-M6078 caught"
+    etat: main
+    release: "0.7"
+    lots: [NGT2c]
+    issue: 1961
     doc: docs/design/preuves.md
 
   - id: s-nuit-journaux

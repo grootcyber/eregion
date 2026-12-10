@@ -16,10 +16,13 @@ renewal), from its claims, no call — an application's token (no `scp`), its ap
 `WATCH_READS` and `WATCH_ALSO` (LOGF2's `AuditLog.Read.All`), no directory role (`wids` beyond
 `APP_DEFAULT_WIDS`). Anything else — a write, any other read, a user's token, claims of no list, a
 token not readable — and Graph is not read with that token: each read `Unreadable` (`right`), the
-rights beyond named, said once in the watch's log; the watch runs on. A read of `WATCH_READS` the
-token lacks refuses nothing (its read already says « unreadable »): it is said, only. The readers of
-the identity executor and of the test tenant judge their own tokens (`identity_contract.py`,
-`dir_reader.py`): `GraphReader` itself judges none.
+rights beyond named, said in the watch's log once at each change of token, by reader (a card, a pass
+of Verify, the freshness); the watch runs on. A token not readable is any that is no compact JWT —
+exactly three segments of base64url, its header and its claims JSON objects (V28b, #1955,
+`compact_claims`): the empty token too, judged as any other. A read of `WATCH_READS` the token lacks
+refuses nothing (its read already says « unreadable »): it is said, only. The readers of the identity
+executor and of the test tenant judge their own tokens (`identity_contract.py`, `dir_reader.py`):
+`GraphReader` itself judges none.
 
 What a read answers:
   - the object, a dict;
@@ -41,11 +44,12 @@ token's own fetch has no bound here; a plan's reads have one budget in all (`dea
 """
 from __future__ import annotations
 
+import base64
+import json
+import logging
 import re
 
-import logging
-
-from eregion_core.inscription import graph_error_code, token_claims
+from eregion_core.inscription import graph_error_code
 from eregion_core.never_target import guid
 from eregion_core.next_link import GRAPH_KEY, NotALink, next_link
 from eregion_core.orodruin import APP_DEFAULT_WIDS
@@ -65,6 +69,7 @@ WATCH_READS = frozenset({"Application.Read.All", "DelegatedPermissionGrant.Read.
                          "RoleManagement.Read.Directory", "User.Read.All"})
 WATCH_ALSO = frozenset({"AuditLog.Read.All"})
 _RIGHT_NAME = re.compile(r"[A-Za-z0-9._]{1,80}")
+_B64URL = re.compile(r"[A-Za-z0-9_-]*")      # a JWT's segment: base64url, unpadded (RFC 7515)
 _log = logging.getLogger(__name__)
 
 
@@ -237,17 +242,19 @@ class WatchReader(GraphReader):
     """The watch's reader of its own tenant (V28a, #1946): `GraphReader`, its token judged before any read
     (`watch_refusal`) — the first, and each new one: a right added while the watch runs is seen at the renewal,
     a right taken away gives the reads back. Refused, no request leaves: each read `Unreadable` (`right`), why
-    said in the watch's log once per token and per reader (a card, a pass of Verify, the freshness). The watch runs on: only Graph is not read."""
+    said in the watch's log once at each change of token, by reader (a card, a pass of Verify, the freshness): a
+    token refused, then another, then the first again, is said twice. The watch runs on: only Graph is not read.
+    The first token is judged whatever it is, the empty one too (V28b: no token judged yet is `None`)."""
 
     def __init__(self, credential=None, session=None, timeout=TIMEOUT_S):
         super().__init__(credential=credential, session=session, timeout=timeout)
-        self._judged = ("", "")         # (the token judged last, why it was refused: "" taken)
+        self._judged = None             # (the token judged last, why it was refused: "" taken); None: none yet
 
     def _token(self) -> str:
         token = super()._token()
         # judged in a local, kept once: a reader shared by two threads never applies the other's token's verdict
         judged = self._judged
-        if token != judged[0]:
+        if judged is None or token != judged[0]:
             judged = (token, _judge(token))
             self._judged = judged
         why = judged[1]
@@ -256,12 +263,30 @@ class WatchReader(GraphReader):
         return token
 
 
+def _json_object(segment: str) -> dict | None:
+    """A JWT's segment read: the JSON object it encodes in base64url, None for anything else."""
+    try:
+        out = json.loads(base64.urlsafe_b64decode(segment + "=" * (-len(segment) % 4)))
+    except Exception:
+        return None
+    return out if isinstance(out, dict) else None
+
+
+def compact_claims(token) -> dict | None:
+    """The claims of a compact JWT, read, not verified (Graph verifies its signature and its expiry); None for
+    any token of another form (V28b, #1955): not exactly three segments, a segment not base64url, a header or
+    claims that are no JSON objects — the empty token too. `eregion_core.inscription.token_claims` reads the second
+    segment of anything, for its own readers: the watch's judgement asks the form first."""
+    parts = token.split(".") if isinstance(token, str) else []
+    if len(parts) != 3 or not all(_B64URL.fullmatch(p) for p in parts):
+        return None
+    header, claims = _json_object(parts[0]), _json_object(parts[1])
+    return claims if header is not None else None
+
+
 def _judge(token: str) -> str:
     """A new token of the watch judged, and said: refused (why), or the reads it lacks."""
-    try:
-        claims = token_claims(token)
-    except Exception:
-        claims = None
+    claims = compact_claims(token)
     why = watch_refusal(claims)
     if why:
         _log.warning("watch: Microsoft Graph not read with its token, refused (V28a): %s — the plan keeps what "

@@ -46,8 +46,8 @@ MUTANTS = [
      '            + "")\n'),
     ("M9921", "the table of the contracts' numbers missing from the release's notes (CTR6)",
      REL,
-     '    notes_text = f"{text}\\n\\n{contracts_table}" if contracts_table else text',
-     "    notes_text = text"),
+     "(text, contracts_table, locks_section)",
+     "(text, locks_section)"),
     ("M9922", "make release-draft drafts a release whose contract changed without its line at the "
               "freeze: the gate passed at the pull request only (CTR6)",
      REL,

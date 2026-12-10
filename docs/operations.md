@@ -32,6 +32,11 @@ pièges mesurés au banc le 11/11). Un mode opératoire de variable les suit aus
   porte `!` ou un accent grave (un littéral JMESPath) s'écrit entre guillemets simples :
   `` --query '[?enabled == `false`]' `` ; entre guillemets doubles, chaque accent grave s'échappe
   (`` \` ``). Aucune requête de ce document ne porte ni l'un ni l'autre.
+- **Une cible d'Orodruin ou d'Imladris (anciennement H0) qui dit « the address of … does not read »** : l'adresse vient de
+  `terraform output public_ip`, lu sur ce poste, et rien ne part sans elle (ni `ssh`, ni `ssh-keyscan`,
+  ni `az vm start` pour `orodruin-start`). La ligne dit la cause et le geste : le plus souvent un
+  fournisseur ajouté ou monté depuis le dernier `init` (`make orodruin-init`, `make imladris-init`).
+  Le détail, cas par cas : « Une adresse qui ne se lit pas » plus bas (OI4).
 - **Un plan de Terraform est en couleurs** : `grep '^Plan:'` n'y trouve rien. Pour en lire une ligne,
   `TF_CLI_ARGS_plan=-no-color` devant la cible (`TF_CLI_ARGS_plan=-no-color make imladris-plan |
   tee /tmp/eregion-plan.txt`, puis `grep '^Plan:' /tmp/eregion-plan.txt`) ; Terraform le lit à
@@ -141,7 +146,8 @@ make imladris-console-token-note [DAYS=90]   # ROT2 : le jeton en place noté (c
 make imladris-tunnel                         # le secours : le tunnel au premier plan (Ctrl+C), et la même URL ;
                                              # -F none, écoute sur 127.0.0.1, la clé d'hôte épinglée (SEC-G) :
                                              # la clé SSH vient de l'agent SSH ou de HOST_SSH_KEY, jamais de ~/.ssh/config
-make imladris-status                         # tout tourne ? lit le jeton sur la VM sous l'un ou l'autre nom, sans l'afficher
+make imladris-status                         # tout tourne ? lit le jeton sur la VM sous l'un ou l'autre nom, sans l'afficher ;
+                                             # puis le budget du modèle tel que la watch le tient (STB1, « Le budget du modèle dans la watch »)
 make imladris-push                           # host_env.py --check d'abord : refuse un host.env sans jeton de la console (et dit, sans refuser, une variable de never_target vide, NT1)
 make imladris-client-rules                  # WL1 : les règles du banc (infra/glorfindel-host/client_rules.bench.yaml) fondues dans la couche du client d'Imladris, par nom ; la watch redémarre (README, « La couche du client du banc »)
 make imladris-cd-install                     # le CD d'Imladris (H1) : agent dans ~/.eregion-cd/, timer désactivé ; README, « Le CD d'Imladris »
@@ -1861,17 +1867,31 @@ point de jeton d'une identité managée peut garder jusqu'à 24 h selon Microsof
 `AuditLog.Read.All` en plus (LOGF2). **Refusés** : un jeton d'utilisateur (`scp` : `az login` sous un
 compte d'utilisateur, sur un poste — la watch lit Graph sous un principal de service ou une identité
 managée), tout autre droit d'application (une écriture, un autre `*.Read.All` comme
-`Directory.Read.All`), un rôle d'annuaire (Directory Readers compris). Refusé, Graph n'est pas lu
-avec ce jeton : le plan garde la ligne du journal, `Verify` dit « unreadable », la fraîcheur des
-journaux juge AuditLogs et SigninLogs à 7 jours ; la watch continue de tourner. **Où elle le dit** :
-une ligne de son journal par jeton et par lecteur (une carte, une passe de Verify, la fraîcheur :
+`Directory.Read.All`), un rôle d'annuaire (Directory Readers compris), un jeton illisible : vide, ou
+qui n'est pas un JWT compact — exactement trois segments en base64url, l'en-tête et la charge utile
+des objets JSON (V28b, #1955). Refusé, Graph n'est pas lu avec ce jeton, aucune requête ne part : le
+plan garde les valeurs de la ligne du journal et ne laisse « non lus » que les paramètres qui
+dépendent d'une lecture refusée ; chaque étape que `Verify` vérifie par Graph dit « unreadable »,
+jamais « held », et la carte suit les règles de Verify (`docs/glorfindel.md`) : une étape obligatoire
+refusée la laisse « unreadable » (sauf une autre « not held », qui l'emporte), une étape facultative
+n'est pas comptée — refusée après une étape obligatoire lue, elle ne change pas le verdict ; la
+fraîcheur des journaux juge AuditLogs et SigninLogs à 7 jours ; la watch continue de tourner. **Où
+elle le dit** : une ligne de son journal à chaque changement de jeton, par lecteur (une carte, une
+passe de Verify, la fraîcheur ; un retour à un jeton déjà refusé la redit :
 `watch: Microsoft Graph not read with its token, refused (V28a): its token carries more than the
 watch's reads (<droits>) …`), et la même raison dans chaque
 paramètre non lu du plan, dans `Verify` et dans la fraîcheur des journaux de la console (« the
 watch's Graph token refused (…) »). Retirer le droit en trop suffit : le jeton suivant rend la
 lecture. Une des quatre lectures qui manque ne refuse rien (sa lecture dit déjà « unreadable ») :
-la watch la nomme, une fois par jeton et par lecteur (une carte, une passe de Verify, la fraîcheur)
-(`watch: its Graph token lacks …`).
+la watch la nomme, une fois à chaque changement de jeton, par lecteur (une carte, une passe de
+Verify, la fraîcheur) (`watch: its Graph token lacks …`).
+
+**Les limites de ce jugement** (V28b, #1955). La raison d'un refus nomme les valeurs de `roles` qui
+ont la forme d'un nom de permission (cinq au plus) et jusqu'à trois `wids` : dans un jeton de Graph,
+ce sont des noms de permission de Graph et des identifiants de modèle des rôles intégrés d'Entra,
+les mêmes dans tous les tenants — ni secret ni identifiant du client. Le contrôle est local : il lit
+les claims du jeton sans vérifier ni sa signature ni son expiration ; c'est Graph qui les vérifie, et
+refuse un jeton forgé ou expiré.
 
 **Ce geste fait lui-même quatre cartes** `entra-app-consent` (mesuré au banc le 14/11) : quatre
 « Add app role assignment to service principal », dont le client est la watch. Depuis IR1f (#828),
@@ -4616,9 +4636,9 @@ disjoncteur est donc juste en `loop` : aucune correction du code. Les ordres de 
   - **les exercices** : une campagne (2 $) tient environ 17 à 24 décisions, le jour (5 $) environ 48 à 69 ; le
     run de bout en bout de deux techniques, deux à trois décisions, environ 0,13 à 0,30 $.
 - **Ce que Jonathan vérifie, ou règle** :
-  - la dépense du jour par enveloppe, dans la section Guardrails de la console (GRD1), ou
-    `docker exec eregion-watch cat /root/.glorfindel/model_budget.json` depuis `make imladris-ssh` ; et les
-    cartes `model_budget_tripped`, une par disjoncteur et par jour ;
+  - la dépense du jour par enveloppe, dans la section Guardrails de la console (GRD1), ou dans
+    `make imladris-status` (STB1, ci-dessous « Ce que la watch dit ») ; et les cartes `model_budget_tripped`, une
+    par disjoncteur et par jour ;
   - la part d'une VM qui saute chaque jour : d'abord la cause (une règle bruyante, une exception de PRT3 après
     trois fausses alertes) ; sinon `GLORFINDEL_MODEL_VM_USD_PER_DAY` (à 5 $, environ 48 à 69 décisions) ;
   - la part des ordinaires (`real/rest`) qui saute : `GLORFINDEL_MODEL_REAL_USD_PER_DAY` ;
@@ -6103,6 +6123,29 @@ une fois, par une carte `model_budget_tripped` et sur sa ligne de démarrage.
   forgée par le rouge met les exercices en pause, jamais le réel. Le contrat passe par
   `eregion_core/model_spend.py`, jamais par un import d'un composant dans l'autre.
 
+**Dans `make imladris-status` (STB1, #1962).** Une section « Model budget » à la fin de la partie VM, lue sur la VM
+par le ssh du statut, dans le conteneur de la watch (`docker exec eregion-watch python -m
+eregion_console.budget_status`), en lecture seule : la lecture de la console (`config_state.model_budget`,
+`priorities`), jamais une seconde. Elle dit :
+- chaque enveloppe, la dépense du jour sur la borne que la watch a écrite (`✓`, `⚠` à 60 % ou une part de VM ou de
+  campagne épuisée, `✗` à la borne ou disjoncteur sauté, `·` la borne inconnue), ses appels, et la borne d'une
+  campagne ; « no spend yet today » seulement quand les deux dépenses se lisent à zéro ;
+- la réserve des graves et ce qu'il en reste : les derniers dollars du réel, que les ordinaires ne prennent jamais
+  (le réel moins sa dépense, au plus la réserve, par `reserve_of` sur la borne écrite) — « touched » quand la
+  dépense du réel dépasse ce que les ordinaires peuvent prendre (une grave y puise, ou le dépassement borné d'une part
+  admise d'ordinaire), « spent » à zéro ;
+- les VM essentielles qui y ont droit : chaque entrée `priority: essential` et ce qu'elle désigne aujourd'hui ;
+- le disjoncteur : ouvert, depuis quand et ce qu'il tient (les ordinaires, tout sauf les graves des VM essentielles,
+  tout), une part de VM ou de campagne épuisée, un compte perdu compté plein ; la limite du fournisseur atteinte
+  aujourd'hui, par sa carte : l'heure, le statut HTTP et le genre (`rate limit`, `quota`…), jamais le texte du
+  fournisseur ; sinon « closed », et « not known » quand une dépense du compte ne se lit pas (le registre la tient
+  pour perdue).
+
+Un compte absent se dit comme la console le dit ; un compte d'un jour d'avant, « no call counted by the watch yet
+today » (`·`, pas `✓` : le fichier ne prouve pas l'absence de dépense, le journal du jour n'est pas lu) ; illisible,
+d'une autre forme ou d'un jour à venir, « unreadable » ; un conteneur qui ne répond pas (ou une image d'avant STB1),
+une ligne « unreadable » sous l'en-tête daté : le reste du statut continue. Rien n'est écrit sur la VM.
+
 **Ce que la watch dit.** Le compte du jour est dans `~/.glorfindel/model_budget.json`
 ([`fichiers-cles.md`](fichiers-cles.md)) : il survit au redémarrage. Depuis GRD1 (#1364), avec les bornes en vigueur
 (`limits`), que la section Guardrails de la console lit en lecture seule — écrites aussi dès le démarrage de la watch depuis LIM1 (#1426 : sinon « limit unknown » jusqu'à son premier appel), pour un compte bien lu ou un premier démarrage, jamais pour un compte illisible : la dépense du jour sur sa borne, par
@@ -6523,6 +6566,75 @@ Décidé par Jonathan le 31/10, sur le modèle du verrou Python. Chaque module (
 - **Le check est requis** : Jonathan rend « terraform test (mock providers) » requis dans la
   protection de `main`, comme les autres jobs de la CI. Sans cela, une PR rouge sur ce job reste
   fusionnable.
+- **Un verrou changé dans une release** (OI4, #586) : `make release-draft` lit par Git les
+  `.terraform.lock.hcl` changés depuis le tag d'avant, et termine les notes du brouillon par une section
+  « Terraform providers », un module par ligne avec sa cible (`make orodruin-init`, `make imladris-init`,
+  `make celebrimbor-init`, `make dir-tenant-init`). Sur chaque poste qui sert ces modules, ce geste
+  d'abord, après le `pull` : sans lui, `terraform output` refuse, et avec lui chaque cible qui lit une
+  adresse.
+
+### Une adresse qui ne se lit pas (OI4, #586)
+
+Les adresses d'Orodruin et d'Imladris viennent de leur état Terraform, sur ce poste :
+`terraform output public_ip`. Un seul script les lit, `scripts/tf_ip.py`, appelé par le Makefile
+(`ORO_IP`, `HOST_IP`, et l'adresse d'Imladris donnée au plan d'Orodruin). Il rend une IPv4, ou rien et
+une ligne sur la sortie d'erreur : « ✗ the address of Orodruin does not read (terraform output
+public_ip, infra/orodruin): … », la cause puis le geste. Avant (#586), l'erreur de `terraform` partait
+dans `/dev/null` et le Makefile lançait `ssh orodruin@` sans hôte : « Could not resolve hostname », sans
+rien dire de la vraie cause.
+
+| Ce que le poste voit | Ce que la ligne dit | Le geste |
+|---|---|---|
+| L'adresse lue | rien : l'IPv4 seule, la cible continue | — |
+| Un fournisseur ajouté ou monté depuis le dernier `init` (« Required plugins are not installed », un verrou incohérent, un backend à initialiser) | `Run make orodruin-init on this station (a provider was added or updated), then again.` | `make orodruin-init` (`make imladris-init` pour Imladris) |
+| Aucun état ici (le module jamais appliqué de ce poste, ou depuis un autre) | `no state on this station (…/terraform.tfstate has no outputs): … is not deployed, or was deployed from another station. make orodruin-up to deploy it.` | `make orodruin-up`, ou le poste qui tient l'état |
+| Un état sans output `public_ip` (appliqué par une version plus ancienne du module) | `the state has no output public_ip (applied by an older version of the module). make orodruin-plan, then make orodruin-up.` | le plan, puis l'apply |
+| Un output vide | `the output is empty. Its public IP is static (it reads with the VM stopped): the state does not carry it. make orodruin-plan, then make orodruin-up.` | le plan, puis l'apply |
+| Une réponse qui n'est pas une IPv4 (une IPv6, une adresse mal formée, une ligne de trop) | `the output is not an IPv4 address (<sa première ligne>): nothing is sent to it. make orodruin-plan, then make orodruin-up.` | le plan, puis l'apply |
+| `terraform` absent du PATH | `terraform is not installed or not on PATH.` | l'installer |
+| Une autre erreur de `terraform` | sa première ligne | selon elle |
+
+Le geste `make …-init` ne vient que des textes de `terraform` qui le disent : un titre d'erreur
+(« Required plugins are not installed », « Inconsistent dependency lock file », « Backend initialization
+required », « Backend configuration changed », « Plugin reinitialization required », « Module not
+installed », « Missing required provider ») ou sa consigne entre guillemets, `run "terraform init"`. Une
+erreur qui ne fait que nommer `terraform init` (un chemin, un verrou) est une autre erreur, dite telle quelle.
+
+L'erreur de `terraform` passe en une ligne, bornée, sans identifiant d'abonnement (un
+`/subscriptions/…` ou un GUID y est masqué). Les deux IP publiques sont **statiques** (les deux
+modules le déclarent) : VM désallouée, elles restent dans l'état. Un output vide n'est donc jamais
+« la VM est arrêtée », c'est un état à reprendre.
+
+Ce que les cibles font d'une adresse vide :
+
+- **`orodruin-known` et `imladris-known`** (et `HOST_KNOWN_CHECK`, la même vérification dans
+  `bench-run-go`, `bench-restore-go`, `identity-act-go`, `imladris-restore-code-go`) refusent avant
+  `known_host.sh`, qui laissait passer une adresse vide : « ✗ No Orodruin address (ORO_IP empty):
+  nothing is sent. » Chaque cible qui parle à Orodruin ou à Imladris passe par l'une d'elles, ou teste
+  l'adresse elle-même avant (`tests/unit/test_tf_ip.py` le vérifie sur tout le Makefile, chaque variable
+  qui porte une adresse suivie, celles qu'une cible passe à un script par son environnement comprises :
+  `HOST_IP="$(HOST_IP)" bash …`, `export BENCH_ORO_SSH = $(ORO_SSH)`, `MOBILE_HOST_IP`). Cinq cibles
+  passent l'adresse à un script qui la refuse vide lui-même, nommées dans le test avec leur raison,
+  vérifiée : `bench-preflight` et `bench-run-go` (une commande `ssh` sans hôte n'en est pas une pour
+  `bench_shared.ssh_argv`), et les trois du tunnel du poste, `imladris-tunnel-check`, `-install-go`,
+  `-on-go` (`mobile.py` ne pose aucune unité sans adresse, et n'en compare une qu'à celle de l'unité
+  posée).
+- **`orodruin-start`** lit l'adresse avant `az vm start` (`orodruin-start-address`) : sans elle, la VM
+  n'est pas démarrée, rien n'est payé pour une mise à jour qui ne pourrait pas joindre la VM.
+  `NO_UPDATE=1` ne parle pas à la VM : l'adresse n'est alors pas lue du tout, et rien n'est dit pour
+  rien. Le refus propose `make orodruin-start NO_UPDATE=1 VM_ID=<l'id de vm-orodruin>` : l'id vient du
+  même état, qui ne se lit pas non plus.
+- **`orodruin-plan`, `-up`, `-lock`, `-down`** passent l'adresse d'Imladris à Terraform
+  (`TF_VAR_watch_public_ip`, la règle d'IP du pare-feu du compte du canal). Vide, la cible le dit avec
+  sa cause et continue, sans rien changer à Terraform : le module la retire de `ip_rules`
+  (`compact`), et le compte n'admet alors Imladris que par son sous-réseau, assez si Imladris est dans
+  la région du canal. Rien avec `NO_WATCH=1`.
+- **`orodruin-drill-disarm`** ne s'arrête pas : ses deux pas sur Orodruin sont dits manqués (« no
+  address: its state does not read here »), le permis et le démarrage planifié retirés quand même.
+
+Une cible qui lit l'adresse sur plusieurs lignes la relit à chaque ligne (un `$(shell)` de make) : sans
+adresse, la cause peut s'y lire deux fois avant le refus. Les gardes la lisent une seule fois, dans une
+variable du shell.
 
 ---
 
@@ -6550,8 +6662,8 @@ en même temps, une vingtaine de jobs, les runs attendaient jusqu'à 15 minutes)
   (`infra/glorfindel-host/README.md`, « Le CD d'Imladris », point 2). L'agent installé avant H1c, lui,
   le refuse encore : `make imladris-cd-install` avant de publier la release qui porte H1c.
 - **200 séquences d'invariants sur une PR**, 500 sur un push sur `main`, 10 000 la nuit
-  (`invariants.yml` ; une fois le patch du workflow de NGT2 posé par Jonathan, sur Linux deux tranches
-  de 5 000 bornées par leur budget ; d'ici là, un job de 10 000 par système, comme avant).
+  (`invariants.yml` ; depuis le workflow de NGT2, #1953, sur Linux deux tranches de 5 000 bornées par
+  leur budget, sur macOS un job de 10 000).
 - **Un push sur une PR annule le run qu'il remplace** (`concurrency`, `cancel-in-progress`) : CI,
   Images, Components. Jamais sur `main` ni la nuit : le groupe y est le run lui-même (son id), qui
   n'est ni annulé ni mis en attente par un autre. Publish, Notify, le canari, la nuit : inchangés.
@@ -7881,18 +7993,19 @@ Le script lit le journal avec `--allow-escape-sequences` (CI15, #1732), réessai
   python -m pytest <fichier> -q -s` : sur un poste, seule la graine compte, avec le nombre de séquences de
   la nuit), le lien du run et son commit. La base des nuits (les séquences en échec, le cache
   `invariants-db-`) n'est rejouée que par un dispatch d'`invariants.yml` sur GitHub, avec `seed` et
-  `examples` : il restaure la dernière, que le job Linux enregistre (une fois le patch
-  du workflow de NGT2 posé : chaque tranche la sienne, puis le job `database` les deux ensemble). Sa clé est dans son corps (`<!-- eregion-invariant-night: {...} -->`) : seule
+  `examples` : il restaure la dernière, que les jobs Linux enregistrent (depuis le workflow
+  de NGT2, #1953 : chaque tranche la sienne, puis le job `database` les deux ensemble). Sa clé est dans son corps (`<!-- eregion-invariant-night: {...} -->`) : seule
   une issue ouverte du bot (`github-actions[bot]`) est lue, une clé d'une autre forme ignorée ; une issue
   fermée ne compte plus, et le contre-exemple revenu après son correctif en ouvre une nouvelle.
-- **Les deux tranches de Linux** (NGT2, #1941 ; elles tournent une fois le patch du workflow posé, le
-  script lit déjà les deux formes) : le script lit chaque job de la nuit,
+- **Les deux tranches de Linux** (NGT2, #1941 ; le workflow, #1953) : le script lit chaque job de la nuit,
   `invariants (ubuntu-latest, slice 1)`, `slice 2` et macOS ; le même invariant rouge dans plusieurs n'ouvre
   qu'une issue, et ne compte qu'une fois dans la semaine par système. Un rouge d'une machine bornée par
   son budget porte la graine de son lot et sa taille : la commande de l'issue rejoue ce lot seul, sauf
   un rouge venu de la base (la phase `reuse` d'Hypothesis, par laquelle chaque lot commence), que seule
   la base rejoue (un dispatch). Une graine donnée à un dispatch rejoue la tranche 1 et macOS ; la
-  tranche 2 tire la sienne (la même que par un tirage égal, environ une chance sur 10⁹).
+  tranche 2 tire la sienne (la même que par un tirage égal, environ une chance sur 10⁹ ; un de ses lots
+  sur la graine d'un lot de la tranche 1, de l'ordre d'une chance sur 10⁷ : au plus 10 × 10 paires de
+  lots de 500 par machine, et ce lot seul rejoué).
 - **Neutre** : rien du texte libre du journal n'est écrit, seulement ce dont la forme est vérifiée
   (l'identifiant d'un invariant, le type d'une exception, une graine, un nombre, la machine, le système),
   le lien du run et le texte fixe autour. Chaque texte est relu avant d'être écrit : ni adresse, ni GUID,
@@ -9731,7 +9844,7 @@ Infra.
 | **A2** | `args = LOG_INFO LOG_LOCAL6` : la facilité `local6`, le niveau info ; l'agent les range dans `Syslog` avec `Facility == "local6"` | Q1 | rien | lire la facilité réelle : la DCR et la règle, ensemble (`tests/unit/test_bench_auditd.py`) |
 | **A3** | L'étiquette des lignes (`ProcessName`) est `audisp-syslog` (`audispd` sous auditd 2) | Q1 | rien | une autre étiquette : la règle ne voit rien — la corriger |
 | **A4** | `SyslogMessage` porte un enregistrement entier, l'étiquette ôtée, au format du noyau : `type=SYSCALL msg=audit(<s>.<ms>:<n>): … auid= uid= … euid= … tty= ses= comm= exe= … key="<clé>"`, une chaîne non sûre entre guillemets ou en hexadécimal | Q1 | rien | une autre forme (un préfixe, des champs réordonnés, une ligne coupée) : corriger la règle et le lecteur |
-| **A5** | Les enregistrements d'un événement partagent `msg=audit(…)` et arrivent ensemble : la règle ne voit pas un SYSCALL sans son EXECVE | Q2 (`WithoutExecve`) | rien | une carte « aucun enregistrement EXECVE » à tort, par passe : retenir la ligne une passe de plus (un lot) |
+| **A5** | Les enregistrements d'un événement partagent `msg=audit(…)` et arrivent ensemble : la règle ne voit pas un SYSCALL sans son EXECVE | Q2 (`WithoutExecve`) | rien | une carte « aucun enregistrement EXECVE » à tort, par passe : retenir la ligne une passe de plus (un lot). `WithoutExecve` compte aussi les lancements ratés (un `execve` en échec n'écrit pas d'EXECVE : mesuré le 10/12, A13) — ceux-là lus sans carte (AUD2) ; un SYSCALL `success=yes` sans EXECVE reste une carte |
 | **A6** | `log_format = ENRICHED` atteint le greffon : le SYSCALL finit par `AUID="<compte>" UID="root" …` | Q1 | la carte nomme le compte | la carte dit « auid 1000 (nom absent de la ligne) » : lire le nom ailleurs (l'option `interpret` d'audisp-syslog remplace les numéros, donc pas elle), un lot |
 | **A7** | Le séparateur des champs ENRICHED (le caractère 0x1d) arrive tel quel ou en `#035` (rsyslog échappe les caractères de contrôle) : le lecteur lit les deux | Q1 | rien | un autre échappement : l'ajouter au lecteur |
 | **A8** | `sudo -i` puis une commande : `sudo` lui-même sous `user_emulation` (euid 0, uid du compte), la commande sous `root_command` (uid = euid = 0), l'auid du compte de connexion dans les deux ; `sudo su -` de même | opérations 1 et 2, Q1 | rien | une commande du shell absente : la règle d'audit, un lot de la session Infra |
@@ -9739,7 +9852,7 @@ Infra.
 | **A10** | Rien ne se perd sous une rafale (une mise à jour : des milliers d'exécutions, ~6 lignes chacune, en une minute) : ni journald (`RateLimitBurst`), ni rsyslog, ni la file d'auditd | opération 6 | rien | des lignes perdues : relever les limites de journald pour le greffon, ou passer au journal texte d'AMA (un lot) ; une commande perdue n'est pas vue |
 | **A11** | Une colonne `make_set_if` arrive du SDK comme une liste (ou son texte JSON) — **le texte JSON, mesuré sur Imladris le 20/11 pour une autre colonne `dynamic`** (`BlobWriters`, SLF1b : `docs/azure.md`) ; le lecteur lit les deux, éprouvé sur les objets du SDK (`tests/unit/test_own_channel_sdk.py`) | la carte de l'opération 1 (son `AuditCommand`) ; `glorfindel rules check --live` | rien | une autre forme : le lecteur dit « aucun enregistrement » sur chaque ligne — le corriger |
 | **A12** | Le volume est celui de l'estimation : ~6 lignes et ~3 Ko facturés par exécution | Q3 à 24 h, puis à 7 jours, rapporté au nombre d'événements de Q2 | rien | au-delà : une transformation de la DCR qui ne garde de `local6` que SYSCALL et EXECVE (le journal de la VM garde le reste), ou les règles d'audit restreintes — à décider avec Jonathan |
-| **A13** | Le bruit reste rare : les scripts du motd à la connexion n'exécutent rien de la liste ; une mise à jour de paquets fait quelques cartes (ses scripts de maintenance touchent `/etc/systemd/system`, `useradd --system`, `setcap`…, sous l'auid de l'administrateur) ; la routine de bree en fait une toutes les 6 h (`journalctl --vacuum` : la catégorie `logs`, comme sa carte d'ADM1) | opérations 1 et 5, les cartes sur 24 h | rien | trop de cartes par mise à jour : en décider avec Jonathan — jamais un écart par le nom du programme parent, qu'un intrus choisirait (`dpkg -i` d'un paquet à lui) |
+| **A13** | Le bruit reste rare : les scripts du motd à la connexion n'exécutent rien de la liste — **mesuré le 10/12 sur bree** : ils font des lancements ratés (`env python3` essaie chaque dossier du PATH, en root sous l'auid de l'administrateur ; chaque essai raté, ENOENT, écrit un SYSCALL `success=no exit=-2` sans EXECVE), qui faisaient une carte « aucun enregistrement EXECVE » : **lus désormais sans carte** (AUD2, #1960 ; décision de Jonathan du 10/12, « Lu, sans carte »), comptés (`failed`) et dits dans le journal de la watch. La limite, écrite : un essai raté n'est plus une carte (un intrus qui essaie des programmes absents n'en fait plus) — rien n'a tourné, et ce qui réussit ensuite garde son EXECVE ; une mise à jour de paquets fait quelques cartes (ses scripts de maintenance touchent `/etc/systemd/system`, `useradd --system`, `setcap`…, sous l'auid de l'administrateur) ; la routine de bree en fait une toutes les 6 h (`journalctl --vacuum` : la catégorie `logs`, comme sa carte d'ADM1) | opérations 1 et 5, les cartes sur 24 h | rien | trop de cartes par mise à jour : en décider avec Jonathan — jamais un écart par le nom du programme parent, qu'un intrus choisirait (`dpkg -i` d'un paquet à lui) |
 
 **Le retour en arrière** : `auditd_enabled = false` (ou la ligne retirée), puis `make
 celebrimbor-auditd-plan` — il doit montrer `2 to destroy` (les extensions) et `1 to change` (la DCR
