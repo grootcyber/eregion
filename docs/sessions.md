@@ -1092,8 +1092,8 @@ ci-dessous présents dans le ruleset « main »** : sans eux, une PR rouge devie
        - `image (annatar)` ;
        - `invariants (py3.11)` ;
        - `invariants (py3.12)` (CIJ1, #1923, Jonathan, 09/12 : la machine d'invariants d'Azure dans un job
-         à elle, requise comme le reste ; `docs/operations.md`, « La machine d'invariants, dans son
-         job ». **Ces deux-là s'ajoutent après la fusion du patch qui crée le job**, jamais avant : un
+         à elle, requise comme le reste ; `docs/operations.md`, « La CI au bon endroit », « La machine
+         d'Azure dans un job à elle, requis ». **Ces deux-là s'ajoutent après la fusion du patch qui crée le job**, jamais avant : un
          check requis qu'aucun job ne produit fait attendre chaque PR) ;
      - **Require review from Code Owners** (SEC-K, #847, décision du 15/11 ; **posé le 18/11**) — **seulement une fois
        SEC-K fusionné** : avant, l'ancien `CODEOWNERS` (sa ligne `*`) ferait attendre chaque PR. Avec

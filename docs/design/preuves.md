@@ -1737,8 +1737,9 @@ donc plus l'écran : muter cet argument ne change rien de ce que le test lit.
 **Le correctif : ancrer sur la décision.** M8998 mute désormais la ligne qui décide l'ancre
 (`const side = anchor !== 'middle' ? anchor : …` → `const side = anchor;`). Sa valeur nourrit à la fois
 `label()` et les places que lit `keepClear()`. Sous lui, les deux noms en haut, de part et d'autre de
-DETECT, restent centrés chacun sur son astre (`middle`, `middle` au lieu de `end`, `start`) et se touchent :
-`test_detect_s_two_names_apart_one_alone_at_the_top_centred` (`tests/unit/test_console_sky_sun.py`)
+DETECT, restent centrés chacun sur son astre (`middle`, `middle` au lieu de `end`, `start`) et se touchent,
+dans le DOM du test, sans mesure de place (dans un vrai navigateur, `keepClear()` déplacerait sans doute le
+second nom) : `test_detect_s_two_names_apart_one_alone_at_the_top_centred` (`tests/unit/test_console_sky_sun.py`)
 échoue sous lui, vert sur le code. Même description, même cible, même identifiant.
 
 **Mesure** : `--only M8998 --seed 326279132 --examples 500 --rounds 2`, la graine de la porte : attrapé.
