@@ -7,7 +7,7 @@ The Makefile reads both addresses here, and nowhere else (ORO_IP, HOST_IP, ORO_W
 PAIR_SSH). It runs ``<terraform command...> output -no-color -raw public_ip``: an IPv4 is
 printed on stdout, exit 0. Otherwise stdout stays empty — every recipe that talks to the VM
 refuses an empty address before any ssh, ssh-keyscan or scp — and one line on stderr says the
-cause (terraform's own error, summarised to one line, without identifiers) and the gesture.
+cause (terraform's own error, summarised to one line, without subscription identifiers) and the gesture.
 Before OI4, the error went to /dev/null and the operator saw ``ssh orodruin@`` and « Could not
 resolve hostname », or ``orodruin-start`` waiting two minutes for an ssh-keyscan with no host.
 
@@ -65,7 +65,7 @@ _ARM_ID = re.compile(r"/subscriptions/\S+", re.IGNORECASE)
 
 
 def scrub(text: str) -> str:
-    """No identifier leaves: subscription paths and GUIDs masked, terraform's box drawing gone."""
+    """No subscription identifier leaves: subscription paths and GUIDs masked, terraform's box drawing gone."""
     text = _ARM_ID.sub("/subscriptions/…", text)
     return _GUID.sub("<id>", text)
 

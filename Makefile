@@ -1385,7 +1385,7 @@ celebrimbor-start:
 HOST_TF       := terraform -chdir=infra/glorfindel-host
 # OI4 (#586) : les adresses d'Imladris et d'Orodruin se lisent par scripts/tf_ip.py, et nulle part ailleurs
 # (HOST_IP, ORO_IP, ORO_WATCH_IP, PAIR_SSH) : une IPv4, ou rien, et alors la cause sur la sortie d'erreur
-# (l'erreur de terraform output en une ligne, sans identifiant) avec le geste (make orodruin-init,
+# (l'erreur de terraform output en une ligne, sans identifiant d'abonnement) avec le geste (make orodruin-init,
 # make imladris-init après un fournisseur ajouté…). Une garde lit l'adresse une fois, dans une variable
 # du shell, et refuse le vide avant tout envoi. Les deux IP publiques sont statiques : VM arrêtée, elles se lisent.
 TF_IP          = python3 scripts/tf_ip.py
