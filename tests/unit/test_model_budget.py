@@ -1109,3 +1109,22 @@ def test_the_exercises_exhausted_a_call_under_their_charge_is_refused_never_made
     assert ledger._flight == {ledger._loose}
     _call(fake)                                                                     # the real: made
     assert fake.calls == 1
+
+
+def test_a_count_that_fails_before_its_lock_still_ends_the_call_in_flight(tmp_path, monkeypatch):
+    """SEC-L: `after` fails before its lock (its price unread) — the call is not counted (it never raises), but it is
+    no longer in flight: an exercise's draw outside any decision leaves the flight, the real's own call count falls
+    back, never a pending draw held until a restart."""
+    ledger = _ledger(tmp_path)
+
+    def _broken(exc):
+        raise RuntimeError("broken")
+
+    monkeypatch.setattr(mb, "provider_limited", _broken)
+    with llm_call.exercise_charge("camp-example"):
+        _call(_LiteLLM(cost=0.25))
+    assert ledger._flight == {ledger._loose}
+    assert ledger._pending("exercise") == 0 and ledger._pending("exercise/run/camp-example") == 0
+    _call(_LiteLLM(cost=0.25))                                                      # the real's, outside any decision
+    assert ledger._loose.calls == 0 and ledger._pending("real") == 0
+    assert ledger._state["spent"].get("exercise", 0.0) == 0.0                         # not counted: said in the log

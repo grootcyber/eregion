@@ -771,7 +771,9 @@ class Ledger:
 
     def after(self, token, litellm, response, exc) -> None:
         """Once the call returned or failed: counted at its price (unknown: `UNKNOWN_USD`; the provider's
-        limit: 0), the day's file written. Never raises."""
+        limit: 0), the day's file written. Never raises. Its call is no longer in flight whatever fails
+        here, its count before the lock too (SEC-L): never a pending draw left until a restart."""
+        decision, released = None, False
         try:
             decision, model = token
             limited = provider_limited(exc)
@@ -781,10 +783,9 @@ class Ledger:
             charged = self.unknown_usd if cost is None else cost
             alerts: list = []
             with self._lock:
+                self._release(decision)
+                released = True
                 self._roll()
-                decision.calls = max(0, decision.calls - 1)
-                if decision.transient and not decision.calls:
-                    self._flight.discard(decision)
                 state = self._state
                 for key in decision.keys:
                     state["spent"][key] = state["spent"].get(key, 0.0) + charged
@@ -805,6 +806,17 @@ class Ledger:
             self._emit(alerts)
         except Exception as e:           # the count never breaks a call
             log.warning("model budget: call not counted (%s)", e)
+        finally:
+            if not released and isinstance(decision, _Decision):
+                with self._lock:
+                    self._release(decision)
+
+    def _release(self, decision: _Decision) -> None:
+        """Under the lock: one call of `decision` ended — an exercise's draw outside any decision (SEC-L)
+        leaves the flight with its last call."""
+        decision.calls = max(0, decision.calls - 1)
+        if decision.transient and not decision.calls:
+            self._flight.discard(decision)
 
     def _limited(self, limited: bool, exc) -> list:
         """Under the lock: the provider's limit slows the breaker; a call served ends the episode."""
