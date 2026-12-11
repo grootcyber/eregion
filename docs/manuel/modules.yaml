@@ -761,8 +761,9 @@ briques:
     composant: glorfindel
     poste: g-detecter
     nom: "A human login's root exec that failed, read in auditd's lines without a card, as measured at the bench: one SYSCALL, an execve that failed with an errno, no EXECVE record, nothing ran; counted, said once a pass in the watch's log, a login name only if safe; two SYSCALL for one event, a success, an exit or a call unread or at odds, a failed SYSCALL beside an EXECVE stay cards; mutants M6083-M6088 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.6"
     lots: [AUD2]
     issue: 1960
     doc: docs/design/correlation.md
@@ -1812,8 +1813,9 @@ briques:
     composant: glorfindel
     poste: g-agir
     nom: "The watch refuses an empty or malformed Graph token before any request: the first token is judged whatever it is, the empty one too; a token that is no compact JWT (not exactly three base64url segments, a header or claims that are no JSON objects) is not readable and no request leaves; mutants M6057-M6059 caught, M6017 re-anchored"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.6"
     lots: [V28b]
     issue: 1955
     pr: 1956
@@ -1823,8 +1825,9 @@ briques:
     composant: glorfindel
     poste: g-agir
     nom: "The watch's Graph token read in its strict form before any request: its header and claims JSON in UTF-8 (no UTF-16, no UTF-32, no byte order mark), its signature neither empty nor undecodable, or it is not readable and no request leaves; the signature still verified by Graph alone; the threat model says each step Verify checks through Graph is unreadable, never held, the card following Verify's rules; mutants M6190-M6194 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.6"
     lots: [V28c]
     issue: 1968
     pr: 1969
@@ -1834,8 +1837,9 @@ briques:
     composant: glorfindel
     poste: g-agir
     nom: "The watch's Graph token whose header or claims say a member's name twice, at any depth, is not readable and no request leaves, at the first token as at the renewal: a right said first can no longer hide behind an empty list said last; the limits name a right in the form of a Graph permission quoted as such in the refusal's reason; mutants M6195-M6198 caught, M6058 killed by the request in both its forms, M6190-M6191 re-anchored"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.6"
     lots: [V28d]
     issue: 1971
     doc: docs/operations.md
@@ -4287,8 +4291,9 @@ briques:
     composant: orodruin
     poste: o-armer
     nom: "An address of Orodruin or Imladris that does not read is said with its cause and its gesture (terraform not initialised, no state on this station, no output in the state, an empty output, terraform missing), read by one script that checks it is an IPv4 address; nothing reaches ssh, ssh-keyscan or scp without an address, Orodruin is not started without one; an unread watch address said before up and down; a release whose Terraform provider lock changed says the init in its draft; mutants M6051-M6056 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.6"
     lots: [OI4]
     issue: 586
     doc: docs/operations.md
@@ -4297,8 +4302,9 @@ briques:
     composant: orodruin
     poste: o-armer
     nom: "The test that ties each Terraform lock to its Makefile target reads the tracked files outside a checkout too (the mutation harness's copy has no .git): the unmutated code no longer fails, and every shard of the release gate measures"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.6"
     lots: [OI4b]
     issue: 1974
     doc: docs/operations.md
@@ -5810,8 +5816,9 @@ briques:
     composant: socle
     poste: s-heberger
     nom: "make imladris-status says the model's budget as the watch holds it on Imladris, read only in the watch's container through the console's reading: each envelope's spend today against its bound, the graves' reserve and what is left of it, the essential VMs that draw on it, the breaker open since when and on what, the provider's limit by its status and kind, never its text; a count absent, of another day, unreadable or of another form said on its line, a spend unreadable never no spend nor the breaker closed, the rest of the status going on; mutants M6089-M6094, M6188 and M6189 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.6"
     lots: [STB1]
     issue: 1962
     doc: docs/operations.md
@@ -6212,8 +6219,9 @@ briques:
     composant: socle
     poste: s-prouver
     nom: "The night's two slices say each chance with its base: the same seed about 1 in 10^9, one batch on the seed of a batch of the other slice of the order of 1 in 10^7, that batch alone replayed; the watch's Graph token refusal said once per token and per reader, in the code as in the doc"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.6"
     lots: [MIN086]
     issue: 1951
     pr: 1952
@@ -6223,8 +6231,9 @@ briques:
     composant: socle
     poste: s-prouver
     nom: "The minor points of the reviews of 10/12: the graves' reserve says 'not known, at least its floor' when the essential entries were not read, never 'no essential entry', and still says it touched or spent below its floor; orodruin-start's guard on its ssh-keyscan line tested under make 4.3 and 4.4.1; OI4's init markers kept tight by a mutant; the docs made precise (a watch under az login, unpadded base64url, an ENOEXEC read by the shell, macOS's night bounded, the breaker's 'not known'); mutants M6095-M6099 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.6"
     lots: [MIN087]
     issue: 1966
     pr: 1967
@@ -6234,8 +6243,9 @@ briques:
     composant: socle
     poste: s-prouver
     nom: "The nightly invariants workflow is tested row by row of its matrix, as GitHub runs it: each slice's job named as the night's issues read it, each slice saving its database, a dispatch left at its defaults playing what the night plays, each budget holding a whole batch and a shrink under its step's bound; the night's figures the measured ones; mutants M6073-M6078 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.6"
     lots: [NGT2c]
     issue: 1961
     doc: docs/design/preuves.md
@@ -6255,8 +6265,9 @@ briques:
     composant: socle
     poste: s-prouver
     nom: "A re-run of the nightly invariants keeps what it found: each slice's database and their merge saved under a key of the run's attempt, the merge reading each slice's current attempt, else the run's newest; the workflow's head comment says the measured figures; mutant M6079 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.6"
     lots: [NGT2cw]
     issue: 1961
     doc: docs/design/preuves.md
@@ -7399,8 +7410,9 @@ briques:
     composant: socle
     poste: s-documenter
     nom: "The product's output in English, the lots' workshop: Discord's notices, the agents' board, the roadmap's message, make release in the terminal, the public manual's build and check, the dependency audit's issues and the review verdicts, in English; every text read back by code kept or read in both languages, the version's pull request still in French; mutants M6063-M6072 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.6"
     lots: [ENG1o]
     issue: 1954
     doc: CONTRIBUTING.md
