@@ -123,6 +123,119 @@ def test_unreadable_forgets_a_store_gone():
     assert esc.unreadable() == ""
 
 
+# ── 1b. The guards that fail closed (SEC-M r2) ─────────────────────────────────────────────────────────────────────
+
+def test_a_store_refused_reads_the_lift_s_door_unreadable_never_one_click():
+    """M5383: a store refused read « no card » — the card ``lift_door_open`` gone, the door « not read », the lift
+    one click. Strict: the door unreadable, for the server's state and the console's poll alike."""
+    from glorfindel import escalations as esc
+    from glorfindel import lift_door
+    os.mkfifo(esc._STORE)
+    s = _quick(lambda: lift_door.state(VM), esc._STORE)
+    assert s["door"] == lift_door.UNREADABLE and "named pipe" in s["why"][0]
+    assert lift_door.unconfirmed(s["door"], None)
+    with pytest.raises(esc.StoreUnreadable):
+        _quick(lift_door.read_once, esc._STORE)
+    assert esc.pending() == []              # a reader that is no guard still reads none, said by `unreadable`
+
+
+def test_a_store_refused_is_a_witness_the_breaker_never_starts_afresh():
+    """M5384: the breaker's file gone and the store refused — the card it held may be there: held (Unreadable),
+    never a breaker started afresh."""
+    from glorfindel import action_breaker
+    from glorfindel import escalations as esc
+    assert not action_breaker.state_path().exists() and not action_breaker.mark_path().exists()
+    assert action_breaker.load()["version"] == action_breaker.VERSION            # no store: a fresh breaker
+    os.mkfifo(esc._STORE)
+    with pytest.raises(action_breaker.Unreadable, match="card store is unreadable"):
+        _quick(action_breaker.load, esc._STORE)
+
+
+def test_card_of_says_why_a_store_refused_has_no_card():
+    """A store refused names no card: the reason said, never « no card »."""
+    from glorfindel import escalations as esc
+    os.mkfifo(esc._STORE)
+    with pytest.raises(ValueError, match="no card read: .*named pipe"):
+        _quick(lambda: esc.card_of("abcdef01"), esc._STORE)
+
+
+def test_a_store_refused_at_the_register_s_first_start_adopts_nothing(capsys):
+    """M6333: the register of the watch's cards absent and the store refused — an empty register written would make
+    every card of the store another hand's once it reads again. Nothing adopted, nothing written, said; the next
+    start adopts the store's cards."""
+    from glorfindel import escalations as esc
+    from glorfindel import own_cards
+    own_cards._file().parent.mkdir(parents=True, exist_ok=True)
+    elsewhere = esc._STORE.with_name("held.jsonl")
+    cid = _card()
+    os.replace(esc._STORE, elsewhere)
+    os.mkfifo(esc._STORE)
+    _quick(lambda: own_cards.start(esc._store_ids), esc._STORE)
+    assert not own_cards._file().exists() and "cards not adopted" in capsys.readouterr().err
+    os.unlink(esc._STORE)
+    os.replace(elsewhere, esc._STORE)          # the store reads again
+    own_cards.start(esc._store_ids)
+    assert own_cards.owns(cid) and own_cards._file().exists()
+    own_cards.stop()
+
+
+def test_the_past_cards_of_a_dossier_read_unreadable_on_a_store_refused():
+    """The dossier's past cards (F3c) on a store refused: « illisible », never « vide »."""
+    from glorfindel import dossier, dossier_local
+    from glorfindel import escalations as esc
+    os.mkfifo(esc._STORE)
+    state = {"signal": {"resource_id": VM, "ttp": "T1486", "context": {"rule_name": "ransomware-disk-write"}}}
+    f = _quick(lambda: dossier_local._past_cards(state, "2026-11-10T02:35:56+00:00", "2026-11-10T02:40:00+00:00"),
+               esc._STORE)
+    assert f["etat"] == dossier.ILLISIBLE and "named pipe" in f["pourquoi"]
+
+
+def test_the_dossiers_cache_holds_under_threads(tmp_path, monkeypatch):
+    """M6334: the console reads off its loop, in several threads. One thread finds a dossier in the cache; another
+    evicts it before the first moves it to the end — unlocked, a KeyError (a 500). The window is held open on
+    purpose (never left to the scheduler): locked, the other thread waits for the first."""
+    from eregion_console import dossier_view
+    files = []
+    for i in range(2):
+        f = tmp_path / f"d{i}.json"
+        f.write_text(json.dumps({"resource_id": VM, "faits": []}))
+        files.append(f)
+    in_window, evicted = threading.Event(), threading.Event()
+
+    class HeldOpen(type(dossier_view._CACHE)):
+        armed = False
+
+        def get(self, name, default=None):
+            hit = super().get(name, default)
+            if HeldOpen.armed and name == str(files[0]):
+                HeldOpen.armed = False
+                in_window.set()             # found: the other thread may now evict it
+                evicted.wait(1)             # locked, it cannot before this read is done
+            return hit
+    monkeypatch.setattr(dossier_view, "_CACHE", HeldOpen())
+    monkeypatch.setattr(dossier_view, "CACHE_MAX", 1)
+    assert dossier_view._doc(files[0])[1] is not None          # in the cache
+    errors: list = []
+
+    def evict():
+        in_window.wait(5)
+        dossier_view._doc(files[1])                            # the cache holds one: the first evicted
+        evicted.set()
+
+    def reread():
+        try:
+            dossier_view._doc(files[0])
+        except Exception as exc:          # noqa: BLE001 — given back to the test
+            errors.append(exc)
+    HeldOpen.armed = True
+    threads = [threading.Thread(target=evict), threading.Thread(target=reread)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(10)
+    assert in_window.is_set() and errors == [] and len(dossier_view._CACHE) <= 1
+
+
 # ── 2. The notices ────────────────────────────────────────────────────────────────────────────────────────────────
 
 def test_a_pipe_in_place_of_the_notices_never_blocks_and_is_said(caplog):
@@ -196,6 +309,36 @@ def test_the_heartbeat_is_read_off_the_loop_and_bounded(client, monkeypatch):
     w = _quick(lambda: client.get("/api/watch/status").json(), hb)
     assert w["status"] == "unknown" and "named pipe" in w["why"]
     assert calls == ["off the loop"]
+
+
+VM_NAME = VM.rsplit("/", 1)[-1]
+
+
+def test_the_action_routes_resolve_their_vm_off_the_loop(client, monkeypatch):
+    """M5385: resolving a VM's name reads the isolations, the blocks, the cards and the discovery — on the loop, a
+    pipe in one of them held every route of the console at the first click."""
+    from eregion_console import api
+    calls: list = []
+    monkeypatch.setattr(api, "_find_resource_id", _off_loop(calls, lambda vm: None))
+    for route in ("release", "hold_lift", "clear_lift_hold", "revert", "snapshot"):
+        assert "error" in client.post(f"/api/action/{route}/{VM_NAME}", json={}).json()
+    assert "error" in client.post(f"/api/action/unblock/{VM_NAME}?ip=203.0.113.7", json={}).json()
+    assert "error" in client.get(f"/api/lift/{VM_NAME}").json()
+    assert calls and set(calls) == {"off the loop"}
+
+
+def test_a_restore_s_card_and_a_vm_s_job_are_read_off_the_loop(client, monkeypatch):
+    """M6331, M6332: the restore's card checked (the cards' store) and a VM's job read off the loop."""
+    from eregion_console import api
+    from glorfindel import jobs
+    calls: list = []
+    monkeypatch.setattr(api, "_restore_refusal", _off_loop(calls, lambda esc_id, vm: ("refused", "")))
+    assert client.get(f"/api/restore/plan/{VM_NAME}?escalation=abcdef01").json() == {"error": "refused"}
+    assert client.post(f"/api/action/restore/{VM_NAME}", json={"escalation": "abcdef01"}).json() == \
+        {"error": "refused"}
+    monkeypatch.setattr(jobs, "get_job", _off_loop(calls, lambda vm: None))
+    assert client.get(f"/api/jobs/{VM_NAME}").json() == {}
+    assert calls == ["off the loop"] * 3
 
 
 def test_the_console_s_restore_files_are_read_bounded(client):
