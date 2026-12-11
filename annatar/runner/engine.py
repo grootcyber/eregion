@@ -60,15 +60,28 @@ def scenario_destructive(scenario) -> tuple[bool, str]:
 def _stratus_detonate_from_env(environ):
     """R2c pièce 4 (sidecar): the phase delegate when ``EREGION_STRATUS_IPC`` names the directory
     shared with the detonator in the sandbox (the raw subprocess runs there, IMDS blocked, federated
-    identity), ``None`` otherwise (the subprocess runs locally — a test, a developer run). The engine
-    itself always stays on the bridge with Orodruin's identity for the contract, the watch, the
-    exercise window and the journal."""
+    identity), ``None`` otherwise — and then no phase runs at all (STG1, #1980: never locally, on
+    the bridge where the IMDS answers with the host's identity; ``_no_stratus_detonator``). The
+    engine itself always stays on the bridge with Orodruin's identity for the contract, the watch,
+    the exercise window and the journal."""
     ipc = environ.get("EREGION_STRATUS_IPC")
     if not ipc:
         return None
     from annatar.executors.stratus_detonator import ipc_detonate
     from annatar.executors.stratus_host import PHASE_TIMEOUT_S
     return ipc_detonate(ipc, timeout=PHASE_TIMEOUT_S + 120)
+
+
+def _no_stratus_detonator(run_id: str) -> "RunOutcome":
+    """STG1 (#1980): a Stratus run without its detonator (EREGION_STRATUS_IPC unset — a plain
+    `annatar run`, a request, a campaign, the drill) is refused before any phase: only the arming's
+    read-only contract checks have run — not the bench group's tags, not the exercise window. Its
+    phases run only in the sandbox (`make orodruin-stratus`), never on the bridge under the host's
+    identity; the executor refuses them all the same (``StratusExecutor._before_call``)."""
+    why = ("no Stratus detonator (EREGION_STRATUS_IPC is not set) — a Stratus phase runs only in "
+           "the sandbox (`make orodruin-stratus`), never on the host's identity")
+    console.print(f"[red]Safety check failed:[/red] {outside(why)}")
+    return RunOutcome(run_id, "unknown", error=f"safety: {why}", refused=True)
 
 
 @dataclass
@@ -781,8 +794,11 @@ class Engine:
             return RunOutcome(run_id, "unknown", error=f"safety: {lie}", refused=True)
 
         if executor is None:
+            detonate = _stratus_detonate_from_env(os.environ)
+            if detonate is None and not self.dry_run:   # STG1: never a phase on the bridge
+                return _no_stratus_detonator(run_id)
             executor = StratusExecutor(resolved, session, target=rg_scope, dry_run=self.dry_run,
-                                       detonate=_stratus_detonate_from_env(os.environ))
+                                       detonate=detonate)
 
         # Control-plane enrollment guard: the bench group's tags, read through ARM. The group
         # itself is the enrolled target here (there is no VM), so its tags stand for both the
@@ -846,8 +862,11 @@ class Engine:
         # the environment (EREGION_STRATUS_DIR_TENANT), never the repo nor the report.
         target = "entra-id:dedicated-tenant"
         if executor is None:
+            detonate = _stratus_detonate_from_env(os.environ)
+            if detonate is None and not self.dry_run:   # STG1: never a phase on the bridge
+                return _no_stratus_detonator(run_id)
             executor = StratusExecutor(resolved, session, target=target, dry_run=self.dry_run,
-                                       detonate=_stratus_detonate_from_env(os.environ))
+                                       detonate=detonate)
 
         # A directory technique is non-destructive by the catalog; the lie check still holds the
         # scenario to it (never a scenario that claims otherwise).
