@@ -80,8 +80,9 @@ def sign_proposals(signer_of) -> None:
 
 
 def _store_ids() -> list[str]:
-    """The cards of the store, by id — the register's first start (glorfindel/own_cards.py)."""
-    lines = _readable_lines() if _STORE.exists() else []
+    """The cards of the store, by id — the register's first start (glorfindel/own_cards.py). SEC-M r2: a store
+    refused raises StoreUnreadable — an empty list would be adopted as the register, its cards then folded into none."""
+    lines = _read_lines() if _STORE.exists() else []
     return [str(e.get("id") or "") for e in map(_card_of, lines) if isinstance(e, dict)]
 
 
@@ -1200,12 +1201,13 @@ def resolve_by_proposal(proposal_id: str) -> int:
     return count
 
 
-def pending() -> list[dict]:
-    """Return all unresolved escalations, oldest first."""
+def pending(strict: bool = False) -> list[dict]:
+    """Return all unresolved escalations, oldest first. ``strict`` (SEC-M r2): a store refused raises
+    StoreUnreadable — for a guard that must fail closed (the lift's door, the breaker's witness), never « no card »."""
     if not _STORE.exists():
         return []
     result = []
-    for line in _readable_lines():
+    for line in (_read_lines() if strict else _readable_lines()):
         e = _card_of(line)              # SEC-B: a line that is not a card passed over, said once
         if e is not None and e.get("status") == "pending":
             result.append(e)
@@ -1215,13 +1217,16 @@ def pending() -> list[dict]:
 def card_of(escalation_id: str) -> dict:
     """The card a reference names — its full id, or a unique prefix of at least 6 characters (the
     console, the TUI and `pending`'s commands give 8; CMD1: `glorfindel ack <8 characters>` used to
-    match nothing and say « acknowledged »). ValueError on a prefix too short or ambiguous, KeyError
-    when no card matches. The card as stored, whatever its status."""
+    match nothing and say « acknowledged »). ValueError on a prefix too short or ambiguous, or a store refused (its
+    reason, SEC-M r2); KeyError when no card matches. The card as stored, whatever its status."""
     ref = (escalation_id or "").strip().lower()
     if len(ref) < 6:
         raise ValueError("give the card id, or at least its first 6 characters")
-    cards = [e for line in (_readable_lines() if _STORE.exists() else [])
-             if (e := _card_of(line)) is not None]
+    try:
+        lines = _read_lines() if _STORE.exists() else []
+    except StoreUnreadable as exc:      # SEC-M r2: the reason said, never « no card »
+        raise ValueError(f"no card read: {exc}") from None
+    cards = [e for line in lines if (e := _card_of(line)) is not None]
     exact = [e for e in cards if str(e.get("id", "")).lower() == ref]
     hits = exact or [e for e in cards if str(e.get("id", "")).lower().startswith(ref)]
     if not hits:

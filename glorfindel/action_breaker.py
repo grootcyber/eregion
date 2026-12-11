@@ -184,7 +184,8 @@ def _witnessed() -> str:
         return f"its mark {mark_path().name} is there"
     try:
         from glorfindel import escalations
-        if any(e.get("escalation_type") == HELD_TYPE for e in escalations.pending()):
+        # SEC-M r2: a store refused raises (strict) — witnessed, never a breaker started afresh on « no card ».
+        if any(e.get("escalation_type") == HELD_TYPE for e in escalations.pending(strict=True)):
             return "a card it held is still open"
     except Exception as exc:
         return f"the card store is unreadable ({type(exc).__name__})"

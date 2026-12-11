@@ -58,7 +58,7 @@ def read_once() -> dict:
     isolated VM's door from them (``state(rid, read)``), never the two files again per VM. Raises when unread:
     the caller then reads per VM (each door unreadable on its own error)."""
     from glorfindel import escalations, recovery_watch
-    return {"recoveries": recovery_watch._load(), "pending": escalations.pending()}
+    return {"recoveries": recovery_watch._load(), "pending": escalations.pending(strict=True)}   # SEC-M r2
 
 
 def last(resource_id: str, isolated_at: str = "", recoveries: dict | None = None) -> dict | None:
@@ -90,7 +90,8 @@ def state(resource_id: str, once: dict | None = None) -> dict:
         from glorfindel.response.state import _load_isolation_state
         iso = _load_isolation_state(resource_id) or {}
         read = last(resource_id, str(iso.get("isolated_at") or ""), (once or {}).get("recoveries"))
-        cards = [e for e in (escalations.pending() if once is None else once["pending"])
+        # SEC-M r2: a store refused raises (strict) — never read « no card », which would lift in one click.
+        cards = [e for e in (escalations.pending(strict=True) if once is None else once["pending"])
                  if e.get("escalation_type") == CARD_TYPE and _same_vm(e, resource_id)]
     except Exception as exc:                                 # noqa: BLE001 — unread: never one click
         return {"door": UNREADABLE, "why": [f"the door's state can't be read ({str(exc)[:160]})"], "read_at": "",

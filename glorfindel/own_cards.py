@@ -45,7 +45,10 @@ def _write() -> None:
 
 def start(store_ids) -> None:
     """The watch's start: its register read back — or, absent, `store_ids()` (the store's cards) taken as
-    its own and written. An unreadable register: the store's cards again, never every card refused."""
+    its own and written. An unreadable register: the store's cards again, never every card refused.
+    SEC-M r2: the store itself refused (`store_ids` raises): nothing adopted, the register left unwritten — the
+    next start adopts the store's cards once it reads (an empty register written now would make every card in it
+    another hand's: a second card beside each, once repaired). Said on the watch's stderr."""
     global _ON
     _IDS.clear()
     try:
@@ -54,7 +57,14 @@ def start(store_ids) -> None:
     except (OSError, ValueError):
         ids = None
     adopted = ids is None
-    for cid in (ids if ids is not None else [str(i) for i in store_ids() if i]):
+    if ids is None:
+        try:
+            ids = [str(i) for i in store_ids() if i]
+        except OSError as exc:                   # the store refused (escalations.StoreUnreadable): adopt nothing
+            print(f"⚠ own cards: the cards' store cannot be read ({str(exc)[:200]}) — its cards not adopted, "
+                  "the register not written: the next start adopts them", file=sys.stderr)
+            ids, adopted = [], False
+    for cid in ids:
         _IDS[cid] = None
     while len(_IDS) > KEPT:
         _IDS.pop(next(iter(_IDS)))
