@@ -1270,6 +1270,35 @@ fenêtres ouvertes qu'il fermera et leurs cibles, et ce qui reste en vol (voir p
 - la lecture des cartes, des sous-réseaux et de leurs NSG par l'identité d'Orodruin ;
 - le blob `orodruin/` tiré par Imladris.
 
+## Les garanties de Stratus : un armement pour Stratus seul, toujours lues (R2c, ORG1, STG1)
+
+_STG1 (#1980), audit du 04/12. Le détail de l'identité dédiée et du bac à sable est dans
+[`stratus-cible.md`](stratus-cible.md), § 1._
+
+Deux garanties s'ajoutent aux sept pour un run Stratus : `stratus` (l'identité dédiée ne tient que
+son rôle fermé, sur un abonnement dédié froid, dont le journal d'activité part vers un workspace) et
+`sandbox` (la preuve de la règle qui coupe l'IMDS au bac à sable). L'annuaire n'en demande qu'une,
+`sandbox`.
+
+| Armement | `stratus` | `sandbox` |
+|---|---|---|
+| la base (`orodruin-check`, Gothmog, un run sur une VM, le drill) | jamais lue | jamais lue |
+| un run Stratus (`check(for_stratus=True)`) | lue ; sans `EREGION_STRATUS_SUBSCRIPTION`, **manquante** (`stratus_subscription_unset`, la raison nomme la variable) | lue, toujours |
+| un run d'annuaire (`check(for_directory=True)`) | jamais lue | lue, toujours |
+
+- **Fail closed, sans exception** : avant STG1, les deux lectures étaient inertes sans
+  `EREGION_STRATUS_SUBSCRIPTION`, et un run Stratus s'armait alors sans les deux garanties. Elles ne
+  le sont plus : une garantie annoncée est une garantie lue.
+- **Aucune phase hors du bac à sable** : sans détonateur (`EREGION_STRATUS_IPC`), le moteur refuse un
+  run Stratus avant toute phase (seules les lectures du contrat, à l'armement, ont eu lieu), et
+  l'exécuteur refuse toute phase (filet). Le détonateur refuse une technique du plan de contrôle
+  sans l'identité dédiée ; il ne se replie plus sur l'identité de l'hôte. Une technique d'annuaire
+  garde sa propre identité, celle du tenant dédié.
+- **Le seul chemin** : `make orodruin-stratus` (plan de contrôle) et `make orodruin-stratus-dir`
+  (annuaire), qui montent la preuve, l'assertion ou le certificat, et le canal du détonateur.
+- **Au banc** : l'`orodruin.env` porte `EREGION_STRATUS_SUBSCRIPTION` et `EREGION_STRATUS_CLIENT_ID`
+  (`orodruin.env.example`). Vides, un run Stratus refuse : c'est voulu.
+
 ## Ce que le contrat ne couvre pas : Stratus et la lecture de Graph de la watch
 
 _SEC-D (#636), audit du 06/11. Deux frontières voisines, dites ici pour qu'on ne les croie pas
@@ -1292,7 +1321,8 @@ Stratus Red Team, épinglé (`annatar/stratus/PIN`), pour une technique du plan 
   résolution d'une technique refuse. Aucune technique Stratus ne tourne aujourd'hui.
 - **La suite** : R2b (#608, [`stratus-cible.md`](stratus-cible.md)) fait tourner Stratus dans un
   abonnement de test dédié, sous une identité propre, dans un bac à sable qui ne peut pas obtenir le
-  jeton d'Orodruin ; le contrat y gagne la lecture des droits de cette identité. R2c en écrit le code.
+  jeton d'Orodruin ; le contrat y gagne la lecture des droits de cette identité. R2c en écrit le code ;
+  depuis STG1, aucune technique ne tourne plus sous l'identité d'Orodruin (section précédente).
 
 **La lecture de Microsoft Graph par la watch (IR1a, #552).** Le contrat relit les droits Graph
 d'Orodruin (IDI1, plus haut), jamais ceux de la watch. L'identité de la watch peut recevoir quatre

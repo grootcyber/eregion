@@ -4375,6 +4375,16 @@ briques:
     issue: 1003
     doc: docs/design/orodruin-contract.md
 
+  - id: o-stratus-garants-lus
+    composant: orodruin
+    poste: o-armer
+    nom: "An arming for Stratus announces only guarantees it read: without the dedicated subscription, its guarantee is said missing and the run stays passive; no Stratus phase runs outside the sandbox nor under the host's identity; mutants M2280-M2285 caught"
+    etat: main
+    release: "0.7"
+    lots: [STG1]
+    issue: 1980
+    doc: docs/design/orodruin-contract.md
+
   - id: o-kubernetes
     composant: orodruin
     poste: o-armer

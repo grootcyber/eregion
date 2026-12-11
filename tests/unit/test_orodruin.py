@@ -125,6 +125,64 @@ def test_a_supplied_base_verdict_cannot_mark_a_stratus_session(monkeypatch):
     assert session is None and verdict.verdict == orodruin.PASSIVE
 
 
+# ── STG1 (#1980): the Stratus guarantees READ, never assumed; the base never reads them ──
+
+def _never(name):
+    def reader():
+        raise AssertionError(f"the base contract read {name}")
+    return reader
+
+
+@pytest.mark.parametrize("subscription", [None, "11111111-1111-1111-1111-111111111111"])
+def test_the_base_contract_never_reads_the_stratus_guarantees(monkeypatch, subscription):
+    """STG1 (#1980), point 3: Gothmog, a VM run, the drill, orodruin-check arm on the base contract
+    and call neither read_stratus nor read_sandbox — with EREGION_STRATUS_SUBSCRIPTION set or not.
+    A reader that raises would turn into ``*_unreadable`` (passive): armed proves it was not
+    called."""
+    if subscription is None:
+        monkeypatch.delenv("EREGION_STRATUS_SUBSCRIPTION", raising=False)
+    else:
+        monkeypatch.setenv("EREGION_STRATUS_SUBSCRIPTION", subscription)
+    monkeypatch.setattr(orodruin, "READERS",
+                        _readers(stratus=_never("stratus"), sandbox=_never("sandbox")))
+    verdict = orodruin.check()
+    assert verdict.armed and verdict.missing == []
+    verdict, session = orodruin.arm("r", "gothmog")
+    assert session is not None and session.guarantees == frozenset()
+
+
+def test_a_stratus_arming_without_the_dedicated_subscription_is_passive(monkeypatch):
+    """STG1 (#1980), point 1: the real read_stratus, EREGION_STRATUS_SUBSCRIPTION unset, makes the
+    Stratus guarantee MISSING — never inert, so the run never arms and never falls back to the
+    host's identity. The reason names the variable; the sandbox is read all the same (point 2)."""
+    monkeypatch.delenv("EREGION_STRATUS_SUBSCRIPTION", raising=False)
+    sandbox_read: list = []
+
+    def sandbox():
+        sandbox_read.append(1)
+        return []
+    monkeypatch.setattr(orodruin, "READERS",
+                        _readers(stratus=orodruin.read_stratus, sandbox=sandbox))
+    verdict = orodruin.check(for_stratus=True)
+    assert verdict.verdict == orodruin.PASSIVE
+    assert [m["code"] for m in verdict.missing] == ["stratus_subscription_unset"]
+    assert "EREGION_STRATUS_SUBSCRIPTION" in verdict.missing[0]["detail"]
+    assert sandbox_read == [1]
+    _, session = orodruin.arm("r", "annatar", for_stratus=True)
+    assert session is None
+
+
+def test_a_directory_arming_reads_the_real_sandbox_without_the_subscription(monkeypatch, tmp_path):
+    """STG1 (#1980), point 2: a directory arming names no dedicated subscription, yet the real
+    read_sandbox reads its proof — no proof file here, so the directory run stays passive."""
+    monkeypatch.delenv("EREGION_STRATUS_SUBSCRIPTION", raising=False)
+    monkeypatch.setattr(orodruin, "SANDBOX_PROOF", str(tmp_path / "absent-proof"))
+    monkeypatch.setattr(orodruin, "READERS",
+                        _readers(stratus=_never("stratus"), sandbox=orodruin.read_sandbox))
+    verdict = orodruin.check(for_directory=True)
+    assert [m["code"] for m in verdict.missing] == ["stratus_sandbox_unreadable"]
+
+
 # ── identity: inside the bench, and the rights the injectors need ───────────────
 
 # SEC5 (V-29): the effective rights on the group are reads; the writes come from an assignment
