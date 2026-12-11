@@ -5,7 +5,8 @@ card that folds: two cards of one kind kept apart by their caller — a control-
 inverted; the ids of `who` kept as the row writes them; a summary card of several callers naming the first; the
 agent not handing `who` to the store; the address of the call put in the RulePoller's identity of an operation
 (the dedup of these cards: two lines of one operation from two addresses, two cards); M6215: `known` said on
-the lines of one operation that name several callers (a badge on the last line's caller).
+the lines of one operation that name several callers (a badge on the last line's caller); M6216: `at` says a
+word out of schema as a time (CPT1c: « Exceptions »).
 Measured by tests/unit/test_activity_logs.py."""
 DR = "glorfindel/detection_rules.py"
 WHO = "glorfindel/caller_who.py"
@@ -40,6 +41,10 @@ MUTANTS = [
     ("M6215", "`known` said on lines naming several callers: a badge on the last line's caller (WHO1)", WHO,
      "                  \"known\": \"\" if several else known(",
      "                  \"known\": known("),
+    ("M6216", "`at` says a word out of schema as a time: « Exceptions » where the console reckons a date (WHO1)",
+     WHO,
+     "    return text if text[:4].isdigit() else \"\"\n",
+     "    return text\n"),
 ]
 
-TESTS = {f"M{n}": _T for n in range(6208, 6216)}
+TESTS = {f"M{n}": _T for n in range(6208, 6217)}
