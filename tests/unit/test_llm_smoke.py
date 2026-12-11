@@ -564,7 +564,10 @@ def test_the_two_prompts_differ_by_the_routing_key_bullet_only(smoke):
 def test_the_proposal_cases_are_the_catalogs_data_plane_techniques_and_a_missed_detection(smoke):
     from glorfindel.detection_authoring import load_catalog
     cases = smoke.proposal_cases()
-    implemented = {t for t, e in load_catalog().items() if e.get("status") == "implemented"}
+    # V31 (#889): the Stratus entries are implemented now — control plane and directory, read off
+    # the data plane: not proposal cases of the key (the harness keeps the data-plane tables).
+    implemented = {t for t, e in load_catalog().items()
+                   if e.get("status") == "implemented" and e.get("engine") != "stratus"}
     proactive = {c["ttp"] for c in cases if not c.get("failed_query")}
     assert proactive == implemented and len(proactive) >= 5
     reactive = [c for c in cases if c.get("failed_query") and not c.get("grouping")]

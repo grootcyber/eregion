@@ -3,7 +3,10 @@ Orodruin, guarded. Read from the Makefile, like tests/unit/test_makefile_campaig
 ssh, no Azure. Plus the session guard (scripts/orodruin_run.py) refusing a code session.
 """
 import importlib.util
+import os
 import re
+import stat
+import subprocess
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -73,3 +76,90 @@ def test_guard_passes_an_operator_shell(monkeypatch, tmp_path, capsys):
     monkeypatch.setattr(orodruin_run.bs, "REPO", tmp_path)
     assert orodruin_run.main(["--guard-only"]) == 0
     assert capsys.readouterr().err == ""
+
+
+# --- V31 (#889) : le détonateur ne reçoit qu'un fichier filtré d'orodruin.env ----------------
+
+def _make_var(name: str) -> str:
+    """The raw value of ``name = …`` in the Makefile (one line)."""
+    m = re.search(rf"^{re.escape(name)}\s*=\s*(.*)$", MAKEFILE, re.M)
+    assert m, f"{name} missing from the Makefile"
+    return m.group(1)
+
+
+def _expand(value: str) -> str:
+    """Expand the ``$(ORO_DETONATOR_*)`` references recursively, then ``$$`` → ``$`` (the shell)."""
+    for _ in range(10):
+        new = re.sub(r"\$\((ORO_DETONATOR_[A-Z_]+)\)", lambda m: _make_var(m.group(1)), value)
+        if new == value:
+            break
+        value = new
+    assert "$(" not in value, f"unexpanded make reference left: {value}"
+    return value.replace("$$", "$")
+
+
+# Every name an orodruin.env carries (infra/orodruin/orodruin.env.example), plus the dedicated
+# tenant's (TEN2) and a few an operator might add: the filter keeps only what the detonator reads.
+_EXAMPLE = (ROOT / "infra" / "orodruin" / "orodruin.env.example").read_text(encoding="utf-8")
+_ENV_NAMES = sorted({ln.split("=", 1)[0] for ln in _EXAMPLE.splitlines()
+                     if "=" in ln and not ln.lstrip().startswith("#")}
+                    | {"EREGION_STRATUS_DIR_TENANT", "EREGION_STRATUS_DIR_CLIENT_ID",
+                       "EREGION_STRATUS_DIR_CLIENT_SECRET", "ARM_TENANT_ID", "AZURE_CLIENT_ID",
+                       "OPENAI_API_KEY", "EREGION_DISCORD_WEBHOOK", "EREGION_STRATUS_BINARY"})
+_SECRETS = {"ANTHROPIC_API_KEY", "OPENAI_API_KEY", "EREGION_WATCH_KEY", "EREGION_EXERCISE_CHANNEL",
+            "EREGION_WATCH_CHANNEL", "EREGION_DISCORD_WEBHOOK", "AZURE_SUBSCRIPTION_ID"}
+
+
+def _shell_env(tmp_path) -> dict[str, str]:
+    return {"HOME": str(tmp_path), "PATH": os.environ.get("PATH", "/usr/bin:/bin")}
+
+
+def _run_envfile(tmp_path, var: str) -> dict[str, str]:
+    assert "ANTHROPIC_API_KEY" in _ENV_NAMES  # the example still carries the model key
+    (tmp_path / "orodruin.env").write_text(
+        "".join(f"{n}=value-of-{n}\n" for n in _ENV_NAMES) + "# ANTHROPIC_API_KEY=commented\n",
+        encoding="utf-8")
+    script = _expand(_make_var(var)).rstrip()
+    assert script.endswith("&&")
+    subprocess.run(["sh", "-c", script[:-2]], cwd=tmp_path, env=_shell_env(tmp_path), check=True)
+    out = tmp_path / ".eregion-detonator" / "detonator.env"
+    assert stat.S_IMODE(out.stat().st_mode) == 0o600
+    assert stat.S_IMODE(out.parent.stat().st_mode) == 0o700
+    return dict(ln.split("=", 1) for ln in out.read_text(encoding="utf-8").splitlines())
+
+
+def test_detonator_envfile_never_carries_the_model_key(tmp_path):
+    # control plane: the tenant, the dedicated subscription and Stratus's client id, the layout
+    kept = _run_envfile(tmp_path, "ORO_DETONATOR_ENVFILE")
+    assert not _SECRETS & set(kept), f"a secret reaches the detonator: {_SECRETS & set(kept)}"
+    assert set(kept) <= set(_expand(_make_var("ORO_DETONATOR_NAMES")).split("|"))
+    assert {"EREGION_STRATUS_SUBSCRIPTION", "EREGION_STRATUS_CLIENT_ID",
+            "EREGION_TENANT_ID", "EREGION_STRATUS_BINARY"} <= set(kept)
+    assert kept["EREGION_STRATUS_SUBSCRIPTION"] == "value-of-EREGION_STRATUS_SUBSCRIPTION"
+
+
+def test_detonator_dir_envfile_never_carries_the_model_key(tmp_path):
+    kept = _run_envfile(tmp_path, "ORO_DETONATOR_ENVFILE_DIR")
+    assert not _SECRETS & set(kept), f"a secret reaches the detonator: {_SECRETS & set(kept)}"
+    assert set(kept) <= set(_expand(_make_var("ORO_DETONATOR_DIR_NAMES")).split("|"))
+    assert {"EREGION_STRATUS_DIR_TENANT", "EREGION_STRATUS_DIR_CLIENT_ID"} <= set(kept)
+    # a directory run gets neither the bench subscription nor Stratus's control-plane one
+    assert "EREGION_STRATUS_SUBSCRIPTION" not in kept
+
+
+def test_detonator_envfile_stops_on_a_missing_orodruin_env(tmp_path):
+    script = _expand(_make_var("ORO_DETONATOR_ENVFILE")).rstrip()[:-2] + " && echo started"
+    proc = subprocess.run(["sh", "-c", script], cwd=tmp_path, env=_shell_env(tmp_path),
+                          capture_output=True, text=True)
+    assert proc.returncode != 0 and "started" not in proc.stdout
+
+
+def test_detonators_never_get_the_whole_orodruin_env():
+    for var in ("ORO_RUN_DETONATOR", "ORO_RUN_DETONATOR_DIR"):
+        value = _make_var(var)
+        assert "--env-file orodruin.env" not in value, f"{var} hands all of orodruin.env"
+        assert "--env-file $(ORO_DETONATOR_ENV)" in value
+    assert _make_var("ORO_RUN_DETONATOR").startswith("$(ORO_DETONATOR_ENVFILE) ")
+    assert _make_var("ORO_RUN_DETONATOR_DIR").startswith("$(ORO_DETONATOR_ENVFILE_DIR) ")
+    # the derived file lives outside ~/runs, which the other containers mount read-write
+    assert "/runs" not in _expand(_make_var("ORO_DETONATOR_ENV"))

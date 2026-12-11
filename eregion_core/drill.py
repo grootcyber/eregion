@@ -234,6 +234,10 @@ def eligible(experiment) -> str:
         return f"{experiment.id} is not declared non-destructive in the catalogue"
     if experiment.engine not in PUBLIC_ENGINES:
         return f"{experiment.id} runs by {experiment.engine}, not a public library ({', '.join(PUBLIC_ENGINES)})"
+    if experiment.engine == "stratus":
+        # V31 (#889): its phases run only in the sandbox detonator, which the drill does not start
+        # (STG1: the engine refuses a Stratus run without it) — refused here, said, not at the wire.
+        return f"{experiment.id}: a Stratus technique runs only through `make orodruin-stratus`"
     return ""
 
 

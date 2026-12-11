@@ -423,7 +423,7 @@ resource_types:
       - ttp: T1098.001
         name: "Account Manipulation: Additional Cloud Credentials"
         tactic: persistence
-        status: planned
+        status: implemented   # V31 : pas de preuve datée au banc (#281, #857) — pas proven
         engine: stratus
         engine_ref: entra-id.persistence.backdoor-application-sp
         # Entra ID (RID2) : le warmup crée une application + son service principal et lui
@@ -493,16 +493,21 @@ resource_types:
   # Stratus connaît mais que le catalogue n'a pas est refusé (fail-closed). `engine_ref` est
   # l'identifiant Stratus (azure.<tactique>.<nom>), `ttp` l'identifiant ATT&CK. Binaire épinglé
   # (annatar/stratus/PIN), cycle warmup/detonate/revert/cleanup depuis un Orodruin armé, journalisé.
-  # Ces techniques se voient dans le journal d'activité (azure_activity, détection AL1) ; la
-  # remontée réelle au banc est ID1 (#281), d'où `status: planned` (le synthétiseur ne les
-  # matérialise pas encore). `graph_probe` : sonde Graph LECTURE SEULE de l'état initial.
+  # Ces techniques se voient dans le journal d'activité (azure_activity, détection AL1).
+  # Statut (V31, #889, décision du 11/12 : « implemented, proven si preuve ») : `implemented`,
+  # l'adaptateur les joue depuis un Orodruin armé (`make orodruin-stratus`, jamais ailleurs) ;
+  # `proven` seulement avec une preuve datée au banc (run + détection) lue dans #281 ou #857 et
+  # citée ici en commentaire — aucune à ce jour. Une entrée `planned` est refusée avant toute
+  # exécution (annatar/engines/stratus.py::allowed_techniques). Le synthétiseur ne les
+  # matérialise jamais (« not synthesizable »), le drill non plus (eregion_core/drill.py).
+  # `graph_probe` : sonde Graph LECTURE SEULE de l'état initial.
   azure_control_plane:
     techniques:
 
       - ttp: T1651
         name: "Cloud Administration Command (VM Run Command)"
         tactic: execution
-        status: planned
+        status: implemented   # V31 : pas de preuve datée au banc (#281, #857) — pas proven
         engine: stratus
         engine_ref: azure.execution.vm-run-command
         # blue : l'opération Run Command sur une VM apparaît dans le journal d'activité.
@@ -518,7 +523,7 @@ resource_types:
       - ttp: T1133
         name: "External Remote Services (Bastion Shareable Link)"
         tactic: persistence
-        status: planned
+        status: implemented   # V31 : pas de preuve datée au banc (#281, #857) — pas proven
         engine: stratus
         engine_ref: azure.persistence.create-bastion-shareable-link
         log_source: azure_activity
@@ -533,7 +538,7 @@ resource_types:
       - ttp: T1098
         name: "Account Manipulation (Backdoor Managed Identity via Federated Credential)"
         tactic: persistence
-        status: planned
+        status: implemented   # V31 : pas de preuve datée au banc (#281, #857) — pas proven
         engine: stratus
         engine_ref: azure.persistence.backdoor-managed-identity-fic
         # Entra ID : la technique ajoute un federated identity credential (FIC) de porte dérobée.

@@ -102,6 +102,8 @@ READERS = {
     "annatar/campaign/catalog.py": 1,
     "annatar/campaign/synthesizer.py": 1,
     "annatar/campaign/declared.py": 2,
+    # V31 (#889): the Stratus closed list keeps the ready entries, and resolve refuses the rest.
+    "annatar/engines/stratus.py": 2,
 }
 
 

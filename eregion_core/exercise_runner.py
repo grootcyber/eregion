@@ -49,7 +49,8 @@ from eregion_core import exercise_request as xr
 from eregion_core import channel_reader, held, orodruin, runs_layout, watch_gate
 from eregion_core.exercise import exercises_dir
 from eregion_core.exercise_plan import Target, judge, load_catalog, plan
-from eregion_core.inscription import Scope, TagEnrollment, rg_from_id, subscription_from_id
+from eregion_core.inscription import (Scope, TagEnrollment, group_path, rg_from_id,
+                                     subscription_from_id)
 from eregion_core.terminal import literal
 
 # How long a wire waits for its VM's release when Glorfindel isolated it, before it is skipped.
@@ -122,9 +123,11 @@ def _arm_get(path: str, api: str) -> dict:
 
 
 def read_target(resource_id: str) -> tuple[Target, str]:
-    """The VM now: its tags and its group's, and its name as Azure writes it."""
-    sub, rg = subscription_from_id(resource_id), rg_from_id(resource_id)
-    group = _arm_get(f"/subscriptions/{sub}/resourceGroups/{rg}", "2021-04-01")
+    """The VM now: its tags and its group's, and its name as Azure writes it. The group's path is
+    built by ``group_path`` (V31): a subscription or a group name that is not one raises before
+    any read — said unreadable, not enrolled, by the caller."""
+    group = _arm_get(group_path(subscription_from_id(resource_id), rg_from_id(resource_id)),
+                     "2021-04-01")
     vm = _arm_get(resource_id, "2024-07-01")
     return Target(resource_id, group.get("tags") or {}, vm.get("tags") or {}), str(vm.get("name") or "")
 
