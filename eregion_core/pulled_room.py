@@ -13,10 +13,12 @@ Orodruin's word (``pull_orodruin``) are held like the windows (SEC-A1b, #642):
   ``PULLED`` marker, a run report without its mark in ``PULLED_RUNS``, Orodruin's contract or the
   drill's files are never touched.
 
-``KEEP_S`` is 90 days (Jonathan, 11/12): they cover what the coverage reads (eregion_console/
-coverage.py: its evolution looks 12 weeks — 84 days — back) and the proof's window of 30 days
-(the age of a proof past it is said, not hidden); the channel itself drops a blob 9 days after
-its last write (infra/orodruin, ``channel_retention_days``). The ceiling holds the disk; the purge
+``KEEP_S`` is 120 days (Jonathan, 11/12): they cover what the coverage reads. Its evolution
+(eregion_console/coverage.py, ``evolution``) draws 12 weekly points, the oldest 77 days back, and
+each reads the 30 days before it (``WINDOW_DAYS``): 107 days in all. A proof past its 30 days
+stays ``stale``, its age said, until 120 days; past them its runs are purged and its line reads
+``never``. The channel itself drops a blob 9 days after its last write (infra/orodruin,
+``channel_retention_days``). The ceiling holds the disk; the purge
 keeps the ceiling from being reached by the months.
 """
 from __future__ import annotations
@@ -33,7 +35,7 @@ from eregion_core.exercise_channel import (MAX_PULLED_BYTES, MAX_PULLED_FILES, P
                                            safe_part)
 from eregion_core.terminal import literal
 
-KEEP_S = 90 * 24 * 3600
+KEEP_S = 120 * 24 * 3600
 # A purge that failed on a path: said once, not at every pull.
 _unpurged: set[str] = set()
 

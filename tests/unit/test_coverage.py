@@ -576,3 +576,12 @@ def test_the_indicators_leave_a_future_run_out(runs):
     _proven(runs, "r-next-year", "T1486", -365)
     body = console().get("/api/indicators").json()
     assert body["contain"]["detected"] == 0 and body["coverage"]["implemented_detected"] == 0
+
+
+def test_the_channel_s_purge_keeps_what_the_evolution_reads():
+    """SEC-L (#1985): the pulled reports are purged ``KEEP_S`` after they came. The evolution's
+    oldest point, ``EVOLUTION_WEEKS - 1`` weeks back, reads the ``WINDOW_DAYS`` before it (107 days
+    today), all of them kept (Jonathan, 11/12: 120 days). One constant moved past the other fails here."""
+    from eregion_console.indicators import WINDOW_DAYS
+    from eregion_core.pulled_room import KEEP_S
+    assert ((cov.EVOLUTION_WEEKS - 1) * 7 + WINDOW_DAYS) * 86400 < KEEP_S
