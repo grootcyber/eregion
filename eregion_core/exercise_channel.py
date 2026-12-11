@@ -190,7 +190,8 @@ class Budget:
     """What one pull may still read, its listing pages and its blobs together (MAX_PULL_BYTES)."""
 
     def __init__(self, total: int | None = None):
-        self.left = MAX_PULL_BYTES if total is None else total
+        self.total = MAX_PULL_BYTES if total is None else total
+        self.left = self.total
 
     def spend(self, n: int) -> None:
         self.left -= n
@@ -303,7 +304,7 @@ def fetch(get, url: str, headers: dict, *, limit: int = MAX_BLOB_BYTES, params=N
 
     what = what or url.rsplit("/", 1)[-1]
     if budget is not None and budget.left <= 0:
-        raise Spent(f"{what}: this pull has read its {MAX_PULL_BYTES} bytes")
+        raise Spent(f"{what}: this pull has read its {budget.total} bytes")
     if get is None:
         r = requests.get(url, headers=headers, params=params, timeout=15, stream=True)
     else:
@@ -318,7 +319,7 @@ def fetch(get, url: str, headers: dict, *, limit: int = MAX_BLOB_BYTES, params=N
     except TooLarge as e:
         budget.spend(bound)            # what was read at most: the bound is only ever stricter
         if bound < limit:
-            raise Spent(f"{what}: this pull has read its {MAX_PULL_BYTES} bytes") from e
+            raise Spent(f"{what}: this pull has read its {budget.total} bytes") from e
         raise
     budget.spend(len(body))
     return r, body
