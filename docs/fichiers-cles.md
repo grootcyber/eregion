@@ -318,6 +318,9 @@ glorfindel/
                           Handlers en aval déjà prêts (discovery except→None garde cache ; poller
                           except→last_error ; investigate try→[]). /api/state.monitoring_backends porte
                           `reachable`/`last_error` (dérivé du poll status) → la console rougit le DETECT.
+  caller_who.py         → WHO1 : qui a fait l'opération, le champ `who` d'une carte du plan de contrôle (nom, lu
+                          où, oid/app en minuscules, ip, at, status, marques, known) ; affichage seul, jamais dans
+                          la dédup ; la lecture que `_caller_said` partage
   card_target.py        → AL1c : ce qu'une carte du plan de contrôle ou d'identité vise (le NSG et ses VM, la VM
                           d'un disque, la portée d'un rôle, le groupe, l'identité), lu dans la ligne ; Topology : ce
                           qu'Azure en dit (ReadersMixin.control_topology), en cache — jamais une VM sans lien
