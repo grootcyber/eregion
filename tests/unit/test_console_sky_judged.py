@@ -59,7 +59,7 @@ emit(JSON.stringify(out));
 
 @pytest.fixture(scope="module")
 def band() -> dict:
-    fns = js_engine.take(JS, "_isWatchCard", "_watchCards", "_watchNameList", "_watchNames", "_watchBand")
+    fns = js_engine.take(JS, "_isWatchCard", "_watchCards", "_watchNameList", "_watchNames", "_storeRefused", "_watchBand")
     return json.loads(js_engine.run(fns + _BAND))
 
 

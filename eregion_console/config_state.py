@@ -7,7 +7,6 @@ tests/unit/test_file_sizes.py), and a part a test reaches alone stays one it can
 """
 from __future__ import annotations
 
-import json
 
 
 def vm_names(discovered: list[dict], resources: list[dict], escalations: list[dict]) -> set[str]:
@@ -223,7 +222,8 @@ def model_budget(today: str | None = None) -> dict:
         return {"state": "unknown", "why": why, "real": None, "exercise": None, "campaign_limit": None}
     try:
         from glorfindel import model_budget as mb
-        raw = json.loads(mb._default_path().read_text(encoding="utf-8"))
+        from eregion_core import channel_reader
+        raw = channel_reader.read_json(mb._default_path())   # SEC-M: a link, a FIFO or > 1 MiB refused
     except FileNotFoundError:
         return unknown("no count written today — the watch has not called the model yet, or does not run")
     except Exception as exc:

@@ -2465,16 +2465,22 @@ function _watchNameList(cards) {
   return [...new Set(names)].map(n => { const k = names.filter(x => x === n).length; return k > 1 ? `${n} ×${k}` : n; });
 }
 function _watchNames(cards) { return _watchNameList(cards).join(' · '); }
+// SEC-M (V-18): the cards' store refused by its reader (a pipe, a link, past its ceiling) — said on the node, never
+// read as « no card ».
+function _storeRefused() {
+  const why = String(_state?.escalations_unreadable || '');
+  return why ? `<div class="node-watch" id="cards-unreadable" title="The cards' store, refused by its reader"><span>⚠ <b>cards unreadable</b> · ${_attr(why)}</span></div>` : '';
+}
 function _watchBand() {
-  const cards = _watchCards();
-  if (!cards.length) return '';
+  const cards = _watchCards(), refused = _storeRefused();
+  if (!cards.length) return refused;
   const breakers = cards.filter(e => e.escalation_type === 'model_budget_tripped').length;
   const others = cards.filter(e => e.escalation_type !== 'model_budget_tripped');
   const last = cards.map(e => e.last_seen || e.first_seen || '').sort().pop();
   const what = [breakers ? `MODEL BREAKER ×${Number(breakers)}` : '',
                 others.length ? `the watch: ${_watchNames(others)}` : ''].filter(Boolean).join(' · ');
   // A button: a key opens it too (the page's dispatch reads no key).
-  return `<button type="button" class="node-watch" ${_on('click', 'openWatchCards')} title="Cards about the watch itself: open them">
+  return refused + `<button type="button" class="node-watch" ${_on('click', 'openWatchCards')} title="Cards about the watch itself: open them">
       <span>${breakers ? '⚡' : '⚠'} <b>${_attr(what)}</b>${last ? ` · last ${_attr(Console.hms(last))} UTC` : ''}</span>
       <span class="node-watch-lnk">details ▸</span></button>`;
 }

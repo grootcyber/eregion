@@ -360,7 +360,7 @@ def settle(cards=None, root=None) -> int:
         if card_id in photo:
             return True
         if now is None:                  # read after the listing: every request listed was on a card then
-            now = _ids(escalations.pending())
+            now = _ids(escalations.pending(strict=True))   # SEC-M r3: a store refused withdraws nothing
         return card_id in now
     try:
         return iq.withdraw_cards(SERVICE, keep, root)

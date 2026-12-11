@@ -601,6 +601,24 @@ def test_a_card_born_after_the_photo_keeps_its_request(runs):
     assert idr.settle(escalations.pending(), runs) == 1 and iq.waiting("console", runs) == []
 
 
+def test_a_store_refused_withdraws_no_request_nor_its_approval(runs):
+    """SEC-M r3, M6245: the cards' store refused (a pipe in its place, or past its ceiling) reads « no card » to an
+    ordinary reader. ``settle`` reads it strict: it cannot say a card no longer waits, so it withdraws nothing — no
+    request, no operator's approval beside one —, by the page's state as by the loop's ``settle(None)``."""
+    import os
+    import eregion_console.identity_requests as idr
+    from glorfindel import escalations
+    (a, pa), (b, pb) = _card(), _card()
+    ra, rb = _ask(a, pa)["request"], _ask(b, pb)["request"]
+    approval = iq.request_dir("console", runs) / f"{ra}.operator.json"
+    approval.write_text("{}")
+    os.replace(escalations._STORE, escalations._STORE.with_name("held.jsonl"))
+    os.mkfifo(escalations._STORE)
+    assert "named pipe" in console().get("/api/state").json()["escalations_unreadable"]
+    assert idr.settle(None, runs) == 0
+    assert sorted(iq.waiting("console", runs)) == sorted([ra, rb]) and approval.exists()
+
+
 def test_withdraw_cards_goes_on_past_a_request_that_does_not_go(runs, monkeypatch, caplog):
     """r1, finding 4: ``withdraw_cards`` never raises — a request that does not go is logged and the next ones
     still go; a ``keep`` that cannot read the cards withdraws nothing more, logged."""

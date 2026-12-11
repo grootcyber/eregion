@@ -369,8 +369,11 @@ class PostureChecker:
                 status = entry.get("status")
                 esc_id = entry.get("escalation_id", "")
                 if status == "pending":
-                    if esc_id and _escalation_pending(esc_id):
-                        return  # already pending — dedup, don't duplicate
+                    try:
+                        if esc_id and _escalation_pending(esc_id):
+                            return  # already pending — dedup, don't duplicate
+                    except escalations.StoreUnreadable:
+                        return  # SEC-M r3: a store refused proves no ack — nothing written, asked again next pass
                     # The escalation left pending() while the gap is STILL present:
                     # the operator acked it. Respect that — record the ack in posture
                     # state and stop re-raising. Re-escalating an acked-but-real gap
@@ -451,5 +454,6 @@ def _rg(resource_id: str) -> str:
 
 
 def _escalation_pending(escalation_id: str) -> bool:
+    """The card still waits — strict (SEC-M r3): a store refused raises StoreUnreadable, never « acked »."""
     from glorfindel import escalations
-    return any(e.get("id") == escalation_id for e in escalations.pending())
+    return any(e.get("id") == escalation_id for e in escalations.pending(strict=True))

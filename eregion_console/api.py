@@ -707,6 +707,11 @@ def _with_watch_titles(cards: list[dict]) -> list[dict]:
 
 @app.get("/api/state")
 async def state() -> dict:
+    """Every file it reads, read off the event loop (SEC-M, V-18): a slow or refused file never stalls the page."""
+    return await asyncio.to_thread(_state_now)
+
+
+def _state_now() -> dict:
     from glorfindel import escalations as esc_module
     from glorfindel.actions import active_blocks, active_isolations
     from glorfindel.response.same_address import same_address_said   # R-A08 kept in the state (ISO28)
@@ -808,8 +813,7 @@ async def state() -> dict:
     from eregion_console import config_state
     autonomy_modes, autonomy_holds, autonomy_default, _acfg = config_state.autonomy(
         discovered, resources, pending_escalations)
-    exclusions = await asyncio.to_thread(config_state.exclusions, _acfg, discovered, resources,
-                                         pending_escalations, _base_rules_path())
+    exclusions = config_state.exclusions(_acfg, discovered, resources, pending_escalations, _base_rules_path())
 
     # Autonomy capability matrix — what runs alone vs is always gated (UI popover).
     # Constants are stable per Glorfindel; import from actions (single source).
@@ -837,8 +841,9 @@ async def state() -> dict:
 
     return {
         "resources": resources,
-        "escalations": await asyncio.to_thread(identity_requests.state,   # IR1ce: and the identity queue
+        "escalations": identity_requests.state(       # IR1ce: and the identity queue
             _with_watch_titles(dossier_view.with_dossiers(pending_escalations, isolations, docs=dossiers)), _RUNS),
+        "escalations_unreadable": esc_module.unreadable(),     # SEC-M: a store refused never reads as « no card »
         "handled": handled,
         "restores": _active_restores(),
         "restore_failures": _restore_failures(),
@@ -850,11 +855,11 @@ async def state() -> dict:
         "autonomy_default": autonomy_default,
         "priority_levels": config_state.levels(_acfg, discovered, resources, pending_escalations),   # CRT1 (#1215)
         "exclusions": exclusions,       # CFG2 (#1128): each VM exceptions[] takes — greyed, never gone silent
-        "gate": await asyncio.to_thread(config_state.gate),    # PRT3: what the accepted exceptions set aside, counted
+        "gate": config_state.gate(),    # PRT3: what the accepted exceptions set aside, counted
         "read_only": _read_only(), "breaker": config_state.breaker(), "model_budget": config_state.model_budget(),   # DJA1, GRD1
         # FS1c: the queue on (its default), whether the watch takes the console's gestures now
         # (its signed status) — the page greys its write buttons by it, and says why.
-        "queue": await asyncio.to_thread(_queue_state),
+        "queue": _queue_state(),
         "capability": capability,
         "now": now.isoformat(),
     }
@@ -948,15 +953,19 @@ async def watch_status() -> dict:
     """Heartbeat-based: watch writes ~/.glorfindel/watch_heartbeat every ~60s. With it, the model breaker's open
     cards (MBV1), whatever the heartbeat says; and the fields the watch writes (watch_fields.py: LOGF1, SUBN1)."""
     from eregion_console.watch_fields import watch_fields
-    return {**_heartbeat(), "model_breaker": await asyncio.to_thread(_model_breakers)} | await asyncio.to_thread(watch_fields)
+    return {**await asyncio.to_thread(_heartbeat), "model_breaker": await asyncio.to_thread(_model_breakers)} \
+        | await asyncio.to_thread(watch_fields)
 
 
 def _heartbeat() -> dict:
+    """SEC-M: read as the injectors' gate reads it — bounded (BEAT_BYTES), never through a link nor on a pipe."""
+    from eregion_core.channel_reader import read_text
+    from eregion_core.watch_gate import BEAT_BYTES
     hb = Path.home() / ".glorfindel" / "watch_heartbeat"
     if not hb.exists():
         return {"status": "stopped"}
     try:
-        ts = datetime.fromisoformat(hb.read_text().strip())
+        ts = datetime.fromisoformat(read_text(hb, BEAT_BYTES).strip())
         age_s = (datetime.now(timezone.utc) - ts).total_seconds()
         if age_s < 90:
             return {
@@ -965,8 +974,8 @@ def _heartbeat() -> dict:
                 "age_s": int(age_s),
             }
         return {"status": "stale", "age_s": int(age_s)}
-    except Exception:
-        return {"status": "unknown"}
+    except Exception as exc:        # SEC-M: a heartbeat refused (a pipe, a link, too large) said, never a stall
+        return {"status": "unknown", "why": f"{type(exc).__name__}: {exc}"[:200]}
 
 
 def _mask(value: str) -> str:
@@ -976,6 +985,12 @@ def _mask(value: str) -> str:
 
 @app.get("/api/config")
 async def config() -> dict:
+    """SEC-M r2: read off the event loop — the configuration, the rules, their poll status and the counters the watch
+    writes (~/.glorfindel): one slow file, or a pipe, never holds the console's other routes."""
+    return await asyncio.to_thread(_config_now)
+
+
+def _config_now() -> dict:
     import os
 
     subscription = os.environ.get("AZURE_SUBSCRIPTION_ID", "")
@@ -1465,7 +1480,7 @@ async def queue_request(request_id: str) -> dict:
 async def action_release(vm_name: str, door: str = "") -> dict:
     """Release isolation only — use after restore when the VM is clean. LEV5 (Codex 9): a door that reads open
     or unreadable is never lifted in one click — the lift carries the state the server said (``door``)."""
-    resource_id = _find_resource_id(vm_name)
+    resource_id = await _resource_of(vm_name)
     if not resource_id:
         return {"error": f"No active isolation found for {vm_name}"}
     if why := await asyncio.to_thread(lift_view.door_refusal, resource_id, lift_view.door_asked(door)):
@@ -1479,7 +1494,7 @@ async def action_release(vm_name: str, door: str = "") -> dict:
 @_one_slot
 async def action_hold_lift(vm_name: str) -> dict:
     """LEV3 (Q12): « Keep in quarantine » — the lift after a restore held; a guard only."""
-    resource_id = _find_resource_id(vm_name)
+    resource_id = await _resource_of(vm_name)
     if not resource_id:
         return {"error": f"No active isolation found for {vm_name}"}
     if not _queue_on():
@@ -1491,7 +1506,7 @@ async def action_hold_lift(vm_name: str) -> dict:
 @_one_slot
 async def action_clear_lift_hold(vm_name: str, confirm: str = "") -> dict:
     """LEV3 (Q15): « Release hold » — a human's gesture, the VM's name typed (``confirm``), traced."""
-    resource_id = _find_resource_id(vm_name)
+    resource_id = await _resource_of(vm_name)
     if not resource_id:
         return {"error": f"No active isolation found for {vm_name}"}
     if confirm != resource_id.rstrip("/").rsplit("/", 1)[-1]:
@@ -1505,7 +1520,7 @@ async def action_clear_lift_hold(vm_name: str, confirm: str = "") -> dict:
 @_one_slot
 async def action_revert(vm_name: str, door: str = "") -> dict:
     """Full reset — release isolation + unblock all IPs; a lift, the door's gate first (LEV5, Codex 9)."""
-    resource_id = _find_resource_id(vm_name)
+    resource_id = await _resource_of(vm_name)
     if not resource_id:
         return {"error": f"No active actions found for {vm_name}"}
     if why := await asyncio.to_thread(lift_view.door_refusal, resource_id, lift_view.door_asked(door)):
@@ -1528,7 +1543,7 @@ async def get_job_status(vm_name: str, refresh: bool = False) -> dict:
     """Return the active job for a VM. Pass ?refresh=true to poll Azure for status — shown, never written:
     the console mounts ~/.glorfindel read-only (FS1i, #1770), the job's file is the watch's and the CLI's."""
     from glorfindel.jobs import get_job, refresh_job
-    job = get_job(vm_name)
+    job = await asyncio.to_thread(get_job, vm_name)       # SEC-M r2: the job's file read off the loop
     if not job:
         return {}
     if refresh and job.get("status") == "InProgress":
@@ -1634,14 +1649,14 @@ async def action_approve(esc_id: str, ip: str = "", scope: str = "vm") -> dict:
     any-rule on the subnet NSG → blocks the IP for every VM on the subnet).
     """
     from glorfindel import escalations as _esc
-    esc = next((e for e in _esc.pending() if e["id"] == esc_id), None)
+    esc = next((e for e in await asyncio.to_thread(_esc.pending) if e["id"] == esc_id), None)   # SEC-M: off the loop
     if not esc:
         return {"error": f"Escalation {esc_id} not found or already resolved"}
 
     action = esc.get("action", "")
     resource_id = esc.get("resource_id", "")
     vm_name = resource_id.split("/")[-1]
-    refusal = _approval_refusal(esc, vm_name)
+    refusal = await asyncio.to_thread(_approval_refusal, esc, vm_name)   # SEC-M r3: its card, its restore
     if refusal:
         return {"error": refusal}
     if action == "block_suspicious_ip" and ip:
@@ -1692,7 +1707,7 @@ def _vm_block(vm_name: str, ip: str) -> tuple[dict | None, str]:
     ip = (ip or "").strip()
     if not ip:
         return None, f"Which IP? A block of {vm_name} is acted on by its IP, never guessed."
-    resource_id = _find_resource_id(vm_name)
+    resource_id = _find_resource_id(vm_name)          # in the route's thread (SEC-M r2)
     if not resource_id:
         return None, f"No active block found for {vm_name}"
     want = resource_id.rstrip("/").lower()
@@ -1746,7 +1761,7 @@ async def action_block_promote(vm_name: str, ip: str = "") -> dict:
     Operator decision, never autonomous. The outcome says what the subnet rule leaves out
     (`said`, `whole`): a partial promotion is never told as the whole subnet (CON-K).
     """
-    block, why = _vm_block(vm_name, ip)
+    block, why = await asyncio.to_thread(_vm_block, vm_name, ip)      # SEC-M r2: off the loop
     if not block:
         return {"error": why}
     if block.get("scoped", True) is False:
@@ -1763,7 +1778,7 @@ async def action_unblock(vm_name: str, ip: str = "") -> dict:
     """Unblock ONE IP of this VM (CON-K): the VM's other blocks and its isolation stay. A request of
     the queue (FS1e): the watch runs its unblock; one that finds no rule is said ``not_found``
     (``_queue_answer``), never « unblocked »."""
-    block, why = _vm_block(vm_name, ip)
+    block, why = await asyncio.to_thread(_vm_block, vm_name, ip)      # SEC-M r2: off the loop
     if not block:
         return {"error": why}
     if not _queue_on():
@@ -1780,7 +1795,7 @@ async def action_snapshot(vm_name: str) -> dict:
     Its receipt answers ``job_id``, Glorfindel's own record (``snapshot-<vm>-<ts>``), and ``vault_job``,
     the vault's job, ``rsv:<vault>/<group>/<name>``, when Azure gave one, else '' (SNP1) — the bench
     follows it (scripts/bench_snapshot.py)."""
-    resource_id = _find_resource_id(vm_name)
+    resource_id = await _resource_of(vm_name)
     if not resource_id:
         return {"error": f"Resource ID not found for {vm_name}"}
 
@@ -1831,22 +1846,22 @@ async def restore_plan_view(vm_name: str, escalation: str = "", before: str = ""
     recovery points from before the moment given (`before`, else that one)."""
     from glorfindel import escalations as _esc
     from glorfindel import restore_plan
-    refusal, resource_id = _restore_refusal(escalation, vm_name)
+    refusal, resource_id = await asyncio.to_thread(_restore_refusal, escalation, vm_name)   # SEC-M r2
     if refusal:
         return {"error": refusal}
-    esc = next((e for e in _esc.pending() if e.get("id") == escalation), None)
-    proposed = restore_plan.proposed_moment(resource_id, esc)
+    esc = next((e for e in await asyncio.to_thread(_esc.pending) if e.get("id") == escalation), None)   # SEC-M
+    proposed = await asyncio.to_thread(restore_plan.proposed_moment, resource_id, esc)      # SEC-M r2: runs/ read
     try:
         moment = restore_plan.parse_moment(before) if before else proposed["before"]
     except ValueError as exc:
         return {**proposed, "resource_id": resource_id, "error": str(exc)}
     from eregion_console import restore_requests       # TOT1: the queue on, the name and the code are asked
     out = {**proposed, "resource_id": resource_id, "moment": moment, "points": [], "points_error": "",
-           "warning": restore_plan.moment_warning(resource_id, moment) if moment else "",
+           "warning": await asyncio.to_thread(restore_plan.moment_warning, resource_id, moment) if moment else "",
            "code_asked": restore_requests.on()}
     if out["code_asked"]:        # TOT1d: the executor's bounds said beside the field — it judges, not the page
         from glorfindel import restore_window
-        out["bounds"] = restore_window.said(esc or {"resource_id": resource_id})
+        out["bounds"] = await asyncio.to_thread(restore_window.said, esc or {"resource_id": resource_id})  # SEC-M r3
     if not moment:
         return out
     try:
@@ -1863,7 +1878,7 @@ async def action_restore(vm_name: str, body: dict) -> dict:
     for the restore executor, with the VM's name and the one-time code typed (`vm`, `code`, TOT1). The
     moment is asked (SEC4c): without it, refused — never the newest point."""
     esc_id = str(body.get("escalation") or "")
-    refusal, resource_id = _restore_refusal(esc_id, vm_name)
+    refusal, resource_id = await asyncio.to_thread(_restore_refusal, esc_id, vm_name)   # SEC-M r2
     if refusal:
         return {"error": refusal}
     from glorfindel import restore_plan
@@ -1877,9 +1892,9 @@ async def action_restore(vm_name: str, body: dict) -> dict:
                               by={"via": "console-token", "session": _SESSION_TAG.get()}, started=_restore_start,
                               typed_vm=body.get("vm"), code=body.get("code"))      # TOT1: checked by the executor
     from eregion_core.restore_queue import cli_refusal
-    if refusal := cli_refusal("console"):     # FS1i: the CLI's restore writes ~/.glorfindel, read-only here
+    if refusal := await asyncio.to_thread(cli_refusal, "console"):     # FS1i: the CLI's restore writes ~/.glorfindel
         return {"error": refusal}
-    _restore_start(vm_name, resource_id)
+    await asyncio.to_thread(_restore_start, vm_name, resource_id)       # SEC-M r3: its file read off the loop
     asyncio.create_task(_bg_restore(resource_id, vm_name, before, esc_id))
     return {"status": "started", "resource_id": resource_id, "before": before}
 
@@ -1913,7 +1928,7 @@ async def observation_report(since: str = "7d") -> dict:
         start = _since_start(since)
     except ValueError as exc:
         return {"error": str(exc)}
-    return esc_module.observation_report(start)
+    return await asyncio.to_thread(esc_module.observation_report, start)    # SEC-M: the store read off the loop
 
 
 @app.get("/api/to-judge")
@@ -1926,7 +1941,7 @@ async def to_judge(since: str = "7d") -> dict:
     except ValueError as exc:
         return {"error": str(exc)}
     from eregion_console.dossier_view import with_dossiers
-    return {"cards": _with_watch_titles(with_dossiers(esc_module.to_judge(start)))}
+    return {"cards": await asyncio.to_thread(lambda: _with_watch_titles(with_dossiers(esc_module.to_judge(start))))}
 
 
 @app.get("/api/audit/{vm_name}")
@@ -1935,7 +1950,7 @@ async def audit_resource(vm_name: str) -> dict:
     from glorfindel import audit as _audit
     from glorfindel.actions import AzureConnector
 
-    resource_id = _resolve_vm(vm_name)
+    resource_id = await asyncio.to_thread(_resolve_vm, vm_name)     # SEC-M r2: off the loop
     if not resource_id:
         return {"error": f"resource_id not found for {vm_name}"}
 
@@ -1983,7 +1998,7 @@ async def audit_all() -> dict:
 
     # VM targets: fresh read from disk (watch service may have updated the file)
     from glorfindel.discovery import AssetRegistry
-    discovered = AssetRegistry().all()
+    discovered = await asyncio.to_thread(lambda: AssetRegistry().all())      # SEC-M r2: off the loop
     targets = [(a.resource_id, a.name) for a in discovered if a.resource_id]
     if not targets:
         # Legacy fallback: rules with inline resource_id
@@ -2093,7 +2108,7 @@ def _vm_actions(vm_name: str, limit: int) -> dict:
                 full_clean = _re.sub(r'\*(.*?)\*', r'\1', full_clean).strip()
                 actions.append({
                     "action": action,
-                    "reasoning": _extract_conclusion(full),
+                    "reasoning": reasoning_text.extract_conclusion(full),
                     "full_reasoning": full_clean[:2000],
                     "confidence": d.get("confidence"),
                     "timestamp": d.get("timestamp", ""),
@@ -2116,7 +2131,7 @@ async def discovered_assets() -> dict:
     """Return assets discovered from monitoring backends."""
     try:
         from glorfindel.discovery import AssetRegistry
-        return {"assets": AssetRegistry().to_dicts()}
+        return {"assets": await asyncio.to_thread(lambda: AssetRegistry().to_dicts())}     # SEC-M r2
     except Exception:
         return {"assets": []}
 
@@ -2124,7 +2139,13 @@ async def discovered_assets() -> dict:
 @app.get("/api/pending/rules")
 async def pending_rules() -> dict:
     from glorfindel.proposed_rules import pending
-    return {"proposals": pending()}
+    return {"proposals": await asyncio.to_thread(pending)}         # SEC-M r2: off the loop
+
+
+def _read_doc(path: Path):
+    """SEC-M: a state file of the console's, read bounded (DOC_BYTES), never through a link nor on a pipe."""
+    from eregion_core import channel_reader
+    return channel_reader.read_json(path, channel_reader.DOC_BYTES)
 
 
 # FS1i (#1770): the console's own files in its own directory of runs/ — it mounts ~/.glorfindel read-only.
@@ -2142,7 +2163,7 @@ def _restore_tracking_update(mutate) -> None:
         data: dict = {}
         try:
             if _RESTORE_TRACKING.exists():
-                data = _json.loads(_RESTORE_TRACKING.read_text())
+                data = _read_doc(_RESTORE_TRACKING)
         except Exception:
             pass
         if not isinstance(data, dict):
@@ -2171,11 +2192,10 @@ def _restore_done(vm_name: str) -> None:
 
 
 def _active_restores() -> list[dict]:
-    import json as _json
     try:
         if not _RESTORE_TRACKING.exists():
             return []
-        data = _json.loads(_RESTORE_TRACKING.read_text())
+        data = _read_doc(_RESTORE_TRACKING)
         now = datetime.now(timezone.utc)
         result = []
         for vm_name, info in data.items():
@@ -2202,9 +2222,8 @@ _RESTORE_FAILURES = Path("runs") / "console" / "state" / "restore_failures.json"
 
 def _restore_failures() -> dict[str, dict]:
     """escalation id → {"vm_name", "error", "at"}."""
-    import json as _json
     try:
-        data = _json.loads(_RESTORE_FAILURES.read_text())
+        data = _read_doc(_RESTORE_FAILURES)
         return data if isinstance(data, dict) else {}
     except (OSError, ValueError):
         return {}
@@ -2228,7 +2247,10 @@ def _note_restore_failure(esc_id: str, vm_name: str, error: str | None) -> None:
         else:
             data[esc_id] = {"vm_name": vm_name, "error": error[-3000:],
                             "at": datetime.now(timezone.utc).isoformat()}
-        pending = {e.get("id") for e in _esc.pending()}
+        try:
+            pending = {e.get("id") for e in _esc.pending(strict=True)}
+        except _esc.StoreUnreadable:        # SEC-M r3: a store refused proves no card gone, purges nothing
+            pending = set(data)
         kept = sorted(((k, v) for k, v in data.items() if k in pending),
                       key=lambda kv: str(kv[1].get("at") or ""))[-_RESTORE_FAILURES_KEPT:]
         _atomic_write_text(_RESTORE_FAILURES, _json.dumps(dict(kept)))
@@ -2248,11 +2270,11 @@ async def _bg_restore(resource_id: str, vm_name: str = "", before: str = "", esc
         error = f"{type(exc).__name__}: {str(exc)[:400]}"
     if esc_id:
         try:
-            _note_restore_failure(esc_id, vm_name, error)
+            await asyncio.to_thread(_note_restore_failure, esc_id, vm_name, error)   # SEC-M r3: off the loop
         except Exception:
             pass
     if vm_name:
-        _restore_done(vm_name)
+        await asyncio.to_thread(_restore_done, vm_name)
 
 
 def _base_rules_path() -> Path | None:
@@ -2263,6 +2285,12 @@ def _base_rules_path() -> Path | None:
     from glorfindel.cli import _find_rules_file
     found = _find_rules_file()
     return Path(found) if found else None
+
+
+async def _resource_of(vm_name: str) -> str | None:
+    """SEC-M r2: `_find_resource_id` off the console's loop — it reads the isolations, the blocks, the cards and the
+    discovery (a pipe in their place, or a slow disk, held every route of the console at the first click)."""
+    return await asyncio.to_thread(_find_resource_id, vm_name)
 
 
 def _find_resource_id(vm_name: str) -> str | None:
@@ -2306,32 +2334,6 @@ def _find_resource_id(vm_name: str) -> str | None:
     return next(iter(found.values()), None)
 
 
-def _extract_conclusion(text: str, max_chars: int = 120) -> str:
-    """Extract the conclusion from a step-by-step LLM reasoning.
-
-    The reasoning is typically structured as:
-        Étape 1 – ... (preamble)
-        Étape 2 – ... (analysis)
-        Étape N – ... (conclusion / action decision)
-
-    We take the LAST step chunk since it contains the decision rationale,
-    not the first which is always the preamble.
-    """
-    import re
-    clean = re.sub(r'\*\*(.*?)\*\*', r'\1', text)
-    clean = re.sub(r'\*(.*?)\*', r'\1', clean)
-    # Split on step markers (Étape N / Step N) — any variant
-    parts = re.split(r'(?i)(?:étape|step)\s+\d+\s*[–\-:]', clean)
-    # Take the last non-trivial chunk (usually the conclusion)
-    chunk = next(
-        (p.strip() for p in reversed(parts) if len(p.strip()) > 20),
-        clean,
-    )
-    # First sentence of that chunk
-    sentence = re.split(r'[.!?]\s+', chunk)[0] or chunk
-    return sentence.strip()[:max_chars]
-
-
 def _bin() -> str:
     c = Path(sys.executable).parent / "glorfindel"
     return str(c) if c.exists() else "glorfindel"
@@ -2340,7 +2342,7 @@ def _bin() -> str:
 # SEC15: runs/ is read as the watch reads it — eregion_console/runs_reader.py, the one reader of
 # the console: a regular file only, never through a link, never blocking, a bounded read, a
 # refusal said once.
-from eregion_console import runs_reader  # noqa: E402
+from eregion_console import reasoning_text, runs_reader  # noqa: E402
 _say_refused = runs_reader.say_refused
 _tail = runs_reader.tail
 
@@ -2791,7 +2793,7 @@ async def campaign(cid: str) -> dict:
     # files, and the cards of this host (an isolation that did not hold) — said, never raised.
     try:
         contained = (await asyncio.to_thread(
-            containment.load, cdir, None, cards=esc_module.all_escalations())).as_dict()
+            lambda: containment.load(cdir, None, cards=esc_module.all_escalations()))).as_dict()   # SEC-M
     except Exception as exc:
         contained = {"error": f"response not computed: {type(exc).__name__}: {str(exc)[:160]}"}
     report = await asyncio.to_thread(runs_reader.read_text, runs_layout.campaign_output(cdir) / "report.md",
@@ -3233,7 +3235,7 @@ async def _judged(pairs: list[tuple[str, str]]) -> dict:
     vms, targets_error = await asyncio.to_thread(_bench_vms)
     gate = await asyncio.to_thread(_watch_refusal)
     return board.plan_view(pairs, catalog=catalog_, vms=vms, state=st, rules=rules, watch_refusal=gate,
-                           bench=_bench(), fault_targets=_fault_targets(catalog_),
+                           bench=_bench(), fault_targets=await asyncio.to_thread(_fault_targets, catalog_),
                            threshold=min(confidence_threshold(), 1.0), targets_error=targets_error,
                            orodruin=await asyncio.to_thread(_orodruin_contract))
 

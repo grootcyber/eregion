@@ -1337,6 +1337,23 @@ texte ; redite après un redémarrage. Avant, une seule ligne faisait échouer l
 (le reçu d'une action faite disait `failed`) et `/api/state`. La réparer à la main : la retirer du
 fichier, la watch arrêtée.
 
+**Le magasin lu borné (SEC-M, #1990).** `escalations.jsonl` se lit par le lecteur de `runs/`
+(`eregion_core/channel_reader.py`) : un fichier ordinaire, jamais à travers un lien, sans attendre un
+tube, au plus `CARDS_BYTES` (64 Mio). Refusé, aucun lecteur n'y lit de carte (`pending`,
+`all_escalations` rendent vide, `card_of` dit la raison du refus), le refus est dit une fois au journal et la console le
+montre (`escalations_unreadable`, « cards unreadable » sur le nœud de Glorfindel) ; le balayage des
+orphelines et le dossier le lisent « pas en entier », jamais « aucune carte ». Un tube ou un lien à sa
+place ne tenait aucune carte : la prochaine carte le remplace (`os.replace`), jamais écrite à travers. Un
+fichier ordinaire trop gros n'est jamais réécrit d'une lecture qui ne l'a pas vu entier : l'écrivain
+lève `StoreUnreadable`, le fichier attend un humain (le geste : `docs/fichiers-cles.md`, « Le magasin au
+plafond »). Les gardes, elles, échouent fermées (SEC-M r2) : elles lisent en strict
+(`pending(strict=True)` lève `StoreUnreadable`). La porte d'une levée se lit alors « unreadable », jamais
+« not read » ; le témoin du disjoncteur reste tenu, jamais remis à neuf ; le premier démarrage du registre
+des cartes de la watch n'adopte rien et n'écrit pas le registre avant d'avoir adopté (à sa prochaine carte,
+le magasin relu). Depuis SEC-M r3, la posture lit aussi en strict : un magasin refusé ne fait jamais noter
+`acknowledged` un écart dont la carte attend (rien d'écrit, redemandé au passage suivant). Les plafonds des
+autres lecteurs, et les autres lecteurs stricts : `docs/fichiers-cles.md`, « Les lecteurs bornés ».
+
 **Le titre d'une carte de détection cloud, déclaré par sa règle (RTT1a, #1174, 25/11)** (`glorfindel/rule_title.py`). Une carte `identity_change` ou `control_plane_change` s'intitulait par son type seul : « Entra ID identity change » pour une simple connexion, « Control-plane change » pour une commande Run Command ou l'export d'un disque. La règle dit maintenant ce qu'elle détecte, en anglais, dans un champ `title:` ; les onze règles livrées des deux familles en portent un :
 
 | Règle | Titre |
