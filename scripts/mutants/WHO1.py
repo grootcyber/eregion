@@ -4,7 +4,8 @@ card that folds: two cards of one kind kept apart by their caller — a control-
 `known` compared without lower case (an operator named in capitals not known); `operator` and `glorfindel`
 inverted; the ids of `who` kept as the row writes them; a summary card of several callers naming the first; the
 agent not handing `who` to the store; the address of the call put in the RulePoller's identity of an operation
-(the dedup of these cards: two lines of one operation from two addresses, two cards).
+(the dedup of these cards: two lines of one operation from two addresses, two cards); M6215: `known` said on
+the lines of one operation that name several callers (a badge on the last line's caller).
 Measured by tests/unit/test_activity_logs.py."""
 DR = "glorfindel/detection_rules.py"
 WHO = "glorfindel/caller_who.py"
@@ -36,6 +37,9 @@ MUTANTS = [
      "                                for k in (\"CorrelationId\", \"OperationNameValue\", \"_ResourceId\"))\n",
      "                                for k in (\"CorrelationId\", \"OperationNameValue\", \"_ResourceId\",\n"
      "                                          \"CallerIpAddress\"))\n"),
+    ("M6215", "`known` said on lines naming several callers: a badge on the last line's caller (WHO1)", WHO,
+     "                  \"known\": \"\" if several else known(",
+     "                  \"known\": known("),
 ]
 
-TESTS = {f"M{n}": _T for n in range(6208, 6215)}
+TESTS = {f"M{n}": _T for n in range(6208, 6216)}

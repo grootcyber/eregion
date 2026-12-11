@@ -1056,6 +1056,22 @@ def test_who_marks_are_those_the_decision_computes(who_env):
     assert d["held_by"] == "control_plane_incomplete" and d["who"]["marks"] == ["incomplete"]
 
 
+def test_a_card_of_several_callers_knows_none_of_them_its_name_and_ids_kept(who_env):
+    """Lines of one operation naming several callers (AL1d, a CorrelationId the client chooses): the one
+    named is the last line's, perhaps not the one that succeeded — `known` empty, never a badge on it."""
+    who_env.setenv("EREGION_OPERATOR_OBJECT_ID", OPERATOR_OID)
+    who_env.setenv("GLORFINDEL_OWN_CALLERS", OTHER_APP)
+    assert _who_of(CallerObjectId=OPERATOR_OID)["known"] == "operator"
+    who = _who_of(CallerObjectId=OPERATOR_OID.upper(), Callers=2)
+    assert who["known"] == "" and who["marks"] == ["several_callers"]
+    assert (who["name"], who["read_in"], who["oid"]) == (OUTSIDER, "caller", OPERATOR_OID)
+    assert _who_of(CallerAppId=OTHER_APP)["known"] == "glorfindel"
+    who = _who_of(CallerAppId=OTHER_APP, Callers=3)
+    assert who["known"] == "" and who["app"] == OTHER_APP
+    # One caller named (`Callers` 1): known as before.
+    assert _who_of(CallerObjectId=OPERATOR_OID, Callers=1)["known"] == "operator"
+
+
 def _summary_who(*rows):
     from glorfindel.agent import _control_plane_decision
     summary = dr._control_plane_summary(activity.prepare_rows(list(rows), {OWN_APP}))

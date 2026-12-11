@@ -19,7 +19,9 @@ card's field `who`, written by the watch for the console (JUG8), which never rea
 `GlorfindelIdentity`: its configured ids, its token's, its services' principals) or when one of the
 caller's ids is one of Glorfindel's configured ids or its services' principals; else "operator" when the
 object id is one of EREGION_OPERATOR_OBJECT_ID's (eregion_core/never_target.py); else "". Compared in
-lower case. Glorfindel's reading first: the graver one wins, should an id be in both lists.
+lower case. Glorfindel's reading first: the graver one wins, should an id be in both lists. Lines that
+name several callers (`several_callers`): "" — the caller named is the last line's, perhaps not the one
+that succeeded; its name and ids are kept, no badge on them.
 
 Display only: no mode, no guard, no action reads it; never part of a dedup (the RulePoller's identity of
 an operation, the store's); nothing of it reaches the model. A card written before WHO1 has no `who`.
@@ -128,11 +130,13 @@ def of_card(norm: dict, row: dict, *, several: bool, incomplete: bool) -> dict:
         fields = _of_operations(omitted, norm, marks)
     else:
         caller = read(norm, row)
+        # Lines naming several callers (AL1d, a CorrelationId the client chooses): the one named is the
+        # last line's, perhaps not the one that succeeded — no badge on it, its name and ids kept.
         fields = {**_identity(caller),
                   "ip": str(norm.get("caller_ip") or row.get("CallerIpAddress") or "").strip(),
                   "at": _at(row.get("TimeGenerated")),
                   "status": str(row.get("ActivityStatusValue") or "").strip(),
-                  "known": known((caller["caller"], caller["oid"], caller["app"]),
-                                 bool(norm.get("glorfindel_identity")))}
+                  "known": "" if several else known((caller["caller"], caller["oid"], caller["app"]),
+                                                    bool(norm.get("glorfindel_identity")))}
     return {**{k: fields[k] for k in ("name", "read_in", "oid", "app", "ip", "at", "status")},
             "marks": [m for m in MARKS if m in marks], "known": fields["known"]}
