@@ -49,8 +49,10 @@ model LiteLLM cannot price (it raises) counts 0, as a 0 read. The watch says its
 **The overrun is bounded by the share of a decision admitted.** A decision is admitted (`judge`) only when
 its share — the calls it may make (`DecisionGate.share`), each priced `UNKNOWN_USD` — fits in every bucket it
 draws on, beside the shares of the decisions in flight. Admitted, its share's calls pass whatever the count;
-beyond its share, a call passes only when one more at `UNKNOWN_USD` fits. A call outside any decision (none
-today) is the real's, and checked the same way.
+beyond its share, a call passes only when one more at `UNKNOWN_USD` fits. A call outside any decision is the
+real's, and checked the same way — but for one made under `llm_call.exercise_charge(<campaign>)` (SEC-L: the
+report of a campaign pulled from the exercise channel, analysis/hosted_report.py), the exercises' — `exercise` and
+`exercise/run/<campaign>`, never the real's —, held in flight while it runs.
 
 **It survives the watch's restart**: `~/.glorfindel/model_budget.json` (docs/fichiers-cles.md), written after
 each call; a file of a day of before (a valid ISO day, earlier than today) is a new day, from zero; a file of a day
@@ -102,7 +104,7 @@ import time
 from dataclasses import dataclass
 from datetime import datetime, timezone
 
-from eregion_core import models
+from eregion_core import llm_call, models
 from glorfindel import model_journal, model_price
 
 log = logging.getLogger(__name__)
@@ -136,7 +138,7 @@ _ENV = {"real": "GLORFINDEL_MODEL_REAL_USD_PER_DAY", "exercise": "GLORFINDEL_MOD
 _LIMIT_WORDS = ("rate limit", "rate_limit", "ratelimit", "quota", "credit balance", "usage limit", "spend limit")
 
 
-class Refused(Exception):
+class Refused(llm_call.Refused):
     """A call to the model the budget refused (PRT2): never made. Its text, `str()`, is what the code's path reads
     back — French, to the byte (ENG1d, ENG1e). MBC2c (P7, P8): beside it, what only a card says — `said`, in English
     (what this call asked, counted, held, and its bound: `figures`), and `card`, the words a card says in the place
@@ -323,6 +325,7 @@ class _Decision:
     envelope: str
     refused: str = ""           # the code's path: every call refused, with this reason
     calls: int = 0
+    transient: bool = False     # SEC-L: an exercise's call outside any decision — in flight while it runs
 
 
 @dataclass
@@ -725,12 +728,14 @@ class Ledger:
     def before(self, model: str):
         """Before each call: refused (`Refused`, never made) on the code's path, or beyond the decision's
         share when one more call at `UNKNOWN_USD` does not fit."""
-        decision = _CURRENT.get() or self._loose
+        decision = _CURRENT.get() or self._outside()
         alerts: list = []
         why, said, figures, full = "", "", {}, False
         with self._lock:
             self._roll()
             self._sync()
+            if decision.transient:
+                self._flight.add(decision)
             if decision.refused:
                 why = decision.refused
             elif decision.share > 0:
@@ -748,10 +753,21 @@ class Ledger:
                     said, figures = hit[1], self._figures(hit[0], 1, full=full)
             if not why:
                 decision.calls += 1
+            elif decision.transient:
+                self._flight.discard(decision)
         self._emit(alerts)
         if why:
             raise Refused(why, said=said, figures=figures)
         return decision, model
+
+    def _outside(self) -> _Decision:
+        """A call outside any decision: the real's (`_loose`) — or, under `llm_call.exercise_charge`, the exercise's
+        (SEC-L), a draw of its own, never a share."""
+        label = llm_call.charge()
+        if label is None:
+            return self._loose
+        return _Decision(keys=self._keys(EXERCISE, False, False, "", label), share=0, envelope=EXERCISE,
+                         transient=True)
 
     def after(self, token, litellm, response, exc) -> None:
         """Once the call returned or failed: counted at its price (unknown: `UNKNOWN_USD`; the provider's
@@ -767,6 +783,8 @@ class Ledger:
             with self._lock:
                 self._roll()
                 decision.calls = max(0, decision.calls - 1)
+                if decision.transient and not decision.calls:
+                    self._flight.discard(decision)
                 state = self._state
                 for key in decision.keys:
                     state["spent"][key] = state["spent"].get(key, 0.0) + charged

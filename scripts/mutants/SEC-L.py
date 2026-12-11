@@ -1,10 +1,15 @@
 """SEC-L (#1985): the exercise channel bounded — the exercise mark held to the injectors' own
-perimeter, the bench's. M5323–M5328."""
+perimeter, the bench's; a read of detections, the pulled files, the campaign reports each bounded.
+M5323–M5328."""
 INSCRIPTION = "eregion_core/inscription.py"
 _ACC = "tests/unit/test_exercise_accumulations.py"
 WATCH_CHANNEL = "eregion_core/watch_channel.py"
 _BOUNDS = "tests/unit/test_channel_bounds.py"
 PULLED_ROOM = "eregion_core/pulled_room.py"
+MODEL_BUDGET = "glorfindel/model_budget.py"
+HOSTED = "analysis/hosted_report.py"
+_BUDGET = "tests/unit/test_model_budget.py"
+_HOSTED = "tests/unit/test_hosted_report.py"
 
 MUTANTS = [
     ("M5323", "the exercise mark reaches a VM tagged by mistake in its own subscription and group, "
@@ -21,10 +26,21 @@ MUTANTS = [
     ("M5326", "the purge removes a campaign pulled lately that the channel no longer lists (SEC-L, V-08)",
      PULLED_ROOM, "        if not _old(Path(entry.path) / PULLED, cutoff):\n",
      "        if not os.path.lexists(Path(entry.path) / PULLED):\n"),
+    ("M5327", "a campaign report's call, outside any decision, is counted in the real's envelope, "
+     "not the exercises' (SEC-L, V-06)", MODEL_BUDGET,
+     "        if label is None:\n            return self._loose\n",
+     "        if True:\n            return self._loose\n"),
+    ("M5328", "the campaign reports attempted a day are not capped (SEC-L, V-06)", HOSTED,
+     "            if _attempts_today(cdir.parent, day) >= MAX_REPORTS_PER_DAY:   # SEC-L: no call past it\n",
+     "            if False:\n"),
 ]
 TESTS = {
     "M5323": f"{_ACC}::test_a_vm_outside_the_bench_is_never_marked_whatever_its_tags",
     "M5324": f"{_BOUNDS}::test_a_read_past_its_budget_raises_and_stops_downloading",
     "M5325": f"{_BOUNDS}::test_no_new_campaign_is_pulled_past_the_ceiling_said_once",
     "M5326": f"{_BOUNDS}::test_a_campaign_the_channel_no_longer_lists_is_purged_a_year_after_it_came",
+    "M5327": " ".join([f"{_BUDGET}::test_a_call_under_an_exercise_charge_is_counted_in_the_exercises_never_the_real",
+                       f"{_BUDGET}::test_the_exercises_exhausted_a_call_under_their_charge_is_refused_never_made"]),
+    "M5328": " ".join([f"{_HOSTED}::test_past_the_day_s_reports_no_model_is_called_said_once",
+                       f"{_HOSTED}::test_the_day_s_count_holds_without_its_file"]),
 }

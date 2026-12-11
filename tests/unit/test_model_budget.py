@@ -1067,3 +1067,45 @@ def test_a_count_that_does_not_read_is_never_written_at_the_start(tmp_path):
     mb.Ledger(dry / "model_budget.json", clock=_Clock(), dry_run=True,
               journal=model_journal.Journal(dry / "model_calls", dry / "planner"))
     assert (dry / "model_budget.json").read_text() == raw
+
+
+# ── SEC-L (#1985): a call outside any decision, made for an exercise, is the exercises' ──────────────────────────────
+
+def test_a_call_under_an_exercise_charge_is_counted_in_the_exercises_never_the_real(tmp_path):
+    """M5327: the report of a campaign pulled from the exercise channel (analysis/hosted_report.py) is made outside
+    any decision, under `llm_call.exercise_charge` — counted in `exercise` and its campaign's bucket, never the
+    real's; held in flight while it runs, given back once it ended. Without the charge, the real's, as before."""
+    ledger = _ledger(tmp_path)
+    fake = _LiteLLM(cost=0.25)
+    seen = []
+
+    class _Seen(_LiteLLM):
+        def completion(self, **kwargs):
+            seen.append(set(ledger._flight) - {ledger._loose})
+            return super().completion(**kwargs)
+
+    with llm_call.exercise_charge("camp-example"):
+        llm_call.completion_with_tool(_Seen(cost=0.25), "campaign_report", model="example/model")
+    spent = ledger._state["spent"]
+    assert spent.get("exercise") == pytest.approx(0.25)
+    assert spent.get("exercise/run/camp-example") == pytest.approx(0.25)
+    assert spent.get("real", 0.0) == 0.0
+    assert len(seen) == 1 and [d.keys for d in seen[0]] == [("exercise", "exercise/run/camp-example")]
+    assert ledger._flight == {ledger._loose}                                        # given back
+    _call(fake)                                                                     # outside, no charge
+    assert ledger._state["spent"].get("real") == pytest.approx(0.25)
+
+
+def test_the_exercises_exhausted_a_call_under_their_charge_is_refused_never_made(tmp_path):
+    """M5327: the exercises' 5 $ spent — a campaign's report call is refused before it is made (a `Refused`, which
+    the hosted report tells from a failure: `llm_call.Refused`), nothing held; the real still goes on."""
+    ledger = _ledger(tmp_path, source=_exercise_source)
+    for run in ("run-a", "run-b", "run-c"):
+        _spend(ledger, _det(exercise=run), 1.9)
+    fake = _LiteLLM()
+    with llm_call.exercise_charge("camp-example"), pytest.raises(llm_call.Refused) as refused:
+        _call(fake)
+    assert isinstance(refused.value, mb.Refused) and fake.calls == 0
+    assert ledger._flight == {ledger._loose}
+    _call(fake)                                                                     # the real: made
+    assert fake.calls == 1

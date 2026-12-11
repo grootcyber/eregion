@@ -230,6 +230,14 @@ drill. Le canal, lui, efface un blob 9 jours après sa dernière écriture ; un 
 la couverture lit (l'âge d'une preuve de plus de 30 jours se dit, son évolution remonte à 12
 semaines et 30 jours) (`eregion_core/pulled_room.py`).
 
+**Ce que coûtent les rapports tirés (SEC-L, #1985).** Quiconque écrit dans le canal peut y publier des
+campagnes ; chacune demande un appel au modèle d'analyse. Cet appel compte dans l'enveloppe des exercices
+du budget de la watch (`exercise` et le seau de sa campagne), jamais dans celle du réel ; refusé par le
+disjoncteur, il n'est pas fait, et le rapport attend sans compter de tentative. Au plus
+`MAX_REPORTS_PER_DAY` (20) rapports sont tentés par jour UTC, le compte gardé à côté des campagnes
+(`.reports-today.json`, `analysis/hosted_report.py`) : au-delà, les rapports attendent le lendemain, dit une
+fois (`docs/operations.md`, « Le budget du modèle »).
+
 **Quand Imladris l'écrit.** `glorfindel watch` démarre le thread `campaign-report`
 (`analysis/hosted_report.py`), seulement avec `EREGION_EXERCISE_CHANNEL`. Toutes les 30 s, il :
 1. tire les campagnes dans `runs/glorfindel/campaigns/<id>/` (`pull_campaigns`). Il écrit les runs d'abord,
