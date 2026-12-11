@@ -104,15 +104,27 @@ def test_protected_adds_the_operators_declared_subscriptions():
     assert orodruin.protected_subscriptions(env) == frozenset({"a", "b", "c"})
 
 
-# ── read_stratus: inert without its subscription; two tokens; a forbidden one refused first ──
+# ── read_stratus: missing without its subscription; two tokens; a forbidden one refused first ──
 
 def _tok(oid):
     payload = base64.urlsafe_b64encode(json.dumps({"oid": oid}).encode()).decode().rstrip("=")
     return f"h.{payload}.s"
 
 
-def test_read_stratus_is_inert_without_its_subscription():
-    assert orodruin.read_stratus(env={}) == []
+def test_read_stratus_says_the_guarantee_missing_without_its_subscription():
+    """STG1 (#1980): no dedicated subscription → the Stratus guarantee is MISSING (fail closed),
+    before any token or read — never inert, so a Stratus run never arms on the host's identity.
+    The reason names the variable and says what to set."""
+    def get(*a, **k):
+        raise AssertionError("no read without the dedicated subscription")
+    cred = MagicMock()
+    cred.get_token.side_effect = AssertionError("no token without the dedicated subscription")
+    for env in ({}, {"EREGION_STRATUS_SUBSCRIPTION": "  "}):
+        missing = orodruin.read_stratus(env=env, get=get, orodruin_credential=cred,
+                                        stratus_credential=cred)
+        assert [m["code"] for m in missing] == ["stratus_subscription_unset"]
+        assert "EREGION_STRATUS_SUBSCRIPTION" in missing[0]["detail"]
+        assert "orodruin.env" in missing[0]["detail"]
 
 
 def test_read_stratus_refuses_a_forbidden_subscription_before_any_token_or_read():
@@ -273,31 +285,42 @@ def test_an_accept_to_the_imds_does_not_count():
         f"-A DOCKER-USER -s {orodruin.SANDBOX_NET} -d {orodruin.IMDS_ADDR} -j ACCEPT")
 
 
-def test_read_sandbox_is_inert_without_its_subscription():
-    assert orodruin.read_sandbox(env={}) == []
+def test_read_sandbox_reads_its_proof_without_the_dedicated_subscription(monkeypatch):
+    """STG1 (#1980): the sandbox proof is read with or without EREGION_STRATUS_SUBSCRIPTION — a
+    directory run names none, its sandbox must be proven all the same. Never inert."""
+    read: list = []
+
+    def proof():
+        read.append(1)
+        return ("-N DOCKER-USER\n-A DOCKER-USER -j RETURN", 1000.0)
+    for value in (None, STRATUS_SUB):
+        if value is None:
+            monkeypatch.delenv("EREGION_STRATUS_SUBSCRIPTION", raising=False)
+        else:
+            monkeypatch.setenv("EREGION_STRATUS_SUBSCRIPTION", value)
+        missing = orodruin.read_sandbox(read_proof=proof, now=lambda: 1000.0)
+        assert [m["code"] for m in missing] == ["stratus_sandbox_open"]
+    assert len(read) == 2
 
 
 def test_read_sandbox_arms_when_the_proof_is_fresh_and_the_rule_is_present():
     # decision A: the root service's proof file (iptables -S DOCKER-USER), fresh, with the DROP rule.
-    env = {"EREGION_STRATUS_SUBSCRIPTION": STRATUS_SUB}
     assert orodruin.read_sandbox(
-        env=env, read_proof=lambda: (f"-N DOCKER-USER\n{_DROP}", 1000.0),
+        read_proof=lambda: (f"-N DOCKER-USER\n{_DROP}", 1000.0),
         now=lambda: 1000.0) == []
 
 
 def test_read_sandbox_flags_a_missing_rule():
-    env = {"EREGION_STRATUS_SUBSCRIPTION": STRATUS_SUB}
     missing = orodruin.read_sandbox(
-        env=env, read_proof=lambda: ("-N DOCKER-USER\n-A DOCKER-USER -j RETURN", 1000.0),
+        read_proof=lambda: ("-N DOCKER-USER\n-A DOCKER-USER -j RETURN", 1000.0),
         now=lambda: 1000.0)
     assert [m["code"] for m in missing] == ["stratus_sandbox_open"]
 
 
 def test_read_sandbox_refuses_a_stale_proof():
     # the timer has not refreshed the proof → the rule is not proven now → fail closed.
-    env = {"EREGION_STRATUS_SUBSCRIPTION": STRATUS_SUB}
     missing = orodruin.read_sandbox(
-        env=env, read_proof=lambda: (f"-N DOCKER-USER\n{_DROP}", 1000.0),
+        read_proof=lambda: (f"-N DOCKER-USER\n{_DROP}", 1000.0),
         now=lambda: 1000.0 + orodruin.SANDBOX_PROOF_MAX_AGE_S + 1)
     assert [m["code"] for m in missing] == ["stratus_sandbox_stale"]
 
@@ -305,8 +328,7 @@ def test_read_sandbox_refuses_a_stale_proof():
 def test_read_sandbox_fails_closed_when_the_proof_cannot_be_read():
     def boom():
         raise PermissionError("no proof file")
-    env = {"EREGION_STRATUS_SUBSCRIPTION": STRATUS_SUB}
-    missing = orodruin.read_sandbox(env=env, read_proof=boom)
+    missing = orodruin.read_sandbox(read_proof=boom)
     assert [m["code"] for m in missing] == ["stratus_sandbox_unreadable"]
 
 

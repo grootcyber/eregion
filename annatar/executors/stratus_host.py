@@ -16,9 +16,9 @@ import subprocess
 from dataclasses import dataclass
 
 from annatar.console import console, outside
-from annatar.engines.stratus import (ResolvedTechnique, airgap_env, assert_directory_tenant,
-                                      azure_provider_env, is_directory_technique, stratus_dir_env,
-                                      stratus_run_env)
+from annatar.engines.stratus import (STRATUS_SUBSCRIPTION_ENV, ResolvedTechnique, airgap_env,
+                                      assert_directory_tenant, is_directory_technique,
+                                      stratus_dir_env, stratus_run_env)
 
 
 GRAPH = "https://graph.microsoft.com"
@@ -206,15 +206,15 @@ class StratusExecutor:
             self._run_home_path = None
 
     def _env(self) -> dict[str, str]:
-        """The process environment: the inherited one (Orodruin's Azure credentials) with the
-        offline overrides layered on (annatar/engines/stratus.py::airgap_env) — a writable run
-        HOME, the staged Terraform binary (STRATUS_TERRAFORM_BINARY_PATH) and the provider mirror
-        (TF_CLI_CONFIG_FILE) — plus the azurerm provider's identity directive (MSI1): on a host
-        carrying only a managed identity (no service-principal secret), ARM_USE_MSI with the
-        subscription and tenant, so the warmup's Terraform authenticates by that identity. R2c
-        pièce 4: when the dedicated Stratus identity is configured (EREGION_STRATUS_SUBSCRIPTION),
-        the run authenticates AS STRATUS by the federated exchange instead (stratus_run_env), on
-        the dedicated subscription — never Orodruin's managed identity nor the bench."""
+        """The process environment: the inherited one with the offline overrides layered on
+        (annatar/engines/stratus.py::airgap_env) — a writable run HOME, the staged Terraform binary
+        (STRATUS_TERRAFORM_BINARY_PATH) and the provider mirror (TF_CLI_CONFIG_FILE) — plus the
+        run's identity. R2c pièce 4: a control-plane technique authenticates AS STRATUS by the
+        federated exchange (stratus_run_env), on the dedicated subscription — never Orodruin's
+        managed identity nor the bench. STG1 (#1980): without EREGION_STRATUS_SUBSCRIPTION it
+        REFUSES — it no longer falls back to the host's managed identity (MSI1's
+        azure_provider_env), so the detonator (session None) never plays a control-plane phase
+        under the host's identity, whatever drove it."""
         overrides = airgap_env(self._ensure_run_home(),
                                terraform_binary=self._staged_terraform(),
                                terraformrc=self.layout.terraformrc)
@@ -229,7 +229,13 @@ class StratusExecutor:
             # (incl. the read-only certificate path, mounted into the one detonator).
             identity = stratus_dir_env(os.environ, technique_id=self.resolved.technique_id)
             return {**_directory_base_env(os.environ), **overrides, **identity}
-        identity = stratus_run_env(os.environ) or azure_provider_env(os.environ)
+        identity = stratus_run_env(os.environ)
+        if not identity:
+            # STG1 (#1980): no dedicated identity → refused, never the host's (no MSI fallback).
+            raise RuntimeError(
+                f"{STRATUS_SUBSCRIPTION_ENV} is not set — a control-plane Stratus technique runs "
+                "only under its dedicated identity, never the host's; set it in orodruin.env; "
+                "not run")
         return {**os.environ, **overrides, **identity}
 
     def _before_call(self, phase: str, detail: str) -> None:
@@ -254,6 +260,14 @@ class StratusExecutor:
             raise Passive(f"stratus {phase} on {self.target}: the Orodruin contract was not armed "
                           "with the Stratus guarantees — the sandbox and the closed role are "
                           "unproven for this run")
+        # STG1 (#1980): an armed phase never runs locally, on the bridge where the IMDS answers
+        # with the host's identity — only in the detonator, in the sandbox (IMDS blocked). Without
+        # its delegate (EREGION_STRATUS_IPC unset: a plain `annatar run`, a request, the drill) the
+        # phase is refused here, before it is journaled and before any cloud call.
+        if self._detonate is None:
+            raise Passive(f"stratus {phase} on {self.target}: no detonator — a Stratus phase runs "
+                          "only in the sandbox (EREGION_STRATUS_IPC, `make orodruin-stratus-run`), "
+                          "never on the bridge where the IMDS answers with the host's identity")
         self._session.before_call(f"stratus:{phase}", self.target, detail)
 
     def _verify_binary_unchanged(self, phase) -> None:
@@ -274,11 +288,10 @@ class StratusExecutor:
 
     def run_subprocess(self, name: str) -> tuple[str, str, int]:
         """The RAW detonation of one phase: re-check the pinned binary (SEC5) and run the Stratus
-        subprocess, returning ``(stdout, stderr, returncode)``. No journaling — in the sidecar this
-        runs in the detonator (the sandbox, IMDS blocked), driven by the engine's ``_detonate``;
-        locally (a test, a developer run) the engine calls it directly. It builds the offline env
-        here, so the azurerm provider's identity (the federated assertion) is resolved where the
-        subprocess runs."""
+        subprocess, returning ``(stdout, stderr, returncode)``. No journaling — this runs in the
+        detonator (the sandbox, IMDS blocked), driven by the engine's ``_detonate``; ``run_phase``
+        never calls it on the bridge (STG1). It builds the offline env here, so the azurerm
+        provider's identity (the federated assertion) is resolved where the subprocess runs."""
         phase = self.resolved.phase(name)
         self._verify_binary_unchanged(phase)   # re-check the pinned sha256 before every phase
         completed = self._run(phase.argv, env=self._env(), capture_output=True, text=True,
@@ -289,8 +302,8 @@ class StratusExecutor:
 
     def run_phase(self, name: str) -> str:
         """Journal (the engine, on the bridge), then run one phase of the Stratus cycle. The raw
-        subprocess runs in the detonator when ``_detonate`` is set (sidecar), else here. In dry_run
-        nothing starts; the argv is shown."""
+        subprocess runs in the detonator (``_detonate``, the sidecar), never here: without it the
+        phase is refused (``_before_call``, STG1). In dry_run nothing starts; the argv is shown."""
         phase = self.resolved.phase(name)
         # TEN2 (#857): a directory technique refuses on the bridge — before journaling, before
         # delegating to the detonator, before any cloud call, AND even in dry_run (a misconfigured
@@ -302,7 +315,7 @@ class StratusExecutor:
             return ""
         self._before_call(name, phase.label)   # journal first (O1), under the armed contract
         console.print(f"  [dim]Stratus → {name}: {self.resolved.technique_id}[/dim]")
-        out, err, rc = self._detonate(name) if self._detonate else self.run_subprocess(name)
+        out, err, rc = self._detonate(name)   # in the sandbox, never on the bridge (STG1)
         if rc != 0:
             # SPE1 (#1457): Stratus writes Terraform's error on stdout, its stderr often empty — say
             # stderr when it has something, else stdout. Raw here: whoever prints it uses outside().

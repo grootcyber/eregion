@@ -559,13 +559,14 @@ def read_cap(env=None) -> tuple[list[dict], dict]:
 
 
 # ── R2c (#608): the Stratus guarantee — the contract arms FOR Stratus ─────────────────────────
-# Active only when EREGION_STRATUS_SUBSCRIPTION names Stratus's dedicated subscription; unset,
-# read_stratus returns nothing and the contract stays Orodruin's own, unchanged (non-regression
-# measured 19/11: orodruin-check "armed" with the AUTHZ_READ_ONLY role posed, no Stratus env).
-# Set, it arms for Stratus only if, on that subscription, Stratus holds NOTHING but its closed
-# role, the subscription is cold, and its activity-log diagnostic is routed — read (a) with
-# Orodruin's AUTHZ_READ_ONLY token, (b) with Stratus's token, by Orodruin's process outside the
-# sandbox (docs/design/stratus-cible.md § 1, "Le code hermétique de R2c").
+# Read only by an arming FOR Stratus (``check(for_stratus=True)``): the base contract
+# (orodruin-check, Gothmog, a VM run, the drill) never reads it (G1, #1003). STG1 (#1980): unset,
+# EREGION_STRATUS_SUBSCRIPTION makes the guarantee MISSING (fail closed) — a Stratus run never arms
+# without its dedicated subscription, and so never falls back to the host's identity. Set, it arms
+# for Stratus only if, on that subscription, Stratus holds NOTHING but its closed role, the
+# subscription is cold, and its activity-log diagnostic is routed — read (a) with Orodruin's
+# AUTHZ_READ_ONLY token, (b) with Stratus's token, by Orodruin's process outside the sandbox
+# (docs/design/stratus-cible.md § 1, "Le code hermétique de R2c").
 STRATUS_SUB_ENV = "EREGION_STRATUS_SUBSCRIPTION"
 # The Stratus app's client id and the host-fetched assertion mounted into the run (pièce 4B): the
 # contract becomes Stratus by the federated exchange to read (b) the groups and the diagnostic.
@@ -626,7 +627,8 @@ AZURE_OWN_GROUP_PREFIXES = ("defaultresourcegroup-",)
 
 
 def stratus_subscription(env=None) -> str:
-    """The dedicated Stratus subscription, or "" — read_stratus is inert without it."""
+    """The dedicated Stratus subscription, or "" — without it read_stratus says the guarantee
+    missing (STG1)."""
     env = os.environ if env is None else env
     return (env.get(STRATUS_SUB_ENV) or "").strip()
 
@@ -727,15 +729,21 @@ def read_stratus(*, orodruin_credential=None, stratus_credential=None, get=None,
     Stratus's role assignments on the dedicated subscription, and whether Orodruin may read them
     there at all (M5), with Orodruin's AUTHZ_READ_ONLY token; (b) the subscription's resource
     groups (COLD) and its activity-log diagnostic with Stratus's token, by Orodruin's process
-    outside the sandbox. Inert (nothing missing) when EREGION_STRATUS_SUBSCRIPTION is unset — the
-    contract is Orodruin's own. A forbidden subscription is refused before any token is asked. A
-    read that cannot happen raises: the guarantee is then missing (fail closed, see ``check``).
+    outside the sandbox. Without EREGION_STRATUS_SUBSCRIPTION the guarantee is MISSING (STG1,
+    #1980, fail closed): a Stratus run arms only on its dedicated subscription — only an arming for
+    Stratus calls this reader (``check``), never the base contract. A forbidden subscription is
+    refused before any token is asked. A read that cannot happen raises: the guarantee is then
+    missing (fail closed, see ``check``).
     (API versions confirmed at the real run, ID1 #281; the unit tests inject ``get``.)"""
     import requests
     env = os.environ if env is None else env
     sub = stratus_subscription(env)
     if not sub:
-        return []
+        # Refused before any token is asked: nothing to read the closed role on.
+        return [_miss("stratus_subscription_unset",
+                      f"{STRATUS_SUB_ENV} is not set — a Stratus run arms only on its dedicated "
+                      f"subscription: set {STRATUS_SUB_ENV} (and {STRATUS_CLIENT_ID_ENV}) in "
+                      "orodruin.env, or play no Stratus technique")]
     protected = protected_subscriptions(env)
     if sub.lower() in protected:
         # Refuse before asking any token for a forbidden subscription (the v1 blocker).
@@ -830,17 +838,16 @@ def sandbox_drops_imds(rules: str) -> bool:
     return False
 
 
-def read_sandbox(*, read_proof=None, env=None, now=None) -> list[dict]:
+def read_sandbox(*, read_proof=None, now=None) -> list[dict]:
     """The hardened sandbox read (R2c pièce 3, decision A): the DOCKER-USER rule that cuts the IMDS
     from Stratus's network, proven by the FILE the root service writes — the contract cannot read
-    live iptables (it runs with ``--cap-drop ALL`` in its own netns). Inert without
-    EREGION_STRATUS_SUBSCRIPTION. A proof that cannot be read, is stale (the timer has not refreshed
-    it, so the rule is not proven now), or does not drop the sandbox net to the IMDS is missing —
-    never armed on an open sandbox (fail closed, see ``check``). ``read_proof`` and ``now`` are
-    injected in the tests."""
-    env = os.environ if env is None else env
-    if not stratus_subscription(env):
-        return []
+    live iptables (it runs with ``--cap-drop ALL`` in its own netns). Always read when called (STG1,
+    #1980): it no longer hangs on EREGION_STRATUS_SUBSCRIPTION — a directory run names no dedicated
+    subscription, and its sandbox must be proven all the same. Only an arming for Stratus or for the
+    directory calls it (``check``), never the base contract. A proof that cannot be read, is stale
+    (the timer has not refreshed it, so the rule is not proven now), or does not drop the sandbox net
+    to the IMDS is missing — never armed on an open sandbox (fail closed, see ``check``).
+    ``read_proof`` and ``now`` are injected in the tests."""
     if read_proof is None:
         def read_proof():
             p = Path(SANDBOX_PROOF)
@@ -875,7 +882,9 @@ READERS = {"identity": read_identity, "graph": read_graph, "network": read_netwo
 # in orodruin.env (found at the bench, G1, #1003: ORO_RUN_GOTHMOG mounts neither the assertion nor
 # the proof, so they would read unreadable and the run turn passive though Gothmog runs no Stratus).
 # A Stratus phase is refused all the same if its session was not armed with them (stratus_host.py),
-# so forgetting the flag fails closed, never open.
+# so forgetting the flag fails closed, never open. STG1 (#1980): neither reader is inert any more —
+# read_stratus says the guarantee missing without EREGION_STRATUS_SUBSCRIPTION, read_sandbox always
+# reads its proof — so a session that carries them had them READ, never assumed.
 STRATUS_GUARANTEES = ("stratus", "sandbox")
 # TEN2 (#857): a DIRECTORY run (an Entra ID technique in the dedicated tenant) arms on the SANDBOX
 # guarantee ALONE — the IMDS must be blocked from the detonator's network, so a compromised Stratus
@@ -907,7 +916,7 @@ def check(readers: dict | None = None, *, for_directory: bool = False,
     cap: dict = {}
     for name in ("identity", "graph", "network", "cap", "stratus", "sandbox"):
         reader = readers.get(name)
-        if reader is None:   # a test may pass a partial set; "stratus" is inert without its env
+        if reader is None:   # a test may pass a partial set (the base set skips the Stratus two)
             continue
         try:
             result = reader()

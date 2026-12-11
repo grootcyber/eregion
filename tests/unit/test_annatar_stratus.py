@@ -99,6 +99,17 @@ def _ok_run(record: list | None = None):
     return run
 
 
+# STG1 (#1980): a phase runs only through the detonator. The tests stand it in by a LOOPBACK — the
+# executor's own run_subprocess, which drives the fake binary — the default of the executor helpers.
+_LOOPBACK = object()
+
+
+def _with_detonator(ex, detonate):
+    if detonate is _LOOPBACK:
+        ex._detonate = ex.run_subprocess
+    return ex
+
+
 # ── The closed allow-list is the catalog (fail closed on the rest) ────────────────────
 
 def test_allowed_techniques_is_the_catalog_closed_list():
@@ -561,8 +572,11 @@ def test_stratus_dir_env_refuses_a_credential_that_is_the_control_plane_identity
         stratus_dir_env(env, technique_id=ENTRA_SP)
 
 
-def _dir_executor(tmp_path, *, dry_run=False, run=None, session=None, record=None):
-    """An executor resolved on a DIRECTORY technique (entra-id.*), for the TEN2 cross-tenant path."""
+def _dir_executor(tmp_path, *, dry_run=False, run=None, session=None, record=None,
+                  detonate=_LOOPBACK):
+    """An executor resolved on a DIRECTORY technique (entra-id.*), for the TEN2 cross-tenant path.
+    Its phases go to a loopback detonator by default (``_LOOPBACK``, STG1); ``detonate=None`` is
+    the plain run without one."""
     binary, digest = _fake_binary(tmp_path)
     r = resolve(ENTRA_SP, binary_path=binary, stratus_dir=_stratus_dir(tmp_path, digest),
                 catalog=_catalog(engine_ref=ENTRA_SP, ttp="T1098.001",
@@ -571,9 +585,10 @@ def _dir_executor(tmp_path, *, dry_run=False, run=None, session=None, record=Non
     layout = StagedLayout(binary=str(binary), home=str(_staged_home(tmp_path)),
                           plugin_cache=str(tmp_path / "mirror"),
                           terraformrc=str(tmp_path / "terraformrc"))
-    return StratusExecutor(r, session if session is not None else _session(tmp_path),
-                           target="the directory", dry_run=dry_run,
-                           run=run or _ok_run(record), layout=layout)
+    ex = StratusExecutor(r, session if session is not None else _session(tmp_path),
+                         target="the directory", dry_run=dry_run,
+                         run=run or _ok_run(record), layout=layout)
+    return _with_detonator(ex, detonate)
 
 
 def test_the_executor_env_uses_the_dedicated_tenant_for_a_directory_technique(tmp_path, monkeypatch):
@@ -706,6 +721,23 @@ def test_stratus_dir_env_refuses_both_a_secret_and_a_certificate():
 
 # ── The executor journals every phase through the armed contract ──────────────────────
 
+DEDICATED_SUB = "33333333-3333-3333-3333-333333333333"   # the dedicated Stratus subscription
+
+
+def _federate(monkeypatch):
+    """The dedicated Stratus identity in the environment (R2c pièce 4): a control-plane phase runs
+    under it, never the host's (STG1). A plain function, so another test module can call it."""
+    for k, v in {"EREGION_STRATUS_SUBSCRIPTION": DEDICATED_SUB,
+                 "EREGION_STRATUS_CLIENT_ID": "stratus-app",
+                 "EREGION_STRATUS_ASSERTION_FILE": "/run/stratus/assertion.jwt",
+                 "EREGION_TENANT_ID": "tenant-abc"}.items():
+        monkeypatch.setenv(k, v)
+
+
+@pytest.fixture
+def federated(monkeypatch):
+    _federate(monkeypatch)
+
 def _staged_home(tmp_path) -> Path:
     """A staged ``/opt/stratus/home`` with a fake pinned Terraform and its recorded sha256 (R2BS):
     what ``make stratus-build`` lays into the read-only image."""
@@ -720,7 +752,10 @@ def _staged_home(tmp_path) -> Path:
 
 
 def _executor(tmp_path, *, dry_run=False, run=None, get=None, session=None, record=None,
-              layout=None, detonate=None):
+              layout=None, detonate=_LOOPBACK):
+    """An executor resolved on a control-plane technique. Its phases go to a loopback detonator by
+    default (``_LOOPBACK``, STG1: a phase never runs without one); ``detonate=None`` is the plain
+    run without a detonator, a callable stands for the sidecar."""
     binary, digest = _fake_binary(tmp_path)
     r = resolve(TID, binary_path=binary, stratus_dir=_stratus_dir(tmp_path, digest),
                 catalog=_catalog(graph_probe={"name": "absent",
@@ -729,12 +764,13 @@ def _executor(tmp_path, *, dry_run=False, run=None, get=None, session=None, reco
         layout = StagedLayout(binary=str(binary), home=str(_staged_home(tmp_path)),
                               plugin_cache=str(tmp_path / "mirror"),
                               terraformrc=str(tmp_path / "terraformrc"))
-    return StratusExecutor(r, session if session is not None else _session(tmp_path),
-                           target=RG_SCOPE, dry_run=dry_run,
-                           run=run or _ok_run(record), get=get, layout=layout, detonate=detonate)
+    ex = StratusExecutor(r, session if session is not None else _session(tmp_path),
+                         target=RG_SCOPE, dry_run=dry_run, run=run or _ok_run(record), get=get,
+                         layout=layout, detonate=None if detonate is _LOOPBACK else detonate)
+    return _with_detonator(ex, detonate)
 
 
-def test_executor_journals_each_phase_before_it_runs(tmp_path):
+def test_executor_journals_each_phase_before_it_runs(tmp_path, federated):
     session = _session(tmp_path)
     ex = _executor(tmp_path, session=session)
     for name in PHASES:
@@ -769,13 +805,15 @@ def test_the_executor_refuses_a_session_missing_the_flag(tmp_path):
     ex.close()
 
 
-def test_executor_sends_the_exact_argv_and_offline_env(tmp_path, monkeypatch):
-    monkeypatch.setenv("AZURE_SUBSCRIPTION_ID", "sub-123")   # inherited by the subprocess
+def test_executor_sends_the_exact_argv_and_offline_env(tmp_path, monkeypatch, federated):
+    monkeypatch.setenv("AZURE_SUBSCRIPTION_ID", "sub-123")   # the bench's, in the inherited env
+    monkeypatch.setenv("EREGION_INHERITED_PROBE", "kept")
     record: list = []
     ex = _executor(tmp_path, record=record)
     ex.detonate()
     assert record[0].argv[1:] == ["detonate", TID]
-    assert record[0].env["AZURE_SUBSCRIPTION_ID"] == "sub-123"   # credentials inherited
+    assert record[0].env["EREGION_INHERITED_PROBE"] == "kept"       # the environment inherited
+    assert record[0].env["AZURE_SUBSCRIPTION_ID"] == DEDICATED_SUB  # the bench's never reaches it
     # HOME is a fresh, WRITABLE run-scoped dir — never the read-only staged home (R2BS)
     assert record[0].env["HOME"] == ex._run_home_path != ex.layout.home
     assert record[0].env["STRATUS_TERRAFORM_BINARY_PATH"] == ex._staged_terraform()
@@ -797,28 +835,98 @@ def _only_managed_identity(monkeypatch):
         monkeypatch.delenv(var, raising=False)
 
 
-def test_executor_hands_the_warmup_the_managed_identity_directive(tmp_path, monkeypatch):
-    """MSI1: on a host carrying only a managed identity, the subprocess env carries ARM_USE_MSI
-    with the subscription and tenant, so the warmup's azurerm provider authenticates by it."""
+def test_executor_hands_the_warmup_the_federated_identity(tmp_path, monkeypatch, federated):
+    """R2c pièce 4 (MSI1's merge, STG1): on a host carrying a managed identity AND the dedicated
+    identity configured, the subprocess env carries the federated identity on the dedicated
+    subscription — merged over the inherited env, never ARM_USE_MSI, never the bench's."""
     _only_managed_identity(monkeypatch)
     record: list = []
     ex = _executor(tmp_path, record=record)
     ex.detonate()
-    assert record[0].env["ARM_USE_MSI"] == "true"
-    assert record[0].env["ARM_SUBSCRIPTION_ID"] == "sub-123"
-    assert record[0].env["ARM_TENANT_ID"] == "tenant-abc"
+    env = record[0].env
+    assert env["ARM_USE_OIDC"] == "true" and "ARM_USE_MSI" not in env
+    assert env["ARM_SUBSCRIPTION_ID"] == DEDICATED_SUB
+    assert env["AZURE_SUBSCRIPTION_ID"] == DEDICATED_SUB    # over the inherited bench sub-123
+    assert env["ARM_TENANT_ID"] == "tenant-abc"
     ex.close()
 
 
-def test_executor_omits_the_msi_directive_under_a_service_principal_secret(tmp_path, monkeypatch):
-    """A developer run authenticating by a service-principal secret keeps it — MSI is not forced,
-    so ARM_USE_MSI never reaches the subprocess."""
+@pytest.mark.parametrize("secret", [None, "a-secret"])
+def test_executor_refuses_a_phase_without_the_dedicated_identity(tmp_path, monkeypatch, secret):
+    """STG1 (#1980), point 5: without EREGION_STRATUS_SUBSCRIPTION a control-plane phase REFUSES —
+    no fallback to the host's managed identity (MSI1), nor to an inherited service-principal
+    secret. No process starts; the reason names the variable."""
     _only_managed_identity(monkeypatch)
-    monkeypatch.setenv("ARM_CLIENT_SECRET", "a-secret")
+    monkeypatch.delenv("EREGION_STRATUS_SUBSCRIPTION", raising=False)
+    if secret:
+        monkeypatch.setenv("ARM_CLIENT_SECRET", secret)
     record: list = []
     ex = _executor(tmp_path, record=record)
-    ex.detonate()
-    assert "ARM_USE_MSI" not in record[0].env
+    with pytest.raises(RuntimeError, match="EREGION_STRATUS_SUBSCRIPTION is not set"):
+        ex.detonate()
+    assert record == []                                       # nothing ran
+    ex.close()
+
+
+def test_the_detonator_refuses_a_control_plane_phase_on_the_host_identity(tmp_path, monkeypatch):
+    """STG1 (#1980), point 5: the detonator (stratus_detonator.main: session None, serving
+    run_subprocess) plays no control-plane phase without the dedicated identity — refused before
+    any process, never on the host's managed identity. Its loop answers the refusal as a failed
+    phase (rc 1), never a success."""
+    _only_managed_identity(monkeypatch)
+    monkeypatch.delenv("EREGION_STRATUS_SUBSCRIPTION", raising=False)
+    binary, digest = _fake_binary(tmp_path)
+    r = resolve(TID, binary_path=binary, stratus_dir=_stratus_dir(tmp_path, digest),
+                catalog=_catalog())
+    record: list = []
+    layout = StagedLayout(binary=str(binary), home=str(_staged_home(tmp_path)),
+                          plugin_cache=str(tmp_path / "mirror"),
+                          terraformrc=str(tmp_path / "terraformrc"))
+    ex = StratusExecutor(r, session=None, target="", dry_run=False, run=_ok_run(record),
+                         layout=layout)
+    with pytest.raises(RuntimeError, match="never the host's"):
+        ex.run_subprocess("warmup")
+    assert record == []
+    with tempfile.TemporaryDirectory() as d:
+        t = threading.Thread(target=serve, kwargs=dict(ipc_dir=d, run_one=ex.run_subprocess,
+                                                       poll=0.01, max_idle_s=5))
+        t.start()
+        delegate = ipc_detonate(d, timeout=5, poll=0.01)
+        try:
+            out, err, rc = delegate("warmup")
+        finally:
+            delegate.stop()
+            t.join(timeout=5)
+    assert rc == 1 and "EREGION_STRATUS_SUBSCRIPTION" in err and record == []
+    ex.close()
+
+
+def test_a_phase_without_a_detonator_is_refused_before_it_is_journaled(tmp_path, federated):
+    """STG1 (#1980), point 4: an armed phase never runs locally, on the bridge where the IMDS
+    answers with the host's identity — without its detonator it is refused (Passive) before the
+    journal, before any process, with the reason."""
+    def boom(*a, **k):
+        raise AssertionError("no local process without a detonator")
+    session = _session(tmp_path)
+    ex = _executor(tmp_path, session=session, run=boom, detonate=None)
+    for name in PHASES:
+        with pytest.raises(Passive, match="no detonator"):
+            ex.run_phase(name)
+    assert session.calls == 0 and not session.path.exists()   # nothing journaled, nothing counted
+    ex.close()
+
+
+def test_a_directory_phase_without_a_detonator_is_refused_too(tmp_path, monkeypatch):
+    for k, v in DIR_ENV.items():
+        monkeypatch.setenv(k, v)
+
+    def boom(*a, **k):
+        raise AssertionError("no local process without a detonator")
+    session = _session(tmp_path, for_stratus=False, for_directory=True)
+    ex = _dir_executor(tmp_path, session=session, run=boom, detonate=None)
+    with pytest.raises(Passive, match="no detonator"):
+        ex.warmup()
+    assert session.calls == 0 and not session.path.exists()
     ex.close()
 
 
@@ -985,7 +1093,7 @@ def test_executor_dry_run_starts_no_process_and_journals_nothing(tmp_path):
     assert not session.path.exists()    # nothing is journaled
 
 
-def test_executor_raises_on_a_nonzero_exit(tmp_path):
+def test_executor_raises_on_a_nonzero_exit(tmp_path, federated):
     def fail(argv, **k):
         return SimpleNamespace(returncode=1, stdout="", stderr="boom")
 
@@ -1003,7 +1111,7 @@ _TF_ERROR = "Error: creating service principal: unexpected status 403 Authorizat
     pytest.param("Initializing...\n" + _TF_ERROR, "\n  \n", _TF_ERROR, id="stderr-blank"),
     pytest.param("Initializing...", "stratus: boom", "stratus: boom", id="stderr-first"),
 ])
-def test_a_failed_phase_says_what_stratus_answered(tmp_path, out, err, said):
+def test_a_failed_phase_says_what_stratus_answered(tmp_path, federated, out, err, said):
     """The error names its phase and the technique, then stderr when it says something, else stdout
     (where Stratus puts Terraform's error) — never an empty cause when Stratus said one."""
     def fail(argv, **k):
@@ -1019,7 +1127,7 @@ def test_a_failed_phase_says_what_stratus_answered(tmp_path, out, err, said):
         assert "Initializing" not in message     # stderr said something: stdout is not added
 
 
-def test_a_failed_phase_with_nothing_said_keeps_its_prefix(tmp_path):
+def test_a_failed_phase_with_nothing_said_keeps_its_prefix(tmp_path, federated):
     def fail(argv, **k):
         return SimpleNamespace(returncode=3, stdout="  \n", stderr="")
 
@@ -1029,7 +1137,7 @@ def test_a_failed_phase_with_nothing_said_keeps_its_prefix(tmp_path):
     assert str(raised.value) == f"stratus revert {ex.resolved.technique_id} exited 3: "
 
 
-def test_a_failed_phase_keeps_the_end_of_a_long_answer(tmp_path):
+def test_a_failed_phase_keeps_the_end_of_a_long_answer(tmp_path, federated):
     """Terraform's error closes its output: the message keeps its last 600 characters."""
     long_out = "x" * 5000 + _TF_ERROR
 
@@ -1051,7 +1159,7 @@ def test_a_failed_phase_in_the_detonator_says_its_stdout(tmp_path):
     ex.close()
 
 
-def test_executor_cap_is_enforced(tmp_path):
+def test_executor_cap_is_enforced(tmp_path, federated):
     ex = _executor(tmp_path, session=_session(tmp_path, max_injections=2))
     ex.warmup()
     ex.detonate()
@@ -1494,6 +1602,35 @@ def test_run_stratus_runs_the_cycle_on_an_enrolled_group(tmp_path, monkeypatch):
     assert window["end"] is not None             # opened then closed
 
 
+class _NoExecutorBuilt:
+    def __init__(self, *a, **k):
+        raise AssertionError("no executor is built for a run without a detonator")
+
+
+@pytest.mark.parametrize("directory", [False, True])
+def test_a_stratus_run_without_a_detonator_is_refused_before_any_cloud_call(
+        tmp_path, monkeypatch, directory):
+    """STG1 (#1980), point 4: a real run (no executor injected) without EREGION_STRATUS_IPC — a
+    plain `annatar run`, a request, a campaign, the drill — is refused by the engine before any
+    cloud call: no executor built, so no ARM read of the bench group's tags, no exercise window,
+    no phase. Its reason says why."""
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("EREGION_STRATUS_IPC", raising=False)
+    monkeypatch.setattr("annatar.executors.stratus_host.StratusExecutor", _NoExecutorBuilt)
+    if directory:
+        for k, v in DIR_ENV.items():
+            monkeypatch.setenv(k, v)
+        _, r, _ = _fake_dir_executor(tmp_path)
+        scenario = _dir_scenario()
+    else:
+        _, r, _ = _fake_executor(tmp_path)
+        scenario = _scenario()
+    out = Engine()._run_stratus(scenario, "20260101T000040Z", _session(tmp_path), r)
+    assert out.refused and "detonator" in out.error and "EREGION_STRATUS_IPC" in out.error
+    assert not (tmp_path / "exercises").exists()      # no exercise window opened
+    assert not (tmp_path / "runs").exists()           # no report, no signal: nothing played
+
+
 def test_run_stratus_refuses_a_non_bench_zone(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("AZURE_SUBSCRIPTION_ID", "sub-123")
@@ -1516,11 +1653,12 @@ def test_run_stratus_cycle_cleans_up_when_warmup_fails(tmp_path, monkeypatch):
     assert rpt["checks"]["warmup"] == "ERROR"     # the failed phase, labelled right
 
 
-def test_executor_reverifies_binary_before_each_phase(tmp_path):
+def test_executor_reverifies_binary_before_each_phase(tmp_path, federated):
     binary, digest = _fake_binary(tmp_path)
     r = resolve(TID, binary_path=binary, stratus_dir=_stratus_dir(tmp_path, digest),
                 catalog=_catalog())
     ex = StratusExecutor(r, _session(tmp_path), target=RG_SCOPE, run=_ok_run())
+    ex._detonate = ex.run_subprocess                 # the loopback detonator (STG1)
     binary.write_bytes(b"swapped-after-resolve\n")   # tampered between resolve and the phase
     with pytest.raises(RuntimeError, match="binary changed"):
         ex.detonate()
@@ -1881,8 +2019,8 @@ def test_the_delegate_raises_when_the_detonator_never_answers():
 
 def test_the_phase_delegate_is_built_only_with_an_ipc_dir():
     """R2c pièce 4 (sidecar): the engine builds a detonator delegate only when EREGION_STRATUS_IPC
-    names the shared directory (the real run, from the Makefile); without it the subprocess runs
-    locally (a test, a developer run) and there is no delegate."""
+    names the shared directory (the real run, from the Makefile); without it there is no delegate,
+    and no phase runs at all (STG1: the engine and the executor refuse)."""
     from annatar.runner.engine import _stratus_detonate_from_env
     assert _stratus_detonate_from_env({}) is None
     assert _stratus_detonate_from_env({"EREGION_STRATUS_IPC": ""}) is None
