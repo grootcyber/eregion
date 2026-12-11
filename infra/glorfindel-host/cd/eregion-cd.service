@@ -16,3 +16,36 @@ Nice=10
 # A pull (bounded, 10 min), the rules and the health watch take minutes; a stuck pass ends, the
 # next one starts over.
 TimeoutStartSec=45min
+# SEC-Ja (V-29): the sandbox — systemd 249 (Ubuntu 22.04, Imladris) knows every directive here; taken only after
+# `make imladris-cd-install` (install.sh copies the unit; `make imladris-cd-check` runs the agent over ssh, outside it).
+# What it writes, all under @HOME@: ~/.eregion-cd (state.json, reminders.json, expiry/, build/, harness-check/,
+# probe/), ~/eregion (the checkout, its worktrees, runs/), ~/.eregion/ and ~/.glorfindel/ (the directories the
+# containers mount, made before them), ~/.eregion-deploy.lock, and the tools' caches (~/.docker, ~/.sigstore).
+# Docker answers on its socket (connect only); its daemon lives outside this namespace: every path handed to it is
+# under @HOME@, never in this private /tmp.
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=@HOME@
+# Inside @HOME@, read-only all the same: the user's shell and keys, and the CD's own code and secrets — copied by
+# `make imladris-cd-install` (over ssh, outside this unit), never by a pass. `-`: a file absent is no failure.
+ReadOnlyPaths=-@HOME@/.ssh -@HOME@/.bashrc -@HOME@/.profile -@HOME@/.bash_profile
+ReadOnlyPaths=-@HOME@/.eregion-cd/eregion_cd.py -@HOME@/.eregion-cd/deploy.sh -@HOME@/.eregion-cd/notify_discord.py
+ReadOnlyPaths=-@HOME@/.eregion-cd/chat_text.py -@HOME@/.eregion-cd/published_image.py -@HOME@/.eregion-cd/cosign
+ReadOnlyPaths=-@HOME@/.eregion-cd/harness_probe.py -@HOME@/.eregion-cd/notoken.sh -@HOME@/.eregion-cd/install.sh
+ReadOnlyPaths=-@HOME@/.eregion-cd/discord.env -@HOME@/.eregion-cd/installed-from
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
