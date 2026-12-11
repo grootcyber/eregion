@@ -1,0 +1,3 @@
+### Security
+- **An exercise window marks a VM inside the bench's perimeter only, whatever the window** (SEC-L, #1985; `docs/architecture.md`, `docs/design/modele-de-menace.md`). A technique declared non-destructive was held to the subscription and the group its target names, so a VM outside the bench, tagged by mistake, could be marked « exercise ». Every window is now held to the perimeter `check_target` holds every injector to when it runs (`Scope.check`: the watch's subscription, the `rg-celebrimbor*` groups); the sentinel and a twin live in a bench group.
+  - Tests: `tests/unit/test_exercise_accumulations.py`.

@@ -812,11 +812,12 @@ télémétrie, configuration), jamais des charges du client : O0 les refuse comm
 exception, si elle vient, viendra par un lot explicite.
 
 La watch tient la même garde avant qu'une fenêtre d'exercice marque une carte « exercice »
-(SEC-A1b, #642 ; `eregion_core/exercise.py`, `zone_allows`). Une panne, ou un geste qu'aucune
-fenêtre ne déclare non destructif, ne marque qu'une VM du périmètre du banc (son abonnement, les
-groupes `rg-celebrimbor*`) ; une technique déclarée non destructive marque une VM de l'abonnement
-et du groupe que nomme sa cible, comme Annatar se garde, et ses tags décident du reste — ainsi la
-sentinelle en `production`, ou un `twin` hors du banc. Puis, pour toutes : la zone écrite
+(SEC-A1b, #642 ; `eregion_core/exercise.py`, `zone_allows`). Toute fenêtre, une panne comme une
+technique, destructive ou non, ne marque qu'une VM du périmètre du banc (son abonnement, les
+groupes `rg-celebrimbor*`) : celui où `check_target` tient chaque injecteur quand il agit. Une VM
+hors de ce périmètre, quels que soient ses tags, aucun injecteur n'y touche ; aucune fenêtre ne la
+marque (SEC-L, #1985) — la sentinelle en `production` et un `twin` vivent donc dans un groupe
+`rg-celebrimbor-*`. Puis, pour toutes : la zone écrite
 exactement `bench`, `twin` ou `production` (une autre casse, une espace : rien n'est marqué), et
 en `production` une technique non destructive seulement.
 
