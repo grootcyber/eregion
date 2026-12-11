@@ -175,7 +175,9 @@ def direct_refusal(resource_id: str) -> str:
         anchored = [e for e in _pending_on(resource_id, True) if e.get("escalation_type") in ANCHORED_TYPES]
     except escalations.StoreUnreadable as exc:
         return (f"The cards cannot be read ({str(exc)[:200]}): whether a card is only anchored on this VM is "
-                "unknown (AL1). No changes made — repair the cards' store first (its gesture: docs/fichiers-cles.md).")
+                "unknown (AL1). No changes made — repair the cards' store first: a pipe or a link in its place "
+                "holds no card, remove it; a file past its ceiling, its gesture: "
+                "docs/fichiers-cles.md, “Le magasin au plafond (64 Mio)”.")
     if anchored:
         ids = ", ".join(str(e.get("id", ""))[:8] for e in anchored)
         return (f"Card(s) {ids} are anchored to this VM, but the detection does not name it (AL1). "

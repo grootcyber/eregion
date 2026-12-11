@@ -193,6 +193,8 @@ def test_a_store_refused_refuses_a_human_s_containment(monkeypatch):
     os.mkfifo(esc._STORE)
     why = _quick(lambda: gestures.direct_refusal(VM), esc._STORE)
     assert "cards cannot be read" in why and "named pipe" in why and "No changes made" in why
+    # SEC-M r4: its repair named — a pipe or a link removed, the store at its ceiling by its section.
+    assert "a pipe or a link in its place holds no card, remove it" in why and "“Le magasin au plafond (64 Mio)”" in why
 
 
 def test_a_store_refused_at_the_register_s_first_start_adopts_nothing(capsys):

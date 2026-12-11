@@ -1346,14 +1346,26 @@ levée n'est jamais en un clic. Le témoin du disjoncteur (`glorfindel/action_br
 fichier absent et le magasin refusé, il reste tenu (`Unreadable`), jamais remis à neuf. `card_of` dit la
 raison du refus, jamais « no card ». Le premier démarrage du registre des cartes de la watch
 (`glorfindel/own_cards.py`) n'adopte rien d'un magasin refusé et n'écrit pas le registre ; l'adoption
-attend : la prochaine carte que la watch écrit, une fois le magasin relu, adopte d'abord ses cartes, puis
-écrit le registre (sinon le démarrage suivant). Depuis SEC-M r3, lisent aussi en strict, et refusé ne
+attend : à la prochaine carte que la watch écrit, une fois le magasin relu, ses cartes sont adoptées avant
+que le registre soit écrit (sinon au démarrage suivant). L'adoption passe avant la prochaine écriture du
+registre, pas avant le dédoublonnage de cette première carte : réparé sans arrêter la watch, la première
+carte après la réparation peut s'écrire à côté d'une ancienne carte de la watch au lieu de s'y replier —
+une carte de plus, le côté sûr (jamais une décision dans la carte d'une autre main). Depuis SEC-M r3, lisent aussi en strict, et refusé ne
 concluent rien : le retrait des demandes d'identité d'une carte close (`eregion_console/identity_requests.py`,
 `settle` : aucune demande retirée, ni l'approbation de l'opérateur à côté) ; la posture
 (`glorfindel/posture.py` : un écart dont la carte attend n'est jamais noté `acknowledged`, rien d'écrit,
 redemandé au passage suivant) ; la note d'échec d'un restore (`_note_restore_failure` : rien de purgé) ;
 le confinement à la main de la CLI (`gestures.direct_refusal` : refusé, une carte seulement ancrée sur la
-VM ne peut être écartée, AL1).
+VM ne peut être écartée, AL1 ; le refus nomme la réparation, ci-dessous). Limite connue : le refus de
+périmètre (`approval.in_perimeter`, qui lit le magasin sans le mode strict) passe avant ; une VM connue
+seulement par une carte en attente, le magasin refusé, est refusée comme « outside the watch perimeter »
+plutôt que « cards cannot be read ». Refusée dans les deux cas, rien n'est fait ; seule la raison dite
+diffère.
+
+**Un tube ou un lien à la place du magasin** ne tient aucune carte : le retirer
+(`ls -l ~/.glorfindel/escalations.jsonl` pour voir ce qu'il est, puis `rm` : un lien retiré, sa cible reste).
+La prochaine carte le remplacerait de toute façon, mais tant qu'il est là le confinement à la main par la
+CLI est refusé. Sur Imladris, sur la VM (`make imladris-ssh`).
 
 **Le magasin au plafond (64 Mio)** : aucune rotation automatique (un lot de suivi). Au plafond, chaque
 nouvelle carte lève `StoreUnreadable`, au journal seulement ; aucune approbation n'est possible.
@@ -1400,7 +1412,10 @@ Le geste, d'un humain. Sur le poste, dans son shell ; sur Imladris, l'étape 1 d
    watch : relancer avec `PENDING_DAYS=7`, seules les cartes en attente des 7 derniers jours restent.
    Les autres ne sont pas perdues : elles sont dans l'archive de l'étape 2, lisibles à la main
    (`grep '"status": "pending"'`), jamais rejouées. Le dire au projet (une issue) ;
-4. relancer. Une règle orpheline dont la carte est partie de l'archive est redite une fois (ISO29).
+4. relancer : sur le poste, `make glorfindel-start` ; sur Imladris, sur la VM (la session `make imladris-ssh`
+   des étapes 2 et 3), `cd eregion && docker compose start`, ce que `make imladris-stop` a arrêté ; ou,
+   depuis le poste, `make imladris-start REF=<la release en service>`, qui la redéploie. Une règle orpheline
+   dont la carte est partie de l'archive est redite une fois (ISO29).
 
 **La console lit hors de sa boucle** : `/api/state`, `/api/watch/status` et `/api/config` lisent dans
 un fil (`asyncio.to_thread`). Les routes qui lisent les cartes (`/api/to-judge`, le rapport d'observation,
