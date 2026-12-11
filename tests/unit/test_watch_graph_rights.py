@@ -8,8 +8,9 @@ none), each read `Unreadable` (`right`), the rights beyond named in the watch's 
 Verify and the logs' freshness show. A new token is judged again. V28b (#1955): a token that is no compact JWT
 (three segments of base64url, a header and claims that are JSON objects) is not readable, the empty one too, and
 the first token is judged whatever it is. V28c (#1968): its header and claims JSON in UTF-8 (no UTF-16, UTF-32
-nor byte order mark), its signature decodable to some byte (neither empty nor of a length 4n + 1). No call to
-Azure, to Graph or to a model.
+nor byte order mark), its signature decodable to some byte (neither empty nor of a length 4n + 1). V28d (#1971):
+no member's name repeated in its header or claims, at any depth (`roles` or `wids` said twice would be judged on
+the last alone). No call to Azure, to Graph or to a model.
 """
 from __future__ import annotations
 
@@ -232,6 +233,72 @@ _RS256_SIGNATURE = _b64(bytes(i * 7 % 256 for i in range(256)))       # 342 char
                                    f"{_ENTRA_HEADER}.{_READS}.{_RS256_SIGNATURE}"],
                          ids=["three-segments", "base64url-signature", "signature-of-one-byte", "rs256-entra-form"])
 def test_a_compact_jwt_within_its_reads_is_still_read(token):
+    reader, session = _reader(token)
+    assert reader.get(f"/applications/{APP}") is not None
+    assert session.sent == [(f"{graph.GRAPH}/applications/{APP}", f"Bearer {token}")]
+
+
+# ── refused: a member's name repeated (V28d) ───────────────────────────────────
+
+def _members(obj: dict) -> str:
+    """An object's members as JSON text, without its braces."""
+    return json.dumps(obj)[1:-1]
+
+
+def _twice(name: str, first, then) -> str:
+    """Claims within the watch's reads, `name` said twice: `first`, then `then` (`json.loads` keeps the last)."""
+    said = f"{json.dumps(name)}: {json.dumps(first)}, {json.dumps(name)}: {json.dumps(then)}"
+    return "{" + f"{_members(_claims(**{name: None}))}, {said}" + "}"
+
+
+def _token_of(header: str, claims: str) -> str:
+    return f"{_b64(header.encode())}.{_b64(claims.encode())}.c2ln"
+
+
+_HEADER_TEXT = json.dumps(_HEADER_OBJ)
+_CLAIMS_TEXT = json.dumps(_claims())
+_WRITE = READS + ["Application.ReadWrite.All"]
+_REPEATED = {
+    "roles-a-write-then-none": _token_of(_HEADER_TEXT, _twice("roles", _WRITE, [])),
+    "roles-none-then-a-write": _token_of(_HEADER_TEXT, _twice("roles", [], _WRITE)),
+    "roles-its-reads-twice": _token_of(_HEADER_TEXT, _twice("roles", READS, READS)),
+    "wids-a-directory-role-then-none": _token_of(_HEADER_TEXT, _twice("wids", DEFAULT_WIDS + [GLOBAL_READER], [])),
+    "wids-none-then-a-directory-role": _token_of(_HEADER_TEXT, _twice("wids", [], [GLOBAL_READER])),
+    "scp-then-null": _token_of(_HEADER_TEXT, "{" + f'"scp": "User.Read", {_members(_claims())}, "scp": null' + "}"),
+    "header-alg-twice": _token_of('{"alg": "RS256", "alg": "none", "typ": "JWT"}', _CLAIMS_TEXT),
+    "header-typ-twice": _token_of('{"typ": "JWT", "alg": "RS256", "typ": "JWT"}', _CLAIMS_TEXT),
+    "claims-nested-twice": _token_of(
+        _HEADER_TEXT, "{" + f'{_members(_claims())}, "xms_x": {{"a": 1, "b": {{"c": 1, "c": 2}}}}' + "}"),
+}
+
+
+@pytest.mark.parametrize("token", list(_REPEATED.values()), ids=list(_REPEATED))
+def test_a_members_name_repeated_is_refused_before_any_request(token, caplog):
+    """A name said twice, in the claims or the header, at any depth: not readable, no request, said once — never
+    judged on the last value alone (`json.loads`), which would hide a right said first (V28d)."""
+    reader, session = _reader(token)
+    _refused(reader, session, caplog, "not readable")
+    with pytest.raises(Unreadable):
+        reader.get(f"/applications/{APP}")
+    assert session.sent == []
+    assert [r.getMessage().count("not readable") for r in caplog.records] == [1]
+
+
+@pytest.mark.parametrize("name", ["roles-a-write-then-none", "wids-a-directory-role-then-none",
+                                  "header-alg-twice", "claims-nested-twice"])
+def test_a_members_name_repeated_at_the_renewal_sends_no_request_more(name, caplog):
+    """A first token taken, then the renewed one repeats a name: the request already sent, none more (V28d)."""
+    reader, session = _reader(_jwt(_claims()), _REPEATED[name])
+    reader.get(f"/applications/{APP}")
+    assert len(session.sent) == 1
+    session.sent.clear()
+    _refused(reader, session, caplog, "not readable")
+
+
+def test_one_name_in_two_objects_is_no_repetition():
+    """A name said once in each of several objects: read (V28d, no false refusal)."""
+    nested = '"xms_a": {"c": 1}, "xms_b": {"c": 1, "d": [{"c": 2}, {"c": 3}]}'
+    token = _token_of(_HEADER_TEXT, "{" + f"{_members(_claims())}, {nested}" + "}")
     reader, session = _reader(token)
     assert reader.get(f"/applications/{APP}") is not None
     assert session.sent == [(f"{graph.GRAPH}/applications/{APP}", f"Bearer {token}")]
