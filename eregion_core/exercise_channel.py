@@ -115,7 +115,9 @@ MAX_PULL_BYTES = 32 * 1024 * 1024
 # SEC-A1b (#642): the watch's own directory, where the pull writes the windows — at most
 # MAX_PULLED_FILES files and MAX_PULLED_BYTES in all; past either, no new window is pulled (a
 # closure of one here still is), said once while it lasts. Each window is at most WINDOW_BYTES
-# (eregion_core/exercise.py), refused at the pull past it.
+# (eregion_core/exercise.py), refused at the pull past it. SEC-L (#1985, V-08): the same ceiling
+# where the campaigns, the run reports and Orodruin's word are pulled, and their purge
+# (eregion_core/pulled_room.py).
 MAX_PULLED_FILES = 4096
 MAX_PULLED_BYTES = 32 * 1024 * 1024
 # The watch's directories found full by a pull: said once while it lasts — again only after a pull
@@ -912,7 +914,7 @@ def _bounded(blobs, skipped: dict):
 
 
 def pull_campaigns(directory: Path, *, channel: str | None = None, credential=None,
-                   get=None) -> tuple[int, set[str]]:
+                   get=None, say=print) -> tuple[int, set[str]]:
     """Copy the published campaigns into ``directory`` (``runs/glorfindel/campaigns`` on Imladris, SEC18):
     ``<campaign_id>/runs/<run_id>.json``, then ``<campaign_id>/manifest.json``, each new or
     changed since the local copy, written whole (tmp, then replace). A blob of any other
@@ -923,17 +925,22 @@ def pull_campaigns(directory: Path, *, channel: str | None = None, credential=No
     reads a ``done`` manifest as « report due »). Beside each manifest, a ``PULLED`` marker:
     the hosted report writes only the campaigns that came this way, never one of a local run
     on the same runs directory. Returns how many files were written, and the campaigns whose
-    pull failed (a run or the manifest refused) — not due at this pull."""
+    pull failed (a run or the manifest refused) — not due at this pull.
+
+    Within the directory's ceiling (SEC-L: no new file past it, its campaign failed), and after a
+    listing seen whole, the campaigns it no longer holds are purged (``pulled_room``)."""
+    from eregion_core.pulled_room import Room, purge_campaigns   # it imports this module
 
     url = channel if channel is not None else channel_url()
     if not url:
         return 0, set()
     headers = auth_headers(credential, url)
     directory = Path(directory)
-    runs, manifests = [], []
+    runs, manifests, listed = [], [], 0
     budget = Budget()
     try:
-        for blob in _blobs(get, url, headers, f"{CAMPAIGNS}/", budget=budget):
+        for blob in _blobs(get, url, headers, f"{CAMPAIGNS}/", budget=budget, say=say):
+            listed += 1
             name = blob.findtext("Name") or ""
             m = _CAMPAIGN_BLOB.match(name)
             if not m or not _safe_part(m["cid"]) or (m["rid"] is not None and not _safe_part(m["rid"])):
@@ -943,6 +950,7 @@ def pull_campaigns(directory: Path, *, channel: str | None = None, credential=No
         print(literal(f"[exercise-channel] {e}: the campaigns wait for the next pull"))
         return 0, {m["cid"] for _, _, m in runs + manifests}
     written, failed, downloads = 0, set(), 0
+    room = Room(directory, "the campaigns pulled", say)
     for blob, name, m in runs + manifests:
         if m["rid"] is None and m["cid"] in failed:
             continue  # a run of it did not come: its manifest waits for the next pull
@@ -955,6 +963,10 @@ def pull_campaigns(directory: Path, *, channel: str | None = None, credential=No
                     (local.parent / PULLED).touch()
                 continue
         if downloads >= MAX_DOWNLOADS or budget.left <= 0:  # V-21: the rest waits; its manifest with it
+            failed.add(m["cid"])
+            continue
+        new_file = not local.exists()
+        if new_file and not room.admits():   # SEC-L: the directory full — its manifest waits too
             failed.add(m["cid"])
             continue
         downloads += 1
@@ -976,12 +988,16 @@ def pull_campaigns(directory: Path, *, channel: str | None = None, credential=No
         tmp.replace(local)  # atomic: the report never reads half a manifest
         if m["rid"] is None:  # this campaign came from the channel: its report is Imladris's
             (local.parent / PULLED).touch()
+        if new_file:
+            room.took(len(body))
         written += 1
+    if listed < MAX_BLOBS:   # a listing seen whole: what it no longer holds may go (SEC-L)
+        purge_campaigns(directory, {m["cid"] for _, _, m in runs + manifests}, say=say)
     return written, failed
 
 
 def pull_runs(directory: Path, *, refusal, channel: str | None = None, credential=None,
-              get=None) -> tuple[int, dict[str, str]]:
+              get=None, say=print) -> tuple[int, dict[str, str]]:
     """Copy into ``directory`` (``runs/glorfindel`` on Imladris, SEC18) the published report of each run launched
     alone, as ``<run_id>.json``, new or changed since the local copy, written whole (tmp,
     then replace). Each one is read against the shape Imladris accepts first — ``refusal(report,
@@ -989,8 +1005,12 @@ def pull_runs(directory: Path, *, refusal, channel: str | None = None, credentia
     ``run_report_refusal``, H-1) — and a refused one is not written. A local file without
     its ``PULLED_RUNS`` marker (a run of this host) is never written over. Returns how many
     were written, and why each one that was not, by run id; the windows and the campaigns
-    are never touched."""
+    are never touched. Within the ceiling of the reports pulled (SEC-L: no new one past it, said
+    once while it lasts), and after a listing seen whole, the reports it no longer holds are
+    purged (``pulled_room``)."""
     import json
+
+    from eregion_core.pulled_room import Room, held_runs, purge_runs   # it imports this module
 
     url = channel if channel is not None else channel_url()
     if not url:
@@ -998,14 +1018,17 @@ def pull_runs(directory: Path, *, refusal, channel: str | None = None, credentia
     headers = auth_headers(credential, url)
     directory = Path(directory)
     marks = directory / PULLED_RUNS
-    written, skipped, downloads = 0, {}, 0
+    written, skipped, downloads, listed, rids = 0, {}, 0, 0, set()
     budget = Budget()
-    for blob in _bounded(_blobs(get, url, headers, f"{RUNS}/", budget=budget), skipped):
+    room = Room(directory, "the run reports pulled", say, count=lambda: held_runs(directory, marks))
+    for blob in _bounded(_blobs(get, url, headers, f"{RUNS}/", budget=budget, say=say), skipped):
+        listed += 1
         name = blob.findtext("Name") or ""
         m = _RUN_BLOB.match(name)
         if not m or not safe_part(m["rid"]):
             continue
         rid = m["rid"]
+        rids.add(rid)
         local, mark = directory / f"{rid}.json", marks / rid
         if local.exists():
             if not mark.exists():
@@ -1016,6 +1039,9 @@ def pull_runs(directory: Path, *, refusal, channel: str | None = None, credentia
                 continue
         if downloads >= MAX_DOWNLOADS:
             skipped[rid] = f"not pulled yet: {MAX_DOWNLOADS} reports downloaded by this pull"
+            continue
+        new_file = not local.exists()
+        if new_file and not room.admits():   # SEC-L: said once while it lasts, not by run
             continue
         downloads += 1
         try:
@@ -1046,7 +1072,11 @@ def pull_runs(directory: Path, *, refusal, channel: str | None = None, credentia
         tmp = local.with_suffix(".json.tmp")
         tmp.write_bytes(content)
         tmp.replace(local)  # atomic: the console never reads half a report
+        if new_file:
+            room.took(len(content))
         written += 1
+    if listed < MAX_BLOBS and "listing" not in skipped:   # a listing seen whole (SEC-L)
+        purge_runs(directory, marks, rids, say=say)
     return written, skipped
 
 
@@ -1175,31 +1205,41 @@ def orodruin_refusal(name: str, doc) -> str:
 
 
 def pull_orodruin(directory: Path, *, channel: str | None = None, credential=None,
-                  get=None) -> tuple[int, dict[str, str]]:
+                  get=None, say=print) -> tuple[int, dict[str, str]]:
     """Copy into ``directory`` (``runs/glorfindel/orodruin`` on Imladris, SEC18) Orodruin's verdict (``contract.json``)
     and the status of each request (``requests/<id>.json``), new or changed since the local
     copy, each read against its shape first (``orodruin_refusal``) — a refused one is never
-    written. Within the bounds of V-21. Returns how many were written, and why each one that was
-    not, by blob."""
+    written. Within the bounds of V-21, and the directory's ceiling (SEC-L: no new file past it,
+    said once while it lasts); after a listing seen whole, the statuses it no longer holds are
+    purged (``pulled_room``). Returns how many were written, and why each one that was not, by
+    blob."""
     import json
+
+    from eregion_core.pulled_room import Room, purge_orodruin   # it imports this module
 
     url = channel if channel is not None else channel_url()
     if not url:
         return 0, {}
     headers = auth_headers(credential, url)
     directory = Path(directory)
-    written, skipped, downloads = 0, {}, 0
+    written, skipped, downloads, listed, names = 0, {}, 0, 0, set()
     budget = Budget()
-    for blob in _bounded(_blobs(get, url, headers, f"{ORODRUIN}/", budget=budget), skipped):
+    room = Room(directory, "Orodruin's statuses pulled", say)
+    for blob in _bounded(_blobs(get, url, headers, f"{ORODRUIN}/", budget=budget, say=say), skipped):
+        listed += 1
         name = blob.findtext("Name") or ""
         if not _ORODRUIN_BLOB.fullmatch(name):
             continue
+        names.add(name[len(ORODRUIN) + 1:])
         local = directory / name[len(ORODRUIN) + 1:]
         modified = blob.findtext("Properties/Last-Modified")
         if local.exists() and modified and parsedate_to_datetime(modified).timestamp() <= local.stat().st_mtime:
             continue
         if downloads >= MAX_DOWNLOADS:
             skipped[name] = f"not pulled yet: {MAX_DOWNLOADS} downloaded by this pull"
+            continue
+        new_file = not local.exists()
+        if new_file and not room.admits():   # SEC-L: said once while it lasts, not by blob
             continue
         downloads += 1
         try:
@@ -1229,7 +1269,11 @@ def pull_orodruin(directory: Path, *, channel: str | None = None, credential=Non
         tmp = local.with_suffix(".json.tmp")
         tmp.write_text(json.dumps(doc), encoding="utf-8")
         tmp.replace(local)
+        if new_file:
+            room.took(len(body))
         written += 1
+    if listed < MAX_BLOBS and "listing" not in skipped:   # a listing seen whole (SEC-L)
+        purge_orodruin(directory, names, say=say)
     return written, skipped
 
 

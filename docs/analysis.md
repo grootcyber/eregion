@@ -216,6 +216,20 @@ par-dessus un rapport qu'Imladris n'a pas tiré lui-même : un marqueur `runs/gl
 dit lesquels viennent du canal. Un rapport refusé n'est pas écrit, et la raison est dite une
 fois. Une campagne ne change pas : ses runs ne partent qu'avec elle, sous `campaigns/<id>/`.
 
+**Ce que les tirages gardent sur Imladris (SEC-L, #1985).** Les campagnes, les rapports de run
+seul et la parole d'Orodruin (`runs/glorfindel/orodruin/`) tiennent sous le plafond des fenêtres
+(SEC-A1b) : au plus `MAX_PULLED_FILES` (4 096) fichiers et `MAX_PULLED_BYTES` (32 Mio) là où un
+tirage écrit — pour les rapports de run seul, ceux qui portent leur marqueur, jamais les fichiers
+de la watch à côté. Au-delà, aucun fichier nouveau n'est tiré (une campagne attend alors, comme
+pour un run manquant) ; un fichier déjà là se met encore à jour ; c'est dit une fois tant que ça
+dure. Et ce que le canal ne liste plus est purgé un an (`KEEP_S`) après son arrivée : une campagne
+tirée entière (son marqueur `.pulled`, son rapport avec elle), un rapport de run seul et son
+marqueur, le statut d'une demande d'Orodruin. Jamais après un listage coupé, jamais à travers un
+lien, jamais un fichier écrit par l'hôte lui-même, ni le contrat d'Orodruin ni les fichiers du
+drill. Le canal, lui, efface un blob 9 jours après sa dernière écriture ; un an garde l'histoire que
+la couverture lit (l'âge d'une preuve de plus de 30 jours se dit, son évolution remonte à 12
+semaines et 30 jours) (`eregion_core/pulled_room.py`).
+
 **Quand Imladris l'écrit.** `glorfindel watch` démarre le thread `campaign-report`
 (`analysis/hosted_report.py`), seulement avec `EREGION_EXERCISE_CHANNEL`. Toutes les 30 s, il :
 1. tire les campagnes dans `runs/glorfindel/campaigns/<id>/` (`pull_campaigns`). Il écrit les runs d'abord,
