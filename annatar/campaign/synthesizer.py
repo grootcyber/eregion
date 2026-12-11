@@ -12,7 +12,9 @@ materialized, and an entry never falls back to another engine:
   - ``local-script`` (or absent) ⇒ today's script-driven scenario. It NEVER writes inline
     shell — it references only existing ``scripts/vm/`` scripts.
 
-Shared guards: the catalog entry exists and ``is_ready`` (implemented or proven); destructive ⇒
+Shared guards: the catalog entry exists and ``synthesis_refusal`` lets it through (``is_ready``:
+implemented or proven, on a local-script or atomic engine — the planner's predicate too, V31;
+a Stratus entry is refused, it runs only through ``make orodruin-stratus``); destructive ⇒
 ``budget.allow_destructive`` and a ``safe_target`` (checked before the engine dispatch); the
 target resource is inside the campaign scope (hard allowlist); the produced YAML is what the
 run accepts (``ScenarioParser().validate``, plus the atomic engine's probe check for an
@@ -40,9 +42,9 @@ from typing import Any
 
 import yaml
 
+from annatar.campaign.catalog import synthesis_refusal
 from annatar.campaign.scope import Scope
 from annatar.runner.parser import ScenarioParser
-from eregion_core.experiment import is_ready
 
 # Repo root = parents[2] of annatar/campaign/synthesizer.py
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -106,9 +108,11 @@ def synthesize(
     """
     ttp = entry.get("ttp", "")
 
-    # 1. ready-only (implemented or proven, is_ready — STM1)
-    if not is_ready(entry.get("status")):
-        return SynthesisResult(False, f"{ttp}: status not ready (implemented or proven) — not synthesizable")
+    # 1. playable by the synthesis: ready (implemented or proven, is_ready — STM1) and on an engine
+    #    it materializes (local-script or atomic, V31) — the predicate the planner reads too.
+    refusal = synthesis_refusal(entry)
+    if refusal:
+        return SynthesisResult(False, refusal)
 
     # The engine of the entry decides how it is materialized — and it never falls back to
     # another engine (the catalog's engine is authoritative, even if a reference_script
@@ -130,10 +134,7 @@ def synthesize(
             entry=entry, target_resource_id=target_resource_id, scope=scope,
             out_dir=out_dir, seq=seq,
         )
-    if engine != "local-script":
-        return SynthesisResult(
-            False, f"{ttp}: engine {engine!r} is not synthesizable (local-script or atomic)"
-        )
+    # local-script: any other engine was refused by synthesis_refusal, above.
 
     # 2/3. scripts must exist on disk (no inline shell, ever)
     ref = entry.get("reference_script")

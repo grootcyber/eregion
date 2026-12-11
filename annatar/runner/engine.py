@@ -12,7 +12,7 @@ from annatar.console import console, outside
 from annatar.runner.detection import detection_latency
 from annatar.runner.parser import ScenarioParser
 from annatar.runner.report import RUNS_DIR, RunReport
-from eregion_core.inscription import check_target
+from eregion_core.inscription import check_target, group_path
 from annatar.signals.emitter import SignalEmitter
 from eregion_core import run_report, watch_channel, watch_gate
 from eregion_core.exercise import close_window, open_window, wire_window_s
@@ -82,6 +82,23 @@ def _no_stratus_detonator(run_id: str) -> "RunOutcome":
            "the sandbox (`make orodruin-stratus`), never on the host's identity")
     console.print(f"[red]Safety check failed:[/red] {outside(why)}")
     return RunOutcome(run_id, "unknown", error=f"safety: {why}", refused=True)
+
+
+def _stratus_subscription_mismatch(target_subscription: str) -> str:
+    """V31 (#889): why the scenario's target is not in the subscription the Stratus subprocess acts
+    on, or "". The subprocess authenticates on EREGION_STRATUS_SUBSCRIPTION (stratus_run_env); the
+    enrollment guard reads the target's group. The two must name the same subscription, else the
+    guard vouches for a group the binary never touches — refused, unset included (fail closed)."""
+    from eregion_core.orodruin import STRATUS_SUB_ENV, stratus_subscription
+    dedicated = stratus_subscription()
+    if not dedicated:
+        return (f"{STRATUS_SUB_ENV} is not set — the Stratus subprocess has no subscription to act "
+                "on, so the target's enrollment cannot be read where it acts")
+    if dedicated.lower() != (target_subscription or "").strip().lower():
+        return (f"the target's subscription {target_subscription!r} is not the one the Stratus "
+                f"subprocess acts on ({STRATUS_SUB_ENV}={dedicated!r}) — the enrollment guard "
+                "would read a group the run never touches")
+    return ""
 
 
 @dataclass
@@ -786,7 +803,14 @@ class Engine:
             why = "stratus target needs a subscription_id and a resource_group (the bench group)"
             console.print(f"[red]Safety check failed:[/red] {outside(why)}")
             return RunOutcome(run_id, "unknown", error=f"safety: {why}", refused=True)
-        rg_scope = f"/subscriptions/{sub}/resourceGroups/{rg}"
+        try:
+            # V31 (#889): a GUID subscription and a valid group name, before the path enters the
+            # journal, the window or the ARM read of the enrollment guard.
+            rg_scope = group_path(sub, rg)
+        except ValueError as e:
+            why = f"stratus target: {e}"
+            console.print(f"[red]Safety check failed:[/red] {outside(why)}")
+            return RunOutcome(run_id, "unknown", error=f"safety: {why}", refused=True)
 
         destructive, lie = scenario_destructive(scenario)
         if lie:
@@ -799,6 +823,14 @@ class Engine:
                 return _no_stratus_detonator(run_id)
             executor = StratusExecutor(resolved, session, target=rg_scope, dry_run=self.dry_run,
                                        detonate=detonate)
+
+        # V31 (#889): the guard reads what the binary acts on. The subprocess acts in the dedicated
+        # subscription (EREGION_STRATUS_SUBSCRIPTION, stratus_run_env); a target in another one
+        # would have the guard read a group the binary never touches — refused, before the read.
+        why = _stratus_subscription_mismatch(sub)
+        if why:
+            console.print(f"[red]Control-plane safety check failed:[/red] {outside(why)}")
+            return RunOutcome(run_id, "unknown", error=f"safety: {why}", refused=True)
 
         # Control-plane enrollment guard: the bench group's tags, read through ARM. The group
         # itself is the enrolled target here (there is no VM), so its tags stand for both the
@@ -1174,7 +1206,18 @@ class Engine:
                 console.print(f"  [red]stratus unresolved:[/red] {outside(e)}")
                 return
             console.print(f"  Stratus : {info['name']} ({info['technique_id']})")
+            # V31 (#889): the catalog status, and the refusal a real run would give a 'planned'
+            # entry — the dry run says what the run will say.
+            console.print(f"  status  : {outside(info['status'] or '(none)')}")
+            if info["refused"]:
+                console.print(f"  [red]status refused:[/red] {outside(info['refused'])}")
             console.print(f"  cycle   : {' -> '.join(info['phases'])} (each a journaled call)")
+            if not is_directory_technique(info["technique_id"]):
+                sub = (scenario.target.get("subscription_id")
+                       or os.environ.get("AZURE_SUBSCRIPTION_ID") or "")
+                why = _stratus_subscription_mismatch(sub)
+                if why:
+                    console.print(f"  [red]subscription refused:[/red] {outside(why)}")
             if info["graph_probe"]:
                 probe = info["graph_probe"]
                 console.print(f"  probe   : {probe.name} — GET {probe.read} "

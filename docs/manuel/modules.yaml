@@ -4117,6 +4117,16 @@ briques:
     issue: 1457
     doc: docs/operations.md
 
+  - id: a-stratus-executeur-durci
+    composant: annatar
+    poste: a-attaquer
+    nom: "The Stratus subprocess inherits a closed list of names and the sandbox container a filtered env file, never the model key; only a ready catalog entry runs; the group path is validated and the target must sit in the subscription the subprocess acts on; mutants M2292-M2299 caught"
+    etat: main
+    release: "0.7"
+    lots: [V31]
+    issue: 889
+    doc: docs/design/stratus-cible.md
+
   - id: a-pendant-panne
     composant: annatar
     poste: a-attaquer

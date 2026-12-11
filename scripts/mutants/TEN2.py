@@ -146,11 +146,14 @@ MUTANTS = [
      "    for name in (*_TENANT_SRC, REAL_TENANT_ENV):", "    for name in (REAL_TENANT_ENV,):"),
     ("M8793", "the inherited env is NOT cleaned for a directory run — the bench subscription and the "
      "real tenant reach the cross-tenant subprocess instead of the dedicated tenant alone (TEN2)",
-     STRATUS_HOST, "            return {**_directory_base_env(os.environ), **overrides, **identity}",
-     "            return {**os.environ, **overrides, **identity}"),
-    ("M8794", "the AZURE_* prefix is no longer dropped for a directory run — AZURE_SUBSCRIPTION_ID / "
-     "AZURE_FEDERATED_TOKEN_FILE (R2b's assertion) leak into the cross-tenant subprocess (TEN2)",
-     STRATUS_HOST, '_DIR_DROP_PREFIXES = ("ARM_", "AZURE_")', '_DIR_DROP_PREFIXES = ("ARM_",)'),
+     STRATUS_HOST,   # V31: réancré sur la liste fermée (la base nettoyée de TEN2, généralisée)
+     "            return {**inherited_env(os.environ), **overrides, **credential}",
+     "            return {**os.environ, **overrides, **credential}"),
+    ("M8794", "R2b's federated assertion is inherited again for a directory run — "
+     "AZURE_FEDERATED_TOKEN_FILE leaks into the cross-tenant subprocess (TEN2; V31: the drop list "
+     "became the closed inherited list)",
+     STRATUS_HOST, '                 "TMPDIR")',
+     '                 "TMPDIR", "AZURE_FEDERATED_TOKEN_FILE")'),
     ("M8795", "the engine no longer routes a directory technique to its own path — it falls into the "
      "control-plane resource_group lock and refuses a run that has no resource group (TEN2)",
      STRATUS_ENGINE_RUN, "        if is_directory_technique(resolved.technique_id):",

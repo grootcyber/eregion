@@ -45,7 +45,9 @@ from eregion_core.orodruin import CapReached, Passive, Session
 TID = "azure.execution.vm-run-command"
 FIC = "azure.persistence.backdoor-managed-identity-fic"
 ENTRA_SP = "entra-id.persistence.backdoor-application-sp"  # RID2, the directory identity card
-RG_SCOPE = "/subscriptions/sub-123/resourceGroups/rg-celebrimbor"
+DEDICATED_SUB = "33333333-3333-3333-3333-333333333333"   # the dedicated Stratus subscription
+# V31 (#889): the target's group lives in the subscription the subprocess acts on.
+RG_SCOPE = f"/subscriptions/{DEDICATED_SUB}/resourceGroups/rg-celebrimbor"
 ENROLLED = {"eregion-target": "celebrimbor", "eregion-zone": "bench"}
 
 
@@ -67,7 +69,7 @@ def _stratus_dir(tmp_path: Path, digest: str) -> Path:
 
 
 def _catalog(engine_ref: str = TID, **over) -> dict:
-    entry = {"ttp": "T1651", "tactic": "execution", "status": "planned",
+    entry = {"ttp": "T1651", "tactic": "execution", "status": "implemented",
              "name": "Run Command", "engine": "stratus", "engine_ref": engine_ref}
     entry.update(over)
     return {entry["ttp"]: entry}
@@ -721,7 +723,6 @@ def test_stratus_dir_env_refuses_both_a_secret_and_a_certificate():
 
 # ── The executor journals every phase through the armed contract ──────────────────────
 
-DEDICATED_SUB = "33333333-3333-3333-3333-333333333333"   # the dedicated Stratus subscription
 
 
 def _federate(monkeypatch):
@@ -807,12 +808,14 @@ def test_the_executor_refuses_a_session_missing_the_flag(tmp_path):
 
 def test_executor_sends_the_exact_argv_and_offline_env(tmp_path, monkeypatch, federated):
     monkeypatch.setenv("AZURE_SUBSCRIPTION_ID", "sub-123")   # the bench's, in the inherited env
-    monkeypatch.setenv("EREGION_INHERITED_PROBE", "kept")
+    monkeypatch.setenv("EREGION_INHERITED_PROBE", "not-handed")   # V31: outside the closed list
+    monkeypatch.setenv("PATH", "/usr/bin:/bin")
     record: list = []
     ex = _executor(tmp_path, record=record)
     ex.detonate()
     assert record[0].argv[1:] == ["detonate", TID]
-    assert record[0].env["EREGION_INHERITED_PROBE"] == "kept"       # the environment inherited
+    assert "EREGION_INHERITED_PROBE" not in record[0].env          # V31: a closed list (V-14)
+    assert record[0].env["PATH"] == "/usr/bin:/bin"                # PATH in env (finding 6)
     assert record[0].env["AZURE_SUBSCRIPTION_ID"] == DEDICATED_SUB  # the bench's never reaches it
     # HOME is a fresh, WRITABLE run-scoped dir — never the read-only staged home (R2BS)
     assert record[0].env["HOME"] == ex._run_home_path != ex.layout.home
@@ -1195,10 +1198,20 @@ def test_graph_probe_none_when_the_technique_declares_none(tmp_path):
 
 # ── Engine dispatch: the cycle on the control plane ───────────────────────────────────
 
+def _on_dedicated(monkeypatch):
+    """The target's subscription is the one the subprocess acts on (V31, #889) and the one the
+    perimeter names. Not a state an armed Orodruin reaches today: the arming refuses a dedicated
+    subscription equal to AZURE_SUBSCRIPTION_ID (protected_subscriptions) — where the guard reads
+    in the dedicated subscription is the open design question of V31's point 6. These tests drive
+    the guards behind it."""
+    monkeypatch.setenv("EREGION_STRATUS_SUBSCRIPTION", DEDICATED_SUB)
+    monkeypatch.setenv("AZURE_SUBSCRIPTION_ID", DEDICATED_SUB)
+
+
 def _scenario(**over) -> Scenario:
     raw = {"name": "stratus run", "mitre": "T1651", "engine": "stratus", "engine_ref": TID,
            "target": {"type": "azure_subscription", "resource_group": "rg-celebrimbor",
-                      "subscription_id": "sub-123"},
+                      "subscription_id": DEDICATED_SUB},
            "detection": {"timeout": "300s"}}
     raw.update(over)
     return Scenario(name=raw["name"], description="", mitre=raw["mitre"], version="1.0.0",
@@ -1549,7 +1562,7 @@ def test_run_stratus_cycle_does_not_detonate_on_a_dirty_initial_state(tmp_path, 
 
 def test_run_stratus_refuses_an_unenrolled_group(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
-    monkeypatch.setenv("AZURE_SUBSCRIPTION_ID", "sub-123")   # scope OK: enrollment is what fails
+    _on_dedicated(monkeypatch)   # scope OK: enrollment is what fails
     fake, r, _ = _fake_executor(tmp_path, rg_tags={})   # no enrollment tags
     engine = Engine()
     out = engine._run_stratus(_scenario(), "20260101T000003Z", _session(tmp_path), r,
@@ -1569,7 +1582,7 @@ def test_run_stratus_refuses_a_target_without_subscription(tmp_path, monkeypatch
 
 def test_run_stratus_refuses_a_legacy_enrolled_group(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
-    monkeypatch.setenv("AZURE_SUBSCRIPTION_ID", "sub-123")
+    _on_dedicated(monkeypatch)
     legacy = {"annatar-test": "true"}   # the old migration tag alone — zone bench, but legacy
     fake, r, calls = _fake_executor(tmp_path, rg_tags=legacy)
     out = Engine()._run_stratus(_scenario(), "20260101T000016Z", _session(tmp_path), r,
@@ -1580,7 +1593,7 @@ def test_run_stratus_refuses_a_legacy_enrolled_group(tmp_path, monkeypatch):
 
 def test_run_stratus_refuses_a_non_destructive_technique_in_production(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
-    monkeypatch.setenv("AZURE_SUBSCRIPTION_ID", "sub-123")
+    _on_dedicated(monkeypatch)
     prod = {"eregion-target": "celebrimbor", "eregion-zone": "production"}
     fake, r, calls = _fake_executor(tmp_path, rg_tags=prod)   # the case check_zone lets through
     out = Engine()._run_stratus(_scenario(), "20260101T000017Z", _session(tmp_path), r,
@@ -1591,7 +1604,7 @@ def test_run_stratus_refuses_a_non_destructive_technique_in_production(tmp_path,
 
 def test_run_stratus_runs_the_cycle_on_an_enrolled_group(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
-    monkeypatch.setenv("AZURE_SUBSCRIPTION_ID", "sub-123")   # the bench scope's subscription
+    _on_dedicated(monkeypatch)
     fake, r, calls = _fake_executor(tmp_path)   # ENROLLED, zone bench
     out = Engine()._run_stratus(_scenario(), "20260101T000010Z", _session(tmp_path), r,
                                 executor=fake)
@@ -1633,7 +1646,7 @@ def test_a_stratus_run_without_a_detonator_is_refused_before_any_cloud_call(
 
 def test_run_stratus_refuses_a_non_bench_zone(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
-    monkeypatch.setenv("AZURE_SUBSCRIPTION_ID", "sub-123")
+    _on_dedicated(monkeypatch)
     twin = {"eregion-target": "celebrimbor", "eregion-zone": "twin"}
     fake, r, calls = _fake_executor(tmp_path, rg_tags=twin)   # enrolled, but not bench
     out = Engine()._run_stratus(_scenario(), "20260101T000011Z", _session(tmp_path), r,

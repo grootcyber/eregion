@@ -44,8 +44,8 @@ MUTANTS = [
      "the warmup subprocess, which keeps the inherited bench subscription (MSI1; STG1: the "
      "dedicated identity alone, never ARM_USE_MSI)",
      HOST,
-     "        return {**os.environ, **overrides, **identity}",
-     "        return {**os.environ, **overrides}"),
+     "        return {**inherited_env(os.environ), **overrides, **identity}",   # V31
+     "        return {**inherited_env(os.environ), **overrides}"),
     ("M6105", "a blank value is taken for the subscription/tenant — a whitespace EREGION_TENANT_ID "
      "yields ARM_TENANT_ID='  ' and the provider fails opaquely instead of no-op (MSI1)",
      ENGINE,

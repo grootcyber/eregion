@@ -19,7 +19,7 @@ MUTANTS = [
     ("M7133", "ready_techniques drops a proven technique: back to the word implemented (STM1)",
      CAT, "if is_ready(e.get(\"status\"))]", "if e.get(\"status\") == \"implemented\"]"),
     ("M7134", "the synthesizer refuses a proven technique: back to the word implemented (STM1)",
-     SYN, "    if not is_ready(entry.get(\"status\")):",
+     CAT, "    if not is_ready(entry.get(\"status\")):",   # re-anchored (V31: synthesis_refusal)
      "    if entry.get(\"status\") != \"implemented\":"),
     ("M7135", "a declared campaign refuses a proven technique: back to the word implemented (STM1)",
      DEC, "            if not is_ready(entry.get(\"status\")):",
