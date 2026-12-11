@@ -258,6 +258,9 @@ restore_up() {
   grep -q '^  restore:' docker-compose.yml || { echo "⚠ restore: this release holds no restore executor (FS1g): nothing started (TOT1)" >&2; return 1; }
   restore_flag || { restore_stop; echo "⚠ restore: EREGION_RESTORE_QUEUE is not 1 in ~/eregion/.env (host.env, then make imladris-push): the restore executor is stopped, not started (TOT1, off by default)" >&2; return 2; }
   mkdir -p -m 700 "$HOME/.eregion/restore-executor" runs/restore
+  # SEC-Ja: the injectors' heartbeat, which it mounts read-only — made as the operator (left to docker, it
+  # would be root's, and the watch could no longer write its heartbeat there).
+  mkdir -p "$HOME/.glorfindel/injectors"
   [ -x "$NOTOKEN" ] || { echo "⚠ restore: the host's rule that cuts eregion-notoken from the token point is not installed ($NOTOKEN): make imladris-cd-install, then make imladris-restore-start (TOT1, IR1cj)" >&2; return 1; }
   "$NOTOKEN" check || { echo "⚠ restore: the host's rule that cuts eregion-notoken from the token point is not seen laid: the restore executor is not started — make imladris-restore-start once it is (TOT1, IR1cj)" >&2; return 1; }
   docker compose --profile restore up -d --no-deps restore || { echo "⚠ restore: compose did not start the restore executor (above) — make imladris-restore-start (TOT1)" >&2; return 1; }

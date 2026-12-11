@@ -545,3 +545,14 @@ def test_what_a_service_does_not_write_is_read_only():
     assert _modes("restore")["/root/.glorfindel/injectors"] is True
     for env in ({}, CONFIG_OLD, {"EREGION_CONFIG_CONSOLE_MOUNT": "rw"}):
         assert _modes("war-room", env)["/app/glorfindel-config.yaml"] is True, env
+
+
+def test_the_injectors_directory_is_made_before_the_restore_executor():
+    """V-01, review r1 (M5382): the restore executor mounts ~/.glorfindel/injectors apart, read-only — left to docker,
+    a missing directory would be made root's, and the watch could no longer write the injectors' heartbeat (V1
+    refuses). The workstation's target and Imladris's restore_up make it as the operator, before compose."""
+    target = MAKEFILE.split("\nrestore-executor-start:", 1)[1].split("\n\n", 1)[0]
+    assert target.index("mkdir -p $(HOME)/.glorfindel $(HOME)/.glorfindel/injectors") < target.index("docker compose")
+    deploy = (ROOT / "infra/glorfindel-host/deploy.sh").read_text(encoding="utf-8")
+    up = deploy.split("\nrestore_up() {", 1)[1].split("\n}", 1)[0]
+    assert up.index('mkdir -p "$HOME/.glorfindel/injectors"') < up.index("docker compose")
