@@ -130,8 +130,9 @@ flowchart TB
   tapé et le code à usage unique de l'opérateur, que l'exécuteur seul vérifie
   (`glorfindel/restore_code.py`). Il tient sa propre paire (un certificat, jamais un secret ni
   l'identité de la VM), sur le réseau `notoken` ; il refuse de démarrer sans le drapeau, sans sa paire
-  ou si le point de jeton de la VM lui répond ; un restore à la fois, et son seul geste d'écriture est
-  le lancement du job. Son principal est posé par `infra/glorfindel-host/restore_executor.tf`,
+  ou si le point de jeton de la VM lui répond ; un restore à la fois, et son seul verbe est le restore
+  (neutraliser la dernière Run Command, désallouer la VM, lancer le job, la redémarrer) ; ni isolement,
+  ni blocage, ni configuration. Son principal est posé par `infra/glorfindel-host/restore_executor.tf`,
   désactivé par défaut (`restore_executor_enabled`). Drapeau vide (le défaut), le restore d'un bouton
   est refusé dans le conteneur de la console ou du bot, la raison dite (FS1i, FS1j #1793 ;
   `eregion_core/restore_queue.py`) : la voie qui reste est `glorfindel restore <vm> --yes` ou
@@ -625,8 +626,8 @@ Sinon, la carte de la décision devient celle du plancher (`floor_proposal`) : e
 humain (un restore…) n'est pas perdue, sa raison la dit (`displaced`). Une décision illisible reste
 une escalade forcée, qui propose alors `isolate_vm`. Sur une détection qui ne nomme pas la VM, la
 carte reste celle de l'attribution : rien ne s'y approuve en un clic. Les gardes, et l'accord des
-tirages, jugent le choix du modèle, jamais une action élevée par le plancher. Après lui viennent le
-plafond de la règle (RDW1), le plancher des techniques graves de l'enquête (ENQ5b) et la carte d'une
+tirages, jugent le choix du modèle, jamais une action élevée par le plancher. Après lui viennent la
+carte du plafond de la règle (RDW1), le plancher des techniques graves de l'enquête (ENQ5b) et la carte d'une
 détection qu'un instantané seul contient (V-11), une seule carte en tout. Le chemin du code, quand le
 modèle n'est pas appelé (`glorfindel/model_budget.py`), applique le même plancher, sauf sur une levée
 ou un signal ordinaire. Ces deux faits
@@ -789,7 +790,7 @@ flowchart LR
   restore suit sa propre file, vers l'exécuteur de restore (FS1g en partie, TOT1 ; [plus
   haut](#processus-et-état-partagé)), la configuration la sienne (CFG5). Ce qui reste avant que
   seule la watch tienne le rôle d'écriture : la séparation des identités lectrices de la console et
-  du bot (FS1d, fait en partie ; ses trois questions tranchées le 07/12, pas encore codées), puis le
+  du bot (FS1d, fait en partie ; ses quatre questions tranchées le 07/12, trois pas encore codées), puis le
   retrait de leurs rôles, geste de Jonathan : [`design/file-actions-signee.md`](design/file-actions-signee.md),
   §13, et le [modèle de menace](design/modele-de-menace.md), §5.
 
@@ -806,7 +807,7 @@ leurs liens : [`design/identites.md`](design/identites.md). Un test la tient aux
 |---|---|---|
 | la watch | la lecture des journaux, la réponse sur les groupes inscrits ; Microsoft Graph en lecture (IR1a, quatre permissions à poser à la main, pas encore posées, `docs/operations.md`) | une écriture sur Entra ID, le restore |
 | la console, le bot | une demande signée, que la watch juge et exécute (la file, le défaut depuis FSD1) ; leur identité d'écriture tant que ses rôles ne sont pas retirés (FS1d, geste de Jonathan ; sur Imladris, celle de la VM) | le restore depuis leur conteneur (refusé, FS1i, FS1j : il passe par l'exécuteur de restore ou par la CLI du poste) ; l'écriture de `~/.glorfindel` dans leur conteneur ; le bot : la coupure des sessions (il n'isole pas) |
-| l'exécuteur de restore (FS1g, TOT1) | sa propre application, un certificat ; « Eregion Glorfindel Restore » et Reader sur le groupe du banc (et celui du coffre s'il est distinct), « Restore Neutralize » par VM de `restore_vms`, « Restore Staging » sur le seul compte de transit ; **désactivé par défaut** (`infra/glorfindel-host/restore_executor.tf`) | l'identité de la VM, un secret client, l'abonnement entier, un autre geste d'écriture que le lancement du job |
+| l'exécuteur de restore (FS1g, TOT1) | sa propre application, un certificat ; « Eregion Glorfindel Restore » et Reader sur le groupe du banc (et celui du coffre s'il est distinct), « Restore Neutralize » par VM de `restore_vms`, « Restore Staging » sur le seul compte de transit ; **désactivé par défaut** (`infra/glorfindel-host/restore_executor.tf`) | l'identité de la VM, un secret client, l'abonnement entier, un autre verbe que le restore |
 | l'exécuteur d'identité (IR1b) | son application, deux permissions de Graph (`Application.ReadWrite.OwnedBy`, `User.RevokeSessions.All`) ; User Administrator sur la seule unité administrative du banc, Directory Readers au tenant, Attribute Assignment Reader sur l'ensemble d'attributs d'Eregion ; Log Analytics Reader sur le workspace ; **désactivé par défaut** | l'identité de la VM (son propre certificat seulement), un droit hors de son contrat |
 | le tenant de test dédié (`infra/dir-tenant/`, TEN2b #857) | l'injecteur des techniques d'annuaire, natif à ce tenant seul : par défaut `Application.ReadWrite.OwnedBy` et `RoleManagement.ReadWrite.Directory` de Graph, un certificat public de 91 jours au plus ; derrière leurs drapeaux, éteints par défaut (IR1cc, #1602), `identity` (`Application.ReadWrite.OwnedBy`, Directory Readers, Log Analytics Reader sur le groupe du workspace d'audit) et le lecteur de la watch (`Application.Read.All` seule) ; la watch du tenant réel y lit le workspace d'audit par Lighthouse, Log Analytics Reader seul | le tenant réel : le module refuse de s'appliquer si le tenant dédié est le tenant réel, si la session `az` n'est pas celle du tenant dédié ou si l'abonnement n'en est pas |
 | Orodruin | la lecture du groupe du banc, l'écriture sur chaque VM inscrite et chaque expérience ; Graph en lecture (IDI1), désactivé par défaut ; le binaire Stratus, lancé depuis Orodruin, emploie cette identité (R2b la sépare) | une écriture sur le groupe entier |
