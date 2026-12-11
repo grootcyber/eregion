@@ -20,6 +20,7 @@ from pathlib import Path
 import pytest
 
 from .fake_discord import FakeDiscord
+from .tracked_files import tracked
 
 ROOT = Path(__file__).resolve().parents[2]
 AGENTS_TOKEN = "AGENTS-SECRET-rel"
@@ -785,8 +786,7 @@ def test_a_lock_unchanged_since_the_tag_before_or_no_tag_before_says_nothing(rep
 def test_each_lock_of_the_repository_names_a_target_of_the_makefile():
     """The modules whose lock is committed each have their init target in LOCK_INIT, and the Makefile has
     it: the gesture said in the notes is one that runs."""
-    locks = subprocess.run(["git", "ls-files", "*.terraform.lock.hcl"], cwd=ROOT, capture_output=True,
-                           text=True, check=True).stdout.split()
+    locks = tracked(ROOT, "*.terraform.lock.hcl")   # git's list, or the tree in the mutants' copy (MUT1, OI4b)
     modules = {path.rsplit("/", 1)[0] for path in locks}
     assert modules and modules == set(rel.LOCK_INIT), modules
     makefile = (ROOT / "Makefile").read_text(encoding="utf-8")
