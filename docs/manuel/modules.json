@@ -5545,6 +5545,19 @@
    "doc": "docs/operations.md"
   },
   {
+   "id": "o-verrous-hors-git",
+   "composant": "orodruin",
+   "poste": "o-armer",
+   "nom": "The test that ties each Terraform lock to its Makefile target reads the tracked files outside a checkout too (the mutation harness's copy has no .git): the unmutated code no longer fails, and every shard of the release gate measures",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "OI4b"
+   ],
+   "issue": 1974,
+   "doc": "docs/operations.md"
+  },
+  {
    "id": "o-kill-stratus",
    "composant": "orodruin",
    "poste": "o-armer",
