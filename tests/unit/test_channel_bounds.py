@@ -229,3 +229,96 @@ def test_orodruin_s_purge_takes_old_statuses_only_never_its_contract(tmp_path):
     assert sorted(p.name for p in (d / "requests").iterdir()) == ["r-listed.json", "r-new.json"]
     assert (d / "contract.json").exists() and (d / "drill-seen.json").exists()
 
+
+
+# ── V-08: the purge reached by the pulls of the run reports and of Orodruin's word ────────
+
+R_OLD, R_LISTED = "r-20251101T000000Z-0a0a0a", "r-20261201T000000Z-0b0b0b"
+
+
+def _cut(monkeypatch, how: str) -> None:
+    """A listing cut short: past MAX_BLOBS names, or its pull's budget spent on a page
+    (``skipped["listing"]``)."""
+    if how == "blobs":
+        monkeypatch.setattr(channel, "MAX_BLOBS", 1)
+    else:
+        monkeypatch.setattr(channel, "MAX_PULL_BYTES", 1)
+
+
+def _runs_here(tmp_path):
+    runs = tmp_path / "glorfindel"
+    marks = runs / channel.PULLED_RUNS
+    marks.mkdir(parents=True)
+    (runs / "GONE.json").write_text("{}")
+    (marks / "GONE").touch()
+    os.utime(marks / "GONE", (OLD, OLD))
+    c = FakeContainer()
+    for rid in ("LISTED", "OTHER"):
+        c.put(f"{URL}/runs/{rid}.json", data=b"{}")
+    return runs, marks, c
+
+
+def _pull_runs(runs, c, said):
+    return channel.pull_runs(runs, refusal=lambda r, rid: "", channel=URL, credential=CRED,
+                             get=c.get, say=said.append)
+
+
+def test_a_pull_of_the_run_reports_seen_whole_purges_the_old_one_it_no_longer_lists(tmp_path):
+    """M5338: the pull itself purges — a report pulled more than KEEP_S ago, no longer listed."""
+    runs, marks, c = _runs_here(tmp_path)
+    said = []
+    assert _pull_runs(runs, c, said) == (2, {})
+    assert not (runs / "GONE.json").exists() and not (marks / "GONE").exists()
+    assert (runs / "LISTED.json").exists()
+    assert any("1 run report(s)" in s and "purged" in s for s in said)
+
+
+@pytest.mark.parametrize("how", ["blobs", "budget"])
+def test_a_pull_of_the_run_reports_cut_short_purges_nothing(tmp_path, monkeypatch, how):
+    """M5340: a listing not seen whole never says what the channel no longer holds."""
+    _cut(monkeypatch, how)
+    runs, marks, c = _runs_here(tmp_path)
+    said = []
+    written, skipped = _pull_runs(runs, c, said)
+    assert ("listing" in skipped) == (how == "budget")
+    assert (runs / "GONE.json").exists() and (marks / "GONE").exists()
+    assert not any("purged" in s for s in said)
+
+
+def _orodruin_here(tmp_path):
+    d = tmp_path / "orodruin"
+    (d / "requests").mkdir(parents=True)
+    for name in ("contract.json", f"requests/{R_OLD}.json"):
+        (d / name).write_text("{}")
+        os.utime(d / name, (OLD, OLD))
+    c = FakeContainer()
+    for rid in (R_LISTED, "r-20261202T000000Z-0c0c0c"):
+        c.put(f"{URL}/orodruin/requests/{rid}.json", data=b"{}")
+    return d, c
+
+
+def _pull_orodruin(d, c, said):
+    return channel.pull_orodruin(d, channel=URL, credential=CRED, get=c.get, say=said.append)
+
+
+def test_a_pull_of_orodruin_s_word_seen_whole_purges_the_old_status_it_no_longer_lists(tmp_path):
+    """M5339: the pull itself purges a status written more than KEEP_S ago, no longer listed —
+    never Orodruin's contract, old as it is and unlisted."""
+    d, c = _orodruin_here(tmp_path)
+    said = []
+    _pull_orodruin(d, c, said)
+    assert not (d / "requests" / f"{R_OLD}.json").exists()
+    assert (d / "contract.json").exists()
+    assert any("1 request status(es)" in s and "purged" in s for s in said)
+
+
+@pytest.mark.parametrize("how", ["blobs", "budget"])
+def test_a_pull_of_orodruin_s_word_cut_short_purges_nothing(tmp_path, monkeypatch, how):
+    """M5340: a listing not seen whole never says what the channel no longer holds."""
+    _cut(monkeypatch, how)
+    d, c = _orodruin_here(tmp_path)
+    said = []
+    _, skipped = _pull_orodruin(d, c, said)
+    assert ("listing" in skipped) == (how == "budget")
+    assert (d / "requests" / f"{R_OLD}.json").exists()
+    assert not any("purged" in s for s in said)

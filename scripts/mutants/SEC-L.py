@@ -1,6 +1,6 @@
 """SEC-L (#1985): the exercise channel bounded — the exercise mark held to the injectors' own
 perimeter, the bench's; a read of detections, the pulled files, the campaign reports each bounded.
-M5323–M5328."""
+M5323–M5328, M5338–M5340."""
 INSCRIPTION = "eregion_core/inscription.py"
 _ACC = "tests/unit/test_exercise_accumulations.py"
 WATCH_CHANNEL = "eregion_core/watch_channel.py"
@@ -8,6 +8,12 @@ _BOUNDS = "tests/unit/test_channel_bounds.py"
 PULLED_ROOM = "eregion_core/pulled_room.py"
 MODEL_BUDGET = "glorfindel/model_budget.py"
 HOSTED = "analysis/hosted_report.py"
+EXERCISE_CHANNEL = "eregion_core/exercise_channel.py"
+# The purge after a pull of the run reports, then of Orodruin's word: the same guard twice.
+_GUARD = '    if listed < MAX_BLOBS and "listing" not in skipped:   # a listing seen whole (SEC-L)\n'
+_CUT_GUARD = "    if listed < MAX_BLOBS and True:   # a listing seen whole (SEC-L)\n"
+_PURGE_RUNS = "        purge_runs(directory, marks, rids, say=say)\n"
+_PURGE_ORODRUIN = "        purge_orodruin(directory, names, say=say)\n"
 _BUDGET = "tests/unit/test_model_budget.py"
 _HOSTED = "tests/unit/test_hosted_report.py"
 
@@ -33,6 +39,14 @@ MUTANTS = [
     ("M5328", "the campaign reports attempted a day are not capped (SEC-L, V-06)", HOSTED,
      "            if _attempts_today(cdir.parent, day) >= MAX_REPORTS_PER_DAY:   # SEC-L: no call past it\n",
      "            if False:\n"),
+    ("M5338", "a pull of the run reports seen whole never purges what the channel no longer lists "
+     "(SEC-L, V-08)", EXERCISE_CHANNEL, _GUARD + _PURGE_RUNS, _GUARD + "        pass\n"),
+    ("M5339", "a pull of Orodruin's word seen whole never purges the statuses the channel no longer "
+     "lists (SEC-L, V-08)", EXERCISE_CHANNEL, _GUARD + _PURGE_ORODRUIN, _GUARD + "        pass\n"),
+    ("M5340", "the pulls of the run reports and of Orodruin's word purge after a listing cut short "
+     "by their budget (SEC-L, V-08)", EXERCISE_CHANNEL,
+     (_GUARD + _PURGE_RUNS, _GUARD + _PURGE_ORODRUIN),
+     (_CUT_GUARD + _PURGE_RUNS, _CUT_GUARD + _PURGE_ORODRUIN)),
 ]
 TESTS = {
     "M5323": f"{_ACC}::test_a_vm_outside_the_bench_is_never_marked_whatever_its_tags",
@@ -43,4 +57,8 @@ TESTS = {
                        f"{_BUDGET}::test_the_exercises_exhausted_a_call_under_their_charge_is_refused_never_made"]),
     "M5328": " ".join([f"{_HOSTED}::test_past_the_day_s_reports_no_model_is_called_said_once",
                        f"{_HOSTED}::test_the_day_s_count_holds_without_its_file"]),
+    "M5338": f"{_BOUNDS}::test_a_pull_of_the_run_reports_seen_whole_purges_the_old_one_it_no_longer_lists",
+    "M5339": f"{_BOUNDS}::test_a_pull_of_orodruin_s_word_seen_whole_purges_the_old_status_it_no_longer_lists",
+    "M5340": " ".join([f"{_BOUNDS}::test_a_pull_of_the_run_reports_cut_short_purges_nothing",
+                       f"{_BOUNDS}::test_a_pull_of_orodruin_s_word_cut_short_purges_nothing"]),
 }
