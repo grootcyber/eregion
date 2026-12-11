@@ -2946,11 +2946,21 @@ avec un plancher pour la watch et un toit sous la mémoire d'Imladris (4 Go, `St
 
 Ces mesures sont des planchers : prises sur le poste, imports et modèle chargés, sans enquête, sans graphe ni
 rapport en cours. **La mesure sur Imladris reste à prendre** (le pic de chaque conteneur sur une journée,
-`docker stats --no-stream` à intervalles, ou `memory.peak` de son cgroup) : un plafond trop bas tuerait la
-watch à sa première enquête. Ce qui rattrape un plafond trop bas : `restart: unless-stopped` relance le
-service, et la santé du CD lit `RestartCount` pendant sa fenêtre (`HEALTH_S`, 180 s) — une release dont un
-conteneur redémarre revient en arrière ; hors de cette fenêtre, un arrêt sur plafond se lit dans `docker
-inspect` (`OOMKilled`). Les `docker run` du Makefile (`make glorfindel-shell`, `annatar-shell`) et des
+`docker stats --no-stream` à intervalles, ou `memory.peak` de son cgroup), **avant de publier la release
+qui porte les plafonds** : publier, c'est déployer, et un plafond trop bas tuerait la watch à sa première
+enquête. Ce qui rattrape un plafond trop bas, et ce qui ne le rattrape pas :
+
+- la watch, la console, le bot et l'exécuteur de restore (`restart: unless-stopped`) redémarrent. La santé
+  du CD ne lit que les trois premiers (`CONTAINERS` d'`eregion_cd.py`), et seulement pendant les 180 s qui
+  suivent une bascule (`HEALTH_S`) : un redémarrage dans ce délai fait revenir en arrière ;
+- au-delà, rien ne le rattrape : une passe sans release nouvelle ne lance pas `deploy.sh` et ne lit pas la
+  santé ; la watch qui dépasse son plafond à une enquête, des heures après la bascule, redémarre sans
+  retour arrière ni alerte. Seul `docker inspect -f '{{.State.OOMKilled}} {{.RestartCount}}' eregion-watch`
+  le dit ;
+- l'exécuteur d'identité, Annatar et Gothmog (`restart: "no"`) restent arrêtés, et la santé du CD ne
+  les lit pas.
+
+Les `docker run` du Makefile (`make glorfindel-shell`, `annatar-shell`) et des
 injecteurs sur Orodruin (`ORO_HARDEN`) ne passent pas par le compose : ils n'ont pas encore de plafond.
 
 ### Ce que chaque service monte en écriture (SEC-Ja, #1986)
