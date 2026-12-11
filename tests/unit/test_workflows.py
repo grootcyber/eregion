@@ -231,7 +231,7 @@ def test_the_night_runs_both_machines_and_keeps_their_failures():
     assert sorted(r["slice"] for r in linux) == ["1", "2"], linux
     assert sum(int(r["examples"]) for r in linux) == 10000, linux
     assert [(r["slice"], r["examples"]) for r in rows if r["os"] == "macos-latest"] == [("", "10000")], rows
-    assert save["with"]["key"] == "invariants-db-slice-${{ matrix.slice }}-${{ github.run_id }}", save
+    assert save["with"]["key"] == "invariants-db-slice-${{ matrix.slice }}-${{ github.run_id }}-${{ github.run_attempt }}", save
 
 
 def _watchdog(machine: str) -> float:
@@ -258,13 +258,47 @@ def test_the_night_merges_both_slices_databases_and_loses_neither():
     assert all("actions/checkout" not in (s.get("uses") or "") and not s.get("run") for s in steps), steps
     got = [s for s in steps if "actions/cache/restore" in (s.get("uses") or "")]
     assert [(s["id"], s["with"]) for s in got] == [
-        (f"slice{n}", {"path": ".hypothesis-invariants", "key": f"invariants-db-slice-{n}-${{{{ github.run_id }}}}"})
+        (f"slice{n}", {"path": ".hypothesis-invariants",
+                       "key": f"invariants-db-slice-{n}-${{{{ github.run_id }}}}-${{{{ github.run_attempt }}}}",
+                       "restore-keys": f"invariants-db-slice-{n}-${{{{ github.run_id }}}}-"})
         for n in (1, 2)]
     (save,) = [s for s in steps if "actions/cache/save" in (s.get("uses") or "")]
     assert steps.index(save) == len(steps) - 1
-    assert save["with"] == {"path": ".hypothesis-invariants", "key": "invariants-db-${{ github.run_id }}"}
-    assert save["if"] == ("steps.slice1.outputs.cache-hit == 'true' || "
-                          "steps.slice2.outputs.cache-hit == 'true'"), save
+    assert save["with"] == {"path": ".hypothesis-invariants",
+                            "key": "invariants-db-${{ github.run_id }}-${{ github.run_attempt }}"}
+    assert save["if"] == ("steps.slice1.outputs.cache-matched-key != '' || "
+                          "steps.slice2.outputs.cache-matched-key != ''"), save
+
+
+def _key(text: str, attempt: int, run: int = 4242, part: str = "") -> str:
+    """A cache key of the night as GitHub renders it, for one run, attempt and slice."""
+    return (text.replace("${{ github.run_id }}", str(run)).replace("${{ github.run_attempt }}", str(attempt))
+            .replace("${{ matrix.slice }}", part))
+
+
+def test_a_re_run_saves_under_its_own_attempt_and_merges_this_run_s_slices():
+    """NGT2c (#1961): a re-run keeps its `run_id`; a cache is immutable, so a re-run that saved under the first
+    attempt's keys lost its database, the counterexamples it found with it. Each save carries the attempt; the
+    `database` job restores each slice's current attempt, else this run's newest (a slice green at the first
+    attempt is not re-run: its database is the first attempt's), never another run's nor the other slice's,
+    and saves when either was restored, under a key of its attempt the prefix ci.yml restores still reads."""
+    doc = _load(INVARIANTS)
+    (save,) = [s for s in doc["jobs"]["invariants"]["steps"] if "actions/cache/save" in (s.get("uses") or "")]
+    saved = {(n, a): _key(save["with"]["key"], a, part=n) for n in ("1", "2") for a in (1, 2)}
+    assert len(set(saved.values())) == 4, saved
+    steps = doc["jobs"]["database"]["steps"]
+    for n in ("1", "2"):
+        (got,) = [s for s in steps if s.get("id") == f"slice{n}"]
+        for a in (1, 2):
+            assert _key(got["with"]["key"], a) == saved[(n, a)], (n, a, got)
+            prefix = _key(got["with"]["restore-keys"], a)
+            assert [k for k in saved.values() if k.startswith(prefix)] == [saved[(n, 1)], saved[(n, 2)]], prefix
+            assert not _key(save["with"]["key"], 1, run=42421, part=n).startswith(prefix), prefix
+    (merged,) = [s for s in steps if "actions/cache/save" in (s.get("uses") or "")]
+    keys = {_key(merged["with"]["key"], a) for a in (1, 2)}
+    assert len(keys) == 2 and all(k.startswith("invariants-db-") and not k.startswith("invariants-db-slice-")
+                                  for k in keys), keys
+    assert all("cache-matched-key != ''" in part for part in merged["if"].split("||")), merged["if"]
 
 
 # SEED1 (#655): the run's Hypothesis seed (tests/unit/hypothesis_seed.py).

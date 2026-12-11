@@ -437,11 +437,14 @@ par-dessus celle du tour, et un budget arrêterait une machine mutée avant ses 
 **La base, tranche par tranche.** Un cache d'`actions/cache` est immuable (« Dependency caching reference » de
 la documentation des Actions, « `cache` action usage » : *You cannot change the contents of an existing
 cache*) : deux tranches qui enregistrent la même clé en perdent une. Chaque tranche enregistre donc la sienne
-(`invariants-db-slice-N-<run>`) ; puis le job `database` restaure les deux de ce run dans un même dossier et
-l'enregistre sous `invariants-db-<run>`, le plus récent sous le préfixe que `ci.yml` et `release-gate.yml`
-restaurent (même page, « Cache key matching » : de plusieurs clés au même préfixe, la plus récente gagne).
-Chaque job de la nuit restaure la dernière base fusionnée, puis la dernière de chaque tranche : une nuit dont
-la fusion a échoué ne perd rien la nuit suivante. La fusion est une union parce que
+(`invariants-db-slice-N-<run>-<tentative>`) ; puis le job `database` restaure les deux de ce run dans un même
+dossier (la tentative courante de chacune, sinon la dernière de ce run : une tranche verte au premier essai
+n'est pas rejouée par un re-run) et l'enregistre sous `invariants-db-<run>-<tentative>` (NGT2c, #1961 : un
+re-run garde son `run_id`, et ses sauvegardes heurtaient les clés, immuables, du premier essai : perdues), le
+plus récent sous le préfixe que `ci.yml` et `release-gate.yml` restaurent (même page, « Cache key
+matching » : de plusieurs clés au même préfixe, la plus récente gagne). Chaque job de la nuit restaure la
+dernière base fusionnée, puis la dernière de chaque tranche : une nuit dont la fusion a échoué ne perd rien
+la nuit suivante. La fusion est une union parce que
 `DirectoryBasedExampleDatabase` nomme ses fichiers par leur contenu et que la restauration d'`actions/cache`
 extrait l'archive par-dessus le dossier sans le vider (`tar -xf … -P -C`, lu dans le code de la v5) :
 **hypothèse**, lue dans le code, pas mesurée sur GitHub. La première nuit en tranches (après #1953) la mesure

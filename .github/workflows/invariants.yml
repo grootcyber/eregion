@@ -17,18 +17,21 @@ name: Invariants (deep)
 # thousand. Each machine has a time budget under its step's bound (GLORFINDEL_INVARIANT_BUDGET_S,
 # tests/unit/invariant_budget.py): it plays its sequences in batches of 500, starts none that would end
 # past the budget, stops green and says « played/asked sequences, budget reached or not, seed » in its
-# output and the job's summary. A counterexample stays red, with the seed of its batch and its replay.
+# output and the job's summary. A counterexample stays red, with the seed of its batch and its replay
+# (except one replayed from the database, Hypothesis's reuse phase: only the database replays it).
 # The budgets: Azure 6 600 s (110 min) under its 125, AWS 2 220 s (37 min) under its 45. The margin
 # (15 and 8 min) holds what the budget does not count: one batch longer than the longest before it, a
-# counterexample's shrinking (Hypothesis gives it up after about 300 s), the install and collection
-# before the machine starts. A batch of 500 is estimated, not measured batch by batch: Azure on Linux
-# about 5 to 6.5 min (from the nights cut at 125 min on 04/12 and 09/12; the 52-63 min below are
-# October's), AWS 1 to 2.1 min. At worst, a whole batch begun just under the budget and then a shrink:
-# Azure 110 + 6.5 + 5 = 121.5 < 125, AWS 37 + 2.1 + 5 = 44.1 < 45. A batch that never ends (a sequence
+# counterexample's shrinking (Hypothesis gives it up after about 300 s), the collection before the
+# machine starts (the install is a step of its own, outside this bound). A batch of 500, from the
+# nights, not measured batch by batch: Azure on Linux about 5 to 6.5 min (from the nights cut at 125 min
+# on 04/12 and 09/12; the 52-63 min below are October's), AWS at least 2.27 min (09/12: 8 816 sequences
+# begun at 40 min), 2.3 kept. At worst, a whole batch begun just under the budget and then a shrink:
+# Azure 110 + 6.5 + 5 = 121.5 < 125, AWS 37 + 2.3 + 5 = 44.3 < 45 (NGT2c: tests/unit/test_workflows.py
+# does this sum). A batch that never ends (a sequence
 # stuck) is not stopped by the budget, read only between batches: only the watchdog (CI13: 115 and
 # 40 min) says it, before the bound cuts the step; otherwise it speaks only past the budget.
-# The database, slice by slice: each Linux job saves its own (`invariants-db-slice-N-<run>`), then the
-# `database` job extracts both into one directory and saves it (`invariants-db-<run>`), the newest under
+# The database, slice by slice: each Linux job saves its own (`invariants-db-slice-N-<run>-<attempt>`), then
+# the `database` job extracts both into one directory and saves it (`invariants-db-<run>-<attempt>`), the newest under
 # the prefix `invariants-db-` that ci.yml and release-gate.yml restore. Its files are named by their
 # content (Hypothesis's DirectoryBasedExampleDatabase), and actions/cache extracts over what is there
 # without removing it: the two together are the union of both slices, in either order (read in
@@ -40,12 +43,17 @@ name: Invariants (deep)
 # prefix is one slice's database: until the next night, a push and the release gate do not replay the
 # other slice's counterexample. Nothing is lost: the next night restores both slices, and the
 # `issues` job (NGT1) has opened the issue with the seed that replays it.
+# NGT2c (#1961): a re-run keeps its `run_id`; a cache is immutable, so a re-run's saves under the first
+# attempt's keys were lost, its counterexamples with them. Each key carries the attempt; the `database` job
+# restores each slice's current attempt, else this run's newest (a slice green at the first attempt is
+# not re-run), never another run's.
 # SEED1 (#655): the seed, drawn for each machine's run (tests/unit/hypothesis_seed.py — Hypothesis's
 # own `ci` profile would replay one set of sequences night after night), is said at the end of
 # its step and in the job's summary; a dispatch given it (`seed`) replays the machine whose seed it
 # is, at its `examples`, after the database restored (the other machine runs on it too). A schedule would draw without the variable too: written, it no longer hangs on the event.
 # With the slices (NGT2), a seed given replays in the first slice of Linux and on macOS; the second
-# slice draws its own (GLORFINDEL_INVARIANT_SLICE), never the same sequences twice.
+# slice draws its own (GLORFINDEL_INVARIANT_SLICE): the same seed, and so the same sequences, only by an
+# equal draw (about 1 in 10^9).
 # NGT1 (#1310): once both machines ended, the `issues` job reads the night's jobs and their logs
 # (scripts/nightly_invariants.py): a counterexample opens one issue per invariant and class, or
 # comments the open one, with its seed, its replay and the run's link; the week's reds by class go to
@@ -73,7 +81,8 @@ jobs:
     name: invariants (${{ matrix.os }}${{ matrix.slice && format(', slice {0}', matrix.slice) || '' }})
     runs-on: ${{ matrix.os }}
     # Bounded (U3F): ten thousand sequences take about an hour on Linux (52-63 min, 14-26/10)
-    # and 33-41 min on macOS on Azure; on AWS, about 19 min locally (2 000 in 225 s, AWS1,
+    # (macOS on Azure, 33-41 min then; 79 min on 03/12, 98 on 07/12 and 10/12, under its 110 min
+    # budget); on AWS, about 19 min locally (2 000 in 225 s, AWS1,
     # 30/10), so 20-40 min estimated on a runner — 75-105 min for both on Linux, unmeasured
     # on GitHub yet. A failure adds its shrinking (Hypothesis gives up on it after
     # about 300 s, the whole phase). A job without a bound runs six hours. A manual run asks
@@ -159,10 +168,11 @@ jobs:
         if: always() && matrix.os == 'ubuntu-latest'
         with:
           path: .hypothesis-invariants
-          key: invariants-db-slice-${{ matrix.slice }}-${{ github.run_id }}
+          key: invariants-db-slice-${{ matrix.slice }}-${{ github.run_id }}-${{ github.run_attempt }}
 
   # NGT2 (#1941): both slices' databases, one: extracted into one directory, saved under the key ci.yml
-  # restores. Saved only when one slice's was found.
+  # restores. Saved only when one slice's was found. NGT2c (#1961): each slice's of this attempt, else this
+  # run's newest (`cache-hit` says only an exact key: `cache-matched-key` says either).
   database:
     name: the night's database, both slices
     needs: invariants
@@ -174,19 +184,21 @@ jobs:
         uses: actions/cache/restore@v5
         with:
           path: .hypothesis-invariants
-          key: invariants-db-slice-1-${{ github.run_id }}
+          key: invariants-db-slice-1-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: invariants-db-slice-1-${{ github.run_id }}-
 
       - id: slice2
         uses: actions/cache/restore@v5
         with:
           path: .hypothesis-invariants
-          key: invariants-db-slice-2-${{ github.run_id }}
+          key: invariants-db-slice-2-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: invariants-db-slice-2-${{ github.run_id }}-
 
       - uses: actions/cache/save@v5
-        if: steps.slice1.outputs.cache-hit == 'true' || steps.slice2.outputs.cache-hit == 'true'
+        if: steps.slice1.outputs.cache-matched-key != '' || steps.slice2.outputs.cache-matched-key != ''
         with:
           path: .hypothesis-invariants
-          key: invariants-db-${{ github.run_id }}
+          key: invariants-db-${{ github.run_id }}-${{ github.run_attempt }}
 
   # NGT1 (#1310): each counterexample of the night, its issue; the week's reds by class. After both
   # machines, whatever their outcome; the token reads the run's logs and writes issues, nothing else.

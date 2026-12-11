@@ -6231,6 +6231,16 @@ briques:
     issue: 1732
     doc: docs/operations.md
 
+  - id: s-nuit-relance
+    composant: socle
+    poste: s-prouver
+    nom: "A re-run of the nightly invariants keeps what it found: each slice's database and their merge saved under a key of the run's attempt, the merge reading each slice's current attempt, else the run's newest; the workflow's head comment says the measured figures; mutant M6079 caught"
+    etat: main
+    release: "0.7"
+    lots: [NGT2cw]
+    issue: 1961
+    doc: docs/design/preuves.md
+
   - id: s-macos-modele
     composant: socle
     poste: s-prouver
