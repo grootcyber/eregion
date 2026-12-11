@@ -180,8 +180,9 @@ def write(request: Request, directory: Path | None = None) -> Path:
 
 
 def _load_json(path: Path, what: str):
-    try:
-        with open(path, "rb") as f:
+    from eregion_core.channel_reader import open_regular
+    try:            # SEC-M: a regular file only — a link, a pipe refused at once (channel_reader)
+        with os.fdopen(open_regular(path), "rb") as f:
             body = f.read(MAX_BYTES + 1)
     except OSError as e:
         raise RequestRefused(f"{what} unreadable: {e.strerror or e}") from None

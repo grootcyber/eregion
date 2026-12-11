@@ -104,13 +104,31 @@ def _temp_candidates() -> list[Path]:
     return [Path(os.fsdecode(n)) for n in names if n]
 
 
+# SEC-M (audit of 04/12, V-18): one file of the copy, at most — an old index's table is tens of megabytes.
+COPY_BYTES = 2 * 1024 * 1024 * 1024
+_CHUNK = 1024 * 1024
+
+
 def _copy(source: Path, copy: Path) -> None:
-    """The files of ``source`` copied under ``copy`` — read only, ``source`` holds no link (``refusal``)."""
+    """The files of ``source`` copied under ``copy`` — read only, ``source`` holds no link (``refusal``). SEC-M: each
+    opened as runs/ is (channel_reader: never through a link come since, never waiting on a pipe), at most
+    COPY_BYTES; anything else refused, said, nothing imported."""
+    from eregion_core import channel_reader
     for top, _folders, files in os.walk(source):
         here = copy / Path(top).relative_to(source)
         here.mkdir(parents=True, exist_ok=True)
         for name in files:
-            (here / name).write_bytes((Path(top) / name).read_bytes())
+            try:
+                fd = channel_reader.open_regular(Path(top) / name)
+            except OSError as exc:
+                raise Refused(f"refused: {Path(top) / name} cannot be read ({exc}); nothing imported.") from None
+            with os.fdopen(fd, "rb") as src, open(here / name, "wb") as out:
+                done = 0
+                while chunk := src.read(_CHUNK):
+                    done += len(chunk)
+                    if done > COPY_BYTES:
+                        raise Refused(f"refused: {Path(top) / name} is more than {COPY_BYTES} bytes; nothing imported.")
+                    out.write(chunk)
 
 
 def run(source: Path, dest: Path, say=print) -> int:

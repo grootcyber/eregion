@@ -59,6 +59,7 @@ import threading
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
+from eregion_core import channel_reader
 from eregion_core.terminal import literal
 
 KEY_ENV = "EREGION_WATCH_KEY"
@@ -494,7 +495,7 @@ def remember(body: dict) -> str:
     path = seen_file()
     fp, seq, sig = str(body.get("key")), body.get("seq"), body.get("sig")
     try:
-        seen = json.loads(path.read_text())
+        seen = channel_reader.read_json(path)        # SEC-M: bounded, never a link nor a pipe
         if not isinstance(seen, dict):
             seen = {}
     except (OSError, ValueError):
