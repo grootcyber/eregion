@@ -771,13 +771,18 @@ class Ledger:
 
     def after(self, token, litellm, response, exc) -> None:
         """Once the call returned or failed: counted at its price (unknown: `UNKNOWN_USD`; the provider's
-        limit: 0), the day's file written. Never raises. Its call is no longer in flight whatever fails
-        here, its count before the lock too (SEC-L): never a pending draw left until a restart."""
+        limit: 0), the day's file written. Never raises. Its price unread (a failure before the lock), an
+        unknown cost, never 0 (SEC-L). Its call is no longer in flight whatever fails here — the token
+        malformed, the count under the lock: never a pending draw left until a restart."""
         decision, released = None, False
         try:
             decision, model = token
-            limited = provider_limited(exc)
-            cost = 0.0 if limited else (price(litellm, response, model) if _used(response) else None)
+            try:
+                limited = provider_limited(exc)
+                cost = 0.0 if limited else (price(litellm, response, model) if _used(response) else None)
+            except Exception as e:       # unread: an unknown cost, never 0 (SEC-L)
+                log.warning("model budget: price unread, counted unknown (%s)", e)
+                limited, cost = False, None
             if self.per_call is not None and not limited:      # MBC3: the option « local model »: a call is a call
                 cost = self.per_call
             charged = self.unknown_usd if cost is None else cost

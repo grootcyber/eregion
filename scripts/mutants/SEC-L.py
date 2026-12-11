@@ -1,6 +1,6 @@
 """SEC-L (#1985): the exercise channel bounded — the exercise mark held to the injectors' own
 perimeter, the bench's; a read of detections, the pulled files, the campaign reports each bounded.
-M5323–M5328, M5338–M5340."""
+M5323–M5328, M5338–M5340, M5376."""
 INSCRIPTION = "eregion_core/inscription.py"
 _ACC = "tests/unit/test_exercise_accumulations.py"
 WATCH_CHANNEL = "eregion_core/watch_channel.py"
@@ -47,6 +47,11 @@ MUTANTS = [
      "by their budget (SEC-L, V-08)", EXERCISE_CHANNEL,
      (_GUARD + _PURGE_RUNS, _GUARD + _PURGE_ORODRUIN),
      (_CUT_GUARD + _PURGE_RUNS, _CUT_GUARD + _PURGE_ORODRUIN)),
+    ("M5376", "a call whose count fails before its lock (its price unread) is given back uncounted, "
+     "never at the unknown price (SEC-L)", MODEL_BUDGET,
+     '                log.warning("model budget: price unread, counted unknown (%s)", e)\n'
+     "                limited, cost = False, None\n",
+     "                raise\n"),
 ]
 TESTS = {
     "M5323": f"{_ACC}::test_a_vm_outside_the_bench_is_never_marked_whatever_its_tags",
@@ -61,4 +66,7 @@ TESTS = {
     "M5339": f"{_BOUNDS}::test_a_pull_of_orodruin_s_word_seen_whole_purges_the_old_status_it_no_longer_lists",
     "M5340": " ".join([f"{_BOUNDS}::test_a_pull_of_the_run_reports_cut_short_purges_nothing",
                        f"{_BOUNDS}::test_a_pull_of_orodruin_s_word_cut_short_purges_nothing"]),
+    "M5376": " ".join([f"{_BUDGET}::test_a_count_that_fails_before_its_lock_counts_the_unknown_price_and_ends_the_call"
+                       "_in_flight",
+                       f"{_BUDGET}::test_a_count_that_fails_at_every_call_still_ends_in_a_refusal_of_the_real"]),
 }

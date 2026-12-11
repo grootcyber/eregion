@@ -1111,10 +1111,11 @@ def test_the_exercises_exhausted_a_call_under_their_charge_is_refused_never_made
     assert fake.calls == 1
 
 
-def test_a_count_that_fails_before_its_lock_still_ends_the_call_in_flight(tmp_path, monkeypatch):
-    """SEC-L: `after` fails before its lock (its price unread) — the call is not counted (it never raises), but it is
-    no longer in flight: an exercise's draw outside any decision leaves the flight, the real's own call count falls
-    back, never a pending draw held until a restart."""
+def test_a_count_that_fails_before_its_lock_counts_the_unknown_price_and_ends_the_call_in_flight(tmp_path,
+                                                                                               monkeypatch):
+    """SEC-L, M5376: `after` fails before its lock (its price unread) — never raises, the call counted at the
+    unknown price (`unknown_usd`), never 0, and no longer in flight: an exercise's draw outside any decision leaves
+    the flight, the real's own call count falls back, never a pending draw held until a restart."""
     ledger = _ledger(tmp_path)
 
     def _broken(exc):
@@ -1127,4 +1128,27 @@ def test_a_count_that_fails_before_its_lock_still_ends_the_call_in_flight(tmp_pa
     assert ledger._pending("exercise") == 0 and ledger._pending("exercise/run/camp-example") == 0
     _call(_LiteLLM(cost=0.25))                                                      # the real's, outside any decision
     assert ledger._loose.calls == 0 and ledger._pending("real") == 0
-    assert ledger._state["spent"].get("exercise", 0.0) == 0.0                         # not counted: said in the log
+    spent = ledger._state["spent"]
+    assert spent["exercise"] == pytest.approx(ledger.unknown_usd)                   # the unknown price, never 0
+    assert spent["exercise/run/camp-example"] == pytest.approx(ledger.unknown_usd)
+    assert spent["real"] == pytest.approx(ledger.unknown_usd)
+    assert ledger._state["unknown"]["real"] == 1
+
+
+def test_a_count_that_fails_at_every_call_still_ends_in_a_refusal_of_the_real(tmp_path, monkeypatch):
+    """SEC-L, M5376: the count fails at every call (its price never read), the real at 1 $ a day — each call counted
+    at the unknown price (0.05 $): the real refuses after 20, never lets 200 through uncounted."""
+    monkeypatch.setenv("GLORFINDEL_MODEL_REAL_USD_PER_DAY", "1.0")
+    ledger = _ledger(tmp_path)
+
+    def _broken(exc):
+        raise RuntimeError("broken")
+
+    monkeypatch.setattr(mb, "provider_limited", _broken)
+    fake = _LiteLLM(cost=0.0)
+    with pytest.raises(llm_call.Refused):
+        for _ in range(200):
+            _call(fake)
+    assert fake.calls == 20
+    assert ledger._state["spent"]["real"] == pytest.approx(1.0)
+    assert ledger._pending("real") == 0
