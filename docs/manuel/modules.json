@@ -583,6 +583,19 @@
    "doc": "docs/glorfindel.md"
   },
   {
+   "id": "g-plan-controle-auteur",
+   "composant": "glorfindel",
+   "poste": "g-detecter",
+   "nom": "A control-plane card says who made the operation as a structured field: its name and where it was read, its object id and application in lower case, its address, time and status, its marks, and whether it is Glorfindel or the operator; a summary card names its caller when every operation has the same, else says several; display only, never in the dedup, a card of before read as it was; mutants M6208-M6216 caught, M6413-M6414 and M6474-M6475-M6480 re-anchored",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "WHO1"
+   ],
+   "issue": 1976,
+   "doc": "docs/glorfindel.md"
+  },
+  {
    "id": "g-titre-regle",
    "composant": "glorfindel",
    "poste": "g-detecter",

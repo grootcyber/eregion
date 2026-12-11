@@ -1630,6 +1630,8 @@ def _control_plane_summary(rest: list[dict]) -> dict:
              # CPT1b: who and what, read as the individual card reads them — `Caller` alone
              # said « ? » for a caller the rules name from `Claims`.
              **caller_columns(r),
+             # WHO1: the call's address, for the card's `who` (one address when every operation gives it).
+             "CallerIpAddress": _text(r.get("CallerIpAddress")),
              "_ResourceId": operation_resource(r),
              "GlorfindelManaged": r.get("GlorfindelManaged") is True,
              "GlorfindelIdentity": r.get("GlorfindelIdentity") is True,

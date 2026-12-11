@@ -111,6 +111,7 @@ class GlorfindelState(TypedDict):
     threshold: dict             # CAL1: the gate's threshold for this action, learned or the base, on the cycle's line
     corroboration: dict | None  # SEC-A3b: the verdict, bound to its VM and address — never shown to the model
     decided_by: str             # LEV4: "probation" when the code decided a VM in probation (§6.3) — no memory
+    who: dict                   # WHO1: who made a control-plane operation, for its card — display only
 
 
 # ── LLM decision tool schema ──────────────────────────────────────────────────
@@ -878,25 +879,10 @@ def _caller_said(norm: dict, row: dict) -> str:
     shipped rules draw from `Claims` and project — the object id, then the application's (under a
     user's token, the tool's: said as such) —; « unknown caller » only when none is there.
     CPT1b: a rule that projects `Claims` itself (a client's) is read the same, its name first —
-    the claims `names_no_one` reads; and each operation of a summary card is read by this too."""
-    from glorfindel.detection_rules import claimed_caller
-    who = str(norm.get("caller") or row.get("Caller") or "").strip()
-    if who:
-        return who
-    claimed = claimed_caller(row)
-    name = str(row.get("CallerName") or "").strip() or claimed["name"]
-    if name:
-        return f"{name} (read in Claims, Caller empty)"
-    oid = str(row.get("CallerObjectId") or "").strip()
-    oid = oid or claimed["oid"]
-    if oid:
-        return f"the object identity {oid} (read in Claims, Caller empty)"
-    app = str(row.get("CallerAppId") or "").strip()
-    app = app or claimed["app"]
-    if app:
-        return (f"the application {app} (read in Claims, Caller empty; under a user's token, "
-                "it is the tool, not the user)")
-    return "unknown caller"
+    the claims `names_no_one` reads; and each operation of a summary card is read by this too.
+    WHO1: one reading with the card's field `who` (glorfindel/caller_who.py)."""
+    from glorfindel import caller_who
+    return caller_who.said(caller_who.read(norm, row))
 
 
 # CPT1 (#930): what a card of the control plane says of an operation its row names nobody and
@@ -1102,7 +1088,17 @@ def _control_plane_decision(state: GlorfindelState) -> GlorfindelState:
                     "control_plane_incomplete" if incomplete else "control_plane"),
         "autonomy_gate": {},
         "decision_draws": [],
+        "who": _card_who(signal, incomplete),      # WHO1: for the console, never read by a guard
     }
+
+
+def _card_who(signal: dict, incomplete: bool) -> dict:
+    """WHO1 (#1976): the card's field `who` (glorfindel/caller_who.py) — the row read as its text reads it."""
+    from glorfindel import caller_who
+    from glorfindel.detection_rules import normalize_row
+    row = _control_plane_row(signal)
+    norm = (signal.get("raw_signal") or {}).get("normalized_signal") or normalize_row(row, signal.get("ttp", ""))
+    return caller_who.of_card(norm, row, several=_named_callers(row) > 1, incomplete=incomplete)
 
 
 def _is_identity(signal: dict) -> bool:
@@ -2395,6 +2391,7 @@ def escalate_to_human(state: GlorfindelState) -> GlorfindelState:
             forensic=forensic_source.card_field(signal) if action == "isolate_vm"
             and not (state.get("outcome") or {}).get("forensic_note") else None,
             audit_hint=_audit_hint(signal),     # SEC-A3e: what the audit's table found, a hint, never a proof
+            who=state.get("who") if escalation_type == "control_plane_change" else None,     # WHO1: display only
             # AL1c: what a card of the control plane or of an identity is filed on — whatever its
             # type (a cycle that failed on one is filed there too).
             target=_card_target(signal),

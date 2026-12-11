@@ -8,6 +8,7 @@ M6466–M6480, M6447 and M6448 (ceded from MUT14's range), measured by
 tests/unit/test_control_plane_incomplete.py."""
 RULES = "glorfindel/detection_rules.py"
 AGENT = "glorfindel/agent.py"
+WHO = "glorfindel/caller_who.py"
 JS = "eregion_console/static/glorfindel.js"
 _T = "tests/unit/test_control_plane_incomplete.py"
 
@@ -30,9 +31,10 @@ MUTANTS = [
      '_CLAIM_NAME = ("upn", "unique_name",\n'),
     ("M6473", "the long URI of name unread in Claims (CPT1b)", RULES,
      '               "http://schemas.xmlsoap.org/ws/2005/05/identity/claims/name",\n', ""),
-    ("M6474", "a true void of a summary said « ? », not « unknown caller » (CPT1b; ENG1e: in English)", AGENT,
+    # re-anchored by WHO1 (#1976): the card's reading of its caller moved to glorfindel/caller_who.py
+    ("M6474", "a true void of a summary said « ? », not « unknown caller » (CPT1b; ENG1e: in English)", WHO,
      '    return "unknown caller"\n', '    return "?"\n'),
-    ("M6475", "the card no longer reads the caller in a projected Claims (CPT1b)", AGENT,
+    ("M6475", "the card no longer reads the caller in a projected Claims (CPT1b)", WHO,
      "    claimed = claimed_caller(row)\n", '    claimed = {"name": "", "oid": "", "app": ""}\n'),
     ("M6476", "the summary drops the object id drawn from Claims (CPT1b)", RULES,
      '            "CallerObjectId": _text(row.get("CallerObjectId")) or claimed["oid"],\n',
@@ -45,21 +47,15 @@ MUTANTS = [
      '    return _text(row.get("_ResourceId"))\n'),
     ("M6479", "a client's CallerName alone lowered to incomplete telemetry (CPT1b)", RULES,
      '                  "CallerName")\n', "                  )\n"),
-    ("M6480", "the object id named before the caller's name (CPT1b)", AGENT,
-     '''    name = str(row.get("CallerName") or "").strip() or claimed["name"]
-    if name:
-        return f"{name} (read in Claims, Caller empty)"
-    oid = str(row.get("CallerObjectId") or "").strip()
-    oid = oid or claimed["oid"]
-    if oid:
-        return f"the object identity {oid} (read in Claims, Caller empty)"
-''', '''    oid = str(row.get("CallerObjectId") or "").strip()
-    oid = oid or claimed["oid"]
-    if oid:
-        return f"the object identity {oid} (read in Claims, Caller empty)"
-    name = str(row.get("CallerName") or "").strip() or claimed["name"]
-    if name:
-        return f"{name} (read in Claims, Caller empty)"
+    ("M6480", "the object id named before the caller's name (CPT1b)", WHO,
+     '''    if caller["name"]:
+        return f"{caller['name']} (read in Claims, Caller empty)"
+    if caller["oid"]:
+        return f"the object identity {caller['oid']} (read in Claims, Caller empty)"
+''', '''    if caller["oid"]:
+        return f"the object identity {caller['oid']} (read in Claims, Caller empty)"
+    if caller["name"]:
+        return f"{caller['name']} (read in Claims, Caller empty)"
 '''),
     ("M6447", "the summary drops the CallerName a client's rule projects (CPT1b)", RULES,
      '            "CallerName": _text(row.get("CallerName")) or claimed["name"],\n',
