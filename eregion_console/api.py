@@ -985,6 +985,12 @@ def _mask(value: str) -> str:
 
 @app.get("/api/config")
 async def config() -> dict:
+    """SEC-M r2: read off the event loop — the configuration, the rules, their poll status and the counters the watch
+    writes (~/.glorfindel): one slow file, or a pipe, never holds the console's other routes."""
+    return await asyncio.to_thread(_config_now)
+
+
+def _config_now() -> dict:
     import os
 
     subscription = os.environ.get("AZURE_SUBSCRIPTION_ID", "")
@@ -1474,7 +1480,7 @@ async def queue_request(request_id: str) -> dict:
 async def action_release(vm_name: str, door: str = "") -> dict:
     """Release isolation only — use after restore when the VM is clean. LEV5 (Codex 9): a door that reads open
     or unreadable is never lifted in one click — the lift carries the state the server said (``door``)."""
-    resource_id = _find_resource_id(vm_name)
+    resource_id = await _resource_of(vm_name)
     if not resource_id:
         return {"error": f"No active isolation found for {vm_name}"}
     if why := await asyncio.to_thread(lift_view.door_refusal, resource_id, lift_view.door_asked(door)):
@@ -1488,7 +1494,7 @@ async def action_release(vm_name: str, door: str = "") -> dict:
 @_one_slot
 async def action_hold_lift(vm_name: str) -> dict:
     """LEV3 (Q12): « Keep in quarantine » — the lift after a restore held; a guard only."""
-    resource_id = _find_resource_id(vm_name)
+    resource_id = await _resource_of(vm_name)
     if not resource_id:
         return {"error": f"No active isolation found for {vm_name}"}
     if not _queue_on():
@@ -1500,7 +1506,7 @@ async def action_hold_lift(vm_name: str) -> dict:
 @_one_slot
 async def action_clear_lift_hold(vm_name: str, confirm: str = "") -> dict:
     """LEV3 (Q15): « Release hold » — a human's gesture, the VM's name typed (``confirm``), traced."""
-    resource_id = _find_resource_id(vm_name)
+    resource_id = await _resource_of(vm_name)
     if not resource_id:
         return {"error": f"No active isolation found for {vm_name}"}
     if confirm != resource_id.rstrip("/").rsplit("/", 1)[-1]:
@@ -1514,7 +1520,7 @@ async def action_clear_lift_hold(vm_name: str, confirm: str = "") -> dict:
 @_one_slot
 async def action_revert(vm_name: str, door: str = "") -> dict:
     """Full reset — release isolation + unblock all IPs; a lift, the door's gate first (LEV5, Codex 9)."""
-    resource_id = _find_resource_id(vm_name)
+    resource_id = await _resource_of(vm_name)
     if not resource_id:
         return {"error": f"No active actions found for {vm_name}"}
     if why := await asyncio.to_thread(lift_view.door_refusal, resource_id, lift_view.door_asked(door)):
@@ -1537,7 +1543,7 @@ async def get_job_status(vm_name: str, refresh: bool = False) -> dict:
     """Return the active job for a VM. Pass ?refresh=true to poll Azure for status — shown, never written:
     the console mounts ~/.glorfindel read-only (FS1i, #1770), the job's file is the watch's and the CLI's."""
     from glorfindel.jobs import get_job, refresh_job
-    job = get_job(vm_name)
+    job = await asyncio.to_thread(get_job, vm_name)       # SEC-M r2: the job's file read off the loop
     if not job:
         return {}
     if refresh and job.get("status") == "InProgress":
@@ -1701,7 +1707,7 @@ def _vm_block(vm_name: str, ip: str) -> tuple[dict | None, str]:
     ip = (ip or "").strip()
     if not ip:
         return None, f"Which IP? A block of {vm_name} is acted on by its IP, never guessed."
-    resource_id = _find_resource_id(vm_name)
+    resource_id = _find_resource_id(vm_name)          # in the route's thread (SEC-M r2)
     if not resource_id:
         return None, f"No active block found for {vm_name}"
     want = resource_id.rstrip("/").lower()
@@ -1755,7 +1761,7 @@ async def action_block_promote(vm_name: str, ip: str = "") -> dict:
     Operator decision, never autonomous. The outcome says what the subnet rule leaves out
     (`said`, `whole`): a partial promotion is never told as the whole subnet (CON-K).
     """
-    block, why = _vm_block(vm_name, ip)
+    block, why = await asyncio.to_thread(_vm_block, vm_name, ip)      # SEC-M r2: off the loop
     if not block:
         return {"error": why}
     if block.get("scoped", True) is False:
@@ -1772,7 +1778,7 @@ async def action_unblock(vm_name: str, ip: str = "") -> dict:
     """Unblock ONE IP of this VM (CON-K): the VM's other blocks and its isolation stay. A request of
     the queue (FS1e): the watch runs its unblock; one that finds no rule is said ``not_found``
     (``_queue_answer``), never « unblocked »."""
-    block, why = _vm_block(vm_name, ip)
+    block, why = await asyncio.to_thread(_vm_block, vm_name, ip)      # SEC-M r2: off the loop
     if not block:
         return {"error": why}
     if not _queue_on():
@@ -1789,7 +1795,7 @@ async def action_snapshot(vm_name: str) -> dict:
     Its receipt answers ``job_id``, Glorfindel's own record (``snapshot-<vm>-<ts>``), and ``vault_job``,
     the vault's job, ``rsv:<vault>/<group>/<name>``, when Azure gave one, else '' (SNP1) — the bench
     follows it (scripts/bench_snapshot.py)."""
-    resource_id = _find_resource_id(vm_name)
+    resource_id = await _resource_of(vm_name)
     if not resource_id:
         return {"error": f"Resource ID not found for {vm_name}"}
 
@@ -1840,18 +1846,18 @@ async def restore_plan_view(vm_name: str, escalation: str = "", before: str = ""
     recovery points from before the moment given (`before`, else that one)."""
     from glorfindel import escalations as _esc
     from glorfindel import restore_plan
-    refusal, resource_id = _restore_refusal(escalation, vm_name)
+    refusal, resource_id = await asyncio.to_thread(_restore_refusal, escalation, vm_name)   # SEC-M r2
     if refusal:
         return {"error": refusal}
     esc = next((e for e in await asyncio.to_thread(_esc.pending) if e.get("id") == escalation), None)   # SEC-M
-    proposed = restore_plan.proposed_moment(resource_id, esc)
+    proposed = await asyncio.to_thread(restore_plan.proposed_moment, resource_id, esc)      # SEC-M r2: runs/ read
     try:
         moment = restore_plan.parse_moment(before) if before else proposed["before"]
     except ValueError as exc:
         return {**proposed, "resource_id": resource_id, "error": str(exc)}
     from eregion_console import restore_requests       # TOT1: the queue on, the name and the code are asked
     out = {**proposed, "resource_id": resource_id, "moment": moment, "points": [], "points_error": "",
-           "warning": restore_plan.moment_warning(resource_id, moment) if moment else "",
+           "warning": await asyncio.to_thread(restore_plan.moment_warning, resource_id, moment) if moment else "",
            "code_asked": restore_requests.on()}
     if out["code_asked"]:        # TOT1d: the executor's bounds said beside the field — it judges, not the page
         from glorfindel import restore_window
@@ -1872,7 +1878,7 @@ async def action_restore(vm_name: str, body: dict) -> dict:
     for the restore executor, with the VM's name and the one-time code typed (`vm`, `code`, TOT1). The
     moment is asked (SEC4c): without it, refused — never the newest point."""
     esc_id = str(body.get("escalation") or "")
-    refusal, resource_id = _restore_refusal(esc_id, vm_name)
+    refusal, resource_id = await asyncio.to_thread(_restore_refusal, esc_id, vm_name)   # SEC-M r2
     if refusal:
         return {"error": refusal}
     from glorfindel import restore_plan
@@ -1944,7 +1950,7 @@ async def audit_resource(vm_name: str) -> dict:
     from glorfindel import audit as _audit
     from glorfindel.actions import AzureConnector
 
-    resource_id = _resolve_vm(vm_name)
+    resource_id = await asyncio.to_thread(_resolve_vm, vm_name)     # SEC-M r2: off the loop
     if not resource_id:
         return {"error": f"resource_id not found for {vm_name}"}
 
@@ -1992,7 +1998,7 @@ async def audit_all() -> dict:
 
     # VM targets: fresh read from disk (watch service may have updated the file)
     from glorfindel.discovery import AssetRegistry
-    discovered = AssetRegistry().all()
+    discovered = await asyncio.to_thread(lambda: AssetRegistry().all())      # SEC-M r2: off the loop
     targets = [(a.resource_id, a.name) for a in discovered if a.resource_id]
     if not targets:
         # Legacy fallback: rules with inline resource_id
@@ -2102,7 +2108,7 @@ def _vm_actions(vm_name: str, limit: int) -> dict:
                 full_clean = _re.sub(r'\*(.*?)\*', r'\1', full_clean).strip()
                 actions.append({
                     "action": action,
-                    "reasoning": _extract_conclusion(full),
+                    "reasoning": reasoning_text.extract_conclusion(full),
                     "full_reasoning": full_clean[:2000],
                     "confidence": d.get("confidence"),
                     "timestamp": d.get("timestamp", ""),
@@ -2125,7 +2131,7 @@ async def discovered_assets() -> dict:
     """Return assets discovered from monitoring backends."""
     try:
         from glorfindel.discovery import AssetRegistry
-        return {"assets": AssetRegistry().to_dicts()}
+        return {"assets": await asyncio.to_thread(lambda: AssetRegistry().to_dicts())}     # SEC-M r2
     except Exception:
         return {"assets": []}
 
@@ -2133,7 +2139,7 @@ async def discovered_assets() -> dict:
 @app.get("/api/pending/rules")
 async def pending_rules() -> dict:
     from glorfindel.proposed_rules import pending
-    return {"proposals": pending()}
+    return {"proposals": await asyncio.to_thread(pending)}         # SEC-M r2: off the loop
 
 
 def _read_doc(path: Path):
@@ -2278,6 +2284,12 @@ def _base_rules_path() -> Path | None:
     return Path(found) if found else None
 
 
+async def _resource_of(vm_name: str) -> str | None:
+    """SEC-M r2: `_find_resource_id` off the console's loop — it reads the isolations, the blocks, the cards and the
+    discovery (a pipe in their place, or a slow disk, held every route of the console at the first click)."""
+    return await asyncio.to_thread(_find_resource_id, vm_name)
+
+
 def _find_resource_id(vm_name: str) -> str | None:
     """The resource id behind a VM name the War Room shows: active isolations and
     blocks, pending escalations, then the discovered assets.
@@ -2319,32 +2331,6 @@ def _find_resource_id(vm_name: str) -> str | None:
     return next(iter(found.values()), None)
 
 
-def _extract_conclusion(text: str, max_chars: int = 120) -> str:
-    """Extract the conclusion from a step-by-step LLM reasoning.
-
-    The reasoning is typically structured as:
-        Étape 1 – ... (preamble)
-        Étape 2 – ... (analysis)
-        Étape N – ... (conclusion / action decision)
-
-    We take the LAST step chunk since it contains the decision rationale,
-    not the first which is always the preamble.
-    """
-    import re
-    clean = re.sub(r'\*\*(.*?)\*\*', r'\1', text)
-    clean = re.sub(r'\*(.*?)\*', r'\1', clean)
-    # Split on step markers (Étape N / Step N) — any variant
-    parts = re.split(r'(?i)(?:étape|step)\s+\d+\s*[–\-:]', clean)
-    # Take the last non-trivial chunk (usually the conclusion)
-    chunk = next(
-        (p.strip() for p in reversed(parts) if len(p.strip()) > 20),
-        clean,
-    )
-    # First sentence of that chunk
-    sentence = re.split(r'[.!?]\s+', chunk)[0] or chunk
-    return sentence.strip()[:max_chars]
-
-
 def _bin() -> str:
     c = Path(sys.executable).parent / "glorfindel"
     return str(c) if c.exists() else "glorfindel"
@@ -2353,7 +2339,7 @@ def _bin() -> str:
 # SEC15: runs/ is read as the watch reads it — eregion_console/runs_reader.py, the one reader of
 # the console: a regular file only, never through a link, never blocking, a bounded read, a
 # refusal said once.
-from eregion_console import runs_reader  # noqa: E402
+from eregion_console import reasoning_text, runs_reader  # noqa: E402
 _say_refused = runs_reader.say_refused
 _tail = runs_reader.tail
 
