@@ -707,6 +707,11 @@ def _with_watch_titles(cards: list[dict]) -> list[dict]:
 
 @app.get("/api/state")
 async def state() -> dict:
+    """Every file it reads, read off the event loop (SEC-M, V-18): a slow or refused file never stalls the page."""
+    return await asyncio.to_thread(_state_now)
+
+
+def _state_now() -> dict:
     from glorfindel import escalations as esc_module
     from glorfindel.actions import active_blocks, active_isolations
     from glorfindel.response.same_address import same_address_said   # R-A08 kept in the state (ISO28)
@@ -808,8 +813,7 @@ async def state() -> dict:
     from eregion_console import config_state
     autonomy_modes, autonomy_holds, autonomy_default, _acfg = config_state.autonomy(
         discovered, resources, pending_escalations)
-    exclusions = await asyncio.to_thread(config_state.exclusions, _acfg, discovered, resources,
-                                         pending_escalations, _base_rules_path())
+    exclusions = config_state.exclusions(_acfg, discovered, resources, pending_escalations, _base_rules_path())
 
     # Autonomy capability matrix — what runs alone vs is always gated (UI popover).
     # Constants are stable per Glorfindel; import from actions (single source).
@@ -837,8 +841,9 @@ async def state() -> dict:
 
     return {
         "resources": resources,
-        "escalations": await asyncio.to_thread(identity_requests.state,   # IR1ce: and the identity queue
+        "escalations": identity_requests.state(       # IR1ce: and the identity queue
             _with_watch_titles(dossier_view.with_dossiers(pending_escalations, isolations, docs=dossiers)), _RUNS),
+        "escalations_unreadable": esc_module.unreadable(),     # SEC-M: a store refused never reads as « no card »
         "handled": handled,
         "restores": _active_restores(),
         "restore_failures": _restore_failures(),
@@ -850,11 +855,11 @@ async def state() -> dict:
         "autonomy_default": autonomy_default,
         "priority_levels": config_state.levels(_acfg, discovered, resources, pending_escalations),   # CRT1 (#1215)
         "exclusions": exclusions,       # CFG2 (#1128): each VM exceptions[] takes — greyed, never gone silent
-        "gate": await asyncio.to_thread(config_state.gate),    # PRT3: what the accepted exceptions set aside, counted
+        "gate": config_state.gate(),    # PRT3: what the accepted exceptions set aside, counted
         "read_only": _read_only(), "breaker": config_state.breaker(), "model_budget": config_state.model_budget(),   # DJA1, GRD1
         # FS1c: the queue on (its default), whether the watch takes the console's gestures now
         # (its signed status) — the page greys its write buttons by it, and says why.
-        "queue": await asyncio.to_thread(_queue_state),
+        "queue": _queue_state(),
         "capability": capability,
         "now": now.isoformat(),
     }
@@ -948,15 +953,19 @@ async def watch_status() -> dict:
     """Heartbeat-based: watch writes ~/.glorfindel/watch_heartbeat every ~60s. With it, the model breaker's open
     cards (MBV1), whatever the heartbeat says; and the fields the watch writes (watch_fields.py: LOGF1, SUBN1)."""
     from eregion_console.watch_fields import watch_fields
-    return {**_heartbeat(), "model_breaker": await asyncio.to_thread(_model_breakers)} | await asyncio.to_thread(watch_fields)
+    return {**await asyncio.to_thread(_heartbeat), "model_breaker": await asyncio.to_thread(_model_breakers)} \
+        | await asyncio.to_thread(watch_fields)
 
 
 def _heartbeat() -> dict:
+    """SEC-M: read as the injectors' gate reads it — bounded (BEAT_BYTES), never through a link nor on a pipe."""
+    from eregion_core.channel_reader import read_text
+    from eregion_core.watch_gate import BEAT_BYTES
     hb = Path.home() / ".glorfindel" / "watch_heartbeat"
     if not hb.exists():
         return {"status": "stopped"}
     try:
-        ts = datetime.fromisoformat(hb.read_text().strip())
+        ts = datetime.fromisoformat(read_text(hb, BEAT_BYTES).strip())
         age_s = (datetime.now(timezone.utc) - ts).total_seconds()
         if age_s < 90:
             return {
@@ -965,8 +974,8 @@ def _heartbeat() -> dict:
                 "age_s": int(age_s),
             }
         return {"status": "stale", "age_s": int(age_s)}
-    except Exception:
-        return {"status": "unknown"}
+    except Exception as exc:        # SEC-M: a heartbeat refused (a pipe, a link, too large) said, never a stall
+        return {"status": "unknown", "why": f"{type(exc).__name__}: {exc}"[:200]}
 
 
 def _mask(value: str) -> str:
@@ -1634,7 +1643,7 @@ async def action_approve(esc_id: str, ip: str = "", scope: str = "vm") -> dict:
     any-rule on the subnet NSG → blocks the IP for every VM on the subnet).
     """
     from glorfindel import escalations as _esc
-    esc = next((e for e in _esc.pending() if e["id"] == esc_id), None)
+    esc = next((e for e in await asyncio.to_thread(_esc.pending) if e["id"] == esc_id), None)   # SEC-M: off the loop
     if not esc:
         return {"error": f"Escalation {esc_id} not found or already resolved"}
 
@@ -1834,7 +1843,7 @@ async def restore_plan_view(vm_name: str, escalation: str = "", before: str = ""
     refusal, resource_id = _restore_refusal(escalation, vm_name)
     if refusal:
         return {"error": refusal}
-    esc = next((e for e in _esc.pending() if e.get("id") == escalation), None)
+    esc = next((e for e in await asyncio.to_thread(_esc.pending) if e.get("id") == escalation), None)   # SEC-M
     proposed = restore_plan.proposed_moment(resource_id, esc)
     try:
         moment = restore_plan.parse_moment(before) if before else proposed["before"]
@@ -1913,7 +1922,7 @@ async def observation_report(since: str = "7d") -> dict:
         start = _since_start(since)
     except ValueError as exc:
         return {"error": str(exc)}
-    return esc_module.observation_report(start)
+    return await asyncio.to_thread(esc_module.observation_report, start)    # SEC-M: the store read off the loop
 
 
 @app.get("/api/to-judge")
@@ -1926,7 +1935,7 @@ async def to_judge(since: str = "7d") -> dict:
     except ValueError as exc:
         return {"error": str(exc)}
     from eregion_console.dossier_view import with_dossiers
-    return {"cards": _with_watch_titles(with_dossiers(esc_module.to_judge(start)))}
+    return {"cards": await asyncio.to_thread(lambda: _with_watch_titles(with_dossiers(esc_module.to_judge(start))))}
 
 
 @app.get("/api/audit/{vm_name}")
@@ -2127,6 +2136,12 @@ async def pending_rules() -> dict:
     return {"proposals": pending()}
 
 
+def _read_doc(path: Path):
+    """SEC-M: a state file of the console's, read bounded (DOC_BYTES), never through a link nor on a pipe."""
+    from eregion_core import channel_reader
+    return channel_reader.read_json(path, channel_reader.DOC_BYTES)
+
+
 # FS1i (#1770): the console's own files in its own directory of runs/ — it mounts ~/.glorfindel read-only.
 _RESTORE_TRACKING = Path("runs") / "console" / "state" / "restore_in_progress.json"
 
@@ -2142,7 +2157,7 @@ def _restore_tracking_update(mutate) -> None:
         data: dict = {}
         try:
             if _RESTORE_TRACKING.exists():
-                data = _json.loads(_RESTORE_TRACKING.read_text())
+                data = _read_doc(_RESTORE_TRACKING)
         except Exception:
             pass
         if not isinstance(data, dict):
@@ -2171,11 +2186,10 @@ def _restore_done(vm_name: str) -> None:
 
 
 def _active_restores() -> list[dict]:
-    import json as _json
     try:
         if not _RESTORE_TRACKING.exists():
             return []
-        data = _json.loads(_RESTORE_TRACKING.read_text())
+        data = _read_doc(_RESTORE_TRACKING)
         now = datetime.now(timezone.utc)
         result = []
         for vm_name, info in data.items():
@@ -2202,9 +2216,8 @@ _RESTORE_FAILURES = Path("runs") / "console" / "state" / "restore_failures.json"
 
 def _restore_failures() -> dict[str, dict]:
     """escalation id → {"vm_name", "error", "at"}."""
-    import json as _json
     try:
-        data = _json.loads(_RESTORE_FAILURES.read_text())
+        data = _read_doc(_RESTORE_FAILURES)
         return data if isinstance(data, dict) else {}
     except (OSError, ValueError):
         return {}
@@ -2791,7 +2804,7 @@ async def campaign(cid: str) -> dict:
     # files, and the cards of this host (an isolation that did not hold) — said, never raised.
     try:
         contained = (await asyncio.to_thread(
-            containment.load, cdir, None, cards=esc_module.all_escalations())).as_dict()
+            lambda: containment.load(cdir, None, cards=esc_module.all_escalations()))).as_dict()   # SEC-M
     except Exception as exc:
         contained = {"error": f"response not computed: {type(exc).__name__}: {str(exc)[:160]}"}
     report = await asyncio.to_thread(runs_reader.read_text, runs_layout.campaign_output(cdir) / "report.md",
