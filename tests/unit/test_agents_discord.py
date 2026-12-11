@@ -194,7 +194,7 @@ def test_a_forum_that_fails_never_keeps_what_waits_off_the_board(fake, monkeypat
     send(launch("elrond A3 · relecture", "elrond-reviewer", "toolu_r", at=ts("2026-10-27T13:59:00")))
     send(handback(r, "**Verdict : ok**", "elrond-reviewer"))
     ad.main(["lot", "B1", "blocked", "--note", "attend une décision"])
-    assert sorted(p["embeds"][0]["title"] for p in pings(fake)) == ["⚠️ A3 : relecture non obtenue", "⛔ B1 bloqué"]
+    assert sorted(p["embeds"][0]["title"] for p in pings(fake)) == ["⚠️ A3: review not obtained", "⛔ B1 blocked"]
     assert "HTTP 503" in capsys.readouterr().err
 
 
@@ -227,24 +227,24 @@ def test_a_review_resumed_by_elrond_is_followed_to_the_end(fake, monkeypatch, tm
     send(stop(w))
     send(launch("elrond I8S · relecture", "elrond-reviewer", "toolu_r"))
     send(stop(r, "elrond-reviewer", last="J'attends les mutants.", bg=["mutants"]))   # a pause
-    assert "`I8S` relecture" in board_text(fake)
+    assert "`I8S` review" in board_text(fake)
     send(handback(r, "**Verdict : blocking**\n\nUn bug.", "elrond-reviewer"))
     send(stop(r, "elrond-reviewer"))
     send(resume("w1"))
-    assert "`I8S` correction" in board_text(fake)
+    assert "`I8S` fix" in board_text(fake)
     send(handback(w, "Corrigé."))
     send(stop(w))
     send(resume("r1"))
     send(handback(r, "Seconde relecture.\n\n**Verdict : ok**", "elrond-reviewer"))
     send(stop(r, "elrond-reviewer"))
     (t,) = fake.threads
-    assert titles(t) == ["🚀 Lancé", "📦 Rendu", "🔎 Relecture lancée", "🛠️ Relecture : blocking",
-                         "🔧 Correction lancée", "📦 Rendu", "🔎 Relecture lancée", "✅ Relecture ok"]
+    assert titles(t) == ["🚀 Launched", "📦 Handed back", "🔎 Review launched", "🛠️ Review: blocking",
+                         "🔧 Fix launched", "📦 Handed back", "🔎 Review launched", "✅ Review ok"]
     assert t["applied_tags"] == [TAG["fait"]] and all(p["flags"] == nd.SILENT for p in t["posts"])
     assert pings(fake) == [] and not any(p.get("content") for p in fake.webhook_posts(AGENTS_TOKEN))
     text = board_text(fake)
-    assert "Rien ne tourne." in text and "Rien ne t'attend." in text
-    assert "`I8S` relecture ok" in text and "`I8S` correction rendue" in text and "`I8S` relecture blocking" in text
+    assert "Nothing runs." in text and "Nothing waits for you." in text
+    assert "`I8S` review ok" in text and "`I8S` fix handed back" in text and "`I8S` review blocking" in text
 
 
 def test_the_verdict_is_read_from_the_hand_back_not_the_transcript(fake, monkeypatch, tmp_path):
@@ -256,7 +256,7 @@ def test_the_verdict_is_read_from_the_hand_back_not_the_transcript(fake, monkeyp
     send(launch("elrond H1 · relecture", "elrond-reviewer", "toolu_r"))
     send(handback(r, "**Verdict : blocking**\n\nUn bug.", "elrond-reviewer"))
     send(stop(r, "elrond-reviewer", last="Rapport envoyé."))
-    assert titles(t)[-2:] == ["🔎 Relecture lancée", "🛠️ Relecture : blocking"]
+    assert titles(t)[-2:] == ["🔎 Review launched", "🛠️ Review: blocking"]
     assert t["applied_tags"] == [TAG["en correction"]]
 
 
@@ -267,7 +267,7 @@ def test_an_agent_without_hand_back_is_read_from_its_last_message(fake, monkeypa
     r = agent(tmp_path, "elrond B1 · relecture", "elrond-reviewer", aid="r9", tool_use="toolu_9")
     send(launch("elrond B1 · relecture", "elrond-reviewer", "toolu_9"))
     send(stop(r, "elrond-reviewer", last="- **Verdict :** `ok`"))
-    assert t["applied_tags"] == [TAG["fait"]] and titles(t)[-1] == "✅ Relecture ok"
+    assert t["applied_tags"] == [TAG["fait"]] and titles(t)[-1] == "✅ Review ok"
 
 
 def test_a_fallback_counts_only_in_the_stretch_it_happened(fake, monkeypatch, tmp_path):
@@ -280,7 +280,7 @@ def test_a_fallback_counts_only_in_the_stretch_it_happened(fake, monkeypatch, tm
     send(resume("w1", at=ts("2026-10-27T15:00:00")))
     send(handback(w, "Corrigé."))
     (t,) = fake.threads
-    assert titles(t) == ["🚀 Lancé", "⚠️ Repli de modèle", "🔧 Correction lancée", "📦 Rendu"]
+    assert titles(t) == ["🚀 Launched", "⚠️ Model fallback", "🔧 Fix launched", "📦 Handed back"]
     assert FALLBACK in t["posts"][1]["embeds"][0]["description"] and pings(fake) == []
     assert "Fait." in t["posts"][1]["embeds"][0]["description"]   # a short report, in the card
 
@@ -295,13 +295,13 @@ def test_a_review_not_obtained_pings_jonathan_until_the_lot_moves(fake, monkeypa
     send(handback(r, "**Verdict : ok**", "elrond-reviewer"))
     (p,) = pings(fake)
     card, url = p["embeds"][0], f"https://discord.com/channels/GUILD/{t['id']}"
-    assert card["title"] == "⚠️ A3 : relecture non obtenue" and FALLBACK in card["description"]
-    assert card["url"] == url and f"[fil du lot]({url})" in card["description"]
+    assert card["title"] == "⚠️ A3: review not obtained" and FALLBACK in card["description"]
+    assert card["url"] == url and f"[lot's thread]({url})" in card["description"]
     assert "[#73](https://github.com/o/r/issues/73)" in card["description"]
     assert p["content"] == "<@42>" and "flags" not in p and p["allowed_mentions"]["users"] == ["42"]
-    assert "⚠️ A3 : relecture non obtenue" in board_text(fake)
+    assert "⚠️ A3: review not obtained" in board_text(fake)
     send(launch("elrond A3 · relecture", "elrond-reviewer", "toolu_r2"))
-    assert pings(fake) == [] and "Rien ne t'attend." in board_text(fake)
+    assert pings(fake) == [] and "Nothing waits for you." in board_text(fake)
 
 
 def test_a_blocked_lot_pings_once_until_settled(fake, monkeypatch, tmp_path):
@@ -311,12 +311,12 @@ def test_a_blocked_lot_pings_once_until_settled(fake, monkeypatch, tmp_path):
     ad.main(["lot", "A3", "blocked", "--note", "attend une décision"])
     ad.main(["lot", "A3", "blocked", "--note", "attend toujours"])   # said again: still one ping
     (p,) = pings(fake)
-    assert p["embeds"][0]["title"] == "⛔ A3 bloqué" and "attend une décision" in p["embeds"][0]["description"]
+    assert p["embeds"][0]["title"] == "⛔ A3 blocked" and "attend une décision" in p["embeds"][0]["description"]
     text = board_text(fake)
-    assert "⛔ A3 bloqué — attend toujours" in text and "Rien ne tourne." in text
-    assert t["applied_tags"] == [TAG["bloqué"]] and titles(t)[-1] == "⛔ Lot bloqué"
+    assert "⛔ A3 blocked — attend toujours" in text and "Nothing runs." in text
+    assert t["applied_tags"] == [TAG["bloqué"]] and titles(t)[-1] == "⛔ Lot blocked"
     ad.main(["clear", "A3"])
-    assert pings(fake) == [] and "Rien ne t'attend." in board_text(fake)
+    assert pings(fake) == [] and "Nothing waits for you." in board_text(fake)
 
 
 def test_a_pull_request_to_merge_pings_until_it_is_merged(fake, monkeypatch, tmp_path):
@@ -325,7 +325,7 @@ def test_a_pull_request_to_merge_pings_until_it_is_merged(fake, monkeypatch, tmp
     fake.gh["pulls"] = [{"number": 255, "state": "open", "merged_at": None}]
     ad.main(["lot", "H1", "merge", "--pr", "255", "--note", "CI verte, relecture ok"])
     (p,) = pings(fake)
-    assert p["embeds"][0]["title"] == "🔀 H1 : PR #255 à fusionner"
+    assert p["embeds"][0]["title"] == "🔀 H1: PR #255 to merge"
     assert "[PR #255](https://github.com/o/r/pull/255)" in p["embeds"][0]["description"]
     ad.main(["board"])
     fake.gh["pulls"][0].update(state="closed", merged_at="2026-10-28T12:00:00Z")
@@ -333,7 +333,7 @@ def test_a_pull_request_to_merge_pings_until_it_is_merged(fake, monkeypatch, tmp
     assert len(pings(fake)) == 1
     assert len([r for r in fake.requests if r["path"].startswith("/gh/")]) == 2
     ad.main(["board"])
-    assert pings(fake) == [] and "PR #255 fusionnée" in board_text(fake)
+    assert pings(fake) == [] and "PR #255 merged" in board_text(fake)
 
 
 def test_a_question_pings_only_when_left_unanswered(fake, monkeypatch, tmp_path):
@@ -343,16 +343,16 @@ def test_a_question_pings_only_when_left_unanswered(fake, monkeypatch, tmp_path)
     clock = [1_800_000_000]
     monkeypatch.setattr(ad.time, "time", lambda: clock[0])
     send(ask("S1", session, "Je fusionne H1 ?"))
-    assert pings(fake) == [] and "❓ elrond te pose une question — Je fusionne H1 ?" in board_text(fake)
+    assert pings(fake) == [] and "❓ elrond asks you a question — Je fusionne H1 ?" in board_text(fake)
     send(ask("S1", session, event="PostToolUse"))   # answered at once: never pinged
     clock[0] += ad.ASK_DELAY_S + 1
     ad.main(["board"])
-    assert pings(fake) == [] and "Rien ne t'attend." in board_text(fake)
+    assert pings(fake) == [] and "Nothing waits for you." in board_text(fake)
     send(ask("S1", session, "Et I8S ?"))
     clock[0] += ad.ASK_DELAY_S + 1
     ad.main(["board"])
     (p,) = pings(fake)
-    assert p["embeds"][0]["title"] == "❓ elrond te pose une question" and "Et I8S ?" in p["embeds"][0]["description"]
+    assert p["embeds"][0]["title"] == "❓ elrond asks you a question" and "Et I8S ?" in p["embeds"][0]["description"]
     send(ask("S1", session, event="PostToolUse"))
     assert pings(fake) == []
 
@@ -363,11 +363,11 @@ def test_a_permission_prompt_pings_until_the_session_goes_on(fake, monkeypatch, 
     send(launch("elrond A3 · x", tool_use="toolu_w"))
     send(notification("S1", main_transcript(tmp_path)))
     (p,) = pings(fake)
-    assert p["embeds"][0]["title"] == "🔐 elrond attend ta permission"
+    assert p["embeds"][0]["title"] == "🔐 elrond waits for your permission"
     send(handback(w, "Fait."))   # a subagent's event: the main session still waits
     assert len(pings(fake)) == 1
     send(session_stop("S1"))
-    assert pings(fake) == [] and "Rien ne t'attend." in board_text(fake)
+    assert pings(fake) == [] and "Nothing waits for you." in board_text(fake)
 
 
 def test_the_end_of_a_run_pings_and_the_next_run_clears_it(fake, monkeypatch, tmp_path):
@@ -375,8 +375,8 @@ def test_the_end_of_a_run_pings_and_the_next_run_clears_it(fake, monkeypatch, tm
     ad.main(["run-end", "2 lots faits"])
     ad.main(["run-end", "3 lots faits\nH1 à fusionner"])
     (p,) = pings(fake)
-    assert p["embeds"][0]["title"] == "🏁 Fin du run elrond" and "3 lots" in p["embeds"][0]["description"]
-    assert "**🏁 Dernier run**" in board_text(fake) and "3 lots faits\nH1 à fusionner" in board_text(fake)
+    assert p["embeds"][0]["title"] == "🏁 elrond run over" and "3 lots" in p["embeds"][0]["description"]
+    assert "**🏁 Last run**" in board_text(fake) and "3 lots faits\nH1 à fusionner" in board_text(fake)
     send(launch("elrond A3 · x"))
     assert pings(fake) == [] and "3 lots faits" in board_text(fake)
 
@@ -395,7 +395,7 @@ def test_the_board_is_one_message_rewritten_in_place(fake, monkeypatch, tmp_path
     send(launch("elrond I8F · constat", tool_use="toolu_b"))
     assert list(fake.messages) == [old] and fake.webhook_posts(AGENTS_TOKEN) == []   # PATCHes only
     text = board_text(fake)
-    assert "`A3` worker" in text and "`I8F` worker" in text and "Rien ne t'attend." in text
+    assert "`A3` worker" in text and "`I8F` worker" in text and "Nothing waits for you." in text
     del fake.messages[old]
     send(launch("elrond B1 · x", tool_use="toolu_c"))
     (new,) = fake.messages
@@ -410,12 +410,12 @@ def test_the_report_lands_whole_in_the_thread_and_is_linked_from_the_board(fake,
     send(launch("elrond I8S · relecture", "elrond-reviewer", "toolu_r"))
     send(handback(r, report, "elrond-reviewer"))
     card, attached = t["posts"][-2], t["posts"][-1]
-    assert card["embeds"][0]["title"] == "🛠️ Relecture : changes · I8S"
+    assert card["embeds"][0]["title"] == "🛠️ Review: changes · I8S"
     assert "**Verdict : changes**" in card["embeds"][0]["description"]
-    assert "le rapport complet est joint" in card["embeds"][0]["description"]
-    assert attached["files"] == {"relecture-I8S.md": report}
+    assert "the whole report is attached" in card["embeds"][0]["description"]
+    assert attached["files"] == {"review-I8S.md": report}
     assert attached["payload_json"]["flags"] == nd.SILENT and attached["payload_json"]["allowed_mentions"] == {"parse": []}
-    assert f"[rapport](https://discord.com/channels/GUILD/{t['id']}/" in board_text(fake)
+    assert f"[report](https://discord.com/channels/GUILD/{t['id']}/" in board_text(fake)
 
 
 def test_an_archived_thread_is_found_reopened_never_duplicated(fake, monkeypatch, tmp_path):
@@ -518,7 +518,7 @@ def test_a_late_stop_of_a_past_stretch_never_ends_a_resumed_agent(fake, monkeypa
     send(resume("r1"))
     send(stop(r, "elrond-reviewer", last="Rapport envoyé."))   # late: the first stretch's
     (t,) = fake.threads
-    assert titles(t)[-1] == "🔎 Relecture lancée" and "`H1` relecture" in board_text(fake)
+    assert titles(t)[-1] == "🔎 Review launched" and "`H1` review" in board_text(fake)
 
 
 def test_a_resume_queued_behind_its_agents_hand_back_is_followed(fake, monkeypatch, tmp_path):
@@ -530,7 +530,7 @@ def test_a_resume_queued_behind_its_agents_hand_back_is_followed(fake, monkeypat
     ad.enqueue(handback(w, "Fait."))                            # queued, not delivered yet
     send(resume("w1", transcript=main_transcript(tmp_path)))
     (t,) = fake.threads
-    assert titles(t) == ["🚀 Lancé", "📦 Rendu", "🔧 Correction lancée"] and "`A3` correction" in board_text(fake)
+    assert titles(t) == ["🚀 Launched", "📦 Handed back", "🔧 Fix launched"] and "`A3` fix" in board_text(fake)
 
 
 def test_a_hand_back_said_again_counts_only_since_the_last_return(fake, monkeypatch, tmp_path):
@@ -543,7 +543,7 @@ def test_a_hand_back_said_again_counts_only_since_the_last_return(fake, monkeypa
     ad.main(["clear", "A3"])
     send(handback(r, "**Verdict : ok**", "elrond-reviewer"))
     (t,) = fake.threads
-    assert titles(t)[-1] == "✅ Relecture ok" and pings(fake) == []
+    assert titles(t)[-1] == "✅ Review ok" and pings(fake) == []
 
 
 def test_a_review_not_obtained_then_the_lot_blocked_is_one_ping(fake, monkeypatch, tmp_path):
@@ -553,7 +553,7 @@ def test_a_review_not_obtained_then_the_lot_blocked_is_one_ping(fake, monkeypatc
     send(launch("elrond A3 · relecture", "elrond-reviewer", "toolu_r", at=ts("2026-10-27T13:59:00")))
     send(handback(r, "**Verdict : ok**", "elrond-reviewer"))
     ad.main(["lot", "A3", "blocked", "--note", "relecture non obtenue : à toi"])
-    assert [p["embeds"][0]["title"] for p in pings(fake)] == ["⛔ A3 bloqué"]
+    assert [p["embeds"][0]["title"] for p in pings(fake)] == ["⛔ A3 blocked"]
 
 
 def test_a_pull_request_merged_after_the_run_is_seen_by_the_watcher(fake, monkeypatch, tmp_path):
@@ -572,8 +572,8 @@ def test_a_pull_request_merged_after_the_run_is_seen_by_the_watcher(fake, monkey
     monkeypatch.setattr(ad.time, "sleep", nap)
     assert ad.main(["watch"]) == 0
     assert naps == [ad.PR_CHECK_S, ad.PR_CHECK_S]
-    assert [p["embeds"][0]["title"] for p in pings(fake)] == ["🏁 Fin du run elrond"]
-    assert "PR #255 fusionnée" in board_text(fake)
+    assert [p["embeds"][0]["title"] for p in pings(fake)] == ["🏁 elrond run over"]
+    assert "PR #255 merged" in board_text(fake)
     assert ad.main(["watch"]) == 0 and len(naps) == 2   # nothing waits: no watch
 
 
@@ -587,7 +587,7 @@ def test_a_ping_whose_deletion_fails_is_deleted_later(fake, monkeypatch, tmp_pat
     (pid,) = [k for k, m in fake.messages.items() if m.get("content")]
     fake.fail[f"/api/webhooks/2/{AGENTS_TOKEN}/messages/{pid}"] = 503
     ad.main(["clear", "A3"])
-    assert len(pings(fake)) == 1 and "Rien ne t'attend." in board_text(fake) and "HTTP 503" in capsys.readouterr().err
+    assert len(pings(fake)) == 1 and "Nothing waits for you." in board_text(fake) and "HTTP 503" in capsys.readouterr().err
     fake.fail.clear()
     ad.main(["board"])
     assert pings(fake) == []
@@ -627,10 +627,10 @@ def test_a_fallback_of_the_last_turns_is_said_at_the_stop(fake, monkeypatch, tmp
     send(stop(r, "elrond-reviewer"))
     (p,) = pings(fake)
     (t,) = fake.threads
-    assert p["embeds"][0]["title"] == "⚠️ A3 : relecture non obtenue" and titles(t)[-1] == "⚠️ Relecture non obtenue"
+    assert p["embeds"][0]["title"] == "⚠️ A3: review not obtained" and titles(t)[-1] == "⚠️ Review not obtained"
     assert t["applied_tags"] == [TAG["en relecture"]]
     send(stop(r, "elrond-reviewer"))   # said once
-    assert len(pings(fake)) == 1 and titles(t).count("⚠️ Relecture non obtenue") == 1
+    assert len(pings(fake)) == 1 and titles(t).count("⚠️ Review not obtained") == 1
 
 
 def test_a_huge_report_is_cut_in_its_file(fake, monkeypatch, tmp_path):
@@ -641,7 +641,7 @@ def test_a_huge_report_is_cut_in_its_file(fake, monkeypatch, tmp_path):
     send(launch("elrond A3 · relecture", "elrond-reviewer", "toolu_r"))
     send(handback(r, "**Verdict : ok**\n\n" + "x" * 5000, "elrond-reviewer"))
     (text,) = t["posts"][-1]["files"].values()
-    assert len(text) < 3100 and text.endswith("(tronqué : plus de 1 Mo)")
+    assert len(text) < 3100 and text.endswith("(cut: over 1 MB)")
 
 
 def test_a_deliverer_with_an_empty_queue_writes_nothing(fake, monkeypatch, tmp_path):

@@ -189,9 +189,9 @@ def test_a_known_advisory_opens_one_issue_then_none(world):
     assert issue["title"] == "pip-audit · requests · GHSA-x84v-xcm2-53pg"
     assert issue["labels"] == ["security"]
     body = issue["body"]
-    for said in ("**requests**", "| `requirements/dev.txt` | 2.19.1 |", "**Version corrigée** : 2.20.0.",
+    for said in ("**requests**", "| `requirements/dev.txt` | 2.19.1 |", "**Fixed version**: 2.20.0.",
                  "GHSA-x84v-xcm2-53pg", "CVE-2018-18074", "PYSEC-2018-28", "make lock", "ATTEST=1",
-                 "Pas de PR de montée automatique"):
+                 "No automatic bump pull request"):
         assert said in body, said
     assert _key(body) == {"package": "requests", "ids": ["CVE-2018-18074", "GHSA-x84v-xcm2-53pg", "PYSEC-2018-28"],
                           "locks": ["requirements/dev.txt"], "present": True}
@@ -282,7 +282,7 @@ def test_a_closed_issue_is_never_doubled(world):
     assert res.returncode == 1
     (issue,) = world.issues()
     assert issue["state"] == "open"
-    assert any("toujours là" in c for c in issue["comments"])
+    assert any("still there" in c for c in issue["comments"])
 
     for reason in ("not_planned", "duplicate"):
         st = json.loads(world.state.read_text())
@@ -415,10 +415,10 @@ def test_a_new_fixed_version_updates_the_issue(world):
     dev = world.lock("dev.txt")
     world.advise({"requests": {"2.19.1": [dict(REQUESTS, fix_versions=[])]}})
     world.run("issues", dev)
-    assert "**Version corrigée** : aucune encore." in world.issues()[0]["body"]
+    assert "**Fixed version**: none yet." in world.issues()[0]["body"]
     world.advise({"requests": {"2.19.1": [REQUESTS]}})
     world.run("issues", dev)
-    assert "**Version corrigée** : 2.20.0." in world.issues()[0]["body"]
+    assert "**Fixed version**: 2.20.0." in world.issues()[0]["body"]
 
 
 # ── an advisory gone ───────────────────────────────────────────────────────────────────
@@ -434,7 +434,7 @@ def test_an_advisory_gone_is_said_once_never_closed(world):
     assert issue["state"] == "open"
     assert not _made(world.calls(), "issue", "close")
     (said,) = issue["comments"]
-    assert "n'est plus trouvé" in said and "requirements/dev.txt" in said and "humain" in said
+    assert "no longer found" in said and "requirements/dev.txt" in said and "a human" in said
     assert _key(issue["body"])["present"] is False
 
     world.run("issues", dev)
@@ -452,7 +452,7 @@ def test_an_advisory_back_is_said(world):
     res = world.run("issues", dev)
     assert res.returncode == 1
     (issue,) = world.issues()
-    assert "de nouveau trouvé" in issue["comments"][-1]
+    assert "found again" in issue["comments"][-1]
     assert _key(issue["body"])["present"] is True
 
 
@@ -464,7 +464,7 @@ def test_a_lock_whose_audit_failed_says_nothing_gone(world):
     world.fail = "dev.txt"
     res = world.run("issues", dev, inj)
     assert res.returncode == 1
-    assert "échec" in res.stderr and "ConnectionError" in res.stderr
+    assert "failed" in res.stderr and "ConnectionError" in res.stderr
     (issue,) = world.issues()
     assert _key(issue["body"])["present"] is True
     # its advisory is found in the lock that answered: the issue is updated, nothing said gone
@@ -506,7 +506,7 @@ def test_text_from_outside_is_checked_before_an_issue(world):
     assert "example.invalid" not in bodies
     (evil,) = [i for i in world.issues() if "evil-pkg" in i["title"]]
     assert _key(evil["body"])["ids"] == ["GHSA-aaaa-bbbb-cccc", "GHSA-x"]
-    assert "**Version corrigée** : 2.1." in evil["body"]
+    assert "**Fixed version**: 2.1." in evil["body"]
 
 
 def test_an_advisory_without_a_readable_identifier_opens_nothing(world):
@@ -533,8 +533,8 @@ def test_report_says_the_advisories_never_fails_and_never_calls_github(world):
     res = world.run("report", dev, inj)
     assert res.returncode == 0
     assert "requests · GHSA-x84v-xcm2-53pg (CVE-2018-18074, PYSEC-2018-28)" in res.stdout
-    assert "requirements/dev.txt 2.19.1" in res.stdout and "corrigée : 2.20.0" in res.stdout
-    assert "pip-audit requirements/annatar.txt : échec" in res.stderr
+    assert "requirements/dev.txt 2.19.1" in res.stdout and "fixed: 2.20.0" in res.stdout
+    assert "pip-audit requirements/annatar.txt: failed" in res.stderr
     assert world.calls() == []
 
 
@@ -657,31 +657,31 @@ def test_a_pull_request_is_red_only_for_an_advisory_with_a_fix_no_one_accepted(w
     dev = world.lock("dev.txt")
     world.advise({"requests": {"2.19.1": [REQUESTS]}})
     res = world.run("pr", dev)
-    assert res.returncode == 1 and "::error::requests GHSA-x84v-xcm2-53pg : corrigée en 2.20.0" in res.stdout
+    assert res.returncode == 1 and "::error::requests GHSA-x84v-xcm2-53pg: fixed in 2.20.0" in res.stdout
     assert world.calls() == []                               # never GitHub: a read-only job
     res = world.run("pr", dev, extra=_accepted(world))
     assert res.returncode == 0, res.stdout
-    assert "acceptée le 2026-11-02 : the code path is never reached" in res.stdout
+    assert "accepted on 2026-11-02: the code path is never reached" in res.stdout
 
 
 def test_an_advisory_without_a_fix_is_informative(world):
     dev = world.lock("dev.txt")
     world.advise({"requests": {"2.19.1": [NO_FIX]}})
     res = world.run("pr", dev)
-    assert res.returncode == 0 and "::warning::requests GHSA-ffff-gggg-hhhh : aucune version corrigée" in res.stdout
+    assert res.returncode == 0 and "::warning::requests GHSA-ffff-gggg-hhhh: no fixed version yet" in res.stdout
 
 
 def test_a_failed_audit_on_a_pull_request_is_said_never_red(world):
     dev = world.lock("dev.txt")
     world.fail = "dev.txt"
     res = world.run("pr", dev)
-    assert res.returncode == 0 and "::warning::pip-audit requirements/dev.txt : échec" in res.stdout
+    assert res.returncode == 0 and "::warning::pip-audit requirements/dev.txt: failed" in res.stdout
 
 
 def test_an_acceptance_no_longer_found_is_said_to_be_removed(world):
     dev = world.lock("dev.txt")
     res = world.run("pr", dev, extra=_accepted(world))
-    assert res.returncode == 0 and "::notice::requests CVE-2018-18074 acceptée, plus trouvée" in res.stdout
+    assert res.returncode == 0 and "::notice::requests CVE-2018-18074 accepted, no longer found" in res.stdout
 
 
 @pytest.mark.parametrize("entry", [
@@ -695,7 +695,7 @@ def test_an_acceptance_without_its_reason_or_of_another_shape_refuses_the_list(w
     dev = world.lock("dev.txt")
     world.advise({"requests": {"2.19.1": [REQUESTS]}})
     res = world.run("pr", dev, extra=_accepted(world, {"accepted": [entry]}))
-    assert res.returncode == 2 and "liste des avis acceptés illisible" in res.stderr
+    assert res.returncode == 2 and "the list of accepted advisories is unreadable" in res.stderr
 
 
 def test_the_repositorys_accepted_advisories_each_say_why():
@@ -757,10 +757,10 @@ def test_an_accepted_advisory_opens_its_issue_saying_so_and_the_run_stays_green(
     res = world.run("issues", dev)
     assert res.returncode == 0, res.stdout + res.stderr
     (issue,) = world.issues()
-    assert "**Accepté le 2026-11-02** (`requirements/audit-accepted.json`) : the code path is never reached" \
+    assert "**Accepted on 2026-11-02** (`requirements/audit-accepted.json`): the code path is never reached" \
         in issue["body"]
-    assert "il ne rend plus le workflow rouge" in issue["body"]
-    assert "(acceptée)" in res.stdout
+    assert "it no longer turns the workflow red" in issue["body"]
+    assert "(accepted)" in res.stdout
 
 
 def test_an_open_issue_accepted_since_says_it_without_a_comment(world):
@@ -768,13 +768,13 @@ def test_an_open_issue_accepted_since_says_it_without_a_comment(world):
     world.advise({"requests": {"2.19.1": [REQUESTS]}})
     assert world.run("issues", dev).returncode == 1  # not accepted yet: a new issue, red
     (issue,) = world.issues()
-    assert "Accepté" not in issue["body"]
+    assert "Accepted" not in issue["body"]
     _accept_by_default(world)
     world.forget_calls()
     res = world.run("issues", dev)
     assert res.returncode == 0, res.stdout + res.stderr
     (issue,) = world.issues()
-    assert "**Accepté le 2026-11-02**" in issue["body"] and issue["comments"] == []
+    assert "**Accepted on 2026-11-02**" in issue["body"] and issue["comments"] == []
     assert len(_made(world.calls(), "issue", "edit")) == 1
 
 
@@ -804,7 +804,7 @@ def test_an_unreadable_default_list_refuses_the_run(world):
     dev = world.lock("dev.txt")
     (world.tmp / "requirements" / "audit-accepted.json").write_text("{not json")
     res = world.run("issues", dev)
-    assert res.returncode == 2 and "liste des avis acceptés illisible" in res.stderr
+    assert res.returncode == 2 and "the list of accepted advisories is unreadable" in res.stderr
 
 
 # ── DEP4, the review: a reason made inert and bounded, a date checked, a withdrawal said ──
@@ -835,9 +835,30 @@ def test_an_acceptance_withdrawn_turns_the_run_red_once(world):
     assert world.run("issues", dev).returncode == 0
     _accept_by_default(world, {"accepted": []})
     res = world.run("issues", dev)
-    assert res.returncode == 1 and "acceptation retirée" in res.stdout, res.stdout + res.stderr
-    assert "Accepté" not in world.issues()[0]["body"]
+    assert res.returncode == 1 and "acceptance withdrawn" in res.stdout, res.stdout + res.stderr
+    assert "Accepted" not in world.issues()[0]["body"]
     assert world.run("issues", dev).returncode == 0         # said once: the body no longer says it
+
+
+def test_an_acceptance_said_in_french_before_eng1o_is_still_read(world):
+    """An issue whose body was written before ENG1o says its acceptance in French: still read — its
+    acceptance withdrawn turns the run red once, then its body is in English."""
+    dev = world.lock("dev.txt")
+    world.advise({"requests": {"2.19.1": [REQUESTS]}})
+    _accept_by_default(world)
+    assert world.run("issues", dev).returncode == 0
+    (issue,) = world.issues()
+    st = json.loads(world.state.read_text())
+    st["issues"][0]["body"] = issue["body"].replace(
+        "**Accepted on 2026-11-02** (`requirements/audit-accepted.json`): ",
+        "**Accepté le 2026-11-02** (`requirements/audit-accepted.json`) : ")
+    world.state.write_text(json.dumps(st))
+    assert "**Accepté le " in world.issues()[0]["body"] and "**Accepted on " not in world.issues()[0]["body"]
+    _accept_by_default(world, {"accepted": []})
+    res = world.run("issues", dev)
+    assert res.returncode == 1 and "acceptance withdrawn" in res.stdout, res.stdout + res.stderr
+    assert "Accept" not in world.issues()[0]["body"]
+    assert world.run("issues", dev).returncode == 0
 
 
 def test_an_accepted_advisory_found_back_stays_green(world):
@@ -851,7 +872,7 @@ def test_an_accepted_advisory_found_back_stays_green(world):
     _accept_by_default(world)
     res = world.run("issues", dev)
     assert res.returncode == 0, res.stdout + res.stderr
-    assert any("de nouveau trouvé" in c for c in world.issues()[0]["comments"])
+    assert any("found again" in c for c in world.issues()[0]["comments"])
 
 
 @pytest.mark.parametrize("since, reason", [
@@ -864,4 +885,4 @@ def test_an_acceptance_of_no_real_date_or_too_long_refuses_the_list(world, since
     world.advise({"requests": {"2.19.1": [REQUESTS]}})
     res = world.run("pr", dev, extra=_accepted(world, {"accepted": [
         {"package": "requests", "id": "CVE-2018-18074", "since": since, "reason": reason}]}))
-    assert res.returncode == 2 and "liste des avis acceptés illisible" in res.stderr
+    assert res.returncode == 2 and "the list of accepted advisories is unreadable" in res.stderr

@@ -106,20 +106,20 @@ def _scalar(raw: str, where: str):
         return int(raw)
     if raw.startswith('"'):
         if len(raw) < 2 or not raw.endswith('"') or '"' in raw[1:-1] or "\\" in raw:
-            raise ManuelError(f"{where} : une chaîne entre guillemets droits, sans « \" » ni « \\ » dedans")
+            raise ManuelError(f"{where}: a string between straight quotes, with no “\"” nor “\\” inside")
         return raw[1:-1]
     if raw.startswith("["):
         if not raw.endswith("]"):
-            raise ManuelError(f"{where} : une liste tient sur sa ligne, [a, b]")
+            raise ManuelError(f"{where}: a list holds on its line, [a, b]")
         inner = raw[1:-1].strip()
         items = [x.strip() for x in inner.split(",")] if inner else []
         for x in items:
             if not (re.fullmatch(r"0|[1-9]\d*", x) or (_PLAIN.fullmatch(x) and x.lower() not in _YAML_WORDS)):
-                raise ManuelError(f"{where} : « {x} » — une liste ne tient que des mots simples ou des nombres")
+                raise ManuelError(f"{where}: “{x}” — a list holds only plain words or numbers")
         return [int(x) if re.fullmatch(r"0|[1-9]\d*", x) else x for x in items]
     if _PLAIN.fullmatch(raw) and raw.lower() not in _YAML_WORDS:
         return raw
-    raise ManuelError(f"{where} : « {raw} » — entre guillemets droits, s'il n'est pas un mot simple")
+    raise ManuelError(f"{where}: “{raw}” — between straight quotes, unless it is a plain word")
 
 
 def load(text: str) -> dict:
@@ -127,19 +127,19 @@ def load(text: str) -> dict:
     data: dict = {}
     section = item = None
     for n, line in enumerate(text.split("\n"), 1):
-        where = f"ligne {n}"
+        where = f"line {n}"
         if not line.strip() or line.lstrip().startswith("#"):
             continue
         if "\t" in line:
-            raise ManuelError(f"{where} : une tabulation")
+            raise ManuelError(f"{where}: a tab")
         if m := _TOP.fullmatch(line):
             if m.group(1) in data:
-                raise ManuelError(f"{where} : « {m.group(1)} » deux fois")
+                raise ManuelError(f"{where}: “{m.group(1)}” twice")
             section, item = m.group(1), None
             data[section] = []
         elif m := _TOPVAL.fullmatch(line):
             if m.group(1) in data:
-                raise ManuelError(f"{where} : « {m.group(1)} » deux fois")
+                raise ManuelError(f"{where}: “{m.group(1)}” twice")
             section, item = None, None
             data[m.group(1)] = _scalar(m.group(2), where)
         elif (m := _ITEM.fullmatch(line)) and section is not None:
@@ -148,10 +148,10 @@ def load(text: str) -> dict:
             item[m.group(1)] = _scalar(m.group(2) or "", where) if m.group(2) is not None else None
         elif (m := _FIELD.fullmatch(line)) and item is not None:
             if m.group(1) in item:
-                raise ManuelError(f"{where} : « {m.group(1)} » deux fois dans un même élément")
+                raise ManuelError(f"{where}: “{m.group(1)}” twice in one item")
             item[m.group(1)] = _scalar(m.group(2) or "", where) if m.group(2) is not None else None
         else:
-            raise ManuelError(f"{where} : hors du format du manuel (clé de tête, « - clé: », « clé: »)")
+            raise ManuelError(f"{where}: outside the manual's format (a top key, “- key:”, “key:”)")
     return data
 
 
@@ -194,17 +194,17 @@ def sensible(brick: dict, issues=()) -> bool:
 def _items(data: dict, name: str, problems: list[str]) -> list[dict]:
     items = data.get(name)
     if not isinstance(items, list) or not items:
-        problems.append(f"{name} : une liste non vide")
+        problems.append(f"{name}: a list, not empty")
         return []
     keys = SECTIONS[name]
     for i, it in enumerate(items):
         label = f"{name}[{i}] ({it.get('id') or it.get('version') or '?'})"
         for k in it:
             if k not in keys:
-                problems.append(f"{label} : le champ « {k} » n'existe pas (permis : {', '.join(keys)})")
+                problems.append(f"{label}: no field “{k}” (allowed: {', '.join(keys)})")
         for k, required in keys.items():
             if required and (it.get(k) is None or it.get(k) == ""):
-                problems.append(f"{label} : « {k} » manque")
+                problems.append(f"{label}: “{k}” is missing")
     return items
 
 
@@ -216,10 +216,10 @@ def problems(data: dict, root: Path | None = None) -> list[str]:
     """Why this manual is refused — [] when it holds. With `root`, each document must exist there."""
     out: list[str] = []
     if not isinstance(data, dict) or set(data) != set(SECTIONS) | {SECURITY_ISSUES}:
-        return [f"les sections du manuel sont {SECURITY_ISSUES}, {', '.join(SECTIONS)}, et elles seules"]
+        return [f"the manual's sections are {SECURITY_ISSUES}, {', '.join(SECTIONS)}, and only they"]
     secu = data[SECURITY_ISSUES]
     if not (isinstance(secu, list) and all(isinstance(n, int) and not isinstance(n, bool) and n > 0 for n in secu)):
-        out.append(f"{SECURITY_ISSUES} : une liste de numéros d'issue")
+        out.append(f"{SECURITY_ISSUES}: a list of issue numbers")
         secu = []
     comps = _items(data, "composants", out)
     postes = _items(data, "postes", out)
@@ -229,100 +229,100 @@ def problems(data: dict, root: Path | None = None) -> list[str]:
     comp_ids = [c.get("id") for c in comps]
     for c in comps:
         if not (isinstance(c.get("id"), str) and ID.fullmatch(c["id"])):
-            out.append(f"composant {c.get('id')!r} : un id en minuscules, lettres, chiffres, tirets")
+            out.append(f"component {c.get('id')!r}: an id in lower case, letters, digits, hyphens")
     poste_of = {}
     for p in postes:
         if not (isinstance(p.get("id"), str) and ID.fullmatch(p["id"])):
-            out.append(f"poste {p.get('id')!r} : un id en minuscules, lettres, chiffres, tirets")
+            out.append(f"station {p.get('id')!r}: an id in lower case, letters, digits, hyphens")
         if p.get("composant") not in comp_ids:
-            out.append(f"poste {p.get('id')} : le composant « {p.get('composant')} » n'existe pas")
+            out.append(f"station {p.get('id')}: no component “{p.get('composant')}”")
         if p.get("nature") not in NATURES:
-            out.append(f"poste {p.get('id')} : la nature est l'une de {', '.join(NATURES)}")
+            out.append(f"station {p.get('id')}: its nature is one of {', '.join(NATURES)}")
         poste_of[p.get("id")] = p.get("composant")
     versions = [s.get("version") for s in steps]
     for s in steps:
         v = s.get("version")
         if not (isinstance(v, str) and STEP.fullmatch(v)):
-            out.append(f"release {v!r} : X.Y ou X.x")
+            out.append(f"release {v!r}: X.Y or X.x")
         if s.get("etat") not in STEP_ETATS:
-            out.append(f"release {v} : l'état est l'un de {', '.join(STEP_ETATS)}")
+            out.append(f"release {v}: its state is one of {', '.join(STEP_ETATS)}")
         last = s.get("derniere")
         if s.get("etat") == "publiee" and not (isinstance(last, str) and VERSION.fullmatch(last)):
-            out.append(f"release {v} : publiée, elle dit sa dernière version (X.Y.Z)")
+            out.append(f"release {v}: published, it says its last version (X.Y.Z)")
         if s.get("etat") != "publiee" and last is not None:
-            out.append(f"release {v} : pas de dernière version avant d'être publiée")
+            out.append(f"release {v}: no last version before it is published")
         if s.get("date") is not None and not (isinstance(s["date"], str) and DAY.fullmatch(s["date"])):
-            out.append(f"release {v} : une date AAAA-MM-JJ")
+            out.append(f"release {v}: a date YYYY-MM-DD")
     if sum(s.get("etat") == "montage" for s in steps) > 1:
-        out.append("une seule release en montage à la fois")
+        out.append("one release being assembled at a time")
     for name, ids in (("composants", comp_ids), ("postes", [p.get("id") for p in postes]),
                       ("releases", versions), ("briques", [b.get("id") for b in bricks])):
         twice = sorted({x for x in ids if ids.count(x) > 1}, key=str)
         if twice:
-            out.append(f"{name} : {', '.join(map(str, twice))} deux fois")
+            out.append(f"{name}: {', '.join(map(str, twice))} twice")
 
     for b in bricks:
-        label = f"brique {b.get('id')}"
+        label = f"brick {b.get('id')}"
         if not (isinstance(b.get("id"), str) and ID.fullmatch(b["id"])):
-            out.append(f"{label} : un id en minuscules, lettres, chiffres, tirets")
+            out.append(f"{label}: an id in lower case, letters, digits, hyphens")
         if b.get("composant") not in comp_ids:
-            out.append(f"{label} : le composant « {b.get('composant')} » n'existe pas")
+            out.append(f"{label}: no component “{b.get('composant')}”")
         if b.get("poste") not in poste_of:
-            out.append(f"{label} : le poste « {b.get('poste')} » n'existe pas")
+            out.append(f"{label}: no station “{b.get('poste')}”")
         elif poste_of[b["poste"]] != b.get("composant"):
-            out.append(f"{label} : le poste « {b['poste']} » est à {poste_of[b['poste']]}, pas à {b.get('composant')}")
+            out.append(f"{label}: the station “{b['poste']}” is {poste_of[b['poste']]}'s, not {b.get('composant')}'s")
         if b.get("etat") not in ETATS:
-            out.append(f"{label} : l'état est l'un de {', '.join(ETATS)}")
+            out.append(f"{label}: its state is one of {', '.join(ETATS)}")
         if b.get("release") not in versions:
-            out.append(f"{label} : la release « {b.get('release')} » n'est pas une étape du manuel")
+            out.append(f"{label}: the release “{b.get('release')}” is not a step of the manual")
         version = b.get("version")
         if b.get("etat") == "livree" and not (isinstance(version, str) and VERSION.fullmatch(version)):
-            out.append(f"{label} : livrée, elle dit sa version (X.Y.Z)")
+            out.append(f"{label}: delivered, it says its version (X.Y.Z)")
         if b.get("etat") != "livree" and version is not None:
-            out.append(f"{label} : une version seulement quand elle est livrée")
+            out.append(f"{label}: a version only once delivered")
         lots = b.get("lots")
         if lots is not None and not (isinstance(lots, list) and all(isinstance(x, str) and LOT.fullmatch(x) for x in lots)):
-            out.append(f"{label} : ses lots, une liste de noms de lot")
+            out.append(f"{label}: its lots, a list of lot names")
         numbers = [("issue", b.get("issue"))] + [("pr", n) for n in _prs(b)]
         for k, n in numbers:
             if n is not None and not (isinstance(n, int) and not isinstance(n, bool) and n > 0):
-                out.append(f"{label} : « {k} », un numéro")
+                out.append(f"{label}: “{k}”, a number")
         if b.get("securite") is not None and b.get("securite") is not True:
-            out.append(f"{label} : « securite », true ou absent")
+            out.append(f"{label}: “securite”, true or absent")
         doc = b.get("doc")
         if doc is not None:
             if not (isinstance(doc, str) and DOC.fullmatch(doc) and ".." not in doc):
-                out.append(f"{label} : « doc », un chemin du dépôt")
+                out.append(f"{label}: “doc”, a path of the repository")
             elif root is not None and not (root / doc).exists():
-                out.append(f"{label} : « {doc} » n'existe pas dans le dépôt")
+                out.append(f"{label}: “{doc}” does not exist in the repository")
         if not _text(b.get("nom")):
-            out.append(f"{label} : un nom")
+            out.append(f"{label}: a name")
         # The public rule: nothing said of what is not delivered, nothing of a security lot.
         if b.get("note") is not None and b.get("etat") != "livree":
-            out.append(f"{label} : une note seulement sur une brique livrée")
+            out.append(f"{label}: a note only on a delivered brick")
         if sensible(b, secu):
             if b.get("nom") != NEUTRAL:
-                out.append(f"{label} : un lot de sécurité s'appelle « {NEUTRAL} », rien d'autre")
+                out.append(f"{label}: a security lot is named “{NEUTRAL}”, nothing else")
             if b.get("note") is not None:
-                out.append(f"{label} : un lot de sécurité n'a pas de note")
+                out.append(f"{label}: a security lot has no note")
             if doc is not None and doc != "SECURITY.md":
-                out.append(f"{label} : un lot de sécurité ne renvoie qu'à SECURITY.md")
+                out.append(f"{label}: a security lot points to SECURITY.md only")
             if b.get("etat") != "livree" and (b.get("composant"), b.get("poste")) != NEUTRAL_POSTE:
-                out.append(f"{label} : un lot de sécurité pas encore livré se pose sur {NEUTRAL_POSTE[1]} "
-                           f"({NEUTRAL_POSTE[0]}), pas sur l'étape de sa faiblesse")
+                out.append(f"{label}: a security lot not yet delivered sits on {NEUTRAL_POSTE[1]} "
+                           f"({NEUTRAL_POSTE[0]}), not on the step of its weakness")
     for name in SECTIONS:
         for it in data.get(name) or []:
             for k in TEXTS:
                 if isinstance(it.get(k), str) and SENSIBLE.search(it[k]):
-                    out.append(f"{name} {it.get('id') or it.get('version')} : « {k} » nomme un constat ou un "
-                               "lot de sécurité (SEC-…, V-<n>, P-0…)")
+                    out.append(f"{name} {it.get('id') or it.get('version')}: “{k}” names a finding or a "
+                               "security lot (SEC-…, V-<n>, P-0…)")
                 if isinstance(it.get(k), str) and FRENCH.search(it[k]):
-                    out.append(f"{name} {it.get('id') or it.get('version')} : « {k} » est en français ; le "
-                               "manuel public est en anglais (docs/sessions.md, « Le manuel public »)")
+                    out.append(f"{name} {it.get('id') or it.get('version')}: “{k}” is in French; the "
+                               "public manual is in English (docs/sessions.md, its section on the public manual)")
     for c in comps:
         doc = c.get("doc")
         if doc is not None and root is not None and not (isinstance(doc, str) and (root / doc).exists()):
-            out.append(f"composant {c.get('id')} : « {doc} » n'existe pas dans le dépôt")
+            out.append(f"component {c.get('id')}: “{doc}” does not exist in the repository")
     return out
 
 
@@ -385,7 +385,7 @@ def _field(lines: list[str], block: tuple[int, int], key: str):
     for i in range(block[0], block[1]):
         m = _FIELD.fullmatch(lines[i]) or _ITEM.fullmatch(lines[i])
         if m and m.group(1) == key:
-            return _scalar(m.group(2) or "", f"ligne {i + 1}") if m.group(2) is not None else None
+            return _scalar(m.group(2) or "", f"line {i + 1}") if m.group(2) is not None else None
     return None
 
 
@@ -397,7 +397,7 @@ def deliver(text: str, version: str, day: str) -> tuple[str, list[str]]:
     line, comments and order kept; ManuelError if what it reads back is not what it meant."""
     m = VERSION.fullmatch(version)
     if not m:
-        raise ManuelError(f"« {version} » n'est pas X.Y.Z")
+        raise ManuelError(f"“{version}” is not X.Y.Z")
     step = f"{m.group(1)}.{m.group(2)}"
     before = load(text)
     lines = text.split("\n")
@@ -438,7 +438,7 @@ def deliver(text: str, version: str, day: str) -> tuple[str, list[str]]:
             s.update({"etat": "publiee", "derniere": version, "date": day})
             break
     if after != want:
-        raise ManuelError("le manuel relu après la release n'est pas celui attendu : rien n'est écrit")
+        raise ManuelError("the manual read back after the release is not the one expected: nothing is written")
     return out, delivered
 
 
@@ -457,7 +457,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         data = load((root / YAML).read_text(encoding="utf-8"))
     except (OSError, ManuelError) as e:
-        print(f"✗ {YAML} : {e}")
+        print(f"✗ {YAML}: {e}")
         return 1
     found = problems(data, root)
     for p in found:
@@ -466,14 +466,14 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     if argv == ["build"]:
         (root / JSON).write_text(to_json(data), encoding="utf-8")
-        print(f"{JSON} écrit depuis {YAML} ({len(data['briques'])} briques)")
+        print(f"{JSON} written from {YAML} ({len(data['briques'])} bricks)")
         return 0
     stale = not (root / JSON).is_file() or (root / JSON).read_text(encoding="utf-8") != to_json(data)
     if stale:
-        print(f"✗ {JSON} n'est pas celui de {YAML} : make manuel")
+        print(f"✗ {JSON} is not {YAML}'s: make manuel")
     missing = unnamed_fragments(root, data)
     for lot in missing:
-        print(f"✗ changes/{lot}.md : aucune brique sur main ne nomme {lot} dans ses lots")
+        print(f"✗ changes/{lot}.md: no brick on main names {lot} in its lots")
     return 1 if stale or missing else 0
 
 

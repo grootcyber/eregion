@@ -12,7 +12,11 @@
 
 No string of this module, docstrings aside, says the word draft, but for `release-draft` and
 `release_draft`: tests/unit/test_release.py reads it, so that no path here can publish a
-release (REL1, #269). A message says « brouillon » instead.
+release (REL1, #269). A message says « to publish » instead.
+
+What it writes is in English (ENG1o). What stays French is read back elsewhere: a lot's state
+(STEP_STATE, the forum's tag names), the words of elrond's descriptions (parse_description:
+« relecture », « correction »). The board's headings come from notify_discord, which reads them back.
 
 #agents is what waits for Jonathan, and nothing else. One board, rewritten in place: 🙋 what
 waits for him, 🔄 the agents running (resumed ones too), ✅ what came back lately, 🏁 the last
@@ -52,6 +56,8 @@ import notify_discord as nd
 ROOT = Path(__file__).resolve().parents[1]
 ELROND_AGENTS = ("elrond-worker", "elrond-reviewer")
 STEP_STATE = {"worker": "en cours", "correction": "en correction", "relecture": "en relecture"}
+# A step as the board says it (ENG1o); the key stays the word of elrond's description.
+STEP_SAID = {"worker": "worker", "correction": "fix", "relecture": "review"}
 REPO = "grootcyber/eregion"
 ASK_DELAY_S = 30         # a question answered within it never pings: Jonathan was there
 STALE_S = 86400          # a launch refused after the hook saw it never comes back: gone after a day
@@ -233,33 +239,33 @@ def _thread_url(state: dict, lot: str) -> str:
 def _links(state: dict, w: dict) -> str:
     out = []
     if w.get("kind") == "release" and w.get("url"):
-        out.append(f"[brouillon]({w['url']})")   # seen by the repository's members only
+        out.append(f"[releases]({w['url']})")   # seen by the repository's members only
     if w.get("pr"):
         out.append(f"[PR #{w['pr']}](https://github.com/{_repo()}/pull/{w['pr']})")
     if url := _thread_url(state, w.get("lot", "")):
-        out.append(f"[fil du lot]({url})")
+        out.append(f"[lot's thread]({url})")
     if issue := (state["threads"].get(w.get("lot", "")) or {}).get("issue"):
         out.append(f"[#{issue}](https://github.com/{_repo()}/issues/{issue})")
     return " · ".join(out)
 
 
 def board_card(state: dict, now: int) -> dict:
-    lines = ["**🙋 T'attend**"]
+    lines = [nd.BOARD_WAITING]
     lines += [f"{ICON[w['kind']]} {w['title']}" + (f" — {nd._cut(w['text'], 120)}" if w.get("text") else "")
               + f" · <t:{w['since']}:R>" + (f" · {links}" if (links := _links(state, w)) else "")
-              for w in state["waiting"]] or ["Rien ne t'attend."]
+              for w in state["waiting"]] or [nd.NOTHING_WAITING]
     rows = sorted(state["running"].values(), key=lambda r: r.get("since", 0))
-    lines += ["", "**🔄 En cours**"]
-    lines += [f"`{r['lot']}` {r['step']} · <t:{r['since']}:R>" + (f" · {nd._cut(r['title'], 60)}" if r.get("title") else "")
-              + (f" · [fil]({url})" if (url := _thread_url(state, r["lot"])) else "")
-              for r in rows] or ["Rien ne tourne."]
+    lines += ["", "**🔄 Running**"]
+    lines += [f"`{r['lot']}` {STEP_SAID.get(r['step'], r['step'])} · <t:{r['since']}:R>" + (f" · {nd._cut(r['title'], 60)}" if r.get("title") else "")
+              + (f" · [thread]({url})" if (url := _thread_url(state, r["lot"])) else "")
+              for r in rows] or [nd.NOTHING_RUNS]
     if state["recent"]:
-        lines += ["", "**✅ Rendu récemment**"]
+        lines += ["", "**✅ Back lately**"]
         lines += [f"`{r['lot']}` {r['text']} · <t:{r['at']}:t>" + (f" · [{r['label']}]({r['url']})" if r.get("url") else "")
                   for r in reversed(state["recent"])]
     if run := state.get("last_run"):
         text = run["text"] if len(run["text"]) <= 600 else run["text"][:599] + "…"   # its lines kept
-        lines += ["", f"**🏁 Dernier run** · <t:{run['at']}:f>", text]
+        lines += ["", f"**🏁 Last run** · <t:{run['at']}:f>", text]
     color = nd.ORANGE if state["waiting"] else nd.BLUE if rows else nd.GREY
     card = nd.embed(nd.BOARD_TITLE, "\n".join(lines), color)
     card["timestamp"] = datetime.fromtimestamp(now, timezone.utc).isoformat()
@@ -316,7 +322,7 @@ def settle(cfg: nd.Config, state: dict, pred) -> None:
     state["waiting"] = keep
 
 
-def _recent(state: dict, lot: str, text: str, at: int, url: str = "", label: str = "fil") -> None:
+def _recent(state: dict, lot: str, text: str, at: int, url: str = "", label: str = "thread") -> None:
     state["recent"] = (state["recent"] + [{"lot": lot, "text": text, "at": at, "url": url, "label": label}])[-RECENT_MAX:]
 
 
@@ -337,7 +343,7 @@ def _merged_prs(cfg: nd.Config, state: dict, now: int, force: bool) -> None:
             continue
         if pr.get("merged_at") or pr.get("state") == "closed":
             settle(cfg, state, lambda x: x is w)
-            _recent(state, w["lot"], f"PR #{w['pr']} {'fusionnée' if pr.get('merged_at') else 'fermée'}", now,
+            _recent(state, w["lot"], f"PR #{w['pr']} {'merged' if pr.get('merged_at') else 'closed'}", now,
                     f"https://github.com/{_repo()}/pull/{w['pr']}", "PR")
 
 
@@ -380,7 +386,7 @@ def _published_releases(cfg: nd.Config, state: dict, now: int, force: bool) -> N
             continue
         if rel.get("published_at"):
             settle(cfg, state, lambda x: x is w)
-            _recent(state, w["tag"], f"release {w['tag']} publiée", now, rel.get("html_url", ""), "release")
+            _recent(state, w["tag"], f"release {w['tag']} published", now, rel.get("html_url", ""), "release")
 
 
 def refresh(cfg: nd.Config, state: dict, now: int | None = None, force: bool = False) -> None:
@@ -429,8 +435,8 @@ def to_thread(cfg: nd.Config, state: dict, forum, lot: str, card: dict, *, title
         issue = re.search(r"· #(\d+)$", t.get("name", ""))
         state["threads"][lot] = {"id": str(t["id"]), "issue": issue.group(1) if issue else ""}
         if len(report) > REPORT_HEAD:
-            text = report if len(report) <= ATTACH_MAX else report[:ATTACH_MAX] + "\n\n… (tronqué : plus de 1 Mo)"
-            forum.attach(t["id"], f"{name or 'rapport'}-{re.sub(r'[^A-Za-z0-9-]', '', lot)}.md", text)
+            text = report if len(report) <= ATTACH_MAX else report[:ATTACH_MAX] + "\n\n… (cut: over 1 MB)"
+            forum.attach(t["id"], f"{name or 'report'}-{re.sub(r'[^A-Za-z0-9-]', '', lot)}.md", text)
     except nd.Failure as f:
         nd.say(f)
         return ""
@@ -440,7 +446,7 @@ def to_thread(cfg: nd.Config, state: dict, forum, lot: str, card: dict, *, title
 def _head(report: str) -> str:
     if len(report) <= REPORT_HEAD:
         return report
-    return report[:REPORT_HEAD].rsplit("\n\n", 1)[0] + "\n\n… (le rapport complet est joint)"
+    return report[:REPORT_HEAD].rsplit("\n\n", 1)[0] + "\n\n… (the whole report is attached)"
 
 
 def _iso(ts: int) -> str:
@@ -464,7 +470,7 @@ def _begin(e: dict, cfg, state, forum, key: str, lot: str, step: str, title: str
     settle(cfg, state, lambda w: w.get("lot") == lot and w["kind"] in ("blocked", "not-obtained"))
     if (run := state.get("last_run") or {}).get("ping"):   # a new run: the last one's ping goes
         _unping(cfg, state, run.pop("ping"))
-    head = {"worker": "🚀 Lancé", "correction": "🔧 Correction lancée", "relecture": "🔎 Relecture lancée"}[step]
+    head = {"worker": "🚀 Launched", "correction": "🔧 Fix launched", "relecture": "🔎 Review launched"}[step]
     to_thread(cfg, state, forum, lot, nd.embed(f"{head} · {lot}", title, nd.BLUE), title=title, st=STEP_STATE[step])
 
 
@@ -510,41 +516,41 @@ def on_return(e, cfg, state, forum, report: str, handback: bool = False) -> None
     at = e["at"]
     if kind == "elrond-reviewer":
         if fell:
-            card = nd.embed(f"⚠️ Relecture non obtenue · {lot}", f"le relecteur a basculé :\n{said}\n\n{_head(report)}",
+            card = nd.embed(f"⚠️ Review not obtained · {lot}", f"the reviewer fell back:\n{said}\n\n{_head(report)}",
                             nd.ORANGE)
-            link = to_thread(cfg, state, forum, lot, card, report=report, name="relecture")
+            link = to_thread(cfg, state, forum, lot, card, report=report, name="review")
             await_(cfg, state, {"key": f"not-obtained:{lot}", "kind": "not-obtained", "lot": lot,
-                                "title": f"{lot} : relecture non obtenue", "text": said, "since": at})
-            _recent(state, lot, "relecture non obtenue", at, link, "rapport")
+                                "title": f"{lot}: review not obtained", "text": said, "since": at})
+            _recent(state, lot, "review not obtained", at, link, "report")
             return
         verdict = verdict_of(report)
-        head, color, st = {"ok": ("✅ Relecture ok", nd.GREEN, "fait"),
-                           "changes": ("🛠️ Relecture : changes", nd.ORANGE, "en correction"),
-                           "blocking": ("🛠️ Relecture : blocking", nd.RED, "en correction")}.get(
-            verdict, ("❔ Relecture sans verdict lisible", nd.GREY, None))
-        link = to_thread(cfg, state, forum, lot, nd.embed(f"{head} · {lot}", _head(report) or f"modèles : {models}", color),
-                         st=st, report=report, name="relecture")
-        _recent(state, lot, f"relecture {verdict or 'sans verdict lisible'}", at, link, "rapport")
+        head, color, st = {"ok": ("✅ Review ok", nd.GREEN, "fait"),
+                           "changes": ("🛠️ Review: changes", nd.ORANGE, "en correction"),
+                           "blocking": ("🛠️ Review: blocking", nd.RED, "en correction")}.get(
+            verdict, ("❔ Review without a readable verdict", nd.GREY, None))
+        link = to_thread(cfg, state, forum, lot, nd.embed(f"{head} · {lot}", _head(report) or f"models: {models}", color),
+                         st=st, report=report, name="review")
+        _recent(state, lot, f"review {verdict or 'without a readable verdict'}", at, link, "report")
         return
     if fell:
-        card = nd.embed(f"⚠️ Repli de modèle · {lot}", f"{said}\nrelecture en Opus obligatoire\n\n{_head(report)}",
+        card = nd.embed(f"⚠️ Model fallback · {lot}", f"{said}\nan Opus review is required\n\n{_head(report)}",
                         nd.ORANGE)
-        _recent(state, lot, f"{'correction rendue' if step == 'correction' else 'rendu'}, avec un repli", at,
-                to_thread(cfg, state, forum, lot, card, st="en relecture", report=report, name="rendu"), "rapport")
+        _recent(state, lot, f"{'fix handed back' if step == 'correction' else 'handed back'}, with a fallback", at,
+                to_thread(cfg, state, forum, lot, card, st="en relecture", report=report, name="handback"), "report")
         return
-    card = nd.embed(f"📦 Rendu · {lot}", _head(report) or f"modèles : {models}", nd.GREY)
-    _recent(state, lot, "correction rendue" if step == "correction" else "rendu", at,
-            to_thread(cfg, state, forum, lot, card, st="en relecture", report=report, name="rendu"), "rapport")
+    card = nd.embed(f"📦 Handed back · {lot}", _head(report) or f"models: {models}", nd.GREY)
+    _recent(state, lot, "fix handed back" if step == "correction" else "handed back", at,
+            to_thread(cfg, state, forum, lot, card, st="en relecture", report=report, name="handback"), "report")
 
 
 def _said(episodes: list, stops: list) -> str:
-    return "\n".join(f"{x['model']} de {_when(x['from'])} à {_when(x['to'])} ({x['responses']} réponses)"
-                     for x in episodes) or f"{len(stops)} arrêt(s) des protections"
+    return "\n".join(f"{x['model']} from {_when(x['from'])} to {_when(x['to'])} ({x['responses']} responses)"
+                     for x in episodes) or f"{len(stops)} stop(s) by the safeguards"
 
 
 def late_fallback(cfg, state, forum, aid: str, a: dict, path: Path | None, at: int) -> None:
     """Its last turns may reach the transcript after its hand-back was read: read again at its
-    stop, a fallback of that stretch is said then — a review « non obtenue », pinged. elrond
+    stop, a fallback of that stretch is said then — a review « not obtained », pinged. elrond
     runs palantir itself on the agent: its own guard never depends on this."""
     pal = _palantir()
     scan = pal.scan(path, pal.EXPECTED) if path and path.is_file() else {}
@@ -555,16 +561,16 @@ def late_fallback(cfg, state, forum, aid: str, a: dict, path: Path | None, at: i
         return
     a["fell"], lot, said = True, a["lot"], _said(episodes, stops)
     if a["kind"] == "elrond-reviewer":
-        card = nd.embed(f"⚠️ Relecture non obtenue · {lot}", f"le relecteur a basculé sur ses derniers tours :\n{said}",
+        card = nd.embed(f"⚠️ Review not obtained · {lot}", f"the reviewer fell back in its last turns:\n{said}",
                         nd.ORANGE)
         link = to_thread(cfg, state, forum, lot, card, st="en relecture")
         await_(cfg, state, {"key": f"not-obtained:{lot}", "kind": "not-obtained", "lot": lot,
-                            "title": f"{lot} : relecture non obtenue", "text": said, "since": at})
-        _recent(state, lot, "relecture non obtenue", at, link)
+                            "title": f"{lot}: review not obtained", "text": said, "since": at})
+        _recent(state, lot, "review not obtained", at, link)
         return
-    card = nd.embed(f"⚠️ Repli de modèle · {lot}", f"sur ses derniers tours :\n{said}\nrelecture en Opus obligatoire",
+    card = nd.embed(f"⚠️ Model fallback · {lot}", f"in its last turns:\n{said}\nan Opus review is required",
                     nd.ORANGE)
-    _recent(state, lot, "rendu, avec un repli", at, to_thread(cfg, state, forum, lot, card, st="en relecture"))
+    _recent(state, lot, "handed back, with a fallback", at, to_thread(cfg, state, forum, lot, card, st="en relecture"))
 
 
 def on_stop(e, cfg, state, forum) -> None:
@@ -587,26 +593,26 @@ def on_elrond(e, cfg, state, forum) -> None:
     if kind == "blocked":
         state["running"] = {k: r for k, r in state["running"].items() if r["lot"] != lot}
         settle(cfg, state, lambda w: w["key"] == f"not-obtained:{lot}")   # the same stop, one ping
-        to_thread(cfg, state, forum, lot, nd.embed(f"⛔ Lot bloqué · {lot}", note, nd.RED), st="bloqué")
-        await_(cfg, state, {"key": f"blocked:{lot}", "kind": "blocked", "lot": lot, "title": f"{lot} bloqué",
+        to_thread(cfg, state, forum, lot, nd.embed(f"⛔ Lot blocked · {lot}", note, nd.RED), st="bloqué")
+        await_(cfg, state, {"key": f"blocked:{lot}", "kind": "blocked", "lot": lot, "title": f"{lot} blocked",
                             "text": note, "since": at})
     elif kind == "merge":
         pr = str(e.get("pr"))
-        to_thread(cfg, state, forum, lot, nd.embed(f"🔀 PR #{pr} prête · {lot}", note or "à fusionner par Jonathan",
+        to_thread(cfg, state, forum, lot, nd.embed(f"🔀 PR #{pr} ready · {lot}", note or "for Jonathan to merge",
                                                    nd.PURPLE, f"https://github.com/{_repo()}/pull/{pr}"))
         await_(cfg, state, {"key": f"merge:{pr}", "kind": "merge", "lot": lot, "pr": pr,
-                            "title": f"{lot} : PR #{pr} à fusionner", "text": note, "since": at})
+                            "title": f"{lot}: PR #{pr} to merge", "text": note, "since": at})
     elif kind == "release":
         tag = e.get("tag", "")
         await_(cfg, state, {"key": f"release:{tag}", "kind": "release", "lot": tag, "tag": tag,
                             "url": e.get("url", ""), "title": nd.release_waiting(tag),
-                            "text": "publier déploie Imladris (son CD) : Jonathan seul publie", "since": at})
+                            "text": "publishing deploys Imladris (its CD): Jonathan alone publishes", "since": at})
     elif kind == "run-end":
         _unping(cfg, state, (state.get("last_run") or {}).get("ping"))
         state["last_run"] = {"text": note, "at": at}
         if cfg.agents:
             try:
-                state["last_run"]["ping"] = _post_ping(cfg, nd.embed("🏁 Fin du run elrond", note, nd.PURPLE))
+                state["last_run"]["ping"] = _post_ping(cfg, nd.embed("🏁 elrond run over", note, nd.PURPLE))
             except nd.Failure as f:
                 nd.say(f)
     elif kind == "clear":
@@ -629,12 +635,12 @@ def handle(e: dict, cfg: nd.Config, state: dict, forum) -> None:
     elif event == "PreToolUse" and tool == "AskUserQuestion":
         question = ((e.get("tool_input") or {}).get("questions") or [{}])[0].get("question", "")
         await_(cfg, state, {"key": f"question:{e.get('session_id')}", "kind": "question", "session": e.get("session_id"),
-                            "title": "elrond te pose une question", "text": question, "since": e["at"]}, ASK_DELAY_S)
+                            "title": "elrond asks you a question", "text": question, "since": e["at"]}, ASK_DELAY_S)
     elif event in ("PostToolUse", "Stop"):
         settle(cfg, state, lambda w: w["kind"] == "question" and w.get("session") == e.get("session_id"))
     elif event == "Notification":
         await_(cfg, state, {"key": f"permission:{e.get('session_id')}", "kind": "permission",
-                            "session": e.get("session_id"), "title": "elrond attend ta permission",
+                            "session": e.get("session_id"), "title": "elrond waits for your permission",
                             "text": e.get("message", ""), "since": e["at"]})
     elif event == "elrond":
         on_elrond(e, cfg, state, forum)

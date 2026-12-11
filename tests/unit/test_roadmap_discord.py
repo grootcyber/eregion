@@ -116,7 +116,7 @@ def test_a_dry_run_reads_but_never_writes(fake, monkeypatch, capsys):
     assert rd.main(["--dry-run"]) == 0
     assert fake.writes() == []
     out = capsys.readouterr().out
-    assert "**Jalons**" in out and "B1 · Mistral · #67 créé (à faire)" in out
+    assert "**Milestones**" in out and "B1 · Mistral · #67 created (to do)" in out
 
 
 # ── #roadmap: one message, the bot's, rewritten in place ───────────────────────────
@@ -141,6 +141,17 @@ def test_the_pinned_message_is_found_and_someone_elses_never_edited(fake, monkey
     (edit,) = [r for r in fake.writes("/api/channels/ROADMAP")]
     assert edit["method"] == "PATCH" and edit["path"].endswith(f"/messages/{mine['id']}")
     assert theirs["embeds"] == [{"title": rd.TITLE}]
+
+
+def test_the_message_titled_in_french_before_eng1o_is_rewritten_not_doubled(fake, monkeypatch):
+    """The bot's message posted before ENG1o bears the French title: found, rewritten in English."""
+    configure(monkeypatch, fake, forum=False)
+    assert rd.TITLE_BEFORE == "🗺️ Eregion — vers la 1.0" and rd.TITLE != rd.TITLE_BEFORE
+    before = fake.roadmap_message(rd.TITLE_BEFORE, pinned=True)
+    rd.main([])
+    (edit,) = [r for r in fake.writes("/api/channels/ROADMAP")]
+    assert edit["method"] == "PATCH" and edit["path"].endswith(f"/messages/{before['id']}")
+    assert edit["body"]["embeds"][0]["title"] == rd.TITLE
 
 
 def test_someone_elses_message_is_never_taken_for_the_bots(fake, monkeypatch):
@@ -174,9 +185,9 @@ def test_in_progress_blocked_and_to_do(fake):
     lots = rd.lots_of(fake.gh["issues"], fake.gh["pulls"])
     states = {x.number: rd.wanted_state(x, "") for x in lots} | {"231": "bloqué"}
     text = rd.render(fake.gh["milestones"], lots, states, ROADMAP)["description"]
-    assert "**En cours** — [A3](https://x/issues/73)" in text       # an open PR names it
-    assert "**Bloqués** — [I1F](https://x/issues/231)" in text
-    todo = text.split("**À faire**")[1].split("**Pour la 1.0**")[0]
+    assert "**In progress** — [A3](https://x/issues/73)" in text       # an open PR names it
+    assert "**Blocked** — [I1F](https://x/issues/231)" in text
+    todo = text.split("**To do**")[1].split("**For 1.0**")[0]
     assert "[B1]" in todo and "[H0]" in todo and "[A3]" not in todo and "[O1]" not in todo
 
 
@@ -199,7 +210,7 @@ def test_a_roadmap_that_changed_shape_loses_a_section_not_the_run(fake, monkeypa
     (rd.ROOT / "ROADMAP.md").write_text("# Roadmap\n\nTout a changé.\n", encoding="utf-8")
     assert rd.main([]) == 0
     text = fake.roadmap[0]["embeds"][0]["description"]
-    assert "_section introuvable dans ROADMAP.md_" in text and "_tableau introuvable dans ROADMAP.md_" in text
+    assert "_section not found in ROADMAP.md_" in text and "_table not found in ROADMAP.md_" in text
 
 
 def test_the_message_stays_under_discords_limits(fake):
@@ -209,7 +220,7 @@ def test_the_message_stays_under_discords_limits(fake):
     e = rd.render(fake.gh["milestones"], lots, states, ROADMAP * 3)
     assert len(e["description"]) <= rd.DESCRIPTION_MAX
     assert len(e["title"]) + len(e["description"]) + len(e["footer"]["text"]) <= rd.EMBED_MAX
-    assert e["description"].endswith("(tronqué : voir ROADMAP.md)")
+    assert e["description"].endswith("(cut: see ROADMAP.md)")
 
 
 # ── #lots: a thread per open lot, its tags true ────────────────────────────────────
@@ -301,7 +312,7 @@ def test_a_done_lot_stays_done_while_its_issue_is_open(fake, monkeypatch):
     assert TAG["fait"] in t["applied_tags"]
     lots = rd.lots_of(fake.gh["issues"], fake.gh["pulls"])
     text = rd.render([], lots, {"67": "fait"}, ROADMAP)["description"]
-    assert "**Faits, issue ouverte** — [B1]" in text
+    assert "**Done, issue still open** — [B1]" in text
 
 
 def test_an_idle_thread_discord_archived_stays_archived(fake, monkeypatch):
@@ -324,7 +335,7 @@ def test_no_second_message_when_the_lookup_fails(fake, monkeypatch, capsys):
 def test_a_dry_run_without_the_forum_says_so(fake, monkeypatch, capsys):
     configure(monkeypatch, fake, forum=False)
     rd.main(["--dry-run"])
-    assert capsys.readouterr().out.endswith("#lots :\n  non configuré\n")
+    assert capsys.readouterr().out.endswith("#lots:\n  not configured\n")
 
 
 def test_issues_are_read_past_the_first_page(fake, monkeypatch):
@@ -373,8 +384,8 @@ Tenue par l'Orchestre.
 """
 LATEST = {"tag_name": "v0.4.9", "name": "v0.4.9 — held in check", "draft": False,
           "html_url": "https://github.com/o/r/releases/tag/v0.4.9", "published_at": "2026-10-30T21:14:05Z"}
-LATEST_LINE = ("🏷️ Dernière publiée : [v0.4.9 — held in check](https://github.com/o/r/releases/tag/v0.4.9)"
-               " · le 30/10/2026")
+LATEST_LINE = ("🏷️ Latest published: [v0.4.9 — held in check](https://github.com/o/r/releases/tag/v0.4.9)"
+               " · on 2026-10-30")
 
 
 def releases_of(text: str) -> str:
@@ -397,8 +408,8 @@ def test_the_releases_block_shows_the_last_published_then_the_roadmaps_lines(fak
     ]
     # Beside the bars, before the lots and the criteria: a message too long is cut at its end.
     text = out.out
-    assert text.index("**Jalons**") < text.index("**Releases**") < text.index("**En cours**") \
-        < text.index("**Pour la 1.0**")
+    assert text.index("**Milestones**") < text.index("**Releases**") < text.index("**In progress**") \
+        < text.index("**For 1.0**")
     assert out.err == "" and fake.writes() == []
     assert [r for r in fake.requests if r["path"] == "/gh/repos/o/r/releases/latest"]
 
@@ -409,8 +420,8 @@ def test_no_release_published_leaves_its_line_out_and_says_so(fake, monkeypatch,
     (rd.ROOT / "ROADMAP.md").write_text(ROADMAP + RELEASES, encoding="utf-8")
     assert rd.main([]) == 0
     block = releases_of(fake.roadmap[0]["embeds"][0]["description"])
-    assert "Dernière publiée" not in block and block.startswith("`0.4.10` **held to its word**")
-    assert "atelier: dernière release omise — GitHub releases/latest: HTTP 404" in capsys.readouterr().err
+    assert "Latest published" not in block and block.startswith("`0.4.10` **held to its word**")
+    assert "atelier: latest release left out — GitHub releases/latest: HTTP 404" in capsys.readouterr().err
 
 
 @pytest.mark.parametrize("answer, fail", [(None, 502), ({"id": 1, "html_url": "https://x"}, None), ([LATEST], None)])
@@ -422,8 +433,8 @@ def test_releases_latest_failing_or_unreadable_is_a_line_left_out(fake, monkeypa
         fake.fail["/gh/repos/o/r/releases/latest"] = fail
     assert rd.main([]) == 0
     text = fake.roadmap[0]["embeds"][0]["description"]           # the message posted all the same
-    assert "Dernière publiée" not in text and "`0.5.0` **la boucle mesurée**" in text
-    assert "atelier: dernière release omise" in capsys.readouterr().err
+    assert "Latest published" not in text and "`0.5.0` **la boucle mesurée**" in text
+    assert "atelier: latest release left out" in capsys.readouterr().err
 
 
 @pytest.mark.parametrize("roadmap", [
@@ -437,14 +448,14 @@ def test_releases_latest_failing_or_unreadable_is_a_line_left_out(fake, monkeypa
 ])
 def test_a_releases_section_absent_or_of_another_shape_is_said(fake, roadmap):
     text = rd.render([], [], {}, roadmap, latest=LATEST)["description"]
-    assert releases_of(text).splitlines() == [LATEST_LINE, "_section introuvable dans ROADMAP.md_"]
-    assert "**Pour la 1.0**\n☐ Critères de maturité" in text       # the other sections still read
+    assert releases_of(text).splitlines() == [LATEST_LINE, "_section not found in ROADMAP.md_"]
+    assert "**For 1.0**\n☐ Critères de maturité" in text       # the other sections still read
 
 
 def test_the_line_github_says_published_is_shown_published(fake):
     latest = {**LATEST, "tag_name": "v0.4.10", "name": "v0.4.10 — held to its word"}
     block = releases_of(rd.render([], [], {}, ROADMAP + RELEASES, latest=latest)["description"])
-    assert "`0.4.10` **held to its word** · _publiée_ —" in block
+    assert "`0.4.10` **held to its word** · _published_ —" in block
     assert "`0.5.0` **la boucle mesurée** · _en préparation \\(fin de semaine\\)_" in block
 
 
@@ -452,7 +463,7 @@ def test_a_release_name_is_inert_and_only_an_https_link_is_one(fake):
     latest = {**LATEST, "name": "@everyone [clic](https://evil.example) **gras**", "html_url": "javascript:alert(1)"}
     line = releases_of(rd.render([], [], {}, ROADMAP + RELEASES, latest=latest)["description"]).splitlines()[0]
     assert "[clic](" not in line and "**gras**" not in line and "@everyone" not in line
-    assert "javascript:" not in line and line.startswith("🏷️ Dernière publiée : **")
+    assert "javascript:" not in line and line.startswith("🏷️ Latest published: **")
 
 
 def test_the_releases_block_is_cut_cleanly_and_the_message_stays_under_its_bounds(fake):
@@ -460,7 +471,7 @@ def test_the_releases_block_is_cut_cleanly_and_the_message_stays_under_its_bound
                    f"{'en préparation ' * 6} |\n" for n in range(20))
     roadmap = ROADMAP + RELEASES.split("| 0.4.10")[0] + rows + "\n### Les lots\n"
     block = releases_of(rd.render([], [], {}, roadmap, latest=LATEST)["description"]).splitlines()
-    assert len(block) == 1 + rd.RELEASES_ROWS + 1 and block[-1] == f"… +{20 - rd.RELEASES_ROWS} dans ROADMAP.md"
+    assert len(block) == 1 + rd.RELEASES_ROWS + 1 and block[-1] == f"… +{20 - rd.RELEASES_ROWS} in ROADMAP.md"
     assert all(len(x) <= 240 and x.count("**") % 2 == 0 and x.count("_") % 2 == 0 for x in block)
     # 400 lots in progress: the message is cut at its end, and the releases are all there still.
     lots = [rd.Lot(str(n), f"Z{n} — " + "un titre long " * 8, True, "v0.x", f"Z{n}", f"https://x/{n}")
@@ -468,7 +479,7 @@ def test_the_releases_block_is_cut_cleanly_and_the_message_stays_under_its_bound
     e = rd.render(fake.gh["milestones"], lots, {x.number: "en cours" for x in lots}, roadmap * 3, latest=LATEST)
     assert len(e["description"]) <= rd.DESCRIPTION_MAX
     assert len(e["title"]) + len(e["description"]) + len(e["footer"]["text"]) <= rd.EMBED_MAX
-    assert e["description"].endswith("(tronqué : voir ROADMAP.md)")
+    assert e["description"].endswith("(cut: see ROADMAP.md)")
     assert releases_of(e["description"]).splitlines() == block
 
 
@@ -480,7 +491,7 @@ def test_a_cell_is_inert_a_link_s_parenthesis_encoded_a_section_ended_by_a_headi
         "| 0.5.0 | la boucle mesurée | OV1, ADM1, BL1c, CI4 |", "| 0.5.0 | la **boucle | <@&123> **gras |")
     latest = {**LATEST, "html_url": "https://github.com/o/r/releases/tag/v1)x(y"}
     block = releases_of(rd.render([], [], {}, roadmap, latest=latest)["description"]).splitlines()
-    assert block[0].startswith("🏷️ Dernière publiée : [v0.4.9 — held in check]"
+    assert block[0].startswith("🏷️ Latest published: [v0.4.9 — held in check]"
                                "(https://github.com/o/r/releases/tag/v1%29x%28y)")
     (line,) = [x for x in block if x.startswith("`0.5.0`")]
     assert line.count("**") == 2 and line.startswith("`0.5.0` **la ")   # only the title's own bold

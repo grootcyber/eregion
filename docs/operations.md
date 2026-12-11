@@ -7420,7 +7420,7 @@ rafraîchissement du verrou sans contrôle).
   une date absente) est refusée. **Les issues hebdomadaires le disent** (DEP4, #990) : le mode
   `issues` lit cette liste par défaut ; l'issue d'un avis accepté porte sa date et sa raison dans son
   corps, et l'ouvrir, la rouvrir ou retrouver l'avis ne rend plus le run rouge. Retirer une
-  acceptation le rend rouge, une fois (« acceptation retirée »). La raison y est écrite sur une ligne,
+  acceptation le rend rouge, une fois (`#N: acceptance withdrawn`). La raison y est écrite sur une ligne,
   sans balise (`<` et `>` en entités : elle ne peut pas porter la clé d'une autre issue) ni mention ;
   elle fait au plus 1 000 caractères, et sa date doit être une vraie date, pas à venir. Une liste
   cassée arrête la gestion hebdomadaire (sortie 2) ; le contrôle `pr` de `ci.yml` la refuse déjà dans
@@ -7499,7 +7499,7 @@ make release-draft VERSION=0.4.4 [NOTES=notes.md] [DRY_RUN=1]   # après sa fusi
   porte et finit aussi les notes du brouillon par elle (la carte de `#releases` garde les notes seules).
   Un tag `v*` local qui diverge de celui d'origin fait échouer ce `git fetch --tags` (« would clobber
   existing tag ») : `make release` et `make release-draft` s'arrêtent avant la PR ou le brouillon, sur
-  « Refusé : git fetch --tags origin failed: the local tag vX.Y.Z diverges from origin's ». Ce n'est
+  « Refused: git fetch --tags origin failed: the local tag vX.Y.Z diverges from origin's ». Ce n'est
   pas un refus de contrat ; les tags `v*` étant protégés sur origin (SEC12), c'est le local qui est faux :
   `git tag -d vX.Y.Z`, puis relancer.
 
@@ -7638,7 +7638,7 @@ workflow de la base, qu'une PR vers une autre branche aurait pu changer), et pre
 est celui d'`origin/main` (`git rev-parse origin/main^{tree}`). Une squash-merge change le commit, pas
 l'arbre, si rien d'autre n'a fusionné entre-temps. Ce run doit être vert par ses jobs (ci-dessous) :
 fini, ou encore en cours pour un seul job qui informe (CI10b : un run qui attend encore macOS, son total
-et chaque job qui bloque verts, passe, macOS dit « en cours »). Tout autre run en cours est refusé.
+et chaque job qui bloque verts, passe, macOS dit « in progress »). Tout autre run en cours est refusé.
 Sinon le brouillon est refusé, et la commande dit lequel, son état (en cours, rouge, annulé, sauté…),
 son commit et son lien.
 Sans run sur cet arbre, elle dit que quelque chose a fusionné après la porte, et comment la relancer sur
@@ -7706,7 +7706,7 @@ en lecture que la lecture des runs demande déjà.
   d'un total vert. Le premier est nommé, les autres comptés. Le total les tient déjà ; les relire ne
   coûte rien, et un total qui se tromperait ne suffit pas.
 - **Un job qui informe** (macOS) rouge, annulé, sauté, absent ou encore en cours (CI10b) est **dit** à
-  la suite de la ligne verte (« informe sans bloquer : « tests (macOS, …) » annulé »), et ne bloque jamais.
+  la suite de la ligne verte (« informs without blocking: “tests (macOS, …)” cancelled » — les messages de `release.py` sont en anglais depuis ENG1o, le titre et le corps de la PR de version restent en français), et ne bloque jamais.
 - **Un job relancé** (« Re-run failed jobs »). Mesuré sur le run 42061905987 : après une relance
   partielle, la tentative 2 rend les 21 jobs, sans doublon ; les jobs non relancés y sont recopiés,
   sous de nouveaux ids. Si une réponse mêlait pourtant deux tentatives, de deux jobs du même nom celui

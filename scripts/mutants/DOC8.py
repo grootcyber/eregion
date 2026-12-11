@@ -3,7 +3,7 @@ MUTANTS = [
     ("M7410", "scripts/release.py accepts a fragment's « - Tests : » again: the refusal of FRENCH_TESTS removed (DOC8)",
      "scripts/release.py",
      '            if FRENCH_TESTS.match(line):\n'
-     '                raise ValueError(f"ligne {i} : « Tests : » — en anglais, « Tests: », sans espace avant les deux-points")\n',
+     '                raise ValueError(f"line {i}: “Tests :” — in English, “Tests:”, no space before the colon")\n',
      ""),
     ("M7411", "scripts/release.py lets a no-break space before the colon through: left out of FRENCH_TESTS (DOC8)",
      "scripts/release.py", 'FRENCH_TESTS = re.compile(r"\\s*[-*]\\s+Tests[ \\t\\u00a0\\u202f]+:")\n',

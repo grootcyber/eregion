@@ -8,7 +8,13 @@
 
 No string of this module, docstrings aside, says the word draft, but for `release-draft` and
 `release_draft`: tests/unit/test_release.py reads it, so that no path here can publish a
-release (REL1, #269). A message says « brouillon » instead.
+release (REL1, #269). A message says « to publish » or « unpublished » instead.
+
+What it writes is in English (ENG1o). What it reads back stays readable in both languages: a draft's
+line and ping on #agents (release_waiting, RELEASE_WAITING_BEFORE), the board's headings
+(BOARD_WAITING, NOTHING_WAITING, NOTHING_RUNS, and their French before ENG1o), the REL1 marker of a
+draft's notes. The forum's tags (STATE_TAGS) keep their French names: they live on the server, and
+renaming them is the maintainer's gesture, with the code, in one go.
 
 Where things go. #ci: a pull request opened or merged, a red CI (pull request, main, the
 nightly runs), main green again after red, a closed issue. #lots: one thread per lot, every
@@ -55,6 +61,9 @@ RED, GREEN, BLUE, PURPLE, ORANGE, GREY = 0xE5484D, 0x30A46C, 0x3E63DD, 0x8E4EC6,
 RETRY_MAX_S = 5.0  # the longest 429 wait taken; a batch (roadmap_discord.py) can wait longer
 RED_CONCLUSIONS = {"failure", "timed_out", "startup_failure"}
 STATE_TAGS = ("à faire", "en cours", "en relecture", "en correction", "fait", "bloqué")
+# A state as a message says it (ENG1o): the tag keeps its name on the server, the text is English.
+STATE_SAID = {"à faire": "to do", "en cours": "in progress", "en relecture": "in review",
+              "en correction": "being fixed", "fait": "done", "bloqué": "blocked"}
 MILESTONE_TAGS = ("v0.3", "v0.x", "v1.0", "v1.x")
 LOT_ID = r"[A-Z]{1,3}-?\d+[A-Z]?"
 # Who may move a lot's thread through an issue (SEC6, N-11): its author holds a role in the
@@ -396,18 +405,18 @@ def github_notices(name: str, event: dict, previous=lambda run: "") -> list[Noti
             if not own_run(run):
                 lot = issue = ""   # a fork's red run: #ci only, never a lot's thread
             num = f"#{pr['number']} " if pr.get("number") else ""
-            return [Notice(embed(f"🔴 {wf} · {num}{title}", f"rouge ({concl})", RED, url),
+            return [Notice(embed(f"🔴 {wf} · {num}{title}", f"red ({concl})", RED, url),
                            silent=False, lot=lot, issue=issue, create=False)]
         default = (event.get("repository") or {}).get("default_branch", "main")
         if kind == "push" and run.get("head_branch") == default:
             if red:
-                return [Notice(embed(f"🔴 {wf} · {default} rouge", title, RED, url), silent=False)]
+                return [Notice(embed(f"🔴 {wf} · {default} red", title, RED, url), silent=False)]
             if concl == "success" and previous(run) in RED_CONCLUSIONS:
-                return [Notice(embed(f"🟢 {wf} · {default} de nouveau verte", title, GREEN, url))]
+                return [Notice(embed(f"🟢 {wf} · {default} green again", title, GREEN, url))]
             return []
         if kind in ("schedule", "workflow_dispatch") and red:
-            return [Notice(embed(f"🔴 {wf} · run {'de nuit' if kind == 'schedule' else 'manuel'} rouge",
-                                 f"sur {run.get('head_branch', '')} ({concl})", RED, url), silent=False)]
+            return [Notice(embed(f"🔴 {wf} · {'nightly' if kind == 'schedule' else 'manual'} run red",
+                                 f"on {run.get('head_branch', '')} ({concl})", RED, url), silent=False)]
         return []
     if name in ("pull_request_target", "pull_request"):
         pr, action = event.get("pull_request") or {}, event.get("action")
@@ -421,31 +430,31 @@ def github_notices(name: str, event: dict, previous=lambda run: "") -> list[Noti
         if version_pull(pr):
             return version_notices(pr, action)
         if action == "opened":
-            return [Notice(embed(f"📬 PR ouverte · {head}", "", BLUE, pr.get("html_url", "")),
+            return [Notice(embed(f"📬 PR opened · {head}", "", BLUE, pr.get("html_url", "")),
                            lot=lot, issue=issue, title=pr.get("title", ""), milestone=milestone, create=bool(lot))]
         if action == "closed" and pr.get("merged"):
-            return [Notice(embed(f"🔀 PR fusionnée · {head}", "", PURPLE, pr.get("html_url", "")),
+            return [Notice(embed(f"🔀 PR merged · {head}", "", PURPLE, pr.get("html_url", "")),
                            lot=lot, issue=issue, title=pr.get("title", ""), state="fait", milestone=milestone,
                            create=bool(lot))]
         return []
     if name == "release" and event.get("action") == "published":
         rel = event.get("release") or {}
-        pre = " (pré-version)" if rel.get("prerelease") else ""
+        pre = " (pre-release)" if rel.get("prerelease") else ""
         url = _https(rel.get("html_url"))
         # A pre-release is never the latest release: Imladris's CD never follows it (SEC12) — never said it would.
-        cd = ("une pré-version : le CD d'Imladris ne la déploie pas" if rel.get("prerelease")
-              else "le CD d'Imladris la déploie : voir #deploy")
+        cd = ("a pre-release: Imladris's CD does not deploy it" if rel.get("prerelease")
+              else "Imladris's CD deploys it: see #deploy")
         said = "\n".join(x for x in (inert(rel.get("name") or ""), cd) if x)
-        return [Notice(embed(f"🏷️ {inert(rel.get('tag_name') or '?')} publiée{pre}", said, GREEN, url),
-                       silent=False, releases=True, button=link_button("Voir la release", url))]
+        return [Notice(embed(f"🏷️ {inert(rel.get('tag_name') or '?')} published{pre}", said, GREEN, url),
+                       silent=False, releases=True, button=link_button("See the release", url))]
     if name == "issues" and event.get("action") == "closed":
         it = event.get("issue") or {}
         lot, _ = lot_of(title=it.get("title", ""))
         number = str(it.get("number", ""))
         if it.get("author_association") not in MEMBERS:
             lot = number = ""   # an outsider's issue: #ci only — no lot's thread tagged nor archived
-        why = " (abandonnée)" if it.get("state_reason") == "not_planned" else ""
-        return [Notice(embed(f"✅ #{it.get('number')} fermée{why} · {it.get('title', '')}", "", GREEN,
+        why = " (not planned)" if it.get("state_reason") == "not_planned" else ""
+        return [Notice(embed(f"✅ #{it.get('number')} closed{why} · {it.get('title', '')}", "", GREEN,
                              it.get("html_url", "")),
                        lot=lot, issue=number, title=it.get("title", ""), state="fait",
                        milestone=(it.get("milestone") or {}).get("title"), archive=True, create=bool(lot))]
@@ -474,7 +483,7 @@ def _chat_text():
 def _strict(text) -> str:
     """chat_text missing: letters, digits, spaces and plain punctuation kept, every other mark
     — `_ * ~ | [ ] ( ) < > @ # \\` and backticks — shown as « · »: no Markdown, link nor mention."""
-    return re.sub(r"[^\w .,:;!?'’«»/=+-]|_", "·", "" if text is None else str(text))
+    return re.sub(r"[^\w .,:;!?'’«»“”/=+-]|_", "·", "" if text is None else str(text))
 
 
 _INERT = []
@@ -533,11 +542,11 @@ def version_notices(pr: dict, action: str) -> list[Notice]:
     url = _https(pr.get("html_url"))
     head = f"#{pr.get('number')} {inert(pr.get('title') or '')}"
     if action == "opened":
-        return [Notice(embed(f"📬 PR de version ouverte · {head}", "", BLUE, url), releases=True,
-                       button=link_button("Voir la PR", url))]
+        return [Notice(embed(f"📬 Version PR opened · {head}", "", BLUE, url), releases=True,
+                       button=link_button("See the PR", url))]
     if action == "closed" and pr.get("merged"):
-        return [Notice(embed(f"🔀 PR de version fusionnée · {head}", "ensuite : make release-draft", PURPLE,
-                             url), releases=True, button=link_button("Voir la PR", url))]
+        return [Notice(embed(f"🔀 Version PR merged · {head}", "next: make release-draft", PURPLE,
+                             url), releases=True, button=link_button("See the PR", url))]
     return []
 
 
@@ -549,7 +558,7 @@ def notes_summary(text: str, items: int = 3) -> str:
     out = [" · ".join(inert(_cut(h, 60)) for h in heads[:6])] if heads else []
     out += ["• " + inert(_cut(re.sub(r"^[-*]\s+", "", x).replace("**", ""), 160)) for x in tops[:items]]
     if len(tops) > items:
-        out.append(f"… et {len(tops) - items} de plus")
+        out.append(f"… and {len(tops) - items} more")
     return "\n".join(out)
 
 
@@ -562,24 +571,38 @@ def release_ready(tag: str, heading: str, url: str, notes: str, cfg: Config | No
     cfg = cfg or load_config()
     if not cfg.releases:
         return ""
-    title = f"📦 {inert(tag)} en brouillon" + (f" — {inert(heading)}" if heading else "")
-    find = f"Cherche {inert(tag)} en tête des releases du dépôt (visible de ses membres seulement)."
+    title = f"📦 {inert(tag)} ready to publish" + (f" — {inert(heading)}" if heading else "")
+    find = f"Look for {inert(tag)} at the top of the repository's releases (visible to its members only)."
     said = "\n".join(x for x in (notes_summary(notes), find) if x)
     return post_releases(cfg, embed(title, said, ORANGE, _https(url)),
-                         link_button("Ouvrir les releases (le brouillon en tête)", url))
+                         link_button("Open the releases (the unpublished one first)", url))
 
 
 BOARD_TITLE = "📋 elrond"   # #agents' board (scripts/agents_discord.py)
+# The board's headings (scripts/agents_discord.py writes them, release_published reads them back),
+# and the same as a board written before ENG1o says them: read in both languages.
+BOARD_WAITING = "**🙋 Waiting for you**"
+NOTHING_WAITING = "Nothing waits for you."
+NOTHING_RUNS = "Nothing runs."
+BOARD_WAITING_BEFORE = "**🙋 T'attend**"
+NOTHING_RUNS_BEFORE = "Rien ne tourne."
+# A draft's line and its ping's title, as release_waiting wrote them before ENG1o.
+RELEASE_WAITING_BEFORE = "release {tag} en brouillon, à publier"
 
 
 def release_waiting(tag: str) -> str:
     """A draft's line on #agents' board (scripts/agents_discord.py), and its ping's title."""
-    return f"release {tag} en brouillon, à publier"
+    return f"release {tag} to publish"
 
 
-def _titled(cfg: Config, mid: str, title: str) -> dict | None:
-    """The webhook's message `mid` if its card bears `title`; None otherwise (another message,
-    or gone). Ids from a release's notes may name any message the webhook posted."""
+def release_waiting_said(tag: str) -> tuple[str, str]:
+    """A draft's line, as written now and as written before ENG1o: both read back."""
+    return release_waiting(tag), RELEASE_WAITING_BEFORE.format(tag=tag)
+
+
+def _titled(cfg: Config, mid: str, *titles: str) -> dict | None:
+    """The webhook's message `mid` if its card bears one of `titles`; None otherwise (another
+    message, or gone). Ids from a release's notes may name any message the webhook posted."""
     try:
         msg = fetch("GET", f"{cfg.agents}/messages/{mid}", "webhook #agents")
     except Failure as f:
@@ -587,23 +610,24 @@ def _titled(cfg: Config, mid: str, title: str) -> dict | None:
             say(f)
         return None
     card = (msg.get("embeds") or [{}])[0]
-    return msg if isinstance(card, dict) and card.get("title") == title else None
+    return msg if isinstance(card, dict) and card.get("title") in titles else None
 
 
 def release_published(event: dict, cfg: Config) -> None:
     """A release published: its draft's ping and its line on #agents' board go (REL1). This job
     has no local state: scripts/release.py wrote where they are in the draft's notes, an HTML
-    comment (`<!-- #agents (REL1) : ping=<id> board=<id> … -->`). Ids only, digits: nothing else
+    comment (`<!-- #agents (REL1): ping=<id> board=<id> … -->`, before ENG1o `(REL1) :`). Ids only, digits: nothing else
     from the notes reaches a URL. Each message is read first: the ping is deleted only if it is this
     draft's ping (its card's title), the board rewritten only if it is the board, and only this
     draft's line taken out. A board deleted or rewritten meanwhile: left to the next refresh."""
     rel = event.get("release") or {}
     tag = str(rel.get("tag_name") or "")
-    marker = re.search(r"<!-- #agents \(REL1\) : ping=(\d{0,20}) board=(\d{0,20}) ", rel.get("body") or "")
+    marker = re.search(r"<!-- #agents \(REL1\) ?: ping=(\d{0,20}) board=(\d{0,20}) ", rel.get("body") or "")
     if not (cfg.agents and marker and re.fullmatch(r"v\d+\.\d+\.\d+", tag)):
         return
     ping, board = marker.groups()
-    if ping and _titled(cfg, ping, "🙋 " + release_waiting(tag)):
+    said = release_waiting_said(tag)
+    if ping and _titled(cfg, ping, *("🙋 " + s for s in said)):
         try:
             fetch("DELETE", f"{cfg.agents}/messages/{ping}", "webhook #agents")
         except Failure as f:
@@ -615,13 +639,14 @@ def release_published(event: dict, cfg: Config) -> None:
     try:
         card = dict(msg["embeds"][0])
         lines = str(card.get("description") or "").split("\n")
-        kept = [x for x in lines if release_waiting(tag) not in x]
+        kept = [x for x in lines if not any(s in x for s in said)]
         if kept == lines:
             return
-        at = kept.index("**🙋 T'attend**") + 1 if "**🙋 T'attend**" in kept else -1
+        head = next((h for h in (BOARD_WAITING, BOARD_WAITING_BEFORE) if h in kept), "")
+        at = kept.index(head) + 1 if head else -1
         if at > 0 and (at == len(kept) or not kept[at].strip()):
-            kept.insert(at, "Rien ne t'attend.")
-            card["color"] = GREY if "Rien ne tourne." in kept else BLUE
+            kept.insert(at, NOTHING_WAITING)
+            card["color"] = GREY if NOTHING_RUNS in kept or NOTHING_RUNS_BEFORE in kept else BLUE
         card["description"] = "\n".join(kept)
         fetch("PATCH", f"{cfg.agents}/messages/{board}", "webhook #agents",
               {"embeds": [card], "allowed_mentions": {"parse": []}})
@@ -666,7 +691,7 @@ def check(cfg: Config) -> int:
         try:
             have = Forum(cfg).tags()
             missing = [t for t in STATE_TAGS + MILESTONE_TAGS if _norm(t) not in have]
-            print("  ✓ forum #lots lisible" + (f" — étiquettes manquantes : {', '.join(missing)}" if missing else ""))
+            print("  ✓ forum #lots readable" + (f" — missing tags: {', '.join(missing)}" if missing else ""))
         except Failure as e:
             print(f"  ✗ {e}")
     return 0

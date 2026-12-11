@@ -43,6 +43,10 @@ and issues still done. Exit 0 otherwise.
 Text from outside (an advisory's identifiers, a package's name, a version) is checked against
 its shape before it reaches an issue: anything else is dropped; an advisory's description never
 is written. Standard library only.
+
+What it writes is in English (ENG1o); the title `pip-audit · <package> · <id>` and the key stay as
+they are, and an acceptance said in French by an issue written before ENG1o is still read
+(ACCEPTED_SAID_BEFORE).
 """
 from __future__ import annotations
 
@@ -177,7 +181,14 @@ DEFAULT_ACCEPTED = "requirements/audit-accepted.json"
 # a reason is a sentence or a paragraph, never a document.
 REASON_MAX = 1000
 # What an issue's body carries once the advisory is accepted: its absence after it, a withdrawal.
-ACCEPTED_SAID = "**Accepté le "
+ACCEPTED_SAID = "**Accepted on "
+# The same, as the bodies written before ENG1o say it: an issue accepted then, still open, is read alike.
+ACCEPTED_SAID_BEFORE = "**Accepté le "
+
+
+def says_accepted(text: str) -> bool:
+    """An issue's body says its advisory is accepted, in either language (ENG1o)."""
+    return ACCEPTED_SAID in text or ACCEPTED_SAID_BEFORE in text
 
 
 def _inert(reason: str) -> str:
@@ -195,27 +206,27 @@ def _accepted_said(ok: dict | None) -> str:
     REASON_MAX characters), made inert (`_inert`)."""
     if not ok:
         return ""
-    return (f"{ACCEPTED_SAID}{ok['since']}** (`{DEFAULT_ACCEPTED}`) : {_inert(ok['reason'])} "
-            "L'avis reste suivi ici ; il ne rend plus le workflow rouge (DEP4).\n\n")
+    return (f"{ACCEPTED_SAID}{ok['since']}** (`{DEFAULT_ACCEPTED}`): {_inert(ok['reason'])} "
+            "The advisory is still followed here; it no longer turns the workflow red (DEP4).\n\n")
 
 
 def body(adv: Advisory, present: bool = True, ok: dict | None = None) -> str:
     others = sorted(adv.ids - {adv.primary})
     rows = "\n".join(f"| `{lock}` | {', '.join(sorted(vs))} |" for lock, vs in sorted(adv.locks.items()))
-    fixes = ", ".join(adv.fixes) if adv.fixes else "aucune encore"
+    fixes = ", ".join(adv.fixes) if adv.fixes else "none yet"
     return (
-        f"**{adv.package}** — avis {_link(adv.primary)}"
+        f"**{adv.package}** — advisory {_link(adv.primary)}"
         + (f" ({', '.join(_link(i) for i in others)})" if others else "") + "\n\n"
-        "| Verrou | Version verrouillée |\n|---|---|\n" + rows + "\n\n"
-        f"**Version corrigée** : {fixes}.\n\n"
+        "| Lock | Version locked |\n|---|---|\n" + rows + "\n\n"
+        f"**Fixed version**: {fixes}.\n\n"
         + _accepted_said(ok) +
-        "Trouvé par `pip-audit` sur les verrous, tels quels (`--require-hashes --disable-pip`), par "
+        "Found by `pip-audit` on the locks, as they are (`--require-hashes --disable-pip`), by "
         "`.github/workflows/pip-audit.yml` (CI2).\n\n"
-        "**Pas de PR de montée automatique.** La montée : `make lock` (la version dans `pyproject.toml` "
-        "si elle y est épinglée, ou `make lock UPGRADE=1`), une PR, puis le harnais "
-        "(`make llm-compare … ATTEST=1`, Jonathan) — `docs/operations.md`, « Verrou des dépendances ». "
-        "Le workflow ne ferme jamais cette issue : quand l'avis n'est plus trouvé, il le dit ici ; "
-        "un humain la ferme.\n\n"
+        "**No automatic bump pull request.** The bump: `make lock` (the version in `pyproject.toml` "
+        "if it is pinned there, or `make lock UPGRADE=1`), a pull request, then the harness "
+        "(`make llm-compare … ATTEST=1`, Jonathan) — docs/operations.md, “Verrou des dépendances”. "
+        "The workflow never closes this issue: when the advisory is no longer found, it says so here; "
+        "a human closes it.\n\n"
         f"<!-- eregion-pip-audit: {json.dumps(key(adv, present), separators=(',', ':'))} -->\n")
 
 
@@ -306,12 +317,12 @@ def _one(adv: Advisory, audited: set[str], issues: list[Issue], matched: set[int
     ok = acceptance(adv, accepted)
     mine = [i for i in issues if i.key["package"] == adv.package and i.key["ids"] & adv.ids]
     if mine and mine[0].number in matched:           # two advisories now, one issue's key: said once
-        done.append(f"#{mine[0].number} : {adv.primary} aussi")
+        done.append(f"#{mine[0].number}: {adv.primary} too")
         return False
     if not mine:
         url = gh("issue", "create", "--title", title(adv), "--label", LABEL, "--body-file", "-",
                  stdin=body(adv, ok=ok)).strip()
-        done.append(f"ouverte : {title(adv)} {url}" + (" (acceptée)" if ok else ""))
+        done.append(f"opened: {title(adv)} {url}" + (" (accepted)" if ok else ""))
         return not ok
     issue = mine[0]
     matched.update(i.number for i in mine)
@@ -319,41 +330,41 @@ def _one(adv: Advisory, audited: set[str], issues: list[Issue], matched: set[int
     text = body(adv, ok=ok)
     if issue.state == "closed":
         if issue.reason in ("not_planned", "duplicate"):   # a human's decision
-            done.append(f"#{issue.number} fermée ({issue.reason}) : laissée")
+            done.append(f"#{issue.number} closed ({issue.reason}): left alone")
             return False
         gh("issue", "reopen", str(issue.number))
         gh("issue", "comment", str(issue.number), "--body-file", "-",
-           stdin=f"L'avis est toujours là, dans {', '.join(f'`{x}`' for x in sorted(adv.locks))} : "
-                 "issue rouverte (CI2).")
+           stdin=f"The advisory is still there, in {', '.join(f'`{x}`' for x in sorted(adv.locks))}: "
+                 "issue reopened (CI2).")
         gh("issue", "edit", str(issue.number), "--body-file", "-", stdin=text)
-        done.append(f"#{issue.number} rouverte")
+        done.append(f"#{issue.number} reopened")
         return not ok
     new = False
     if not issue.key["present"]:
         gh("issue", "comment", str(issue.number), "--body-file", "-",
-           stdin=f"L'avis est de nouveau trouvé, dans {', '.join(f'`{x}`' for x in sorted(adv.locks))} (CI2).")
+           stdin=f"The advisory is found again, in {', '.join(f'`{x}`' for x in sorted(adv.locks))} (CI2).")
         new = not ok
-    if not ok and ACCEPTED_SAID in issue.body:      # an acceptance withdrawn: red, said once
-        done.append(f"#{issue.number} : acceptation retirée")
+    if not ok and says_accepted(issue.body):        # an acceptance withdrawn: red, said once
+        done.append(f"#{issue.number}: acceptance withdrawn")
         new = True
     if not issue.key["locks"] <= audited:          # a lock of its own not read this run:
         if not issue.key["present"]:                # what it says is kept, back said once
             gh("issue", "edit", str(issue.number), "--body-file", "-", stdin=with_present(issue.body, True))
-        done.append(f"#{issue.number} : laissée (verrou non lu)")
+        done.append(f"#{issue.number}: left alone (lock not read)")
         return new
     if _same(issue.body) != _same(text):
         gh("issue", "edit", str(issue.number), "--body-file", "-", stdin=text)
-        done.append(f"#{issue.number} mise à jour")
+        done.append(f"#{issue.number} updated")
     return new
 
 
 def _gone(issue: Issue, done: list[str]) -> None:
     gh("issue", "comment", str(issue.number), "--body-file", "-",
-       stdin="L'avis n'est plus trouvé dans "
-             f"{', '.join(f'`{x}`' for x in sorted(issue.key['locks']))} : la montée est faite ? "
-             "Le workflow ne ferme pas l'issue : à fermer par un humain, une fois vérifié (CI2).")
+       stdin="The advisory is no longer found in "
+             f"{', '.join(f'`{x}`' for x in sorted(issue.key['locks']))}: was the bump made? "
+             "The workflow does not close the issue: a human closes it, once checked (CI2).")
     gh("issue", "edit", str(issue.number), "--body-file", "-", stdin=with_present(issue.body, False))
-    done.append(f"#{issue.number} : l'avis n'est plus trouvé (commentaire)")
+    done.append(f"#{issue.number}: the advisory is no longer found (comment)")
 
 
 def reconcile(advs: list[Advisory], audited: set[str], issues: list[Issue],
@@ -365,7 +376,7 @@ def reconcile(advs: list[Advisory], audited: set[str], issues: list[Issue],
         try:
             new = _one(adv, audited, issues, matched, done, accepted) or new
         except (RuntimeError, OSError, subprocess.SubprocessError) as e:
-            errors.append(f"{adv.package} · {adv.primary} : {e}")
+            errors.append(f"{adv.package} · {adv.primary}: {e}")
     for issue in issues:
         if issue.number in matched or issue.state != "open" or not issue.key["present"]:
             continue
@@ -374,7 +385,7 @@ def reconcile(advs: list[Advisory], audited: set[str], issues: list[Issue],
         try:
             _gone(issue, done)
         except (RuntimeError, OSError, subprocess.SubprocessError) as e:
-            errors.append(f"#{issue.number} : {e}")
+            errors.append(f"#{issue.number}: {e}")
     return done, new, errors
 
 
@@ -388,7 +399,7 @@ def load_accepted(path: str) -> list[dict]:
         doc = json.load(f)
     items = doc.get("accepted") if isinstance(doc, dict) else None
     if not isinstance(items, list):
-        raise ValueError(f"{path}: no list « accepted »")
+        raise ValueError(f"{path}: no list “accepted”")
     for i, a in enumerate(items):
         if not (isinstance(a, dict) and set(a) == {"package", "id", "reason", "since"}
                 and isinstance(a["package"], str) and PACKAGE.match(a["package"])
@@ -417,15 +428,15 @@ def acceptance(adv: Advisory, accepted: list[dict]) -> dict | None:
 
 def summary(advs: list[Advisory], accepted: list[dict] = ()) -> str:
     if not advs:
-        return "pip-audit : aucun avis connu."
-    lines = [f"pip-audit : {len(advs)} avis."]
+        return "pip-audit: no known advisory."
+    lines = [f"pip-audit: {len(advs)} advisor{'y' if len(advs) == 1 else 'ies'}."]
     for a in advs:
         where = "; ".join(f"{lock} {', '.join(sorted(vs))}" for lock, vs in sorted(a.locks.items()))
         others = sorted(a.ids - {a.primary})
         ok = acceptance(a, accepted)
         lines.append(f"- {a.package} · {a.primary}" + (f" ({', '.join(others)})" if others else "")
-                     + f" — {where} — corrigée : {', '.join(a.fixes) or 'aucune encore'}"
-                     + (f" — acceptée le {ok['since']} : {ok['reason']}" if ok else ""))
+                     + f" — {where} — fixed: {', '.join(a.fixes) or 'none yet'}"
+                     + (f" — accepted on {ok['since']}: {ok['reason']}" if ok else ""))
     return "\n".join(lines)
 
 
@@ -436,16 +447,16 @@ def pr_verdict(advs: list[Advisory], accepted: list[dict], audited: set[str], fa
     due = [a for a in advs if a.fixes and not acceptance(a, accepted)]
     for a in advs:
         if a not in due and not acceptance(a, accepted):
-            print(f"::warning::{a.package} {a.primary} : aucune version corrigée encore — à suivre")
+            print(f"::warning::{a.package} {a.primary}: no fixed version yet — to follow")
     for a in due:
-        print(f"::error::{a.package} {a.primary} : corrigée en {', '.join(a.fixes)} — monter le verrou "
-              "(make lock, puis le harnais), ou l'accepter avec sa raison (requirements/audit-accepted.json)")
+        print(f"::error::{a.package} {a.primary}: fixed in {', '.join(a.fixes)} — bump the lock "
+              "(make lock, then the harness), or accept it with its reason (requirements/audit-accepted.json)")
     for lock in failed:
-        print(f"::warning::pip-audit {lock} : échec — rien n'est dit de ce verrou ici (le passage hebdomadaire le dit)")
+        print(f"::warning::pip-audit {lock}: failed — nothing is said of this lock here (the weekly run says it)")
     if not failed:
         for a in accepted:
             if not any(acceptance(adv, [a]) for adv in advs):
-                print(f"::notice::{a['package']} {a['id']} acceptée, plus trouvée : la retirer de la liste")
+                print(f"::notice::{a['package']} {a['id']} accepted, no longer found: remove it from the list")
     return 1 if due else 0
 
 
@@ -464,7 +475,7 @@ def main(argv=None) -> int:
         try:
             accepted = load_accepted(path)
         except (OSError, ValueError) as e:
-            print(f"liste des avis acceptés illisible : {e}", file=sys.stderr)
+            print(f"the list of accepted advisories is unreadable: {e}", file=sys.stderr)
             return 2
 
     reports, failed = {}, []
@@ -472,7 +483,7 @@ def main(argv=None) -> int:
         deps, why = audit(args.pip_audit, lock)
         if deps is None:
             failed.append(lock)
-            print(f"pip-audit {lock} : échec ({why})", file=sys.stderr)
+            print(f"pip-audit {lock}: failed ({why})", file=sys.stderr)
         else:
             reports[lock] = deps
     advs = advisories(reports)
@@ -484,16 +495,16 @@ def main(argv=None) -> int:
     try:
         issues = load_issues()
     except (RuntimeError, ValueError, OSError, subprocess.SubprocessError) as e:
-        print(f"GitHub : {e}", file=sys.stderr)
+        print(f"GitHub: {e}", file=sys.stderr)
         return 2
     done, new, errors = reconcile(advs, set(reports), issues, accepted)
-    print("\n".join(done) or "Rien à changer dans les issues.")
+    print("\n".join(done) or "Nothing to change in the issues.")
     for e in errors:
-        print(f"GitHub : {e}", file=sys.stderr)
+        print(f"GitHub: {e}", file=sys.stderr)
     if path := os.environ.get("GITHUB_STEP_SUMMARY"):
         with open(path, "a", encoding="utf-8") as f:
-            f.write(summary(advs, accepted) + "\n\n" + ("\n".join(f"- {d}" for d in done) or "Rien à changer.") + "\n"
-                    + "".join(f"- erreur GitHub : {e}\n" for e in errors))
+            f.write(summary(advs, accepted) + "\n\n" + ("\n".join(f"- {d}" for d in done) or "Nothing to change.") + "\n"
+                    + "".join(f"- GitHub error: {e}\n" for e in errors))
     if errors:
         return 2
     return 1 if failed or new else 0

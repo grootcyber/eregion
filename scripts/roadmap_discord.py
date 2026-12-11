@@ -26,6 +26,10 @@ by notify_discord.py) are kept; else « à faire ». An idle thread Discord arch
 Configuration (notify_discord.load_config): EREGION_DISCORD_BOT_TOKEN, EREGION_DISCORD_LOTS_FORUM,
 EREGION_DISCORD_ROADMAP_CHANNEL; GITHUB_REPOSITORY, GITHUB_TOKEN, GITHUB_API_URL. What is not
 configured is skipped. A Discord or GitHub error is one line on stderr, and exit 0.
+
+What it writes is in English (ENG1o). What it reads stays as it is: ROADMAP.md, in French (its
+headings, its table's columns), the forum's tags, and the message as titled before ENG1o
+(TITLE_BEFORE), found and rewritten in place rather than doubled.
 """
 from __future__ import annotations
 
@@ -40,7 +44,9 @@ from pathlib import Path
 import notify_discord as nd
 
 ROOT = Path(__file__).resolve().parents[1]
-TITLE = "🗺️ Eregion — vers la 1.0"
+TITLE = "🗺️ Eregion — toward 1.0"
+# The title of the message as written before ENG1o: upsert finds it, and rewrites it in place.
+TITLE_BEFORE = "🗺️ Eregion — vers la 1.0"
 WORKING = ("en cours", "en relecture", "en correction")
 KEPT = WORKING + ("bloqué",)
 DESCRIPTION_MAX, EMBED_MAX = 4096, 6000
@@ -92,10 +98,10 @@ def load_latest(environ) -> dict | None:
     try:
         found = github_get("/releases/latest", environ, "GitHub releases/latest")
     except nd.Failure as e:
-        print(f"atelier: dernière release omise — {e}", file=sys.stderr)
+        print(f"atelier: latest release left out — {e}", file=sys.stderr)
         return None
     if not isinstance(found, dict) or not (found.get("name") or found.get("tag_name")):
-        print("atelier: dernière release omise — réponse illisible", file=sys.stderr)
+        print("atelier: latest release left out — unreadable answer", file=sys.stderr)
         return None
     return found
 
@@ -181,7 +187,7 @@ def sync_forum(forum: nd.Forum, lots: list[Lot], dry: bool = False,
             t = nd.match_thread(threads, "", lot.number)
             states[lot.number] = wanted_state(lot, "")
             if t and not (t.get("thread_metadata") or {}).get("archived"):
-                write(f"#{lot.number} archivé (pas un lot)", "PATCH", f"/channels/{t['id']}", {"archived": True})
+                write(f"#{lot.number} archived (not a lot)", "PATCH", f"/channels/{t['id']}", {"archived": True})
             continue
         t = nd.match_thread(threads, lot.lot, lot.number)
         want = wanted_state(lot, state_of(t, names))
@@ -190,14 +196,14 @@ def sync_forum(forum: nd.Forum, lots: list[Lot], dry: bool = False,
             if t and not (t.get("thread_metadata") or {}).get("archived"):
                 tags = forum.apply(t.get("applied_tags") or [], want, lot.milestone)
                 if not nd.same_tags(tags, t.get("applied_tags") or []):
-                    write(f"{lot.key} → fait", "PATCH", f"/channels/{t['id']}", {"applied_tags": tags})
-                write(f"{lot.key} archivé", "PATCH", f"/channels/{t['id']}", {"archived": True})
+                    write(f"{lot.key} → {nd.STATE_SAID['fait']}", "PATCH", f"/channels/{t['id']}", {"applied_tags": tags})
+                write(f"{lot.key} archived", "PATCH", f"/channels/{t['id']}", {"archived": True})
             continue
         name = nd.thread_name(lot.lot, lot.number, lot.title)
         if t is None:
             if not create:
                 continue
-            made = write(f"{name} créé ({want})", "POST", f"/channels/{forum.cfg.forum}/threads",
+            made = write(f"{name} created ({nd.STATE_SAID.get(want, want)})", "POST", f"/channels/{forum.cfg.forum}/threads",
                          {"name": name, "applied_tags": forum.apply([], want, lot.milestone), "message": card(lot)})
             if made:
                 threads.append(made)
@@ -212,7 +218,7 @@ def sync_forum(forum: nd.Forum, lots: list[Lot], dry: bool = False,
         if change and (t.get("thread_metadata") or {}).get("archived"):
             change["archived"] = False
         if change:
-            write(f"{name} : {', '.join(change)}", "PATCH", f"/channels/{t['id']}", change)
+            write(f"{name}: {', '.join(change)}", "PATCH", f"/channels/{t['id']}", change)
     return done, states
 
 
@@ -284,7 +290,7 @@ def releases(roadmap: str) -> list[list[str]] | None:
 
 def _day(stamp) -> str:
     try:
-        return datetime.fromisoformat(str(stamp).replace("Z", "+00:00")).strftime("%d/%m/%Y")
+        return datetime.fromisoformat(str(stamp).replace("Z", "+00:00")).strftime("%Y-%m-%d")
     except ValueError:
         return ""
 
@@ -293,7 +299,7 @@ def releases_block(roadmap: str, latest: dict | None) -> list[str]:
     """« **Releases** »: the last one published (its name inert: a member of the repository writes
     it, SEC6), then ROADMAP.md's lines, each field cut then made inert (a « ** » or a mention in a
     cell never breaks the message), at most RELEASES_ROWS of them. The line of
-    the version GitHub says published is shown « publiée », whatever the table still says."""
+    the version GitHub says published is shown « published », whatever the table still says."""
     out = ["**Releases**"]
     published = ""
     if latest:
@@ -302,19 +308,19 @@ def releases_block(roadmap: str, latest: dict | None) -> list[str]:
         url = nd._https(latest.get("html_url")).replace("(", "%28").replace(")", "%29")
         day = _day(latest.get("published_at"))
         published = str(latest.get("tag_name") or "").lstrip("v")
-        out.append("🏷️ Dernière publiée : " + (f"[{name}]({url})" if url else f"**{name}**")
-                   + (f" · le {day}" if day else ""))
+        out.append("🏷️ Latest published: " + (f"[{name}]({url})" if url else f"**{name}**")
+                   + (f" · on {day}" if day else ""))
     rows = releases(roadmap)
     if rows is None:
-        return out + ["_section introuvable dans ROADMAP.md_"]
+        return out + ["_section not found in ROADMAP.md_"]
     for version, title, what, state in rows[:RELEASES_ROWS]:
         if published and version.lstrip("v") == published:
-            state = "publiée"
+            state = "published"
         out.append(f"`{nd._cut(version, 12)}` " + (f"**{nd.inert(nd._cut(title, 40))}** "
                                                     if title.strip("—- ") else "")
                    + f"· _{nd.inert(nd._cut(state, 60))}_ — {nd.inert(nd._cut(what, 100))}")
     if len(rows) > RELEASES_ROWS:
-        out.append(f"… +{len(rows) - RELEASES_ROWS} dans ROADMAP.md")
+        out.append(f"… +{len(rows) - RELEASES_ROWS} in ROADMAP.md")
     return out
 
 
@@ -331,7 +337,7 @@ def _keys(lots: list[Lot], limit: int) -> str:
 def render(milestones: list, lots: list[Lot], states: dict[str, str], roadmap: str, *,
            repo: str = "grootcyber/eregion", sha: str = "", now: str = "", latest: dict | None = None) -> dict:
     by_title = {m.get("title"): m for m in milestones}
-    out = ["**Jalons**"]
+    out = ["**Milestones**"]
     for m in nd.MILESTONE_TAGS:
         mine = [x for x in lots if x.milestone == m]
         closed = sum(not x.open for x in mine)
@@ -344,29 +350,29 @@ def render(milestones: list, lots: list[Lot], states: dict[str, str], roadmap: s
     blocked = [x for x in lots if x.open and states.get(x.number) == "bloqué"]
     done_open = [x for x in lots if x.open and states.get(x.number) == "fait"]
     todo = [x for x in lots if x.open and states.get(x.number, "à faire") == "à faire"]
-    out += ["", "**En cours** — " + (" · ".join(
-        f"[{x.key}]({x.url})" + ("" if states[x.number] == "en cours" else f" ({states[x.number]})")
-        for x in working) or "rien")]
+    out += ["", "**In progress** — " + (" · ".join(
+        f"[{x.key}]({x.url})" + ("" if states[x.number] == "en cours" else f" ({nd.STATE_SAID[states[x.number]]})")
+        for x in working) or "nothing")]
     if done_open:
-        out.append("**Faits, issue ouverte** — " + _keys(done_open, 15))
+        out.append("**Done, issue still open** — " + _keys(done_open, 15))
     if blocked:
-        out.append("**Bloqués** — " + _keys(blocked, 15))
-    out.append("**À faire**")
+        out.append("**Blocked** — " + _keys(blocked, 15))
+    out.append("**To do**")
     for m in nd.MILESTONE_TAGS:
         mine = [x for x in todo if x.milestone == m]
         if mine:
             out.append(f"`{m:<4}` ({len(mine)}) " + _keys(mine, 18))
     crit = criteria(roadmap)
-    out += ["", "**Pour la 1.0**"] + (crit if crit is not None else ["_section introuvable dans ROADMAP.md_"])
+    out += ["", "**For 1.0**"] + (crit if crit is not None else ["_section not found in ROADMAP.md_"])
     ind = indicators(roadmap)
-    out += ["", "**Les cinq indicateurs** — aujourd'hui"]
+    out += ["", "**The five indicators** — today"]
     out += [f"• **{name}** — {today}" for name, today in ind] if ind is not None \
-        else ["_tableau introuvable dans ROADMAP.md_"]
+        else ["_table not found in ROADMAP.md_"]
     text = "\n".join(out)
     if len(text) > DESCRIPTION_MAX - 100:   # Discord refuses the whole message beyond its limits
-        text = text[: DESCRIPTION_MAX - 120].rsplit("\n", 1)[0] + "\n… (tronqué : voir ROADMAP.md)"
+        text = text[: DESCRIPTION_MAX - 120].rsplit("\n", 1)[0] + "\n… (cut: see ROADMAP.md)"
     e = nd.embed(TITLE, text, nd.PURPLE, f"https://github.com/{repo}/milestones")
-    e["footer"] = {"text": nd._cut(f"main {sha[:7]} · jalons GitHub et ROADMAP.md", 200)}
+    e["footer"] = {"text": nd._cut(f"main {sha[:7]} · GitHub milestones and ROADMAP.md", 200)}
     if now:
         e["timestamp"] = now
     return e
@@ -385,7 +391,7 @@ def upsert(forum: nd.Forum, channel: str, card_: dict) -> str:
         looked = looked or isinstance(found, list)
         for m in found if isinstance(found, list) else []:
             title = ((m.get("embeds") or [{}])[0] or {}).get("title", "")
-            if str((m.get("author") or {}).get("id")) == me and title.startswith(TITLE):
+            if str((m.get("author") or {}).get("id")) == me and title.startswith((TITLE, TITLE_BEFORE)):
                 forum.call("PATCH", f"/channels/{channel}/messages/{m['id']}", payload, label="#roadmap")
                 return "edited"
     if not looked:   # neither list read: posting would leave a second message, stale from then on
@@ -441,12 +447,12 @@ def main(argv=None, environ=os.environ) -> int:
                      sha=environ.get("GITHUB_SHA", ""), now=now, latest=latest)
     if dry:
         print(message["description"])
-        print("\n#lots :\n" + ("\n".join(f"  {x}" for x in done) or ("  rien à changer" if cfg.lots
-                                                                       else "  non configuré")))
+        print("\n#lots:\n" + ("\n".join(f"  {x}" for x in done) or ("  nothing to change" if cfg.lots
+                                                                      else "  not configured")))
         return 0
     if cfg.roadmap and cfg.token:
         try:
-            print(f"#roadmap : {upsert(forum, cfg.roadmap, message)} · #lots : {len(done)} changement(s)")
+            print(f"#roadmap: {upsert(forum, cfg.roadmap, message)} · #lots: {len(done)} change(s)")
         except nd.Failure as e:
             nd.say(e)
     return 0
