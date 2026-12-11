@@ -3797,6 +3797,7 @@ briques:
     release: "0.7"
     lots: [SEC-N]
     issue: 1994
+    pr: 1995
     doc: SECURITY.md
 
   - id: s-inf-fl
