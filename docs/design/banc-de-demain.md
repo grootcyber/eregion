@@ -6,7 +6,9 @@
 > autonomie, à relire en Opus 5.5 avant toute fusion. Une première relecture (11/12) a trouvé deux
 > faits faux sur l'existant et un précédent omis : les topologies (§1.1, §8.1), l'extinction des
 > jetables (§1.2, §5, Q-C10) et la cible de Stratus (§6.1, §6.4, Q-C6, Q-C11) ont été relus dans le
-> code et corrigés.
+> code et corrigés. Une seconde relecture (11/12) a trouvé un troisième fait faux : Orodruin tient
+> déjà le droit de démarrer toute VM inscrite. Le §6.2, le §6.5 et Q-C11 sont corrigés, et ce que
+> l'option recommandée de Q-C11 sépare vraiment est redit.
 
 **Lié** : [`orodruin-contract.md`](orodruin-contract.md) (les sept garanties, SEC5 : un droit par VM
 inscrite) ; [`drill-banc.md`](drill-banc.md) et [`drill-rythme.md`](drill-rythme.md) (le drill, ses
@@ -37,8 +39,9 @@ le premier. Aucun n'est une facture.
 
 ## 0. En bref
 
-Le 11/11, Jonathan a posé deux classes de cibles : la **persistante** et la **JIT**. La note en
-compte **trois**, parce que deux questions étaient mêlées dans le mot « JIT » :
+Le 11/11, Jonathan a posé deux classes de cibles : la **persistante** et la **JIT** (fiche du lot,
+hors du dépôt : §3.1). La note en compte **trois**, parce que deux questions étaient mêlées dans le
+mot « JIT » :
 
 - **combien de temps vit la cible** (des mois, ou quelques heures) ;
 - **qui la forge** (Jonathan, par un apply ; ou une machine, à la demande d'un run).
@@ -96,7 +99,7 @@ Ce que la note propose, en six phrases :
 | **Les topologies** | neuf clés déclarées, `enabled: false`, activées par `TOPO=` ; **trois seulement ont leur Terraform** : `multinic` et `sharednsg`, chacune dans son groupe (`rg-celebrimbor-multinic`, `rg-celebrimbor-sharednsg`), et `ephemeral`, dans `rg-celebrimbor`. Les six autres (`subnet_nsg`, `mix_nsg`, `multiip`, `vault_cross_rg`, `two_law`, `two_rsv`) ne sont que des clés : `local.topo_enabled` n'est lu que par les trois fichiers et par une sortie, et `TOPO=two_law` ne crée rien | `config.yaml:126-173` ; `locals.tf:92-96` ; `topo_multinic.tf:12`, `topo_sharednsg.tf:14`, `topo_ephemeral.tf:34` |
 | **La sauvegarde** | coffre du banc, un point par jour à 02:00 UTC, **gardé 7 jours** ; elle protège les VM de base, gondolin comprise | `config.yaml:106-107`, `backup.tf:11-32` |
 | **Orodruin** | l'hôte des injecteurs, état Terraform séparé ; son identité **lit le groupe du banc et n'écrit que sur chaque VM inscrite et chaque expérience** | `infra/orodruin/main.tf:362-391`, [`orodruin-contract.md`](orodruin-contract.md) |
-| **Imladris (anciennement H0)** | l'hôte de Glorfindel : son identité a Reader et Response sur le groupe du banc, jamais le restore (il est à un autre principal, l'exécuteur de restore) ; la coupure des sessions et la neutralisation avant un restore se donnent **VM par VM, par une liste explicite**, que les jetables rejoignent le temps de leur vie (`ephemeral_vms`) | `infra/glorfindel-host/README.md` ; `infra/glorfindel-host/main.tf:203-207`, `:234-235` |
+| **Imladris (anciennement H0)** | l'hôte de Glorfindel : son identité a Reader sur le groupe du banc, posé par son Terraform, et « Eregion Glorfindel Response » sur ce même groupe, **attribué à la main, hors de l'état Terraform** (un geste de Jonathan : sa source est le README et un commentaire, aucun `.tf` ne le pose) ; jamais le restore (il est à un autre principal, l'exécuteur de restore) ; la coupure des sessions et la neutralisation avant un restore se donnent **VM par VM, par une liste explicite**, que les jetables rejoignent le temps de leur vie (`ephemeral_vms`) | Reader : `infra/glorfindel-host/main.tf:203-207` ; Response : `infra/glorfindel-host/README.md:14`, `:20-23` (et le commentaire de `main.tf:224-225`) ; les listes : `main.tf:234-235` |
 | **Le drill** | une Logic App réveille Orodruin ; trois entrées décident (l'image, l'armement, l'horloge), le reste ne peut que refuser | [`drill-banc.md`](drill-banc.md), [`drill-rythme.md`](drill-rythme.md) |
 
 ### 1.2 Quatre règles que le banc de demain ne touche pas
@@ -188,6 +191,12 @@ l'exercice ; la note le laisse au lot (§13, CEL1a), mais le dit ici parce que l
 Le 11/11, la raison posée était un coût de sûreté : une identité qui crée des VM, à borner par un groupe
 à part, une Azure Policy (le SKU, le nombre) et une durée de vie tenue autrement que par un tag. La
 décision écartait donc **la machine qui forge**, pas la VM qui vit peu.
+
+**La source de ces décisions (fiche du lot, hors du dépôt).** Tout ce que la note attribue au 11/11
+(les deux classes de cibles, « pas de JIT en V1 », l'identité dédiée et ses trois bornes, le banc
+parallèle, « l'extinction de 23:00 reste ») vient de la fiche du lot CEL1, que tient l'Orchestre. Ni
+`ROADMAP.md` ni `docs/` ne les portent : un lecteur du dépôt ne peut pas les relire. Les deux
+événements du §9 viennent, eux, du plan de l'Orchestre (lot SCN1), hors du dépôt lui aussi.
 
 ### 3.2 Ce qui a changé depuis
 
@@ -348,9 +357,11 @@ lus, qu'une forge ne peut pas ignorer :
    d'Orodruin : le bac à sable échange le jeton de l'hôte contre le sien
    (`infra/orodruin/stratus_guardrails.tf:320-342`). « Dédiée » n'a donc pas voulu dire « hors
    d'Orodruin » : l'identité est distincte, l'hôte est le même.
-2. **Son rôle fermé écrit et détruit** des VM, des disques, des cartes réseau, des adresses publiques,
-   des réseaux et des groupes de ressources, sans aucune action sur les rôles, à la portée de
-   l'abonnement dédié seul (`:218-276`). Le contrat d'Orodruin la range hors de ses sept garanties :
+2. **Son rôle fermé écrit et détruit** des VM, des cartes réseau, des adresses publiques, des
+   réseaux, des hôtes Bastion et des groupes de ressources ; il **détruit des disques sans pouvoir en
+   écrire** (`disks/delete` et `disks/read`, aucun `disks/write` : `:228`, `:255`) et lance Run Command
+   sur ses VM (`:231`). Aucune action sur les rôles, à la portée de l'abonnement dédié seul
+   (`:218-276`). Le contrat d'Orodruin la range hors de ses sept garanties :
    « Deux frontières voisines ne sont pas tenues par ces garanties » (`orodruin-contract.md:44-47`).
 3. **L'arrêt d'urgence d'Orodruin ne la coupe pas de lui-même.** Il révoque les attributions de
    l'identité d'Orodruin. Une identité tierce n'est coupée que si l'opérateur donne son identifiant à
@@ -365,11 +376,23 @@ candidats, et Q-C11 pose la question.
 Jonathan forge cinq cibles d'avance, par un apply, comme il forge EPH1. Elles dorment, éteintes. La
 machine reçoit trois droits sur ces cinq VM, et rien d'autre : démarrer, remettre à neuf, éteindre.
 
+Des trois, **« démarrer » n'est pas un droit nouveau au banc** (lu). Le rôle `injector_vm` d'Orodruin
+porte `virtualMachines/start/action` et `runCommand/action`, et il est attribué à chaque VM inscrite
+(`infra/orodruin/main.tf:333-336`, `:386-391`). L'exécuteur s'en sert déjà : il rallume une cible
+arrêtée avant d'y lancer son script (`annatar/executors/azure_vm.py:50-57`). Les cinq VM du râtelier
+sont inscrites, et `orodruin-lock` les relit à la forge (une attribution porte l'identifiant de sa
+VM, `main.tf:360-364`) : Orodruin peut donc les démarrer, que la machine le fasse ou non. Ce que le
+râtelier ajoute au banc, ce sont **deux gestes** : remettre à neuf et éteindre. Orodruin n'a ni l'un
+ni l'autre, et la machine peut laisser « démarrer » à l'hôte qui l'a déjà ; la conception du
+râtelier (CEL1h) le dira. **Proposé**, à peser par elle : si les cinq VM reçoivent l'extinction
+planifiée des VM de base (`infra/terraform/vm.tf:104-118`), une horloge les éteint chaque soir sans
+aucune identité, et le seul geste vraiment neuf est la remise à neuf.
+
 ```mermaid
 flowchart TB
   J["Jonathan<br/>un apply, une fois"] -->|"forge 5 cibles,<br/>les inscrit, relit Orodruin"| R["LE RÂTELIER<br/>5 VM éteintes, identifiants stables"]
   M["La machine<br/>identité dédiée<br/>(son hôte : Q-C11)"] -->|"démarre · remet à neuf · éteint<br/>aucun droit de créer"| R
-  O["Orodruin<br/>un droit par VM inscrite (inchangé)"] -->|"injecte, run par run"| R
+  O["Orodruin<br/>un droit par VM inscrite (inchangé) :<br/>démarrer, Run Command"] -->|"démarre déjà, injecte,<br/>run par run"| R
   I["Imladris<br/>listes de VM explicites (inchangées)"] -->|"défend"| R
 ```
 
@@ -434,7 +457,7 @@ Une forge n'est pas Stratus. Ce qui diffère, point par point :
 
 | | Stratus (06/11) | Une forge |
 |---|---|---|
-| **Le groupe** | créé et détruit par l'identité elle-même : un droit à la portée de l'abonnement (`resourceGroups/write` et `delete`, `stratus_guardrails.tf:218-276`) | posé d'avance par un apply de Jonathan : les droits de la forge peuvent s'arrêter au groupe, sans droit d'en créer un (**H-8**, **H-9**). La raison du refus du 06/11 ne vaut plus telle quelle |
+| **Le groupe** | créé et détruit par l'identité elle-même : un droit à la portée de l'abonnement (`resourceGroups/write` et `delete`, `stratus_guardrails.tf:218-276`) | posé d'avance par un apply de Jonathan : les droits de la forge peuvent s'arrêter au groupe, sans droit d'en créer un (**H-8**, **H-9**). La première moitié de la raison du 06/11 ne vaut plus telle quelle. La seconde (le « droit de tag étroit ») se pèse à part : l'inscription lit le tag du groupe **et** celui de la VM (`eregion_core/inscription.py:208-223`). Le groupe porte le sien, posé par Jonathan ; une VM forgée reçoit le sien à sa création, dans ce groupe, sans droit de tag à part (**H-13**). La forge inscrit donc elle-même ce qu'elle crée, mais rien hors de son groupe |
 | **Ce que la ressource créée prend ailleurs** | rien : l'abonnement est vide, et son journal part à sens unique vers le workspace du banc (`:142-152`) | la télémétrie et la sauvegarde, que les jetables prennent aujourd'hui **dans le banc** (§6.3). Si la forge les y prend, elle écrit hors de son groupe, attribution de rôle comprise : la raison du 06/11 revient sous une autre forme. **H-12** : tout cela peut être posé d'avance dans le groupe |
 | **Les garde-fous** | Policy, budget et rôle fermé, écrits à la portée d'un abonnement (`:84-135`, `:175`) | à la portée d'un groupe, **rien n'est écrit au dépôt** : la Policy et le budget d'un groupe sont à concevoir et à mesurer |
 | **Qui doit y agir** | personne d'autre : la watch voit sans aucun droit, « Imladris n'a rien sur l'abonnement dédié » (`:9-11`) | Glorfindel doit **y répondre** (isoler, bloquer, restaurer) et Orodruin y injecter : c'est ce que le banc prouve. Dans un abonnement dédié, ce sont des droits d'écriture d'Imladris et d'Orodruin hors de leur abonnement, que Stratus n'a jamais demandés |
@@ -444,7 +467,7 @@ Les deux lieux se comparent alors ainsi :
 | | Un groupe à part, dans l'abonnement du banc | Un abonnement dédié |
 |---|---|---|
 | **Le précédent** | le choix refusé pour Stratus, pour une identité qui créait son groupe. La forge ne le crée pas ; elle retombe dans le même défaut si elle écrit dans le banc (**H-12**) | le choix retenu pour Stratus. Mais le sien est celui « où rien d'autre ne vit » : y loger la forge défait cette phrase, et un abonnement à elle est un troisième abonnement |
-| **Le périmètre du banc** | tenu côté O0 : `rg-celebrimbor-*` est dans sa garde (`SANDBOX_RG_PATTERNS`, `eregion_core/inscription.py:98`). La doc dit la même chose de la watch (« son abonnement, les groupes `rg-celebrimbor*` », `docs/architecture.md`, « Les trois zones » ; la note n'a pas relu ce code). Orodruin et Imladris ne lisent qu'un groupe (§5) | **à rouvrir** : O0 ne connaît qu'un abonnement (`inscription.py:94`), la watch aussi selon la même doc. Y ajouter le second, c'est toucher deux gardes de sûreté, en plus des droits d'Imladris et du contrat d'Orodruin |
+| **Le périmètre du banc** | tenu côté O0 : `rg-celebrimbor-*` est dans sa garde (`SANDBOX_RG_PATTERNS`, `eregion_core/inscription.py:98`). La doc dit la même chose de la watch (« son abonnement, les groupes `rg-celebrimbor*` », `docs/architecture.md`, « Les trois zones » ; la note n'a pas relu ce code). Orodruin et Imladris ne lisent qu'un groupe (§5) | **à rouvrir** : le périmètre d'O0 ne nomme qu'un abonnement (`Scope.for_bench`, `inscription.py:94`, `:124-130`, vérifié à `:149-162`), la watch aussi selon la même doc. Un précédent **de conception** nuance ce coût : `stratus-cible.md` (« La garde — zone `bench` réservée », « La fenêtre ») prévoit déjà un second `Scope`, disjoint, borné à l'abonnement dédié, qui laisse `Scope.for_bench()` inchangé, et une fenêtre d'exercice qui nomme un abonnement, que la watch tient de sa propre configuration. Ce n'est pas du code, tel que la note l'a lu : le chemin de Stratus garde un groupe par ses tags, avec le `Scope` du banc (`annatar/runner/engine.py:803-813`, `inscription.py:264`), et une fenêtre ne compare que des identifiants exacts (`eregion_core/exercise.py:795-802`). Y loger une forge, ce serait donc poser un périmètre à côté du premier plutôt que rouvrir celui d'O0 ; il reste deux gardes de sûreté à écrire, en plus des droits d'Imladris et du contrat d'Orodruin |
 | **Ce qu'un vol atteint** | le groupe, et ce que la forge écrit dans le banc si H-12 ne tient pas. Le reste du banc est dans le même abonnement : une erreur de portée l'atteint | rien du banc, sauf ce qu'on a donné exprès |
 | **Le nombre** | par les droits ou les noms (**H-2**) ; le quota est partagé avec le banc, donc une forge qui déborde prend des cœurs à gondolin | par le quota de l'abonnement (**H-3**), le mur le plus net |
 | **L'argent** | une Policy et un budget à la portée du groupe, à écrire | une Policy et un budget d'abonnement, déjà écrits pour Stratus |
@@ -459,10 +482,33 @@ sert. Quatre candidats, dont deux ont un précédent au dépôt.
 
 | Candidat | Précédent, lu | Ce que cela donne | Qui la coupe |
 |---|---|---|---|
-| **Une Logic App à identité propre** | le démarrage planifié du drill : une identité qui n'a qu'une action (démarrer une VM), sur une seule VM, créée désactivée, activée par l'armement (`infra/orodruin/drill_autostart.tf:72-101`) | une machine sans système ni bibliothèque, qui ne sait faire que ses gestes. L'hôte des bibliothèques d'attaque ne tient jamais, même par un échange de jeton, le droit de démarrer ou de créer une cible. Pour le râtelier, trois actions sur cinq VM ; pour la forge, un déploiement entier, donc bien plus | l'opérateur : l'arrêt d'urgence désactive déjà la Logic App du drill, juste après la révocation (`Makefile:2524-2530`, `kill.py`) |
-| **Orodruin, par une identité fédérée** | Stratus : on ne devient Stratus que depuis le bac à sable d'Orodruin (`stratus_guardrails.tf:320-342`) | un run obtient ses cibles sans rien attendre d'ailleurs. Mais l'hôte qui attaque peut devenir celui qui forge : les deux pouvoirs ne sont séparés que par l'identité. Le dépôt l'a accepté pour Stratus, dans un abonnement où rien d'autre ne vit | l'opérateur, en donnant l'identifiant de l'identité à `kill.py` ; la cible make ne le passe pas aujourd'hui |
+| **Une Logic App à identité propre** | le démarrage planifié du drill : une identité qui n'a qu'une action (démarrer une VM), sur une seule VM, celle d'Orodruin, créée désactivée, activée par l'armement (`infra/orodruin/drill_autostart.tf:72-101`) | une machine sans système ni bibliothèque, qui ne sait faire que ses gestes. Elle garde hors de l'hôte des bibliothèques d'attaque, même par un échange de jeton, trois gestes : remettre à neuf et éteindre une cible (le râtelier), en créer une (la forge). **Pas « démarrer »** : Orodruin tient déjà ce droit sur chaque VM inscrite (`infra/orodruin/main.tf:333-336`). Pour le râtelier, deux actions nouvelles sur cinq VM ; pour la forge, un déploiement entier, donc bien plus | l'opérateur : l'arrêt d'urgence désactive déjà la Logic App du drill, juste après la révocation (`Makefile:2524-2530`, `kill.py`) |
+| **Orodruin, par une identité fédérée** | Stratus : on ne devient Stratus que depuis le bac à sable d'Orodruin (`stratus_guardrails.tf:320-342`) | un run obtient ses cibles sans rien attendre d'ailleurs. Mais l'hôte qui attaque peut devenir celui qui remet à neuf et éteint (le râtelier) ou celui qui crée (la forge) : les pouvoirs ne sont séparés que par l'identité. Le dépôt l'a accepté pour Stratus, dans un abonnement où rien d'autre ne vit | l'opérateur, en donnant l'identifiant de l'identité à `kill.py` ; la cible make ne le passe pas aujourd'hui |
 | **Imladris** | aucun : son identité a Reader et Response sur le banc | à écarter : l'hôte qui défend préparerait ses propres cibles, et la preuve ne serait plus indépendante | sans objet |
 | **Le poste de Jonathan** | EPH1 | ce n'est plus une machine : c'est le cran 0 | sans objet |
+
+**Un fait borne ce tableau (lu).** Orodruin tient déjà, sur chaque VM inscrite,
+`virtualMachines/start/action` et `runCommand/action` : c'est son rôle `injector_vm`, attribué VM par
+VM (`infra/orodruin/main.tf:333-336`, `:386-391`). Le Terraform du drill le rappelle en commentaire :
+« son droit `start` sur une cible est déjà au contrat » (`drill_autostart.tf:26-27`). Aucun des quatre
+candidats ne retire donc « démarrer » à l'hôte des bibliothèques d'attaque. Ce qu'un hôte séparé garde
+hors de lui se ramène à trois gestes : **remettre à neuf** et **éteindre** pour le râtelier, **créer**
+(et détruire) pour la forge.
+
+Ce que cela pèse n'est pas le même aux deux crans :
+
+- **pour le râtelier, la séparation est mince** : deux gestes, sur cinq cibles qu'Orodruin démarre
+  déjà et où il exécute déjà des commandes ;
+- **pour la forge, elle est entière** : créer du calcul est le pouvoir que la décision du 11/11
+  voulait borner.
+
+Le même fait pose une question que la note ne tranche pas : pourquoi une identité de plus pour le
+râtelier, plutôt que deux actions de plus à Orodruin ? Deux choses lues s'y opposent aujourd'hui. Son
+contrat tient pour un manque toute action d'un rôle hors de sa liste fermée : sur une VM, `start`,
+`runCommand` et ses lectures (`eregion_core/orodruin.py:68-71`, `:95-102`). Et `injector_vm` va à
+chaque VM inscrite, gondolin comprise, que la remise à neuf ramènerait à son image si H-5 tient : la
+référence y perdrait son histoire. Les donner aux seules VM du râtelier resterait un changement de
+contrat. La conception du râtelier (CEL1h) part de là.
 
 Ce que la note ne sait pas : ce qui déclenche une Logic App à la demande d'un run (celle du drill n'a
 qu'une horloge) ; si un rôle peut se limiter à remettre à neuf et à éteindre (le rôle d'une seule
@@ -642,7 +688,7 @@ lendemain. Elle ne borne pas les jetables, qui restent allumées (§5, Q-C10).
 | **Un groupe à part pour les jetables** (§5) | Imladris et Orodruin reçoivent des droits sur un second groupe, et le contrat d'Orodruin change ; en échange, plus aucun apply du banc ne peut détruire une jetable | nul | un démontage qui se vérifie : le groupe est vide | aucune |
 | **Une seconde référence** (§4.3) | une VM de plus, exposée comme les autres quand elle est allumée | quelques euros par mois éteinte (**H-7**) ; ~71 €/mois si elle restait allumée | le restore d'un point ancien, pour la première fois | aucune ; gondolin garde son rôle |
 | **Une rétention plus longue** (§4.3) | aucune | quelques euros par mois et par VM (**H-7**) | « restore d'un point de J−k », k jusqu'à la rétention | aucune |
-| **Le râtelier** (§6.2) | une identité de machine qui ne crée rien, dont l'hôte et la coupure sont à décider (Q-C11) ; cinq cibles inscrites en permanence | 5 à 10 € par mois au repos (**H-7**), ≈ 1 € le run | le parallèle, sans toucher aux droits d'Orodruin | « aucun résidu » vaut ce que vaut la remise à neuf (**H-5**) |
+| **Le râtelier** (§6.2) | une identité de machine qui ne crée rien, dont l'hôte et la coupure sont à décider (Q-C11) ; deux gestes nouveaux au banc (remettre à neuf, éteindre), « démarrer » étant déjà à Orodruin ; cinq cibles inscrites en permanence | 5 à 10 € par mois au repos (**H-7**), ≈ 1 € le run | le parallèle, sans toucher aux droits d'Orodruin | « aucun résidu » vaut ce que vaut la remise à neuf (**H-5**) |
 | **La forge** (§6.3) | **une identité qui crée des VM** ; le contrat d'Orodruin change (droits sur un lieu) ; une seconde identité qui vide ; des écritures dans le banc si H-12 ne tient pas | ≈ 1 € le run, rien au repos ; une dérive que la Policy borne, pas le budget (une notification) | des VM vraiment neuves, des noms neufs | aucune, mais le contrat SEC5 perd son « un droit par VM » sur ce lieu |
 | **Le parallèle dans Orodruin** (§7) | le verrou (R-10) et le plafond sont réécrits : deux garanties du contrat ; X1 à tenir en vue | le modèle sert plusieurs incidents à la fois | le catalogue reprouvé en une journée | les temps ne se comparent plus à ceux d'un run seul |
 | **Le jumeau du banc** (§8.2) | aucune : tout reste dans le périmètre du banc | les topologies allumées le temps de la preuve ; avant cela, le Terraform de six formes à écrire | la chaîne de J4 et de J3 prouvée sans client, sur les formes écrites | il ne dit rien d'un vrai parc, ni de la couverture des huit formes |
@@ -669,6 +715,7 @@ Aucune n'a été mesurée. Chacune se mesure au banc, de la main de Jonathan, et
 | H-10 | Une VM recréée sous le même nom reprend, dans le workspace, les lignes de la précédente | §2.2 | détruire et recréer une jetable, lire son battement des 30 derniers jours |
 | H-11 | Une attribution de rôle à la portée d'une VM ne se pose pas avant que la VM existe, et disparaît avec elle : une VM recréée sous le même nom n'hérite d'aucun droit | §2.2, §5, §6.3 | détruire et recréer une jetable inscrite sans relancer `orodruin-lock` ; lire les attributions à sa portée, et ce que dit le plan d'Orodruin |
 | H-12 | Une cible forgée reçoit sa télémétrie et sa sauvegarde sans que la forge écrive hors de son groupe (règle de collecte, coffre et identité de VM posés d'avance par Jonathan dans le groupe) | §6.4, Q-C6 | forger une VM avec un rôle borné au groupe ; son battement arrive, un point se prend, et le journal d'activité ne montre aucune écriture ailleurs |
+| H-13 | Une VM créée avec ses tags les reçoit par le seul droit d'écrire la VM, sans droit de tag à part (`Microsoft.Resources/tags/write`) ; ce droit ne laisse taguer aucune ressource hors du groupe | §6.4, Q-C6 | forger une VM taguée avec le rôle borné au groupe, sans droit de tag ; lire ses tags ; tenter de taguer une ressource d'un autre groupe |
 
 Une mesure n'est pas une hypothèse d'Azure, mais manque tout autant : **combien d'incidents à la fois
 la watch tient sans changer ses temps** (§7.3). Elle se fait au premier run parallèle, pas avant.
@@ -678,9 +725,9 @@ la watch tient sans changer ses temps** (§7.3). Elle se fait au premier run par
 ## 12. Les questions à Jonathan
 
 Une à la fois, dans cet ordre : Q-C1 décide de la portée de presque tout le reste. Deux questions
-ajoutées après la première relecture gardent leur numéro mais se posent plus tôt : Q-C10 avec Q-C2,
-Q-C11 avec Q-C6. Pour chacune, la première option est celle que la note recommande ; aucune n'est
-tranchée ici.
+ajoutées après la première relecture gardent leur numéro mais se posent plus tôt : Q-C10 avec Q-C2 ;
+Q-C11 avec Q-C6 si celle-ci se pose (Q-C1, option 3), sinon juste après Q-C1 (option 2). Pour
+chacune, la première option est celle que la note recommande ; aucune n'est tranchée ici.
 
 ### Q-C1 — « Pas de JIT en V1 » : où passe la limite, et jusqu'à quand ?
 
@@ -692,14 +739,14 @@ jetable sans créer cette identité (§3). « V1 » se lit de deux façons. La 1
 1. **La décision tient, précisée : aucune machine ne forge avant la 1.0 ; la jetable de la main de
    Jonathan est une classe ordinaire.** Partent les lots de la jetable (§5), de la seconde référence et
    du jumeau du banc. Le râtelier, la forge et la construction de BPAR attendent la 1.0, et aucune
-   mesure d'Azure n'est faite pour eux (H-1 à H-5, H-8, H-9, H-12). Le relevé K × T de Q-C5, qui ne lit
-   que des rapports, peut partir quand même.
+   mesure d'Azure n'est faite pour eux (H-1 à H-5, H-8, H-9, H-12, H-13). Le relevé K × T de Q-C5, qui
+   ne lit que des rapports, peut partir quand même.
 2. **La limite passe au cran 1 : le râtelier est permis.** S'ajoutent la mesure H-5 et, si elle tient,
    le râtelier. Une identité de machine apparaît au banc, qui ne crée rien ; son hôte est à décider
    (Q-C11).
 3. **La décision est levée : la forge se conçoit maintenant.** S'ajoutent une conception à part (le
-   contrat d'Orodruin, Q-C6, Q-C11), les mesures H-1 à H-4, H-8, H-9, H-12 (et H-11, si une jetable
-   inscrite ne l'a pas déjà lue). Une identité qui crée des VM apparaît avant la 1.0.
+   contrat d'Orodruin, Q-C6, Q-C11), les mesures H-1 à H-4, H-8, H-9, H-12, H-13 (et H-11, si une
+   jetable inscrite ne l'a pas déjà lue). Une identité qui crée des VM apparaît avant la 1.0.
 
 ### Q-C2 — Une jetable peut-elle être inscrite, donc attaquée ?
 
@@ -777,30 +824,46 @@ sont pas relevés.
 
 **Ce qu'on sait.** Jonathan a dit « un groupe à part ». Pour Stratus, le 06/11, ce choix (le groupe dans
 l'abonnement du banc) a été refusé en relecture et remplacé par un abonnement dédié « où rien d'autre
-ne vit » : sous l'identité d'Orodruin, créer et détruire un groupe dans l'abonnement partagé
-demandait des droits qui atteignaient tout le banc (`stratus-cible.md`, « La décision »). Une forge
-diffère sur deux points (§6.4). Son groupe est posé d'avance par Jonathan, donc ses droits peuvent
-s'y arrêter. Et ses cibles doivent être défendues par Glorfindel et visées par
-Orodruin, ce que Stratus n'a jamais demandé : dans un groupe, deux frontières bougent (les droits
-d'Imladris et le contrat d'Orodruin, sur un second groupe) ; dans un abonnement dédié, quatre (les
-mêmes, plus les gardes d'O0 et de la watch, qui ne connaissent qu'un abonnement).
+ne vit ». La raison écrite du refus a deux moitiés (`stratus-cible.md`, « La décision ») : sous
+l'identité d'Orodruin, créer et détruire un groupe dans l'abonnement partagé demandait des droits qui
+atteignaient tout le banc ; et « un "droit de tag étroit" ne bornait rien ».
+
+Une forge diffère de Stratus sur quatre points (§6.4) :
+
+- **son groupe est posé d'avance par Jonathan**, donc ses droits peuvent s'y arrêter. La première
+  moitié du refus tombe. La seconde est bornée, pas effacée : le groupe porte le tag d'inscription de
+  Jonathan, et une VM forgée reçoit le sien à sa création, dans ce groupe (H-13). La forge inscrit
+  donc elle-même ce qu'elle crée, et rien hors de son groupe ;
+- **ses cibles prennent aujourd'hui leur télémétrie et leur sauvegarde dans le banc** : si la forge
+  les y prend, elle écrit hors de son groupe (H-12) ;
+- **ses garde-fous ne sont pas écrits** : ceux de Stratus le sont à la portée d'un abonnement, aucun
+  à la portée d'un groupe ;
+- **ses cibles doivent être défendues par Glorfindel et visées par Orodruin**, ce que Stratus n'a
+  jamais demandé. Dans un groupe, deux frontières bougent (les droits d'Imladris et le contrat
+  d'Orodruin, sur un second groupe). Dans un abonnement dédié, quatre : les mêmes, plus les périmètres
+  d'O0 et de la watch, qui ne nomment qu'un abonnement. Pour ces deux-là, `stratus-cible.md` a déjà
+  conçu la pièce (un second `Scope`, disjoint, borné à l'abonnement dédié ; une fenêtre d'exercice
+  par abonnement), mais la note ne l'a pas trouvée dans le code (§6.4) : le coût est d'écrire ce qui
+  est conçu, pas de rouvrir la garde d'O0.
 
 Ce qu'on ne sait pas : si une cible forgée peut avoir sa télémétrie et sa sauvegarde sans que la forge
-écrive dans le banc (H-12) ; si des droits bornés à un groupe suffisent à créer une VM (H-8, H-9).
-Aucun garde-fou n'est écrit au dépôt à la portée d'un groupe.
+écrive dans le banc (H-12) ; si des droits bornés à un groupe suffisent à créer une VM (H-8, H-9) et à
+la taguer (H-13).
 
 **Options :**
 
 1. **Un groupe à part, posé d'avance par Jonathan, à une condition : la forge n'écrit rien hors de
-   lui.** C'est le choix refusé pour Stratus. La note le garde en premier parce que la raison du refus
-   (créer son groupe) n'y est plus, et que les gardes d'O0 et de la watch ne bougent pas. La condition
-   se mesure avant tout lot (H-8, H-9, H-12). Si la mesure montre que la forge doit écrire dans le
-   banc, cette option tombe et la réponse devient la seconde. Le nombre se tient par les droits (H-2) ;
-   la Policy et le budget d'un groupe sont à écrire.
+   lui.** C'est le choix refusé pour Stratus. La note le garde en premier parce que la première moitié
+   de la raison du refus (créer son groupe) n'y est plus, que la seconde (le tag) s'arrête au groupe,
+   et que les périmètres d'O0 et de la watch ne bougent pas. La condition se mesure avant tout lot
+   (H-8, H-9, H-12, H-13). Si la mesure montre que la forge doit écrire dans le banc, cette option
+   tombe et la réponse devient la seconde. Le nombre se tient par les droits (H-2) ; la Policy et le
+   budget d'un groupe sont à écrire.
 2. **Un abonnement dédié, comme Stratus.** Le quota fait le mur, les garde-fous de Stratus se
-   reprennent, un vol n'atteint rien du banc. O0 et la watch apprennent un second abonnement, Imladris
-   et Orodruin y reçoivent des droits d'écriture. Et c'est soit l'abonnement de Stratus, qui cesse
-   d'être celui où rien d'autre ne vit, soit un troisième.
+   reprennent, un vol n'atteint rien du banc. O0 et la watch apprennent un second abonnement (la pièce
+   est conçue dans `stratus-cible.md`, pas écrite), Imladris et Orodruin y reçoivent des droits
+   d'écriture. Et c'est soit l'abonnement de Stratus, qui cesse d'être celui où rien d'autre ne vit,
+   soit un troisième.
 
 ### Q-C7 — Le premier jumeau : celui du banc ?
 
@@ -879,12 +942,33 @@ Ce qu'on ne sait pas : si un banc daté a besoin de ses nuits pour autre chose q
 
 ### Q-C11 — Si une machine apparaît : sur quel hôte vit son identité, et qui la coupe ?
 
-*Ne se pose que si Q-C1 choisit l'option 2 ou 3. À poser avec Q-C6.*
+*Ne se pose que si Q-C1 choisit l'option 2 ou 3. À poser avec Q-C6 si celle-ci se pose (Q-C1,
+option 3) ; sinon juste après Q-C1.*
 
 **Ce qu'on sait.** Le dépôt a deux précédents (§6.5). Stratus : une identité distincte, obtenue depuis
 le bac à sable d'Orodruin ; l'arrêt d'urgence ne la coupe que si l'opérateur donne son identifiant.
-Le drill : une Logic App à identité propre, une action sur une VM, que l'arrêt d'urgence désactive
-déjà.
+Le drill : une Logic App à identité propre, une action sur une VM (celle d'Orodruin), que l'arrêt
+d'urgence désactive déjà.
+
+Orodruin tient déjà, sur chaque VM inscrite, le droit de la démarrer et d'y lancer Run Command
+(`infra/orodruin/main.tf:333-336`, `:386-391`). Aucune réponse ne lui retire donc « démarrer ». Ce
+qu'une machine hors d'Orodruin garde loin de l'hôte des bibliothèques d'attaque se ramène à trois
+gestes : **remettre à neuf** et **éteindre** pour le râtelier, **créer** pour la forge.
+
+La note garde l'option 1 en premier, pour deux raisons qui ne doivent rien à « démarrer » :
+
+- **la coupure** : l'arrêt d'urgence désactive déjà la Logic App du drill dans son geste, et la cible
+  make lui en passe l'identifiant (`--drill-autostart`, `Makefile:2528-2530`, `kill.py:555`, `:594`).
+  Pour l'identité fédérée de Stratus, il sait révoquer (`--stratus-oid`, `kill.py:557`, `:592`), mais
+  la cible make ne passe pas l'identifiant : l'opérateur le donne. Couper une machine nouvelle reste
+  à câbler dans les deux cas ; le patron de la Logic App est celui qui tient déjà d'un bout à l'autre ;
+- **la forge** : créer du calcul est le pouvoir que la décision du 11/11 voulait borner. Hors
+  d'Orodruin, l'hôte qui attaque ne l'a jamais à sa portée.
+
+**Cette recommandation pèse moins pour le râtelier seul.** La séparation n'y porte plus que sur deux
+gestes, sur cinq cibles qu'Orodruin démarre déjà et où il exécute déjà des commandes. Si
+Q-C1 s'arrête au cran 1, l'écart entre les options 1 et 2 est mince, et les deux inconnues de
+l'option 1 pèsent autant que lui : l'option 3 se défend alors aussi bien.
 
 Ce qu'on ne sait pas : ce qui déclencherait une Logic App à la demande d'un run ; si ses droits peuvent
 se limiter aux gestes du râtelier.
@@ -893,12 +977,14 @@ se limiter aux gestes du râtelier.
 
 1. **Hors d'Orodruin : une Logic App à identité propre, que l'arrêt d'urgence coupe dans le même
    geste.** L'hôte qui exécute les bibliothèques d'attaque ne peut jamais, même par un échange de
-   jeton, démarrer ni créer une cible. Un déclencheur est à concevoir, des droits à mesurer ; pour une
-   forge, c'est un déploiement entier qu'on lui confie.
+   jeton, remettre à neuf, éteindre ni créer une cible. Il garde le droit de démarrer une VM
+   inscrite, qu'il a déjà. Un déclencheur est à concevoir, des droits à mesurer ; pour une forge,
+   c'est un déploiement entier qu'on lui confie.
 2. **Sur Orodruin, par une identité fédérée et un bac à sable (le patron de Stratus).** Les pièces
    existent et ont été relues ; un run obtient ses cibles lui-même. L'hôte qui attaque peut devenir
-   celui qui forge : la séparation ne tient qu'à l'identité. L'arrêt d'urgence doit apprendre à la
-   couper sans identifiant donné à la main.
+   celui qui remet à neuf et éteint (le râtelier : deux gestes de plus, sur des VM qu'il démarre et
+   commande déjà) ou celui qui crée (la forge) : la séparation ne tient qu'à l'identité. L'arrêt
+   d'urgence doit apprendre à la couper sans identifiant donné à la main.
 3. **Ne pas choisir ici : la conception du râtelier ou de la forge compare les deux, mesures en
    main.** Rien n'est fixé ; cette conception porte la décision, relue comme un changement de contrat.
 
@@ -918,8 +1004,8 @@ réponse dont il dépend.
 | **CEL1e** — poser le cas du point ancien | ce que le banc doit offrir pour le jouer (le témoin, la fenêtre) ; ce que Glorfindel fait du point reste un lot de produit | CEL1d | Tests, Glorfindel | le run |
 | **CEL1f** — le relevé K × T | les durées lues dans les rapports des runs, face à une journée de banc | Q-C5 | Orchestre | non |
 | **CEL1g** — les mesures du râtelier | H-5, H-10 ; H-11, si CEL1a ne l'a pas lue | Q-C1 (cran 1) | Infra | les mesures |
-| **CEL1h** — le râtelier | cinq cibles forgées d'avance, l'identité qui démarre, remet à neuf, éteint ; son hôte, et l'arrêt d'urgence qui la coupe | CEL1g, Q-C11 | Infra, Orodruin | les applies |
-| **CEL1i** — la forge (conception) | une note à part : le lieu, l'hôte, les bornes, le contrat d'Orodruin ; H-1 à H-4, H-8, H-9, H-12 | Q-C1 (cran 2), Q-C6, Q-C11 | Infra, Orodruin | les mesures |
+| **CEL1h** — le râtelier | cinq cibles forgées d'avance, l'identité qui remet à neuf et éteint, en partant de ce qu'Orodruin tient déjà sur une VM inscrite (démarrer, Run Command : §6.2, §6.5) ; son hôte, et l'arrêt d'urgence qui la coupe | CEL1g, Q-C11 | Infra, Orodruin | les applies |
+| **CEL1i** — la forge (conception) | une note à part : le lieu, l'hôte, les bornes, le contrat d'Orodruin ; H-1 à H-4, H-8, H-9, H-12, H-13 | Q-C1 (cran 2), Q-C6, Q-C11 | Infra, Orodruin | les mesures |
 | **CEL1j** — la nuit des jetables | H-6 lue sur les points de gondolin ; puis, selon Q-C10, l'extinction planifiée des jetables ou l'exception écrite | Q-C10 | Infra | la lecture des points, l'apply |
 | **BPAR-a** — le parallèle dans Orodruin (conception) | le verrou par cible, le plafond partagé, l'arrêt d'urgence à plusieurs fils ; ce qu'il laisse à X1 | Q-C5 (par CEL1f, sauf si Q-C5 choisit de concevoir tout de suite) ; CEL1h ou CEL1i | Orodruin, Gothmog | non |
 | **BPAR-b** — rapports et cartes par run | le nombre de fils dans le rapport ; la carte d'une cible détruite ; Dagorlad à plusieurs runs | BPAR-a | Console | non |
