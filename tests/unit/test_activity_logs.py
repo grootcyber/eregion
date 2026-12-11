@@ -1196,3 +1196,8 @@ def test_a_card_written_before_who_is_read_everywhere(tmp_path, monkeypatch, who
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
     shown = {c["id"]: c for c in console().get("/api/state").json()["escalations"]}
     assert "who" not in shown[old] and shown[new]["who"] == cards[new]["who"]
+    # The route TO JUDGE reads (JUG8): the card's `who`, None on a card of before — the field asked of it.
+    routed = {c["id"]: c for c in console().get("/api/to-judge").json()["cards"]}
+    assert set(routed) == {old, new}
+    assert "who" in routed[old] and routed[old]["who"] is None
+    assert routed[new]["who"] == cards[new]["who"] and tuple(routed[new]["who"]) == WHO_KEYS
