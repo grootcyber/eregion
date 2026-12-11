@@ -1349,8 +1349,10 @@ lève `StoreUnreadable`, le fichier attend un humain (le geste : `docs/fichiers-
 plafond »). Les gardes, elles, échouent fermées (SEC-M r2) : elles lisent en strict
 (`pending(strict=True)` lève `StoreUnreadable`). La porte d'une levée se lit alors « unreadable », jamais
 « not read » ; le témoin du disjoncteur reste tenu, jamais remis à neuf ; le premier démarrage du registre
-des cartes de la watch n'adopte rien et n'écrit pas le registre. Les plafonds des autres lecteurs :
-`docs/fichiers-cles.md`, « Les lecteurs bornés ».
+des cartes de la watch n'adopte rien et n'écrit pas le registre avant d'avoir adopté (à sa prochaine carte,
+le magasin relu). Depuis SEC-M r3, la posture lit aussi en strict : un magasin refusé ne fait jamais noter
+`acknowledged` un écart dont la carte attend (rien d'écrit, redemandé au passage suivant). Les plafonds des
+autres lecteurs, et les autres lecteurs stricts : `docs/fichiers-cles.md`, « Les lecteurs bornés ».
 
 **Le titre d'une carte de détection cloud, déclaré par sa règle (RTT1a, #1174, 25/11)** (`glorfindel/rule_title.py`). Une carte `identity_change` ou `control_plane_change` s'intitulait par son type seul : « Entra ID identity change » pour une simple connexion, « Control-plane change » pour une commande Run Command ou l'export d'un disque. La règle dit maintenant ce qu'elle détecte, en anglais, dans un champ `title:` ; les onze règles livrées des deux familles en portent un :
 
