@@ -15,7 +15,6 @@ model, the signal or a gate. No call: the readings are given.
 """
 from __future__ import annotations
 
-import os
 from datetime import datetime, timedelta
 
 from glorfindel.dossier import (
@@ -24,6 +23,7 @@ from glorfindel.dossier import (
 from glorfindel.enquiry import catalog
 from glorfindel.enquiry.guest import GUEST_READS
 from glorfindel.enquiry.platform import PLATFORM_READS
+from glorfindel.own_identity import configured_ids
 
 # DOS5: the dossier's reads of Log Analytics (glorfindel/enquiry/guest.py) beside those of ARM — one window,
 # one latency, one settling for both.
@@ -37,7 +37,6 @@ _SOURCE = {"activity_window": "the activity log (ARM)", "backup_jobs": "the vaul
            "instance_view": "the VM's model and instance view (ARM)",
            "host_metrics": "Azure Monitor, the host's metrics (ARM)",
            "resource_health": "Resource Health (ARM)"}
-_OWN_ENV = ("AZURE_CLIENT_ID", "GLORFINDEL_OWN_CALLERS")
 _EXTENSION_OPS = ("microsoft.compute/virtualmachines/extensions/write",
                   "microsoft.compute/virtualmachines/extensions/delete")
 _BOOT_OPS = tuple(f"microsoft.compute/virtualmachines/{op}/action"
@@ -73,13 +72,11 @@ def next_mark(t: datetime, now: datetime) -> datetime | None:
 
 def own_ids(reading=None) -> tuple[frozenset[str], str]:
     """Who Glorfindel is on Azure, as the door reads it (LEV2): AZURE_CLIENT_ID, GLORFINDEL_OWN_CALLERS, read
-    here, and its token's ids, which the provider's reading of the activity log gives (DOS10, `Reading.own` —
+    by `own_identity` (WHO1: the card's `who` reads them there), and its token's ids, which the provider's reading of the activity log gives (DOS10, `Reading.own` —
     on Imladris a managed identity, no AZURE_CLIENT_ID). With why its token could not be read ("" when it was,
     or when the provider says nothing): the configured ids then alone, never erased."""
     why = str(getattr(reading, "own_why", "") or "")
-    out: set[str] = set()
-    for name in _OWN_ENV:
-        out |= {p.strip().lower() for p in (os.environ.get(name) or "").split(",") if p.strip()}
+    out: set[str] = set(configured_ids())          # WHO1: the configured ids, read in a neutral module
     out |= {str(i).strip().lower() for i in getattr(reading, "own", None) or () if str(i).strip()}
     return frozenset(out), why
 

@@ -78,9 +78,9 @@ def known(ids, glorfindel_mark: bool) -> str:
     """KNOWN_GLORFINDEL, KNOWN_OPERATOR or "" for a caller named by `ids` (its `Caller`, object id,
     application), compared in lower case; `glorfindel_mark`: AL1's mark on the row (`GlorfindelIdentity`)."""
     from eregion_core.never_target import NeverTarget, service_principals
-    from glorfindel.dossier_platform import own_ids
+    from glorfindel.own_identity import configured_ids
     seen = {str(i).strip().lower() for i in ids if str(i or "").strip()}
-    if glorfindel_mark or seen & (own_ids()[0] | service_principals()):
+    if glorfindel_mark or seen & (configured_ids() | service_principals()):
         return KNOWN_GLORFINDEL
     if seen & NeverTarget.from_env().operators:
         return KNOWN_OPERATOR
