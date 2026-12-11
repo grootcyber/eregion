@@ -54,6 +54,8 @@ def test_bl1_is_declared_a_public_technique_and_a_fault_on_the_bench():
     (("ref: T1136.001", "ref: T1486"), "destructive"),                     # and home-grown
     (("ref: T1136.001", "ref: T1530"), "not ready"),   # planned — not ready (implemented or proven), STM1
     (("ref: T1136.001", "ref: T9999"), "not in the catalog"),
+    # V31: ready and on a public library, but the synthesis never plays it — refused here, not skipped
+    (("ref: T1136.001", "ref: T1651"), "runs only through `make orodruin-stratus`"),
     (("ref: vm-shutdown", "ref: vm-wipe"), "no experiment file"),
     (("[vm-celebrimbor-gondolin]", "[vm-celebrimbor-bree]"), "not the campaign's"),
     (("expect: contain", "expect: nothing"), "expect must be contain"),

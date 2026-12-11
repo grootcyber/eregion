@@ -5,12 +5,15 @@ se bâtit d'un abonnement GUID et d'un nom de groupe valide, la cible est dans l
 sous-processus agit, ni le synthétiseur ni le drill ne prennent une technique Stratus.
 
 Forme chargée par scripts/mutation_check.py : MUTANTS (id, description, fichier, old, new) et
-TESTS (ses ids → le test qui l'attrape) ; chemins en chaînes. Plage M2292–M2299.
+TESTS (ses ids → le test qui l'attrape) ; chemins en chaînes. Plage M2292–M2299, plus M6217–M6219
+(la relecture : le planificateur lit le prédicat de la synthèse, le fichier filtré est supprimé après
+la lecture de docker, le chemin d'annuaire du fichier filtré).
 """
 STRATUS_HOST = "annatar/executors/stratus_host.py"
 STRATUS_ENGINE = "annatar/engines/stratus.py"
 ENGINE_RUN = "annatar/runner/engine.py"
-SYNTHESIZER = "annatar/campaign/synthesizer.py"
+CATALOG = "annatar/campaign/catalog.py"
+PLANNER = "annatar/campaign/planner.py"
 INSCRIPTION = "eregion_core/inscription.py"
 DRILL = "eregion_core/drill.py"
 MAKEFILE = "Makefile"
@@ -46,9 +49,9 @@ MUTANTS = [
      "    if False:"),
     ("M2297", "the campaign synthesizer takes the stratus engine for a script one — a Stratus "
      "entry, now implemented, is no longer refused by its engine (V31)",
-     SYNTHESIZER,
-     '    if engine != "local-script":',
-     '    if engine not in ("local-script", "stratus"):'),
+     CATALOG,
+     'SYNTHESIZABLE_ENGINES = ("local-script", "atomic")',
+     'SYNTHESIZABLE_ENGINES = ("local-script", "atomic", "stratus")'),   # re-anchored (V31, review)
     ("M2298", "the scheduled drill takes a Stratus technique as a wire — it would run without the "
      "sandbox detonator, refused only at the wire (V31, STG1 review)",
      DRILL,
@@ -59,6 +62,23 @@ MUTANTS = [
      MAKEFILE,
      '{ grep -E "^($(ORO_DETONATOR_NAMES))=" orodruin.env',
      '{ grep -E "=" orodruin.env'),
+    ("M6217", "the campaign planner takes every ready entry again, not the synthesis's predicate — "
+     "the Stratus entries head the kill-chain order and push T1041 and T1486 out of a plan of ten "
+     "(V31, review)",
+     PLANNER,
+     "    impl = synthesizable_techniques(catalog)\n",
+     "    from annatar.campaign.catalog import ready_techniques\n"
+     "    impl = ready_techniques(catalog)\n"),
+    ("M6218", "the detonator's filtered file is never removed — on the directory path it keeps the "
+     "dedicated tenant's client secret on the host after the run (V31, review)",
+     MAKEFILE,
+     "drc=$$?; rm -f $(ORO_DETONATOR_ENV); test $$drc",
+     "drc=$$?; test $$drc"),
+    ("M6219", "the directory detonator gets all of orodruin.env again instead of its filtered file "
+     "— the model key enters the sandbox container on the directory path (V31, review)",
+     MAKEFILE,
+     "$(ORO_EXEC_HOME) --env-file $(ORO_DETONATOR_ENV) --network $(ORO_SANDBOX_NET)",
+     "$(ORO_EXEC_HOME) --env-file orodruin.env --network $(ORO_SANDBOX_NET)"),
 ]
 
 TESTS = {
@@ -70,4 +90,7 @@ TESTS = {
     "M2297": f"{_TH}::test_the_synthesizer_refuses_a_stratus_entry_even_implemented",
     "M2298": f"{_TH}::test_the_drill_refuses_a_stratus_technique",
     "M2299": f"{_TMK}::test_detonator_envfile_never_carries_the_model_key",
+    "M6217": f"{_TH}::test_a_plan_of_ten_keeps_its_place_for_the_scripts_and_atomics",
+    "M6218": f"{_TMK}::test_the_filtered_file_is_removed_once_docker_has_read_it",
+    "M6219": f"{_TMK}::test_detonators_never_get_the_whole_orodruin_env",
 }

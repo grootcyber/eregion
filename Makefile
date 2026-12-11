@@ -1940,8 +1940,13 @@ ORO_IPC_MOUNT = /run/stratus-ipc
 # le client id de Stratus ; annuaire : le tenant dédié et son application native, plus les identités
 # que la garde compare (tenant réel, client ids hérités) ; les deux : l'emplacement des fichiers mis en
 # place et les réglages du détonateur. Un grep qui ne trouve rien (rc 1) laisse un fichier vide ;
-# orodruin.env illisible (rc 2) arrête le run. Le code ne transmet au sous-processus qu'une liste
-# fermée de ces noms (annatar/executors/stratus_host.py::INHERITED_ENV, plus son identité).
+# orodruin.env illisible (rc 2) arrête le run. Le filtre ne garde qu'une ligne « NOM=valeur » qui
+# commence au premier caractère : une ligne indentée ou un nom sans « = », que docker accepterait,
+# est écartée, et le run échoue alors fermé, faute du réglage. Le fichier est supprimé dès que docker
+# l'a lu (ORO_DETONATOR_ENV_DROP : le détonateur part en -d, docker run l'a lu à son retour), en
+# succès comme en échec ; seul un run coupé net entre les deux le laisse, en 600, jusqu'au suivant
+# qui le réécrit. Le code ne transmet au sous-processus qu'une liste fermée de ces noms
+# (annatar/executors/stratus_host.py::INHERITED_ENV, plus son identité).
 ORO_DETONATOR_DIR_HOST = $$HOME/.eregion-detonator
 ORO_DETONATOR_ENV = $(ORO_DETONATOR_DIR_HOST)/detonator.env
 ORO_DETONATOR_LAYOUT = EREGION_STRATUS_BINARY|EREGION_STRATUS_HOME|EREGION_STRATUS_PLUGIN_CACHE|EREGION_STRATUS_TERRAFORMRC|EREGION_STRATUS_TARGET|EREGION_STRATUS_DETONATOR_IDLE_S
@@ -1949,6 +1954,7 @@ ORO_DETONATOR_NAMES = ARM_TENANT_ID|EREGION_TENANT_ID|AZURE_TENANT_ID|EREGION_ST
 ORO_DETONATOR_DIR_NAMES = ARM_TENANT_ID|EREGION_TENANT_ID|AZURE_TENANT_ID|ARM_CLIENT_ID|AZURE_CLIENT_ID|EREGION_STRATUS_CLIENT_ID|EREGION_STRATUS_DIR_TENANT|EREGION_STRATUS_DIR_CLIENT_ID|EREGION_STRATUS_DIR_CLIENT_SECRET|$(ORO_DETONATOR_LAYOUT)
 ORO_DETONATOR_ENVFILE = (umask 077 && mkdir -p $(ORO_DETONATOR_DIR_HOST) && chmod 700 $(ORO_DETONATOR_DIR_HOST) && { grep -E "^($(ORO_DETONATOR_NAMES))=" orodruin.env || test $$? -eq 1; } > $(ORO_DETONATOR_ENV)) &&
 ORO_DETONATOR_ENVFILE_DIR = (umask 077 && mkdir -p $(ORO_DETONATOR_DIR_HOST) && chmod 700 $(ORO_DETONATOR_DIR_HOST) && { grep -E "^($(ORO_DETONATOR_DIR_NAMES))=" orodruin.env || test $$? -eq 1; } > $(ORO_DETONATOR_ENV)) &&
+ORO_DETONATOR_ENV_DROP = drc=$$?; rm -f $(ORO_DETONATOR_ENV); test $$drc -eq 0 || exit $$drc;
 # Le DÉTONATEUR : le sous-processus Stratus DANS le bac à sable (IMDS bloqué, identité fédérée par
 # l'assertion montée), le HOME exécutable pour Terraform ; aucun montage du contrat ni du journal.
 ORO_RUN_DETONATOR = $(ORO_DETONATOR_ENVFILE) $(ORO_DIRS) docker run --rm $(ORO_HARDEN) -d --name eregion-stratus-detonator $(ORO_EXEC_HOME) --network $(ORO_SANDBOX_NET) --env-file $(ORO_DETONATOR_ENV) -e EREGION_STRATUS_ASSERTION_FILE=$(ORO_STRATUS_MOUNT) -v $(ORO_STRATUS_ASSERTION):$(ORO_STRATUS_MOUNT):ro -v $(ORO_IPC_HOST):$(ORO_IPC_MOUNT) $(ORO_IMAGE)
@@ -2789,7 +2795,7 @@ orodruin-stratus: orodruin-known
 	@case "$(SCENARIO)" in ''|*[!A-Za-z0-9._-]*) echo "SCENARIO invalide : « $(SCENARIO) » (un nom de scénario)"; exit 1;; esac
 	@case "$(DRY_RUN)" in ''|1) ;; *) echo "DRY_RUN invalide : « $(DRY_RUN) » (DRY_RUN=1, ou rien)"; exit 1;; esac
 	@$(PYTHON) scripts/orodruin_run.py --guard-only
-	ssh $(SSH_OPTS) -o ServerAliveInterval=60 $(ORO_USER)@$(ORO_IP) '$(ORO_STRATUS_FETCH) && rm -rf $(ORO_IPC_HOST) && mkdir -p $(ORO_IPC_HOST) && $(ORO_RUN_DETONATOR) python -m annatar.executors.stratus_detonator $(ORO_IPC_MOUNT) $(SCENARIO) && { $(ORO_RUN_ENGINE) annatar run $(SCENARIO)$(if $(filter 1,$(DRY_RUN)), --dry-run) --yes$(ORO_WITHOUT); rc=$$?; docker rm -f eregion-stratus-detonator >/dev/null 2>&1; exit $$rc; }'
+	ssh $(SSH_OPTS) -o ServerAliveInterval=60 $(ORO_USER)@$(ORO_IP) '$(ORO_STRATUS_FETCH) && rm -rf $(ORO_IPC_HOST) && mkdir -p $(ORO_IPC_HOST) && $(ORO_RUN_DETONATOR) python -m annatar.executors.stratus_detonator $(ORO_IPC_MOUNT) $(SCENARIO); $(ORO_DETONATOR_ENV_DROP) { $(ORO_RUN_ENGINE) annatar run $(SCENARIO)$(if $(filter 1,$(DRY_RUN)), --dry-run) --yes$(ORO_WITHOUT); rc=$$?; docker rm -f eregion-stratus-detonator >/dev/null 2>&1; exit $$rc; }'
 
 # TEN2 (#857) : un run d'ANNUAIRE — comme orodruin-stratus, mais SANS tirer ni monter l'assertion de
 # la MI ; le CERTIFICAT de l'application native monté en lecture seule dans le SEUL détonateur. Le
@@ -2801,7 +2807,7 @@ orodruin-stratus-dir: orodruin-known
 	@case "$(SCENARIO)" in ''|*[!A-Za-z0-9._-]*) echo "invalid SCENARIO: $(SCENARIO) (a scenario name)"; exit 1;; esac
 	@case "$(DRY_RUN)" in ''|1) ;; *) echo "invalid DRY_RUN: $(DRY_RUN) (DRY_RUN=1, or nothing)"; exit 1;; esac
 	@$(PYTHON) scripts/orodruin_run.py --guard-only
-	ssh $(SSH_OPTS) -o ServerAliveInterval=60 $(ORO_USER)@$(ORO_IP) 'test -s "$(ORO_STRATUS_DIR_CERT)" || { echo "the dedicated tenant certificate is missing or empty: $(ORO_STRATUS_DIR_CERT) (make orodruin-dir-cert copies it from this workstation; G-T3, never in the repo)" >&2; exit 1; }; rm -rf $(ORO_IPC_HOST) && mkdir -p $(ORO_IPC_HOST) && $(ORO_RUN_DETONATOR_DIR) python -m annatar.executors.stratus_detonator $(ORO_IPC_MOUNT) $(SCENARIO) && { $(ORO_RUN_ENGINE_DIR) annatar run $(SCENARIO)$(if $(filter 1,$(DRY_RUN)), --dry-run) --yes$(ORO_WITHOUT); rc=$$?; docker rm -f eregion-stratus-detonator >/dev/null 2>&1 || true; exit $$rc; }'
+	ssh $(SSH_OPTS) -o ServerAliveInterval=60 $(ORO_USER)@$(ORO_IP) 'test -s "$(ORO_STRATUS_DIR_CERT)" || { echo "the dedicated tenant certificate is missing or empty: $(ORO_STRATUS_DIR_CERT) (make orodruin-dir-cert copies it from this workstation; G-T3, never in the repo)" >&2; exit 1; }; rm -rf $(ORO_IPC_HOST) && mkdir -p $(ORO_IPC_HOST) && $(ORO_RUN_DETONATOR_DIR) python -m annatar.executors.stratus_detonator $(ORO_IPC_MOUNT) $(SCENARIO); $(ORO_DETONATOR_ENV_DROP) { $(ORO_RUN_ENGINE_DIR) annatar run $(SCENARIO)$(if $(filter 1,$(DRY_RUN)), --dry-run) --yes$(ORO_WITHOUT); rc=$$?; docker rm -f eregion-stratus-detonator >/dev/null 2>&1 || true; exit $$rc; }'
 
 # TEN2c (#857) : le PKCS#12 du run d'annuaire, du poste vers Orodruin (ORO_STRATUS_DIR_CERT), par le SSH
 # ÉPINGLÉ (orodruin-known, SSH_OPTS : jamais un scp à la main, qui sauterait la clé d'hôte). La source :

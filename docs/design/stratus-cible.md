@@ -88,7 +88,11 @@ L'exécuteur du plan de contrôle, durci :
   (`~/.eregion-detonator/detonator.env`, répertoire en 700, fichier en 600, hors de `~/runs` que
   les autres conteneurs montent en écriture) : le tenant, l'abonnement et le client id de Stratus,
   ou l'application du tenant dédié, plus l'emplacement des fichiers mis en place. Jamais la clé du
-  modèle, les canaux, la clé de la watch ni l'abonnement du banc.
+  modèle, les canaux, la clé de la watch ni l'abonnement du banc. Le fichier est supprimé dès que
+  `docker run` l'a lu (le détonateur part en `-d`), en succès comme en échec : sur le chemin
+  d'annuaire, il porte le secret de l'application du tenant dédié, s'il est posé. Le filtre ne garde
+  qu'une ligne `NOM=valeur` écrite dès la première colonne : une ligne indentée, ou un nom sans `=`,
+  que docker accepterait, est écartée, et le run échoue alors fermé, faute du réglage, sans le dire.
 - **Ce que ça ne fait pas.** Un nom non transmis n'est pas un nom illisible : le moteur, sur le
   bridge, garde tout `orodruin.env`, et un processus du même utilisateur dans un même conteneur
   pourrait lire l'environnement d'un autre (`/proc/<pid>/environ`). La séparation tient parce que

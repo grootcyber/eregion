@@ -9,6 +9,8 @@ import stat
 import subprocess
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[2]
 MAKEFILE = (ROOT / "Makefile").read_text(encoding="utf-8")
 
@@ -163,3 +165,35 @@ def test_detonators_never_get_the_whole_orodruin_env():
     assert _make_var("ORO_RUN_DETONATOR_DIR").startswith("$(ORO_DETONATOR_ENVFILE_DIR) ")
     # the derived file lives outside ~/runs, which the other containers mount read-write
     assert "/runs" not in _expand(_make_var("ORO_DETONATOR_ENV"))
+
+
+# The filtered file is removed as soon as docker has read it (V31 review): the detonator starts with
+# -d, so `docker run` has read --env-file when it returns. On success as on failure — on the
+# directory path it may hold the dedicated tenant's client secret.
+
+@pytest.mark.parametrize("var", ["ORO_DETONATOR_ENVFILE", "ORO_DETONATOR_ENVFILE_DIR"])
+@pytest.mark.parametrize("detonator_rc", [0, 1])
+def test_the_filtered_file_is_removed_once_docker_has_read_it(tmp_path, var, detonator_rc):
+    (tmp_path / "orodruin.env").write_text(
+        "EREGION_STRATUS_DIR_CLIENT_SECRET=value-of-the-secret\nEREGION_TENANT_ID=t\n", encoding="utf-8")
+    out = tmp_path / ".eregion-detonator" / "detonator.env"
+    # `docker run --env-file … -d` stands here as a command that reads the file, then returns its rc
+    docker = f'cat "{out}" > "{tmp_path}/read" && exit {detonator_rc}'
+    script = (f"{_expand(_make_var(var))} sh -c '{docker}'; "
+              f"{_expand(_make_var('ORO_DETONATOR_ENV_DROP'))} echo engine")
+    proc = subprocess.run(["sh", "-c", script], cwd=tmp_path, env=_shell_env(tmp_path),
+                          capture_output=True, text=True)
+    assert "EREGION_TENANT_ID=t" in (tmp_path / "read").read_text(encoding="utf-8")   # docker read it
+    assert not out.exists(), "the filtered file outlives the detonator's start"
+    if detonator_rc:
+        assert proc.returncode == detonator_rc and "engine" not in proc.stdout   # the run stops
+    else:
+        assert proc.returncode == 0 and "engine" in proc.stdout
+
+
+@pytest.mark.parametrize("target, detonator", [("orodruin-stratus", "ORO_RUN_DETONATOR"),
+                                               ("orodruin-stratus-dir", "ORO_RUN_DETONATOR_DIR")])
+def test_both_stratus_recipes_drop_the_file_right_after_the_detonator(target, detonator):
+    recipe = "\n".join(_recipe(target))
+    assert (f"$({detonator}) python -m annatar.executors.stratus_detonator $(ORO_IPC_MOUNT) "
+            "$(SCENARIO); $(ORO_DETONATOR_ENV_DROP) {") in recipe

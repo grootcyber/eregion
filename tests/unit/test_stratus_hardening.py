@@ -235,7 +235,53 @@ def test_the_synthesizer_refuses_a_stratus_entry_even_implemented(tmp_path, ttp)
                      allow_destructive=True)
     assert not res.ok
     assert "engine 'stratus' is not synthesizable" in res.reason
+    assert "runs only through `make orodruin-stratus`" in res.reason
     assert not list(tmp_path.iterdir())   # nothing written
+
+
+def test_a_plan_of_ten_keeps_its_place_for_the_scripts_and_atomics():
+    """Review of V31: the Stratus entries, now ready, took the head of the kill-chain order and
+    pushed T1041 and T1486 out of a plan of ten. The planner reads the synthesis's predicate."""
+    from annatar.campaign.planner import plan_campaign
+    catalog = load_catalog()
+    planned = [t.ttp for t in plan_campaign(max_scenarios=10).techniques]
+    assert "T1486" in planned and "T1041" in planned
+    assert not [t for t in planned if catalog[t].get("engine") == "stratus"]
+
+
+def test_the_model_that_picks_the_plan_never_sees_a_stratus_entry(monkeypatch):
+    """``_llm_pick`` gets the menu the planner built: no Stratus entry in it — and a Stratus id it
+    would answer anyway is dropped (only the menu's ids survive)."""
+    from annatar.campaign import planner
+    seen: list[str] = []
+
+    def pick(objective, impl, model):
+        seen.extend(e["ttp"] for e in impl)
+        return ["T1651", "T1486"]
+
+    monkeypatch.setattr(planner, "_llm_pick", pick)
+    plan = planner.plan_campaign(max_scenarios=10, use_llm=True)
+    assert seen and not set(seen) & set(STRATUS_ENTRIES)
+    assert [t.ttp for t in plan.techniques] == ["T1486"]
+
+
+def test_the_planner_and_the_synthesizer_read_one_predicate(tmp_path):
+    """Every catalog entry the planner leaves out, the synthesizer refuses with the same reason:
+    the two cannot diverge (V31)."""
+    from annatar.campaign.catalog import synthesis_refusal, synthesizable_techniques
+    catalog = load_catalog()
+    kept = {e["ttp"] for e in synthesizable_techniques(catalog)}
+    target = (f"/subscriptions/{DEDICATED_SUB}/resourceGroups/rg-celebrimbor/providers/"
+              "Microsoft.Compute/virtualMachines/vm")
+    for ttp, entry in catalog.items():
+        why = synthesis_refusal(entry)
+        assert (why is None) == (ttp in kept), ttp
+        if why:
+            res = synthesize(entry=entry, target_resource_id=target,
+                             scope=Scope(subscription_id=DEDICATED_SUB), out_dir=tmp_path,
+                             allow_destructive=True)
+            assert not res.ok and res.reason == why, (ttp, res.reason)
+    assert not kept & set(STRATUS_ENTRIES)
 
 
 def test_the_drill_refuses_a_stratus_technique():
