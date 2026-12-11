@@ -222,13 +222,14 @@ seul et la parole d'Orodruin (`runs/glorfindel/orodruin/`) tiennent sous le plaf
 tirage écrit — pour les rapports de run seul, ceux qui portent leur marqueur, jamais les fichiers
 de la watch à côté. Au-delà, aucun fichier nouveau n'est tiré (une campagne attend alors, comme
 pour un run manquant) ; un fichier déjà là se met encore à jour ; c'est dit une fois tant que ça
-dure. Et ce que le canal ne liste plus est purgé un an (`KEEP_S`) après son arrivée : une campagne
+dure. Et ce que le canal ne liste plus est purgé 90 jours (`KEEP_S`) après son arrivée : une campagne
 tirée entière (son marqueur `.pulled`, son rapport avec elle), un rapport de run seul et son
 marqueur, le statut d'une demande d'Orodruin. Jamais après un listage coupé, jamais à travers un
 lien, jamais un fichier écrit par l'hôte lui-même, ni le contrat d'Orodruin ni les fichiers du
-drill. Le canal, lui, efface un blob 9 jours après sa dernière écriture ; un an garde l'histoire que
-la couverture lit (l'âge d'une preuve de plus de 30 jours se dit, son évolution remonte à 12
-semaines et 30 jours) (`eregion_core/pulled_room.py`).
+drill. Le canal, lui, efface un blob 9 jours après sa dernière écriture ; 90 jours (décision de
+Jonathan, 11/12) couvrent les 84 jours que lit la couverture (son évolution remonte à 12 semaines)
+et la fenêtre de preuve de 30 jours (l'âge d'une preuve de plus de 30 jours se dit)
+(`eregion_core/pulled_room.py`).
 
 **Ce que coûtent les rapports tirés (SEC-L, #1985).** Quiconque écrit dans le canal peut y publier des
 campagnes ; chacune demande un appel au modèle d'analyse. Cet appel compte dans l'enveloppe des exercices

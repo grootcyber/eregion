@@ -5,7 +5,7 @@
   miss.
 - V-08: what the pulls of the campaigns, the run reports and Orodruin's word keep here is held
   like the windows (SEC-A1b): a ceiling, said once while it lasts, and a purge of what the channel
-  no longer lists, a year after it came — after a listing seen whole only, never a file of this
+  no longer lists, 90 days after it came — after a listing seen whole only, never a file of this
   host's own, never through a link.
 """
 from __future__ import annotations
@@ -62,7 +62,7 @@ def test_the_budget_is_one_read_s_not_the_process_s(monkeypatch):
 
 # ── V-08: the ceiling where the campaigns, the run reports and Orodruin's word are pulled ──
 
-OLD = time.time() - room.KEEP_S - 86400      # pulled more than a year ago
+OLD = time.time() - room.KEEP_S - 86400      # pulled more than 90 days ago
 
 
 @pytest.fixture(autouse=True)
@@ -165,7 +165,7 @@ def test_a_room_counts_bytes_too_and_never_through_a_link(tmp_path, monkeypatch)
 
 # ── V-08: the purge of what the channel no longer lists ─────────────────────────────────
 
-def test_a_campaign_the_channel_no_longer_lists_is_purged_a_year_after_it_came(tmp_path):
+def test_a_campaign_the_channel_no_longer_lists_is_purged_90_days_after_it_came(tmp_path):
     """M5326: only the campaign pulled more than KEEP_S ago and no longer listed goes — never one
     pulled lately, one still listed, nor one of this host's own (no PULLED marker)."""
     root = tmp_path / "campaigns"
@@ -181,6 +181,19 @@ def test_a_campaign_the_channel_no_longer_lists_is_purged_a_year_after_it_came(t
     _pull_campaigns(root, c, said.append)
     assert sorted(p.name for p in root.iterdir()) == ["LISTED", "OWN", "RECENT"]
     assert any("1 campaign(s)" in s and "purged" in s for s in said)
+
+
+def test_ninety_days_keep_what_the_coverage_reads_and_the_proof_s_window(tmp_path):
+    """Jonathan, 11/12: KEEP_S is 90 days — a campaign no longer listed, pulled 84 days ago (the 12 weeks the
+    coverage's evolution reads, past the proof's 30 days), is still here; past 90 days, purged."""
+    assert room.KEEP_S == 90 * 86400
+    root = tmp_path / "campaigns"
+    _pulled_here(root, "WEEKS", at=time.time() - 84 * 86400)
+    _pulled_here(root, "PAST", at=time.time() - 91 * 86400)
+    c = FakeContainer()
+    _campaign(c, "OTHER", runs=())
+    _pull_campaigns(root, c, lambda _s: None)
+    assert sorted(p.name for p in root.iterdir()) == ["OTHER", "WEEKS"]
 
 
 def test_nothing_is_purged_after_a_listing_cut_short(tmp_path, monkeypatch):
