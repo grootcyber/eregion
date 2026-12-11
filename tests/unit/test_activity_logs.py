@@ -991,6 +991,21 @@ def test_a_field_the_row_does_not_give_is_an_empty_text_never_none(who_env):
     assert who["marks"] == []
 
 
+def test_at_is_a_date_or_empty_never_a_word(who_env):
+    """`at`: ISO 8601 — the SDK's `datetime`, or the text of one —, else "": a reply out of schema (CPT1c)
+    puts a word in `TimeGenerated`, « Exceptions », and the console reckons from `at`."""
+    from datetime import datetime, timezone
+    assert _who_of(TimeGenerated=datetime(2026, 10, 27, 10, 0, tzinfo=timezone.utc))["at"] == \
+        "2026-10-27T10:00:00+00:00"
+    assert _who_of(TimeGenerated=" 2026-10-27T10:00:00Z ")["at"] == "2026-10-27T10:00:00Z"
+    for word in ("Exceptions", "abc1", "20x6-10-27", "   "):
+        assert _who_of(TimeGenerated=word)["at"] == "", word
+    # A summary card: its newest operation's date, a word never chosen over it.
+    who = _summary_who(_row(corr="c-1", ts="Exceptions"), _row(corr="c-2", ts="2026-10-27T10:02:00Z",
+                                                                target=f"{NSG}/securityrules/b"))
+    assert who["at"] == "2026-10-27T10:02:00Z"
+
+
 def test_known_says_an_operator_by_the_object_id_compared_in_lower_case(who_env):
     who_env.setenv("EREGION_OPERATOR_OBJECT_ID", OPERATOR_OID)
     assert _who_of(CallerObjectId=OPERATOR_OID.upper())["known"] == "operator"

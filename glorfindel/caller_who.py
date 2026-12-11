@@ -10,7 +10,8 @@ card's field `who`, written by the watch for the console (JUG8), which never rea
     oid       the object id, lower case, or ""
     app       the application id, lower case, or ""
     ip        the address of the call (`CallerIpAddress`), or ""
-    at        the time of the row (`TimeGenerated`), ISO 8601, or ""
+    at        the time of the row (`TimeGenerated`), ISO 8601, or "" — also when its text does not begin
+              with a date (CPT1c: « Exceptions »)
     status    the status read (`ActivityStatusValue`), or ""
     marks     among MARKS, in that order: the marks the decision computes already, none new
     known     "glorfindel", "operator" or "": KNOWN_GLORFINDEL, KNOWN_OPERATOR
@@ -87,9 +88,12 @@ def known(ids, glorfindel_mark: bool) -> str:
 
 
 def _at(value) -> str:
+    """The row's time, ISO 8601 (the SDK's `datetime`, or the text it was), or "" when the text does not
+    begin with a date — a reply out of schema (CPT1c) puts a word there, « Exceptions »: never said a time."""
     if isinstance(value, datetime):
         return value.isoformat()
-    return str(value or "").strip()
+    text = str(value or "").strip()
+    return text if text[:4].isdigit() else ""
 
 
 def _key(caller: dict) -> str:
