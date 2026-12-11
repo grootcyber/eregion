@@ -1870,7 +1870,9 @@ managée), tout autre droit d'application (une écriture, un autre `*.Read.All` 
 `Directory.Read.All`), un rôle d'annuaire (Directory Readers compris), un jeton illisible : vide, ou
 qui n'est pas un JWT compact — exactement trois segments en base64url, sans remplissage (`=`),
 l'en-tête et la charge utile des objets JSON en UTF-8 (ni UTF-16, ni UTF-32, ni marque d'ordre des
-octets), la signature non vide et décodable (V28b, #1955 ; V28c, #1968). Refusé, Graph n'est pas lu avec ce jeton, aucune requête ne part : le
+octets), aucun nom de membre en double, à aucune profondeur (V28d, #1971 : `roles` ou `wids` dit deux
+fois serait jugé sur la dernière valeur seule), la signature non vide et décodable (V28b, #1955 ;
+V28c, #1968). Refusé, Graph n'est pas lu avec ce jeton, aucune requête ne part : le
 plan garde les valeurs de la ligne du journal et ne laisse « non lus » que les paramètres qui
 dépendent d'une lecture refusée ; chaque étape que `Verify` vérifie par Graph dit « unreadable »,
 jamais « held », et la carte suit les règles de Verify (`docs/glorfindel.md`) : une étape obligatoire
@@ -1897,7 +1899,10 @@ Verify, la fraîcheur) (`watch: its Graph token lacks …`).
 **Les limites de ce jugement** (V28b, #1955). La raison d'un refus nomme les valeurs de `roles` qui
 ont la forme d'un nom de permission (cinq au plus) et jusqu'à trois `wids` : dans un jeton de Graph,
 ce sont des noms de permission de Graph et des identifiants de modèle des rôles intégrés d'Entra,
-les mêmes dans tous les tenants — ni secret ni identifiant du client. Le contrôle est local : il lit
+les mêmes dans tous les tenants — ni secret ni identifiant du client. Une valeur de `roles` qui a
+cette forme (lettres, chiffres, `.` et `_`, 80 caractères au plus) est citée telle quelle, quelle
+qu'elle soit : c'est voulu, Entra n'y met que des noms de permission de Graph (V28d, #1971). Le
+contrôle est local : il lit
 les claims du jeton sans vérifier ni sa signature ni son expiration ; c'est Graph qui les vérifie, et
 refuse un jeton forgé ou expiré.
 
