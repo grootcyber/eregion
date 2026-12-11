@@ -2927,6 +2927,84 @@ d'avant ne montrait pas (relu dans sa dernière heure, avant la bascule) est une
 Imladris revient en arrière (`infra/glorfindel-host/cd/eregion_cd.py`, `read_only_errors`) ; le même
 avant et après est dit, jamais un retour ; un journal illisible est dit en orange, non prouvé.
 
+### Les plafonds des conteneurs (SEC-Ja, #1986)
+
+Chaque service du compose a un plafond de mémoire (`mem_limit`) et de processus (`pids_limit`) : un
+conteneur qui s'emballe (une fuite, un fork en boucle) est arrêté seul, sans prendre l'hôte, et la watch
+avec lui. `tests/unit/test_profiles.py` les exige sur chaque service (`test_each_container_has_its_ceilings`),
+avec un plancher pour la watch et un toit sous la mémoire d'Imladris (4 Go, `Standard_D2als_v6`).
+
+| Service | `mem_limit` | `pids_limit` | Mesuré hors charge (poste, imports seuls) |
+|---|---|---|---|
+| `watch` | 2g | 512 | ~280 Mo ses imports ; ~700 Mo avec le modèle d'embedding de ChromaDB chargé |
+| `war-room` (la console) | 1g | 256 | ~85 Mo ; plus la CLI qu'elle lance (`glorfindel restore`, ~140 Mo) |
+| `bot` | 1g | 256 | ~100 Mo ; plus la CLI qu'il lance |
+| `restore` | 512m | 256 | ~80 Mo |
+| `identity` | 512m | 256 | ~80 Mo |
+| `annatar` | 1g | 256 | le planificateur et ses appels au modèle (litellm, ~300 Mo importé) |
+| `gothmog` | 512m | 256 | ~20 Mo |
+
+Ces mesures sont des planchers : prises sur le poste, imports et modèle chargés, sans enquête, sans graphe ni
+rapport en cours. **La mesure sur Imladris reste à prendre** (le pic de chaque conteneur sur une journée,
+`docker stats --no-stream` à intervalles, ou `memory.peak` de son cgroup), **avant de publier la release
+qui porte les plafonds** : publier, c'est déployer, et un plafond trop bas tuerait la watch à sa première
+enquête. Ce qui rattrape un plafond trop bas, et ce qui ne le rattrape pas :
+
+- la watch, la console, le bot et l'exécuteur de restore (`restart: unless-stopped`) redémarrent. La santé
+  du CD ne lit que les trois premiers (`CONTAINERS` d'`eregion_cd.py`), et seulement pendant les 180 s qui
+  suivent une bascule (`HEALTH_S`) : un redémarrage dans ce délai fait revenir en arrière ;
+- au-delà, rien ne le rattrape : une passe sans release nouvelle ne lance pas `deploy.sh` et ne lit pas la
+  santé ; la watch qui dépasse son plafond à une enquête, des heures après la bascule, redémarre sans
+  retour arrière ni alerte. Seul `docker inspect -f '{{.State.OOMKilled}} {{.RestartCount}}' eregion-watch`
+  le dit ;
+- l'exécuteur d'identité, Annatar et Gothmog (`restart: "no"`) restent arrêtés, et la santé du CD ne
+  les lit pas.
+
+Les `docker run` du Makefile (`make glorfindel-shell`, `annatar-shell`) et des
+injecteurs sur Orodruin (`ORO_HARDEN`) ne passent pas par le compose : ils n'ont pas encore de plafond.
+
+### Ce que chaque service monte en écriture (SEC-Ja, #1986)
+
+Tout ce qu'un service n'écrit pas est monté en lecture seule (`test_what_a_service_does_not_write_is_read_only`) :
+
+- **La console** monte `glorfindel-config.yaml` en lecture seule, en dur : aucune variable ne la rend
+  inscriptible (`EREGION_CONFIG_CONSOLE_MOUNT` n'est plus lue).
+- **L'exécuteur de restore** monte `~/.glorfindel` en écriture, et à sa racine : il y écrit le job du
+  restore (`active_jobs/`, sa réclamation de la VM et son verrou), la date du restore
+  (`recovery/last_restore_at`) et ses cartes critiques (`escalations.jsonl`, à la racine, réécrit par un
+  remplacement atomique à côté de son verrou). Un fichier monté seul répondrait `EBUSY` au remplacement ;
+  une racine en lecture seule perdrait ces cartes en silence (l'écriture d'une carte n'arrête jamais le
+  restore). Le battement des injecteurs (`~/.glorfindel/injectors`), que la watch seule écrit, y est en
+  lecture seule, comme chez la console. Le resserrer encore (la racine en lecture seule, `active_jobs/` et
+  `recovery/` seuls en écriture) demande que ses cartes passent par son statut signé (`runs/restore`), que
+  la watch relirait : une question de conception, ouverte.
+
+### Le bac à sable des unités du CD (SEC-Ja, #1986)
+
+Les trois unités systemd d'Imladris (`infra/glorfindel-host/cd/`) tournent dans un bac à sable. **Elles ne
+valent qu'après `make imladris-cd-install`**, qui les recopie ; `make imladris-cd-check`,
+`make imladris-cd-retry` et `make imladris-probe-check` lancent l'agent par ssh, hors de l'unité : seul le
+minuteur les éprouve (`journalctl -u eregion-cd` après sa passe suivante).
+
+- **`eregion-cd.service`, `harness-probe.service`** (l'utilisateur de la VM) : `NoNewPrivileges` (un `sudo`
+  lancé par une passe ne regagne rien), aucune capacité, `/tmp` et `/dev` privés, le système en lecture seule
+  (`ProtectSystem=strict`), les autres comptes en lecture seule, le sien en écriture (`ReadWritePaths=` son
+  `HOME` : la passe écrit `~/.eregion-cd`, `~/eregion`, `~/.eregion/`, `~/.glorfindel/`, le verrou du
+  déploiement et les caches de `docker` et de `cosign`), mais `~/.ssh`, les fichiers du shell et le code
+  du CD lui-même (`eregion_cd.py`, `deploy.sh`, `cosign`, `discord.env`…) en lecture seule ; noyau, cgroups,
+  horloge, nom d'hôte et espaces de noms protégés ; sockets Unix, IP et netlink seulement. Le démon
+  Docker vit hors de ce bac à sable : chaque chemin qu'on lui passe est sous `HOME`, jamais dans le `/tmp`
+  privé. Jamais `PrivateUsers` : le groupe `docker` y serait perdu.
+- **`eregion-notoken.service`** (root, pour `iptables`) : les capacités du pare-feu seules
+  (`CAP_NET_ADMIN`, `CAP_NET_RAW`), le système en lecture seule sauf `/run` (sa preuve,
+  `/run/eregion-notoken-rules`, et le verrou d'`iptables`), aucun `HOME`, le reste comme ci-dessus, plus
+  `MemoryDenyWriteExecute`. Jamais `PrivateNetwork` : la règle est celle de l'hôte. `install.sh` la démarre
+  aussitôt installée et s'arrête si elle échoue : le bac à sable s'éprouve là, sur Imladris.
+
+Leur exposition, `systemd-analyze security --offline=yes` (systemd 255, sur le poste) : `eregion-cd` et
+`harness-probe` de 9.0 à 3.2, `eregion-notoken` de 9.4 à 3.7. Pas encore de `SystemCallFilter` : `docker`,
+`cosign` et `git` à mesurer d'abord sous systemd 249 (Ubuntu 22.04, Imladris).
+
 ---
 
 ## `runs/` : un répertoire par écrivain — le redéploiement coordonné (SEC18, #455)
@@ -3807,8 +3885,9 @@ configuration (les exclusions, ce qui relâche, CFG6).
 
 **Les montages, ceux de compose, quel que soit le drapeau** (`docker-compose.yml`, FS1f) : la watch monte
 `glorfindel-config.yaml` en écriture (`EREGION_CONFIG_WATCH_MOUNT`, `rw` par défaut), la console en lecture
-seule (`EREGION_CONFIG_CONSOLE_MOUNT`, `ro` par défaut). Le Makefile n'en pose plus aucun ; les deux
-variables restent vides. Le bot monte `runs/glorfindel/config/` en lecture seule (le Makefile et
+seule, sans variable depuis SEC-Ja (#1986) : `EREGION_CONFIG_CONSOLE_MOUNT` n'est plus lue, rien dans
+l'environnement ne rend le fichier inscriptible chez elle. Le Makefile n'en pose aucun ; les deux variables
+restent vides. Le bot monte `runs/glorfindel/config/` en lecture seule (le Makefile et
 `deploy.sh` créent le répertoire avant compose). Une watch qui ne peut pas écrire le fichier le dit en
 rouge à son démarrage et refuse chaque demande de mode ; une console qui le monte encore en écriture le
 dit au sien.
@@ -3840,7 +3919,8 @@ EREGION_CONFIG_CONSOLE_MOUNT=
 
 `host_env.py --check` refuse le drapeau sans la file d'actions, et un montage posé à autre chose que son
 défaut (`rw` pour la watch, `ro` pour la console) : un `host.env` d'avant FS1f qui garde
-`EREGION_CONFIG_WATCH_MOUNT=ro` ou `EREGION_CONFIG_CONSOLE_MOUNT=rw` est refusé, les lignes à vider. Puis
+`EREGION_CONFIG_WATCH_MOUNT=ro` ou `EREGION_CONFIG_CONSOLE_MOUNT=rw` est refusé, les lignes à vider (la
+seconde ne change plus rien au montage depuis SEC-Ja : son refus dit qu'elle est à vider). Puis
 `make imladris-push` ; au démarrage, la watch dit « Configuration:
 asked through the signed queue… », la console « configuration: asked through the signed queue, written by
 the watch ». Le mesurer au banc : un mode changé depuis la carte d'une VM (le reçu `done`, la ligne dans

@@ -392,8 +392,9 @@ def config_queue_problems(env: dict) -> list[str]:
     """CFG5, FS1f: what keeps the configuration's queue from holding together, said before the push — a flag it
     does not read (« 1 » only), the flag with the action queue off (EREGION_ACTION_QUEUE=0; on by default since
     FSD1), or a mount of the file set to anything but its FS1f default (the watch rw, the console ro: the watch
-    alone writes the mode; the old defaults, the watch ro or the console rw, would refuse every mode asked or
-    leave the console a writer). Empty: nothing to say."""
+    alone writes the mode; the watch ro would refuse every mode asked). The console's line is no longer read
+    (SEC-Ja: compose mounts its file ro, hard-coded), yet `rw` there is still refused: a host.env that asks the
+    console to write would say what does not happen — the line is to be emptied. Empty: nothing to say."""
     flag = env.get(CONFIG_FLAG, "")
     if flag not in ("", "1"):
         return [f"{CONFIG_FLAG}={flag[:20]!r}: it reads \"1\" only — anything else leaves it off"]

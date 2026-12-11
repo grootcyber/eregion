@@ -70,7 +70,7 @@ def history(limit: int = 50) -> dict:
     # still mounts the file writable is said then.
     return {"queue": {"on": on, "console_writes_file": writable,
                       "said": ("the console still mounts glorfindel-config.yaml writable: the watch alone writes it "
-                               "(EREGION_CONFIG_CONSOLE_MOUNT=ro, its default since FS1f)")
+                               "(docker-compose.yml mounts it read-only, fixed since SEC-Ja)")
                       if aq.enabled() and writable else ""},
             "applied": applied, "file_changed": bool(digest and seen and digest != seen),
             "said": "; ".join(said), "lines": lines}

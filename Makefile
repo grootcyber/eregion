@@ -808,8 +808,11 @@ glorfindel-dev: check-azure-env build-glorfindel
 # et quand le point de jeton de la VM (IMDS) répond à son conteneur. Depuis TOT1 (#685), il vérifie le nom de
 # la VM et le code à usage unique de l'opérateur ; sans secret posé (make restore-code), il refuse chaque
 # demande, et le dit : docs/operations.md, « L'exécuteur de restore ».
+# SEC-Ja (#1986) : ~/.glorfindel/injectors, qu'il monte en lecture seule, fait ici au nom de l'opérateur ;
+# laissé à docker, il serait à root, et la watch n'y écrirait plus le battement des injecteurs.
 restore-executor-start: check-azure-env build-glorfindel runs-migrate
 	mkdir -p -m 700 $(HOME)/.eregion/restore-executor
+	mkdir -p $(HOME)/.glorfindel $(HOME)/.glorfindel/injectors
 	$(RUNS_DIRS)
 	docker compose --profile restore up -d restore
 

@@ -4785,6 +4785,19 @@
    "issue": 850
   },
   {
+   "id": "s-sec-ja",
+   "composant": "socle",
+   "poste": "s-signer",
+   "nom": "Security hardening",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "SEC-Ja"
+   ],
+   "issue": 1986,
+   "doc": "SECURITY.md"
+  },
+  {
    "id": "s-sec-a3a",
    "composant": "socle",
    "poste": "s-signer",
