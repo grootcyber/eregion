@@ -2082,7 +2082,9 @@ def test_the_cd_and_the_probe_run_in_their_sandbox(name):
     assert all(p.startswith("-@HOME@/") for p in ro), ro            # under the home, an absent one no failure
     for kept in (".ssh", ".bashrc", ".profile", ".eregion-cd/eregion_cd.py", ".eregion-cd/deploy.sh",
                  ".eregion-cd/cosign", ".eregion-cd/published_image.py", ".eregion-cd/discord.env",
-                 ".eregion-cd/harness_probe.py"):
+                 ".eregion-cd/harness_probe.py", ".eregion-cd/install.sh", ".eregion-cd/notoken.sh",
+                 ".eregion-cd/notify_discord.py", ".eregion-cd/chat_text.py", ".eregion-cd/installed-from",
+                 ".bash_profile"):
         assert f"-@HOME@/{kept}" in ro, (name, kept)
     # never a writable path outside the home, nor the user's namespace that would lose the docker group
     assert s["ReadWritePaths"] == ["@HOME@"] and "PrivateUsers" not in s and "DynamicUser" not in s
