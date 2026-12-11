@@ -1314,3 +1314,34 @@ l'hôte, jamais un endroit qu'on exécute. Les scénarios d'une campagne génér
 `runs/annatar/campaigns/<id>/scenarios/` : des données que seul Annatar lit, et qui ne nomment que
 des scripts du catalogue, épinglés par leur empreinte (SEC14, V-19). Les `docker run` d'Orodruin
 ne changent pas : ils ne montaient déjà ni scripts, ni code.
+
+## Les lecteurs bornés (SEC-M, #1990)
+
+Un fichier d'état qu'un autre service peut écrire — ou remplacer — se lit comme un fichier de `runs/`,
+par le même lecteur, `eregion_core/channel_reader.py` (`read_file`, `read_text`, `read_json`,
+`open_regular`) : un fichier ordinaire seulement, jamais à travers un lien, sans jamais attendre un
+tube, et au plus le plafond que son lecteur nomme. Un fichier plus gros est refusé, jamais coupé et lu
+comme s'il était entier. Un refus se dit — une fois au journal, ou « illisible » là où il se montre —,
+jamais un plantage ni une attente.
+
+| Fichier | Lecteur | Plafond | Refusé |
+|---|---|---|---|
+| `~/.glorfindel/escalations.jsonl` (les cartes) | `glorfindel/escalations.py`, `analysis/containment.py` | `CARDS_BYTES`, 64 Mio | aucune carte lue, dit au journal ; la console le dit (`escalations_unreadable`, « cards unreadable » sur le nœud de Glorfindel) ; le balayage des orphelines et le dossier le lisent « pas en entier ». Un tube ou un lien à sa place est remplacé à la prochaine carte, jamais écrit à travers ; un fichier ordinaire trop gros n'est jamais réécrit (`StoreUnreadable` à l'écrivain), il attend un humain |
+| `~/.glorfindel/vm_notices.jsonl` (les avis) | `glorfindel/vm_notices.py` | `NOTICES_BYTES`, 4 Mio | aucun avis lu, dit une fois ; le prochain avis réécrit le magasin (un avis déjà dit peut l'être de nouveau) |
+| `~/.glorfindel/watch_heartbeat` (lu par la console) | `eregion_console/api.py` (`_heartbeat`) | `watch_gate.BEAT_BYTES`, 64 Kio | la watch dite `unknown`, et pourquoi (`why`) |
+| `~/.glorfindel/model_budget.json` (lu par la console) | `eregion_console/config_state.py` | `DOC_BYTES`, 1 Mio | le budget dit « unknown » |
+| `runs/console/state/restore_*.json` | `eregion_console/api.py` (`_read_doc`) | `DOC_BYTES`, 1 Mio | aucun restore en cours, aucun échec |
+| le journal d'Orodruin (`audit.jsonl`) et son registre des demandes jouées | `eregion_core/exercise_runner.py` | `JOURNAL_BYTES`, 32 Mio | le journal : plus aucun appel (le plafond de la demande atteint, dit) ; le registre : la demande n'est pas jouée |
+| les fenêtres et rapports d'un fil, une demande | `eregion_core/exercise_runner.py`, `eregion_core/exercise_request.py` | `DOC_BYTES` ; `MAX_BYTES` | la fenêtre passée ; la demande refusée, « unreadable » |
+| les compteurs vus du battement signé | `eregion_core/watch_key.py` | `DOC_BYTES` | relu vide, remplacé par ce qui vient d'être lu |
+| les journaux de dépense du modèle | `eregion_core/model_spend.py` (`Tail`) | `READ_MAX` par lecture | rien lu de ce fichier ; un lien n'est jamais suivi |
+| le triage d'une campagne, une couche de règles | `analysis/triage.py` | `FILE_BYTES`, 16 Mio | « illisible », rien d'écrit |
+| un ancien index ChromaDB (sa copie) | `analysis/index_import.py` | `COPY_BYTES`, 2 Gio par fichier | rien n'est importé, sortie 2 |
+
+**La console lit hors de sa boucle** : `/api/state` et `/api/watch/status` lisent dans un fil
+(`asyncio.to_thread`), comme les routes qui lisent les cartes (`/api/to-judge`, le rapport
+d'observation, une campagne) : un fichier lent, ou un tube, ne bloque plus les autres routes.
+
+**Pas encore bornés** : les états d'isolation et de blocage (`glorfindel/response/state.py`), la
+découverte, la posture et les tâches que `/api/state` lit par `read_text` — hors de la boucle, un
+tube y retient un fil de la console, plus ses routes.
