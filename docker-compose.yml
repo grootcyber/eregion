@@ -72,8 +72,8 @@ x-env: &env
   # CFG5 (#1319) : la configuration demandée par la file — « 1 » seulement, la file d'actions allumée : toutes ses
   # opérations par la file, et ce qui relâche retenu jusqu'à confirmation. FS1f (#1600) : le mode passe par la
   # file dès qu'elle est allumée, drapeau ou non — la watch seule écrit glorfindel-config.yaml (monté en écriture
-  # chez elle, en lecture seule chez la console et le bot, par défaut : EREGION_CONFIG_WATCH_MOUNT et
-  # EREGION_CONFIG_CONSOLE_MOUNT vides). Vide (le défaut) : ce que dit le fichier s'applique à sa lecture.
+  # chez elle par défaut, EREGION_CONFIG_WATCH_MOUNT vide ; en lecture seule chez la console et le bot, sans
+  # variable depuis SEC-Ja). Vide (le défaut) : ce que dit le fichier s'applique à sa lecture.
   EREGION_CONFIG_QUEUE: ${EREGION_CONFIG_QUEUE:-}
   ORT_LOGGING_LEVEL_DEFAULT: "3"
 
@@ -193,6 +193,11 @@ services:
       - /app/runs/bot/restore:mode=0500
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
+    # SEC-Ja (V-28) : ses plafonds — la mémoire et le nombre de processus. Ses imports et le modèle
+    # d'embedding de ChromaDB chargé tiennent ~700 Mo mesurés hors charge ; 2g laisse la marge d'une enquête,
+    # d'un graphe et d'un rapport en cours (docs/operations.md, « Les plafonds des conteneurs »).
+    mem_limit: 2g
+    pids_limit: 512
     environment:
       <<: [*env, *azure, *models, *webhook]
       # FS1b : les clés publiques de la console et du bot, épinglées ici seulement (make queue-keys,
@@ -377,6 +382,9 @@ services:
       - /tmp
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
+    # SEC-Ja (V-28) : ses plafonds (~100 Mo ses imports, mesurés hors charge ; docs/operations.md).
+    mem_limit: 1g
+    pids_limit: 256
     environment:
       <<: [*env, *bot-azure]
       DISCORD_BOT_TOKEN: ${DISCORD_BOT_TOKEN:-}
@@ -444,6 +452,10 @@ services:
       - /app/runs/bot/restore:mode=0500
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
+    # SEC-Ja (V-28) : ses plafonds (~85 Mo ses imports hors charge ; la marge de ses pages, de ses lectures
+    # d'Azure et des commandes qu'il lance ; docs/operations.md, « Les plafonds des conteneurs »).
+    mem_limit: 1g
+    pids_limit: 256
     ports:
       - "127.0.0.1:${EREGION_CONSOLE_PORT:-7007}:7007"
     environment:
@@ -494,9 +506,10 @@ services:
       - ${HOME}/.glorfindel:/root/.glorfindel:ro
       # SEC-A1b : le battement des injecteurs, que seule la watch écrit — en lecture seule ici.
       - ${HOME}/.glorfindel/injectors:/root/.glorfindel/injectors:ro
-      # Optional: mount glorfindel-config.yaml if it exists. FS1f (#1600): read-only by default — the console asks
-      # the mode through the signed queue, the watch alone writes it.
-      - ${EREGION_CONFIG:-./glorfindel-config.yaml}:/app/glorfindel-config.yaml:${EREGION_CONFIG_CONSOLE_MOUNT:-ro}
+      # Optional: mount glorfindel-config.yaml if it exists. FS1f (#1600): the console asks the mode through the
+      # signed queue, the watch alone writes it. SEC-Ja (V-01): read-only, fixed — no variable turns it writable
+      # (EREGION_CONFIG_CONSOLE_MOUNT is no longer read; host_env.py --check still refuses `rw`).
+      - ${EREGION_CONFIG:-./glorfindel-config.yaml}:/app/glorfindel-config.yaml:ro
       # DG-b : le répertoire propre de la console — les demandes pour Orodruin (requests/), qu'elle
       # seule écrit, et son jeton tiré (token, SEC10). Aucun autre service ne le monte, ni ~/.eregion entier : une demande porte le
       # plan rouge, que la décision ne lit jamais (docs/design/console.md, §7, « Glorfindel reste
@@ -548,6 +561,9 @@ services:
       - /tmp
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
+    # SEC-Ja (V-28) : ses plafonds (~80 Mo ses imports hors charge ; docs/operations.md).
+    mem_limit: 512m
+    pids_limit: 256
     environment:
       <<: [*env, *restore-azure]
       # Les clés publiques de la console et du bot, les mêmes que chez la watch (make queue-keys) : une
@@ -562,7 +578,13 @@ services:
       - ${EREGION_RUNS:-./runs}/console/restore:/app/runs/console/restore:ro
       - ${EREGION_RUNS:-./runs}/bot/restore:/app/runs/bot/restore:ro
       - ${EREGION_RUNS:-./runs}/restore:/app/runs/restore
+      # SEC-Ja (V-01) : en écriture, et à sa racine — il y écrit le job du restore (active_jobs/, sa réclamation
+      # et son verrou), la date du restore (recovery/last_restore_at) et ses cartes critiques
+      # (escalations.jsonl, à la racine, réécrit d'un remplacement atomique à côté de son verrou : un fichier
+      # monté seul répondrait EBUSY, une racine en lecture seule perdrait ces cartes en silence).
       - ${HOME}/.glorfindel:/root/.glorfindel
+      # Le battement des injecteurs, que seule la watch écrit : en lecture seule ici, comme chez la console.
+      - ${HOME}/.glorfindel/injectors:/root/.glorfindel/injectors:ro
       # Sa clé et son registre des nonces — monté ici seulement.
       - ${HOME}/.eregion/restore-executor:/root/.eregion/restore-executor
       - ${EREGION_CONFIG:-./glorfindel-config.yaml}:/app/glorfindel-config.yaml:ro
@@ -608,6 +630,9 @@ services:
       - /tmp
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
+    # SEC-Ja (V-28) : ses plafonds (~80 Mo ses imports hors charge ; docs/operations.md).
+    mem_limit: 512m
+    pids_limit: 256
     networks: [notoken]
     # Ses valeurs entre guillemets : le même rendu ; des lignes qui ne se confondent pas avec celles de la
     # watch, que des mutants visent (scripts/mutants/NT1.py, IR1ci.py).
@@ -673,6 +698,9 @@ services:
       - /tmp
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
+    # SEC-Ja (V-28) : ses plafonds — la marge du planificateur et de ses appels au modèle (docs/operations.md).
+    mem_limit: 1g
+    pids_limit: 256
     environment:
       <<: *injector
       # Le planificateur de campagne (`annatar campaign plan --llm`), comme sur Orodruin.
@@ -705,6 +733,9 @@ services:
       - /tmp
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
+    # SEC-Ja (V-28) : ses plafonds (docs/operations.md, « Les plafonds des conteneurs »).
+    mem_limit: 512m
+    pids_limit: 256
     environment:
       <<: *injector
       EREGION_BENCH_WORKSPACE: ${EREGION_BENCH_WORKSPACE:-}

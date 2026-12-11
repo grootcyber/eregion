@@ -646,7 +646,8 @@ délai d'un relâchement (10 minutes, décidé Q2) est plus long. Proposé, pour
   `EREGION_CONFIG_CONSOLE_MOUNT`, posés par le Makefile quand les deux drapeaux sont là ; trois lignes dans `host.env`, tenues ensemble par
   `host_env.py --check`) ; `tests/unit/test_profiles.py` tient les deux formes. **Depuis FS1f (#1600)** : ce
   sont les défauts de compose, quel que soit le drapeau ; le Makefile n'en pose plus, et `--check` refuse un
-  montage posé à autre chose que son défaut.
+  montage posé à autre chose que son défaut. **Depuis SEC-Ja (#1986)** : celui de la console est en lecture
+  seule en dur, `EREGION_CONFIG_CONSOLE_MOUNT` n'est plus lue.
 - **La console** (`eregion_console/config_routes.py`, sorti d'`api.py`) : les trois routes du mode déposent une
   demande derrière le drapeau, la préparation (L6) d'abord ; sans lui, elles écrivent comme avant (Q5).
   **Depuis FS1f** : elles déposent dès que la file est allumée, drapeau ou non, et refusent la file éteinte
