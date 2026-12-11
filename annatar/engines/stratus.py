@@ -350,8 +350,10 @@ def azure_provider_env(environ: Mapping[str, str]) -> dict[str, str]:
     unchanged one — so a control-plane technique that leaves ``EREGION_TENANT_ID`` unset must name
     the tenant another way (``infra/orodruin/orodruin.env.example``).
 
-    Returned as overrides the executor layers over the process environment
-    (``annatar/executors/stratus_host.py``)."""
+    STG1 (#1980): the Stratus executor no longer calls it — a control-plane phase runs only under
+    the dedicated identity (``stratus_run_env``) and refuses without it, never on the host's managed
+    identity. Kept, with its tests, as MSI1's measured rule for a provider on a managed-identity
+    host; a caller added again must not reopen the Stratus fallback (STG1's mutants)."""
     if any((environ.get(k) or "").strip() for k in _SP_CREDENTIAL_ENV):
         return {}
     sub = _first_set(environ, _SUBSCRIPTION_SRC)
@@ -376,13 +378,14 @@ STRATUS_ASSERTION_FILE_ENV = "EREGION_STRATUS_ASSERTION_FILE"
 
 def stratus_run_env(environ: Mapping[str, str]) -> dict[str, str]:
     """The auth overrides for a Stratus run under its dedicated identity. Empty when
-    ``EREGION_STRATUS_SUBSCRIPTION`` is not set — the run keeps MSI1 / its own credentials (a
-    developer run). Set, the run authenticates AS STRATUS by the federated exchange, on the
-    dedicated subscription (never Orodruin's managed identity nor the bench subscription): its
-    client id, the assertion token file (fetched on the host, mounted in) and the tenant must ALL
-    be present — else it RAISES rather than fall back to the managed identity or the bench (the v1
-    blocker, fail closed). Both the ARM_* (azurerm) and AZURE_* (the Go SDK's azidentity) OIDC
-    names are set; the exact ones are confirmed at the bench (ID1, #281)."""
+    ``EREGION_STRATUS_SUBSCRIPTION`` is not set — the executor then REFUSES the control-plane phase
+    (STG1, #1980: no fallback to the host's managed identity; ``stratus_host._env``). Set, the run
+    authenticates AS STRATUS by the federated exchange, on the dedicated subscription (never
+    Orodruin's managed identity nor the bench subscription): its client id, the assertion token
+    file (fetched on the host, mounted in) and the tenant must ALL be present — else it RAISES
+    rather than fall back to the managed identity or the bench (the v1 blocker, fail closed). Both
+    the ARM_* (azurerm) and AZURE_* (the Go SDK's azidentity) OIDC names are set; the exact ones
+    are confirmed at the bench (ID1, #281)."""
     sub = _first_set(environ, (STRATUS_SUBSCRIPTION_ENV,))
     if not sub:
         return {}
