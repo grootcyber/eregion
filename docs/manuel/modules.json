@@ -1348,6 +1348,18 @@
    "doc": "docs/operations.md"
   },
   {
+   "id": "s-sec-o",
+   "composant": "socle",
+   "poste": "s-signer",
+   "nom": "Security hardening",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "SEC-O"
+   ],
+   "issue": 1998
+  },
+  {
    "id": "g-budget-modele-local",
    "composant": "glorfindel",
    "poste": "g-decider",

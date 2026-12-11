@@ -5929,6 +5929,7 @@ recommandée, ci-dessous (« Ce que le disjoncteur ne borne pas »).
 | Les exercices (Annatar, Gothmog, le drill), ensemble | 5 $ par jour | `GLORFINDEL_MODEL_EXERCISE_USD_PER_DAY` | l'exercice se met en pause (une carte, aucun appel) ; le réel continue |
 | Une campagne d'exercice (un run) | 2 $ | `GLORFINDEL_MODEL_EXERCISE_USD_PER_CAMPAIGN` | cette campagne en pause, les autres non |
 | Les ordinaires d'une VM, dans le réel | 3 $ par jour (MBC2 ; 1 $ avant) | `GLORFINDEL_MODEL_VM_USD_PER_DAY` | les détections ordinaires de cette VM en cartes |
+| Les graves d'une VM non essentielle, dans le réel (SEC-O) | 3 $ par jour, une part à elle, à part de celle des ordinaires | la même, `GLORFINDEL_MODEL_VM_USD_PER_DAY` | les détections graves de cette VM par le chemin du code (l'instantané, une carte), sans appel ; ses ordinaires, les autres VM et les VM essentielles continuent ; une VM essentielle n'a pas cette part |
 | Le prix d'un appel au coût inconnu | 0,05 $ | `GLORFINDEL_MODEL_UNKNOWN_CALL_USD` | — (jamais 0 : 0 est refusé, le défaut s'applique) |
 | L'option « modèle local » : N appels par jour au lieu de dollars (MBC3) | éteinte | `GLORFINDEL_MODEL_LOCAL_CALLS_PER_DAY` | — (chaque appel compte le réel ÷ N, quel que soit le prix lu ; mal formée, 0 ou moins, pas un entier, au-delà d'un milliard : éteinte, et dit au démarrage ; ne relève jamais le plafond par minute) |
 | La part du réel dans le plafond par minute (PRT3b) | 4 appels sur 10 | `GLORFINDEL_MODEL_REAL_CALLS_PER_MIN` | de 4 au plafond − 1 ; les exercices au plus le plafond (10, `GLORFINDEL_MODEL_CALLS_PER_MIN`) − la part ; au-delà, une détection d'exercice grave attend, une basse devient une carte ; le réel passe |
@@ -6176,7 +6177,8 @@ detections go on. » La part que demandait la décision refusée y est dite : un
 chacun de ses appels possibles à `GLORFINDEL_MODEL_UNKNOWN_CALL_USD` (0,05 $) — d'où un disjoncteur qui saute à
 0,69 $ d'une borne de 1,00 $. Ses étapes nomment la variable de la part qui a sauté : `GLORFINDEL_MODEL_REAL_USD_PER_DAY`
 pour le réel (ses ordinaires et sa part hors des VM essentielles en sortent), `GLORFINDEL_MODEL_VM_USD_PER_DAY` pour
-la part d'une VM, `GLORFINDEL_MODEL_EXERCISE_USD_PER_DAY` pour les exercices, `GLORFINDEL_MODEL_EXERCISE_USD_PER_CAMPAIGN`
+la part d'une VM (celle de ses ordinaires, ou celle de ses graves depuis SEC-O : « the grave detections' share of VM
+… »), `GLORFINDEL_MODEL_EXERCISE_USD_PER_DAY` pour les exercices, `GLORFINDEL_MODEL_EXERCISE_USD_PER_CAMPAIGN`
 pour une campagne ; et les cartes que le modèle n'a pas vues, par leur nom dans la console. Chaque détection tenue
 hors du modèle a sa carte `undecided_detection` — « Detection without a model decision — over the model budget,
 the share of VM vm-example-01: $2.90 counted today (UTC) + $0.00 held by the decisions in flight + $0.40 asked by

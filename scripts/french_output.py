@@ -245,6 +245,9 @@ READ_BACK = (
      'the same (MBC1)'),
     ('glorfindel/model_budget.py', 'la part de la VM ·',
      'the same (MBC1)'),
+    ('glorfindel/model_budget.py', 'la part des graves de la VM ·',
+     "SEC-O (#1998): a bucket's words in the same reason (MBC1), the graves' share of a VM not essential — the "
+     "sentence it ends is French, read back by the model; English with the rest of it (ENG1e)"),
     ('glorfindel/model_budget.py', 'le budget des exercices',
      'the same (MBC1)'),
     ('glorfindel/model_budget.py', 'le budget de la campagne ·',
