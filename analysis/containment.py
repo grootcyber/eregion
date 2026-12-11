@@ -623,7 +623,8 @@ def _cards_file() -> Path:
 
 def read_cards(path: Path | None = None) -> list[dict]:
     try:
-        text = Path(path or _cards_file()).read_text(encoding="utf-8")
+        # SEC-M: as the watch reads them — a regular file, never a link nor a pipe, at most CARDS_BYTES
+        text = channel_reader.read_text(Path(path or _cards_file()), channel_reader.CARDS_BYTES)
     except (OSError, UnicodeDecodeError):
         return []
     out = []

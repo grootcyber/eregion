@@ -81,7 +81,7 @@ def sign_proposals(signer_of) -> None:
 
 def _store_ids() -> list[str]:
     """The cards of the store, by id — the register's first start (glorfindel/own_cards.py)."""
-    lines = _read_lines() if _STORE.exists() else []
+    lines = _readable_lines() if _STORE.exists() else []
     return [str(e.get("id") or "") for e in map(_card_of, lines) if isinstance(e, dict)]
 
 
@@ -226,10 +226,66 @@ def _decision(action, resource_id, escalation_type, action_params) -> dict:
     return action_queue.decision_fields(action, resource_id, escalation_type, action_params)
 
 
+class StoreUnreadable(OSError):
+    """SEC-M: the store refused by its reader — `replaceable` when it is no regular file (a link, a pipe…: it
+    holds no card, the next write replaces it, never written through), else a regular file past its ceiling, never
+    rewritten from a read that did not see it whole."""
+
+    def __init__(self, why: str, replaceable: bool) -> None:
+        super().__init__(why)
+        self.replaceable = replaceable
+
+
+# SEC-M (audit of 04/12, V-18): what the last read refused — "" when it read the store; `unreadable()`.
+_REFUSED = {"why": ""}
+_REFUSAL_SAID: set[str] = set()
+
+
 def _read_lines() -> list[str]:
     """The store's lines — a byte that is not UTF-8 never fails the read (SEC-B): kept as it is
-    (`surrogateescape`), its line said once and passed over (`_card_of`), written back unchanged."""
-    return _STORE.read_bytes().decode("utf-8", "surrogateescape").splitlines()
+    (`surrogateescape`), its line said once and passed over (`_card_of`), written back unchanged.
+    SEC-M: read as runs/ is (eregion_core/channel_reader.py) — a regular file only, never through a link,
+    never waiting on a pipe, at most CARDS_BYTES; anything else raises StoreUnreadable, said once in the log."""
+    from eregion_core import channel_reader
+    try:
+        data = channel_reader.read_file(_STORE, channel_reader.CARDS_BYTES)
+    except FileNotFoundError:
+        _REFUSED["why"] = ""
+        return []
+    except channel_reader.Refused as exc:
+        replaceable = not channel_reader.is_regular(_STORE)
+        _REFUSED["why"] = why = f"{_STORE.name}: {exc} — no card read" + ("" if replaceable else ", never rewritten")
+        if why not in _REFUSAL_SAID:
+            _REFUSAL_SAID.add(why)
+            log.warning("%s (SEC-M)", why)
+        raise StoreUnreadable(why, replaceable) from None
+    _REFUSED["why"] = ""
+    return data.decode("utf-8", "surrogateescape").splitlines()
+
+
+def _readable_lines() -> list[str]:
+    """For a reader: the store's lines — none when it is refused (SEC-M, said by `_read_lines`, `unreadable`)."""
+    try:
+        return _read_lines()
+    except StoreUnreadable:
+        return []
+
+
+def _lines_to_rewrite() -> list[str]:
+    """For a writer, under the lock: the store's lines — none in place of an entry that is no regular file (it held
+    no card: the write replaces it); StoreUnreadable for a regular file past its ceiling, never rewritten (SEC-M)."""
+    try:
+        return _read_lines()
+    except StoreUnreadable as exc:
+        if exc.replaceable:
+            return []
+        raise
+
+
+def unreadable() -> str:
+    """SEC-M: why the store's last read saw no card although it is there — "" when it was read (the console says
+    it beside the cards: a store refused never reads as « no card »); "" once the store is gone."""
+    return _REFUSED["why"] if _STORE.exists() else ""
 
 
 def _write_lines(lines: list[str]) -> None:
@@ -665,7 +721,7 @@ def record(
     rid_lower = resource_id.lower()
     now = datetime.now(timezone.utc).isoformat()
     steps = suggested_steps or []
-    lines = _read_lines() if _STORE.exists() else []
+    lines = _lines_to_rewrite() if _STORE.exists() else []
     if replaces:
         lines = _replaced(lines, replaces, now)
     if action_key:
@@ -922,7 +978,7 @@ def resolve(escalation_id: str, note: str = "") -> None:
     (an orphan rule taken off, A3)."""
     if not _STORE.exists():
         return
-    lines = _read_lines()
+    lines = _lines_to_rewrite()
     updated = []
     for line in lines:
         e = _card_of(line)
@@ -945,7 +1001,7 @@ def refresh(escalation_id: str, reason: str, **fields) -> bool:
     no longer waits."""
     if not _STORE.exists():
         return False
-    lines, done = _read_lines(), False
+    lines, done = _lines_to_rewrite(), False
     for i, line in enumerate(lines):
         e = _card_of(line)
         if e is None:
@@ -972,7 +1028,7 @@ def _rewrite_one(escalation_id: str, change) -> dict | None:
     changed, or None."""
     if not _STORE.exists():
         return None
-    lines, found = _read_lines(), None
+    lines, found = _lines_to_rewrite(), None
     for i, line in enumerate(lines):
         e = _card_of(line)
         if e is not None and e.get("id") == escalation_id and e.get("status") == "pending":
@@ -1052,7 +1108,7 @@ def note_door_read(resource_id: str, read: dict) -> int:
     if not _STORE.exists():
         return 0
     rid = str(resource_id or "").rstrip("/").lower()
-    lines, n = _read_lines(), 0
+    lines, n = _lines_to_rewrite(), 0
     for i, line in enumerate(lines):
         e = _card_of(line)
         if e is None or e.get("status") != "pending" or e.get("escalation_type") != "lift_door_open" \
@@ -1095,7 +1151,7 @@ def resolve_by_resource(resource_id: str, action: str) -> int:
     if not _STORE.exists():
         return 0
     rid_lower = resource_id.lower()
-    lines = _read_lines()
+    lines = _lines_to_rewrite()
     updated = []
     count = 0
     now = datetime.now(timezone.utc).isoformat()
@@ -1122,7 +1178,7 @@ def resolve_by_proposal(proposal_id: str) -> int:
     """Resolve all pending proposed_rule escalations for a given proposal_id."""
     if not _STORE.exists() or not proposal_id:
         return 0
-    lines = _read_lines()
+    lines = _lines_to_rewrite()
     updated = []
     count = 0
     now = datetime.now(timezone.utc).isoformat()
@@ -1149,7 +1205,7 @@ def pending() -> list[dict]:
     if not _STORE.exists():
         return []
     result = []
-    for line in _read_lines():
+    for line in _readable_lines():
         e = _card_of(line)              # SEC-B: a line that is not a card passed over, said once
         if e is not None and e.get("status") == "pending":
             result.append(e)
@@ -1164,7 +1220,7 @@ def card_of(escalation_id: str) -> dict:
     ref = (escalation_id or "").strip().lower()
     if len(ref) < 6:
         raise ValueError("give the card id, or at least its first 6 characters")
-    cards = [e for line in (_read_lines() if _STORE.exists() else [])
+    cards = [e for line in (_readable_lines() if _STORE.exists() else [])
              if (e := _card_of(line)) is not None]
     exact = [e for e in cards if str(e.get("id", "")).lower() == ref]
     hits = exact or [e for e in cards if str(e.get("id", "")).lower().startswith(ref)]
@@ -1427,7 +1483,7 @@ def all_escalations() -> list[dict]:
     """Every card, resolved ones included, in file order. Unreadable lines are skipped."""
     if not _STORE.exists():
         return []
-    return [e for line in _read_lines() if (e := _card_of(line)) is not None]
+    return [e for line in _readable_lines() if (e := _card_of(line)) is not None]
 
 
 @_locked
@@ -1469,7 +1525,7 @@ def _one_card(escalation_id: str) -> tuple[list[str], int, dict]:
     ref = (escalation_id or "").strip().lower()
     if len(ref) < 6:
         raise ValueError("give the card id, or at least its first 6 characters")
-    lines = _read_lines() if _STORE.exists() else []
+    lines = _lines_to_rewrite() if _STORE.exists() else []
     hits = []
     for i, line in enumerate(lines):
         e = _card_of(line)
@@ -1518,7 +1574,7 @@ def note_proposals(results: dict[str, dict]) -> int:
     operator confirms or refuses it. Returns the number of cards changed."""
     if not results or not _STORE.exists():
         return 0
-    lines = _read_lines()
+    lines = _lines_to_rewrite()
     changed = 0
     for i, line in enumerate(lines):
         e = _card_of(line)
