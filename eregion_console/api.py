@@ -1656,7 +1656,7 @@ async def action_approve(esc_id: str, ip: str = "", scope: str = "vm") -> dict:
     action = esc.get("action", "")
     resource_id = esc.get("resource_id", "")
     vm_name = resource_id.split("/")[-1]
-    refusal = _approval_refusal(esc, vm_name)
+    refusal = await asyncio.to_thread(_approval_refusal, esc, vm_name)   # SEC-M r3: its card, its restore
     if refusal:
         return {"error": refusal}
     if action == "block_suspicious_ip" and ip:
@@ -1861,7 +1861,7 @@ async def restore_plan_view(vm_name: str, escalation: str = "", before: str = ""
            "code_asked": restore_requests.on()}
     if out["code_asked"]:        # TOT1d: the executor's bounds said beside the field — it judges, not the page
         from glorfindel import restore_window
-        out["bounds"] = restore_window.said(esc or {"resource_id": resource_id})
+        out["bounds"] = await asyncio.to_thread(restore_window.said, esc or {"resource_id": resource_id})  # SEC-M r3
     if not moment:
         return out
     try:
@@ -1892,9 +1892,9 @@ async def action_restore(vm_name: str, body: dict) -> dict:
                               by={"via": "console-token", "session": _SESSION_TAG.get()}, started=_restore_start,
                               typed_vm=body.get("vm"), code=body.get("code"))      # TOT1: checked by the executor
     from eregion_core.restore_queue import cli_refusal
-    if refusal := cli_refusal("console"):     # FS1i: the CLI's restore writes ~/.glorfindel, read-only here
+    if refusal := await asyncio.to_thread(cli_refusal, "console"):     # FS1i: the CLI's restore writes ~/.glorfindel
         return {"error": refusal}
-    _restore_start(vm_name, resource_id)
+    await asyncio.to_thread(_restore_start, vm_name, resource_id)       # SEC-M r3: its file read off the loop
     asyncio.create_task(_bg_restore(resource_id, vm_name, before, esc_id))
     return {"status": "started", "resource_id": resource_id, "before": before}
 
@@ -2247,7 +2247,10 @@ def _note_restore_failure(esc_id: str, vm_name: str, error: str | None) -> None:
         else:
             data[esc_id] = {"vm_name": vm_name, "error": error[-3000:],
                             "at": datetime.now(timezone.utc).isoformat()}
-        pending = {e.get("id") for e in _esc.pending()}
+        try:
+            pending = {e.get("id") for e in _esc.pending(strict=True)}
+        except _esc.StoreUnreadable:        # SEC-M r3: a store refused proves no card gone, purges nothing
+            pending = set(data)
         kept = sorted(((k, v) for k, v in data.items() if k in pending),
                       key=lambda kv: str(kv[1].get("at") or ""))[-_RESTORE_FAILURES_KEPT:]
         _atomic_write_text(_RESTORE_FAILURES, _json.dumps(dict(kept)))
@@ -2267,11 +2270,11 @@ async def _bg_restore(resource_id: str, vm_name: str = "", before: str = "", esc
         error = f"{type(exc).__name__}: {str(exc)[:400]}"
     if esc_id:
         try:
-            _note_restore_failure(esc_id, vm_name, error)
+            await asyncio.to_thread(_note_restore_failure, esc_id, vm_name, error)   # SEC-M r3: off the loop
         except Exception:
             pass
     if vm_name:
-        _restore_done(vm_name)
+        await asyncio.to_thread(_restore_done, vm_name)
 
 
 def _base_rules_path() -> Path | None:
@@ -3232,7 +3235,7 @@ async def _judged(pairs: list[tuple[str, str]]) -> dict:
     vms, targets_error = await asyncio.to_thread(_bench_vms)
     gate = await asyncio.to_thread(_watch_refusal)
     return board.plan_view(pairs, catalog=catalog_, vms=vms, state=st, rules=rules, watch_refusal=gate,
-                           bench=_bench(), fault_targets=_fault_targets(catalog_),
+                           bench=_bench(), fault_targets=await asyncio.to_thread(_fault_targets, catalog_),
                            threshold=min(confidence_threshold(), 1.0), targets_error=targets_error,
                            orodruin=await asyncio.to_thread(_orodruin_contract))
 

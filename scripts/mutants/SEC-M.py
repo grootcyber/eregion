@@ -1,8 +1,9 @@
 """SEC-M (#1990, audit of 04/12, V-18): the state files read as runs/ is read (eregion_core/channel_reader.py) —
 a regular file only, never through a link, never waiting on a pipe, bounded —, a file refused said, never a crash
 nor a stall; the console's state read off its event loop. M5332–M5337; r2 (the guards that fail closed on a store
-refused, the action routes off the loop): M5383–M5385, M6331–M6334. Measured by
-tests/unit/test_state_readers_bounded.py."""
+refused, the action routes off the loop): M5383–M5385, M6331–M6334; r3 (the identity requests, the approval, the
+posture, the restore failures): M6245, M6319, M6348, M6349. Measured by tests/unit/test_state_readers_bounded.py,
+and M6245 by tests/unit/test_console_identity_requests.py."""
 ESC = "glorfindel/escalations.py"
 NOTICES = "glorfindel/vm_notices.py"
 API = "eregion_console/api.py"
@@ -10,6 +11,8 @@ RUNNER = "eregion_core/exercise_runner.py"
 DOOR = "glorfindel/lift_door.py"
 BREAKER = "glorfindel/action_breaker.py"
 DOSSIERS = "eregion_console/dossier_view.py"
+IDENTITY = "eregion_console/identity_requests.py"
+POSTURE = "glorfindel/posture.py"
 _T = "tests/unit/test_state_readers_bounded.py"
 
 MUTANTS = [
@@ -65,6 +68,23 @@ MUTANTS = [
      "move_to_end, a KeyError, a 500 (SEC-M r2)", DOSSIERS,
      "_CACHE_LOCK = threading.Lock()\n",
      "_CACHE_LOCK = __import__(\"contextlib\").nullcontext()\n"),
+    ("M6245", "a cards' store refused read « no card » by the identity requests' settle: every request withdrawn, "
+     "the operator's approval with it (SEC-M r3)", IDENTITY,
+     "            now = _ids(escalations.pending(strict=True))",
+     "            now = _ids(escalations.pending())"),
+    ("M6319", "an approval's refusal read on the console's loop: its card's restore record, a lift's door (the "
+     "isolations, the reprises, the cards) — a pipe there froze the console at the click (SEC-M r3)", API,
+     "    refusal = await asyncio.to_thread(_approval_refusal, esc, vm_name)",
+     "    refusal = _approval_refusal(esc, vm_name)"),
+    ("M6348", "a cards' store refused read « no card » by the posture: a gap whose card waits recorded "
+     "acknowledged, never raised again while it lasts (SEC-M r3)", POSTURE,
+     "    return any(e.get(\"id\") == escalation_id for e in escalations.pending(strict=True))",
+     "    return any(e.get(\"id\") == escalation_id for e in escalations.pending())"),
+    ("M6349", "a cards' store refused read « no card » by the restore failures' note: every failure kept for a "
+     "pending card purged (SEC-M r3)", API,
+     "            pending = {e.get(\"id\") for e in _esc.pending(strict=True)}",
+     "            pending = {e.get(\"id\") for e in _esc.pending()}"),
 ]
 TESTS = {mid: _T for mid in ("M5332", "M5333", "M5334", "M5335", "M5336", "M5337",
-                             "M5383", "M5384", "M5385", "M6331", "M6332", "M6333", "M6334")}
+                             "M5383", "M5384", "M5385", "M6331", "M6332", "M6333", "M6334", "M6319", "M6348", "M6349")}
+TESTS["M6245"] = "tests/unit/test_console_identity_requests.py"

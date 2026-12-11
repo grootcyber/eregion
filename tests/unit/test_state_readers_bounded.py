@@ -159,6 +159,42 @@ def test_card_of_says_why_a_store_refused_has_no_card():
         _quick(lambda: esc.card_of("abcdef01"), esc._STORE)
 
 
+def test_a_store_refused_never_records_a_posture_gap_acknowledged(monkeypatch):
+    """M6348: a posture gap whose card waits, the store refused — read « no card », the gap was recorded
+    ``acknowledged`` and never raised again while it lasts, even once the store repaired. Strict: nothing written,
+    asked again at the next pass; the store read again, the card still waits: nothing either."""
+    from unittest.mock import MagicMock
+    from glorfindel import escalations as esc
+    from glorfindel.config import GlorfindelConfig
+    from glorfindel.posture import PostureChecker, PostureGap
+    cid = _card()
+    checker = PostureChecker(GlorfindelConfig(), MagicMock(), dry_run=False)
+    gap = PostureGap(resource_id=VM, vm_name="vm-a", check="backup_linked", severity="critical", message="m")
+    checker._state = {gap.key: {"escalation_id": cid, "status": "pending"}}
+    saved: list = []
+    monkeypatch.setattr(checker, "_save_state", lambda: saved.append(1))
+    os.replace(esc._STORE, esc._STORE.with_name("held.jsonl"))
+    os.mkfifo(esc._STORE)
+    _quick(lambda: checker._maybe_escalate(gap), esc._STORE)
+    assert checker._state[gap.key]["status"] == "pending" and saved == []
+    os.unlink(esc._STORE)
+    os.replace(esc._STORE.with_name("held.jsonl"), esc._STORE)
+    checker._maybe_escalate(gap)
+    assert checker._state[gap.key]["status"] == "pending" and saved == []
+
+
+def test_a_store_refused_refuses_a_human_s_containment(monkeypatch):
+    """SEC-M r3: the CLI's containment (``direct_refusal``) cannot rule out a card only anchored on the VM (AL1)
+    when the store is refused: refused, said why — never « no card anchored »."""
+    from glorfindel import approval, gestures
+    from glorfindel import escalations as esc
+    monkeypatch.setattr(approval, "in_perimeter", lambda rid: True)
+    assert gestures.direct_refusal(VM) == ""
+    os.mkfifo(esc._STORE)
+    why = _quick(lambda: gestures.direct_refusal(VM), esc._STORE)
+    assert "cards cannot be read" in why and "named pipe" in why and "No changes made" in why
+
+
 def test_a_store_refused_at_the_register_s_first_start_adopts_nothing(capsys):
     """M6333: the register of the watch's cards absent and the store refused — an empty register written would make
     every card of the store another hand's once it reads again. Nothing adopted, nothing written, said; the next
@@ -177,6 +213,31 @@ def test_a_store_refused_at_the_register_s_first_start_adopts_nothing(capsys):
     own_cards.start(esc._store_ids)
     assert own_cards.owns(cid) and own_cards._file().exists()
     own_cards.stop()
+
+
+def test_the_register_waits_for_the_store_then_adopts_it_before_its_next_card():
+    """SEC-M r3 (D): the store refused at the register's first start — a card the watch writes meanwhile is kept, the
+    register never written while the store is refused; once it reads, the next card adopts the store's cards first,
+    then writes the register: no card of the store lost to « another hand's »."""
+    from glorfindel import escalations as esc
+    from glorfindel import own_cards
+    own_cards._file().parent.mkdir(parents=True, exist_ok=True)
+    held = esc._STORE.with_name("held.jsonl")
+    old = _card()
+    os.replace(esc._STORE, held)
+    os.mkfifo(esc._STORE)
+    try:
+        _quick(lambda: own_cards.start(esc._store_ids), esc._STORE)
+        _quick(lambda: own_cards.add("card-while-refused"), esc._STORE)
+        assert not own_cards._file().exists() and own_cards.owns("card-while-refused")
+        os.unlink(esc._STORE)
+        os.replace(held, esc._STORE)          # the store reads again
+        own_cards.add("card-after")
+        assert json.loads(own_cards._file().read_text()) == [old, "card-while-refused", "card-after"]
+        own_cards.add("card-next")             # adopted once: the register only grows by its own cards
+        assert json.loads(own_cards._file().read_text())[-1] == "card-next" and own_cards.owns(old)
+    finally:
+        own_cards.stop()
 
 
 def test_the_past_cards_of_a_dossier_read_unreadable_on_a_store_refused():
@@ -339,6 +400,52 @@ def test_a_restore_s_card_and_a_vm_s_job_are_read_off_the_loop(client, monkeypat
     monkeypatch.setattr(jobs, "get_job", _off_loop(calls, lambda vm: None))
     assert client.get(f"/api/jobs/{VM_NAME}").json() == {}
     assert calls == ["off the loop"] * 3
+
+
+def test_an_approval_s_refusal_is_read_off_the_loop(client, monkeypatch):
+    """M6319: the one-click approval checks its card (its restore's record, a lift's door: the isolations, the
+    reprises, the cards' store) — on the loop, a pipe in one of them froze the console at the click."""
+    from eregion_console import api
+    cid = _card()
+    calls: list = []
+    monkeypatch.setattr(api, "_approval_refusal", _off_loop(calls, lambda esc, vm: "refused"))
+    assert client.post(f"/api/action/approve/{cid}", json={}).json() == {"error": "refused"}
+    assert calls == ["off the loop"]
+
+
+def test_a_restore_s_bounds_and_its_end_are_read_off_the_loop(client, monkeypatch):
+    """SEC-M r3: the executor's bounds beside the field (the isolation, the cards), and what a restore leaves behind
+    it (its failure noted, its tracking ended) read and written off the loop."""
+    from eregion_console import api
+    from glorfindel import restore_plan, restore_window
+    calls: list = []
+    monkeypatch.setenv("EREGION_RESTORE_QUEUE", "1")
+    monkeypatch.setattr(api, "_restore_refusal", lambda esc_id, vm: (None, VM))
+    monkeypatch.setattr(restore_plan, "proposed_moment", lambda rid, esc: {"before": ""})
+    monkeypatch.setattr(restore_window, "said", _off_loop(calls, lambda esc: {"said": "bounds"}))
+    assert client.get(f"/api/restore/plan/{VM_NAME}?escalation=abcdef01").json()["bounds"] == {"said": "bounds"}
+    monkeypatch.setattr(api.subprocess, "run", lambda *a, **k: type("P", (), {"returncode": 1, "stdout": "no",
+                                                                               "stderr": ""})())
+    monkeypatch.setattr(api, "_note_restore_failure", _off_loop(calls, lambda *a: None))
+    monkeypatch.setattr(api, "_restore_done", _off_loop(calls, lambda *a: None))
+    asyncio.run(api._bg_restore(VM, VM_NAME, "2026-11-10T02:35:56+00:00", "abcdef01"))
+    assert calls == ["off the loop"] * 3
+
+
+def test_a_store_refused_purges_no_restore_failure(client):
+    """M6349: the restore failures kept for the pending cards — the store refused, read « no card », purged them
+    all. Strict: kept, the new one beside them; the store read again, only the pending cards' stay."""
+    from eregion_console import api
+    from glorfindel import escalations as esc
+    api._RESTORE_FAILURES.parent.mkdir(parents=True, exist_ok=True)
+    api._RESTORE_FAILURES.write_text(json.dumps({"aaaaaaaa": {"vm_name": "vm-a", "error": "e", "at": "1"}}))
+    os.mkfifo(esc._STORE)
+    _quick(lambda: api._note_restore_failure("bbbbbbbb", "vm-a", "boom"), esc._STORE)
+    assert set(api._restore_failures()) == {"aaaaaaaa", "bbbbbbbb"}
+    os.unlink(esc._STORE)
+    cid = _card()
+    api._note_restore_failure(cid, "vm-a", "boom")
+    assert set(api._restore_failures()) == {cid}
 
 
 def test_the_console_s_restore_files_are_read_bounded(client):
