@@ -28,6 +28,11 @@ in zone `production`, a source « exercise » is never believed. The real never 
   graves of the critical objects alone (the maintainer's decision of 24/11): a burst of graves on VMs that are
   not critical stops before it (`real/noncritical`). A grave on a critical object draws on the whole
   envelope: it never waits for money; only the general breaker sends it to the code's path, at once.
+  **A share per VM for the graves of VMs not critical** (SEC-O, #1998; the maintainer's decisions of 11/12): each
+  at most `VM_USD` a day (the same variable as the ordinaries', `GLORFINDEL_MODEL_VM_USD_PER_DAY`), in a bucket
+  of its own (`real/grave/vm/<vm>`), apart from the same VM's ordinaries' (`real/vm/<vm>`): a noisy VM never
+  empties the graves' envelope of the others, its ordinaries never eat its graves' share, nor the reverse. Spent,
+  the next grave of that VM goes the code's path, no call; the graves of critical objects have no such share.
 - **The ordinaries**: each VM at most `VM_USD` a day (3 $, `GLORFINDEL_MODEL_VM_USD_PER_DAY`; MBC2, the maintainer's
   decision of 02/12), together what the reserve leaves (`real/rest`) — never the reserve.
 - **The exercises**: their own envelope.
@@ -568,6 +573,8 @@ class Ledger:
             return self.real_usd - self.critical_part()
         if key.startswith("real/vm/"):
             return self.vm_usd
+        if key.startswith("real/grave/vm/"):   # SEC-O: a VM not critical, its graves' share — the same amount
+            return self.vm_usd
         if key == "exercise":
             return self.exercise_usd
         if key.startswith("exercise/run/"):
@@ -580,8 +587,8 @@ class Ledger:
             return ("exercise", f"exercise/run/{campaign or '?'}")
         if grave and critical:
             return ("real", "real/critical")
-        if grave:
-            return ("real", "real/noncritical")
+        if grave:                       # SEC-O (#1998): a share per VM, apart from its ordinaries'
+            return ("real", "real/noncritical", f"real/grave/vm/{vm}")
         return ("real", "real/noncritical", "real/rest", f"real/vm/{vm}")
 
     def _pending(self, key: str) -> float:
@@ -867,6 +874,8 @@ def _word(key: str) -> str:
         return "the real budget but for the essential VMs' part"
     if key.startswith("real/vm/"):
         return f"the share of VM {key[len('real/vm/'):]}"
+    if key.startswith("real/grave/vm/"):
+        return f"the grave detections' share of VM {key[len('real/grave/vm/'):]}"
     if key == "exercise":
         return "the exercises' budget"
     if key.startswith("exercise/run/"):
@@ -899,6 +908,8 @@ def _word_read_back(key: str) -> str:
         return "le réel hors de la part des objets critiques"
     if key.startswith("real/vm/"):
         return f"la part de la VM {key[len('real/vm/'):]}"
+    if key.startswith("real/grave/vm/"):           # SEC-O: a new key, its words new — none of before changes
+        return f"la part des graves de la VM {key[len('real/grave/vm/'):]}"
     if key == "exercise":
         return "le budget des exercices"
     if key.startswith("exercise/run/"):
@@ -920,6 +931,10 @@ def _alert_reason(key: str, why: str, day: str) -> str:
     if key.startswith("real/vm/"):
         return (f"Model breaker tripped on {day} (UTC): {why}. Until midnight UTC, this VM's ordinary detections "
                 "become cards; the other VMs and the grave detections go on.")
+    if key.startswith("real/grave/vm/"):
+        return (f"Model breaker tripped on {day} (UTC): {why}. Until midnight UTC, this VM's grave detections go the "
+                "code's path (the snapshot under the VM's mode, a card); its ordinary detections, the other VMs and the "
+                "essential VMs' grave detections go on.")
     if key == "real/rest":
         return (f"Model breaker tripped on {day} (UTC): {why}. Until midnight UTC, an ordinary detection becomes a "
                 "card; the grave ones keep their reserve.")
@@ -955,6 +970,8 @@ def _knob(key: str) -> tuple[str, str] | None:
         return "the real budget (the graves' reserve and the essential VMs' part come out of it)", _ENV["real"]
     if key.startswith("real/vm/"):
         return "each VM's share", _ENV["vm"]
+    if key.startswith("real/grave/vm/"):
+        return "each VM's share (its grave detections' too)", _ENV["vm"]
     if key == "exercise":
         return "the exercises' budget", _ENV["exercise"]
     if key.startswith("exercise/run/"):
