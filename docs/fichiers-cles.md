@@ -1338,10 +1338,68 @@ jamais un plantage ni une attente.
 | le triage d'une campagne, une couche de règles | `analysis/triage.py` | `FILE_BYTES`, 16 Mio | « illisible », rien d'écrit |
 | un ancien index ChromaDB (sa copie) | `analysis/index_import.py` | `COPY_BYTES`, 2 Gio par fichier | rien n'est importé, sortie 2 |
 
-**La console lit hors de sa boucle** : `/api/state` et `/api/watch/status` lisent dans un fil
-(`asyncio.to_thread`), comme les routes qui lisent les cartes (`/api/to-judge`, le rapport
-d'observation, une campagne) : un fichier lent, ou un tube, ne bloque plus les autres routes.
+**Les gardes qui échouent fermées** (SEC-M r2) : pour un lecteur ordinaire, un magasin des cartes
+refusé ne tient aucune carte. Pour une garde, ce serait ouvrir : elle lit en strict
+(`escalations.pending(strict=True)`, qui lève `StoreUnreadable`). La porte d'une levée
+(`glorfindel/lift_door.py`, `state` et `read_once`) se lit alors « unreadable », jamais « not read » : une
+levée n'est jamais en un clic. Le témoin du disjoncteur (`glorfindel/action_breaker.py`, `_witnessed`) : son
+fichier absent et le magasin refusé, il reste tenu (`Unreadable`), jamais remis à neuf. `card_of` dit la
+raison du refus, jamais « no card ». Le premier démarrage du registre des cartes de la watch
+(`glorfindel/own_cards.py`) n'adopte rien d'un magasin refusé et n'écrit pas le registre : le démarrage
+suivant adopte les cartes du magasin une fois relu.
 
-**Pas encore bornés** : les états d'isolation et de blocage (`glorfindel/response/state.py`), la
-découverte, la posture et les tâches que `/api/state` lit par `read_text` — hors de la boucle, un
-tube y retient un fil de la console, plus ses routes.
+**Le magasin au plafond (64 Mio)** : aucune rotation automatique (un lot de suivi). Au plafond, chaque
+nouvelle carte lève `StoreUnreadable`, au journal seulement ; aucune approbation n'est possible.
+Le geste, d'un humain :
+
+1. arrêter la watch, la console et le bot (`make glorfindel-stop` ; sur Imladris, `make imladris-stop`) ;
+2. mettre le magasin de côté, tel quel :
+   `cp -p ~/.glorfindel/escalations.jsonl ~/.glorfindel/escalations.$(date -u +%Y%m%d).jsonl.archive` ;
+3. réécrire le magasin avec les cartes en attente et celles des 30 derniers jours. Les cartes en
+   attente, à juger et du rapport d'observation restent ; la fenêtre de `to-judge` est de 7 jours :
+   ```
+   python3 - <<'PY'
+   import json, os, pathlib, datetime as dt
+   p = pathlib.Path.home() / ".glorfindel" / "escalations.jsonl"
+   since = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=30)).isoformat()
+   keep = []
+   for line in p.read_bytes().splitlines():
+       try:
+           e = json.loads(line)
+       except ValueError:
+           continue
+       if str(e.get("status") or "pending") == "pending" or str(e.get("resolved_at") or e.get("timestamp") or "") >= since:
+           keep.append(line)
+   tmp = p.with_suffix(".tmp")
+   tmp.write_bytes(b"\n".join(keep) + b"\n")
+   os.chmod(tmp, 0o600)
+   os.replace(tmp, p)
+   PY
+   ```
+4. relancer. Une règle orpheline dont la carte est partie de l'archive est redite une fois (ISO29).
+
+**La console lit hors de sa boucle** : `/api/state`, `/api/watch/status` et `/api/config` lisent dans
+un fil (`asyncio.to_thread`). Les routes qui lisent les cartes (`/api/to-judge`, le rapport d'observation,
+une campagne) aussi. Depuis SEC-M r2, s'y ajoutent les routes d'action et de restore : le nom d'une VM
+résolu (`_find_resource_id` : isolations, blocages, cartes, découverte), la carte d'un restore
+(`_restore_refusal`), le plan d'un restore, une tâche (`/api/jobs/{vm}`), `/api/lift/{vm}`, l'audit d'une
+VM, la découverte, les règles proposées, le seuil appris et la base de l'enquête. Un fichier lent, ou un
+tube, ne bloque plus les autres routes.
+
+**Encore lus sur la boucle** (relevé du 11/12) : la configuration de l'opérateur
+(`glorfindel-config.yaml`, par `resolve_backup_vault` et `load_glorfindel_config`, et les règles, par
+`load_config` : `/api/action/snapshot`, `/api/audit`, `/api/backups`) ; le catalogue du dépôt (`Board`) ;
+une demande d'Orodruin (`exercise_request.load`, bornée et sans attente).
+
+**Pas encore bornés** : ils sont lus par `read_text` ou `open`, sans plafond, à travers un lien.
+
+- Ceux que la console lit, hors de sa boucle : un tube y retient un fil, plus ses routes. Ce sont les
+  isolations et les blocages (`glorfindel/response/state.py`, `state_files.py`), la découverte
+  (`discovery.py`), la posture (`posture.py`), les tâches (`jobs.py`), le disjoncteur (`action_breaker.py`,
+  `load`, par `config_state.breaker`), les exceptions de la porte (`gate_exceptions.py`, par
+  `config_state.gate`), les reprises (`recovery_watch.py`, `_load`, par `lift_view.read_once`), les levées
+  tenues (`lift_holds.py`), les probations (`probation.py`), l'état des règles (`detection_rules.py`,
+  `_load_status`) et les règles proposées (`proposed_rules.py`).
+- Ceux de la watch seule, dans son propre répertoire : le registre de ses cartes (`own_cards.py`) et ses
+  propositions signées (`escalations.py`, `_signed_read`).
+- Le reste de `glorfindel/` (`grep -rn 'read_text(\|read_bytes(\|json.load(' glorfindel/`).
