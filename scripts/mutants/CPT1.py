@@ -4,6 +4,7 @@ names one of the two keeps its card; the card names the caller by the ids the ru
 `Claims` when `Caller` is empty. M6406–M6419, measured by tests/unit/test_control_plane_incomplete.py."""
 RULES = "glorfindel/detection_rules.py"
 AGENT = "glorfindel/agent.py"
+WHO = "glorfindel/caller_who.py"
 QUEUE = "eregion_core/action_queue.py"
 _T = "tests/unit/test_control_plane_incomplete.py"
 
@@ -25,10 +26,13 @@ MUTANTS = [
      ""),
     ("M6412", "a row that names its resource only lowered to incomplete telemetry (CPT1)", RULES,
      "    return not any(_said(row.get(c)) for c in RESOURCE_COLUMNS)\n", "    return True\n"),
-    ("M6413", "a caller's object id from Claims unread: « appelant inconnu » again (CPT1)", AGENT,
-     '    oid = str(row.get("CallerObjectId") or "").strip()\n', '    oid = ""\n'),
-    ("M6414", "a caller's application id from Claims unread: « appelant inconnu » again (CPT1)", AGENT,
-     '    app = str(row.get("CallerAppId") or "").strip()\n', '    app = ""\n'),
+    # re-anchored by WHO1 (#1976): the card's reading of its caller moved to glorfindel/caller_who.py, one with `who`
+    ("M6413", "a caller's object id from Claims unread: « appelant inconnu » again (CPT1)", WHO,
+     '            "oid": str(row.get("CallerObjectId") or "").strip() or claimed["oid"],\n',
+     '            "oid": claimed["oid"],\n'),
+    ("M6414", "a caller's application id from Claims unread: « appelant inconnu » again (CPT1)", WHO,
+     '            "app": str(row.get("CallerAppId") or "").strip() or claimed["app"]}\n',
+     '            "app": claimed["app"]}\n'),
     ("M6415", "a row whose lines name several callers lowered to incomplete telemetry (CPT1)", RULES,
      '        if int(row.get("Callers") or 0) > 0:\n', "        if False:\n"),
     ("M6416", "a grave row without caller nor resource no longer kept apart (CPT1)", RULES,

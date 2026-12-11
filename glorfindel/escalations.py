@@ -572,8 +572,14 @@ def record(
     corroboration: dict | None = None,
     forensic: dict | None = None,
     audit_hint: dict | None = None,
+    who: dict | None = None,
 ) -> str:
     """Append an escalation and return its id.
+
+    `who` (WHO1, #1976, glorfindel/caller_who.py): on a card of the control plane, who made the operation —
+    its name and where it was read, its ids, its address, its time, its status, its marks, whether it is a
+    known caller (an operator, Glorfindel). For the console; display only. Never part of the dedup: two
+    rows that fold today fold still. None: no key, the card as it was; a card written before WHO1 has none.
 
     `forensic` (ISO10c, #1698): on a card that proposes `isolate_vm`, the signal's sources within a declared
     forensic source (`forensic_signal_sources`, `forensic_note`, `forensic_sources_unread`:
@@ -786,6 +792,8 @@ def record(
                     e.update(card_merged(e, forensic))
                 if audit_hint:
                     e["audit_hint"] = dict(audit_hint)          # SEC-A3e: the latest hint, never a proof
+                if who:
+                    e["who"] = dict(who)                        # WHO1: the latest caller, never the dedup's
                 lines[i] = json.dumps(e, default=str)
                 _write_lines(_followed(lines, replaces, now, e["id"]))
                 return e["id"]
@@ -848,6 +856,8 @@ def record(
         esc.update(forensic)                            # ISO10c: the signal's forensic source, said before the click
     if audit_hint:
         esc["audit_hint"] = dict(audit_hint)            # SEC-A3e: a hint, never a proof
+    if who:
+        esc["who"] = dict(who)                          # WHO1: who made the operation, for the console
     if enquete:
         esc["enquete"] = dict(enquete)              # ENQ5b: the enquiry's hypotheses, for the console
     if gate_exception:

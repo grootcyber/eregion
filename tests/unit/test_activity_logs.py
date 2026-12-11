@@ -944,3 +944,219 @@ def test_respond_on_an_activity_query_of_another_source_is_the_control_plane(mon
                                                             "first_result_row": {"Type": "AzureActivity"}}})
     # A data-plane query that only names the table in a comment stays the data plane.
     assert not dr._reads_activity_table("Perf // not AzureActivity\n| where CounterName == 'x'")
+
+
+# ── WHO1 (#1976): who made the operation, a field of its card ─────────────────
+
+OPERATOR_OID = "c5555555-d555-e555-f555-a55555555555"
+OTHER_APP = "d6666666-e666-f666-a666-b66666666666"
+SOMEONE_OID = "e7777777-f777-a777-b777-c77777777777"
+WHO_KEYS = ("name", "read_in", "oid", "app", "ip", "at", "status", "marks", "known")
+
+
+@pytest.fixture()
+def who_env(monkeypatch):
+    """No operator, no service principal of the workstation's: each test names those it reads."""
+    for name in ("EREGION_OPERATOR_OBJECT_ID", "GLORFINDEL_SERVICE_PRINCIPALS"):
+        monkeypatch.delenv(name, raising=False)
+    return monkeypatch
+
+
+def _decided(**row):
+    """The control-plane decision on `_signal()`'s row, `row` written over it (normalised again)."""
+    from glorfindel.agent import _control_plane_decision
+    sig = _signal()
+    sig["raw_signal"]["first_result_row"].update(row)
+    sig["raw_signal"]["normalized_signal"] = normalize_row(sig["raw_signal"]["first_result_row"])
+    return _control_plane_decision(_initial(sig))
+
+
+def _who_of(**row):
+    return _decided(**row)["who"]
+
+
+def test_who_names_the_caller_with_every_key_its_ids_in_lower_case(who_env):
+    """The contract of the issue: each key, in its order, the ids in lower case, never None."""
+    who = _who_of(CallerObjectId=OPERATOR_OID.upper(), CallerAppId=OTHER_APP.upper())
+    assert tuple(who) == WHO_KEYS
+    assert who == {"name": OUTSIDER, "read_in": "caller", "oid": OPERATOR_OID, "app": OTHER_APP,
+                   "ip": "203.0.113.7", "at": "2026-10-27T10:00:00Z", "status": "Success",
+                   "marks": [], "known": ""}
+
+
+def test_a_field_the_row_does_not_give_is_an_empty_text_never_none(who_env):
+    who = _who_of(Caller=None, CallerIpAddress=None, ActivityStatusValue=None, TimeGenerated=None)
+    assert {k: v for k, v in who.items() if k != "marks"} == dict.fromkeys(
+        ("name", "read_in", "oid", "app", "ip", "at", "status", "known"), "")
+    assert who["marks"] == []
+
+
+def test_known_says_an_operator_by_the_object_id_compared_in_lower_case(who_env):
+    who_env.setenv("EREGION_OPERATOR_OBJECT_ID", OPERATOR_OID)
+    assert _who_of(CallerObjectId=OPERATOR_OID.upper())["known"] == "operator"
+    who_env.setenv("EREGION_OPERATOR_OBJECT_ID", f"{SOMEONE_OID},{OPERATOR_OID.upper()}")
+    assert _who_of(CallerObjectId=OPERATOR_OID)["known"] == "operator"
+    # Another object id: no operator.
+    assert _who_of(CallerObjectId="f8888888-a888-b888-c888-d88888888888")["known"] == ""
+
+
+def test_known_says_glorfindel_by_its_ids_or_by_the_rows_mark(who_env):
+    """Glorfindel's configured ids (AZURE_CLIENT_ID, GLORFINDEL_OWN_CALLERS), its services' principals,
+    compared in lower case, by the caller, its object id or its application; or AL1's mark on the row."""
+    assert _who_of(CallerAppId=OTHER_APP.upper())["known"] == ""
+    who_env.setenv("GLORFINDEL_OWN_CALLERS", f"someone, {OTHER_APP}")
+    assert _who_of(CallerAppId=OTHER_APP.upper())["known"] == "glorfindel"
+    who_env.delenv("GLORFINDEL_OWN_CALLERS")
+    who_env.setenv("AZURE_CLIENT_ID", OTHER_APP.upper())
+    assert _who_of(Caller=OTHER_APP)["known"] == "glorfindel"
+    who_env.delenv("AZURE_CLIENT_ID")
+    who_env.setenv("GLORFINDEL_SERVICE_PRINCIPALS", SOMEONE_OID)
+    assert _who_of(CallerObjectId=SOMEONE_OID.upper())["known"] == "glorfindel"
+    who_env.delenv("GLORFINDEL_SERVICE_PRINCIPALS")
+    # The row's mark (its token's ids: on Imladris a managed identity, no AZURE_CLIENT_ID).
+    who = _who_of(GlorfindelIdentity=True)
+    assert who["known"] == "glorfindel" and who["marks"] == ["glorfindel_identity"]
+    # An id in both lists: Glorfindel's reading wins, the graver one.
+    who_env.setenv("EREGION_OPERATOR_OBJECT_ID", OPERATOR_OID)
+    assert _who_of(CallerObjectId=OPERATOR_OID)["known"] == "operator"
+    who_env.setenv("GLORFINDEL_OWN_CALLERS", OPERATOR_OID)
+    assert _who_of(CallerObjectId=OPERATOR_OID)["known"] == "glorfindel"
+
+
+def test_who_reads_the_caller_where_the_cards_phrase_reads_it_and_the_phrase_is_unchanged(who_env):
+    """One reading (caller_who.read): `Caller`, else the name of `Claims`, its object id, its application —
+    `read_in` says where; `_caller_said` writes the same phrase as before WHO1."""
+    from glorfindel.agent import _caller_said
+    claims = json.dumps({"name": "Some One", "http://schemas.microsoft.com/identity/claims/objectidentifier":
+                         SOMEONE_OID.upper(), "appid": OTHER_APP})
+    cases = [
+        ({}, OUTSIDER, "caller", OUTSIDER),
+        ({"Caller": "", "Claims": claims}, "Some One", "claims", "Some One (read in Claims, Caller empty)"),
+        ({"Caller": "", "CallerObjectId": SOMEONE_OID.upper()}, "", "claims",
+         f"the object identity {SOMEONE_OID.upper()} (read in Claims, Caller empty)"),
+        ({"Caller": "", "CallerAppId": OTHER_APP}, "", "claims",
+         f"the application {OTHER_APP} (read in Claims, Caller empty; under a user's token, it is the tool, "
+         "not the user)"),
+        ({"Caller": ""}, "", "", "unknown caller"),
+    ]
+    for row, name, read_in, phrase in cases:
+        d = _decided(**row)
+        assert (d["who"]["name"], d["who"]["read_in"]) == (name, read_in), row
+        r = {**_row(), **row}
+        assert _caller_said(normalize_row(r), r) == phrase
+        assert f"by {phrase} from" in d["explanation"]
+    assert _who_of(Caller="", Claims=claims)["oid"] == SOMEONE_OID
+
+
+def test_who_marks_are_those_the_decision_computes(who_env):
+    who = _who_of(GlorfindelManaged=True, GlorfindelIdentity=True, Callers=2)
+    assert who["marks"] == ["glorfindel_managed", "glorfindel_identity", "several_callers"]
+    # A row that names neither its caller nor its resource: the card lowered (CPT1), said `incomplete`.
+    d = _decided(Caller="", CallerIpAddress="", _ResourceId="", ResourceGroup="")
+    assert d["held_by"] == "control_plane_incomplete" and d["who"]["marks"] == ["incomplete"]
+
+
+def _summary_who(*rows):
+    from glorfindel.agent import _control_plane_decision
+    summary = dr._control_plane_summary(activity.prepare_rows(list(rows), {OWN_APP}))
+    sig = {"event": "detection", "ttp": "T1562.007", "resource_id": VM1, "severity": "high",
+           "context": {"plane": "control"},
+           "raw_signal": {"detection_source": "azure_activity", "first_result_row": summary,
+                          "normalized_signal": normalize_row(summary)}}
+    return _control_plane_decision(_initial(sig))["who"]
+
+
+def test_a_summary_card_names_its_caller_when_every_operation_has_the_same(who_env):
+    who_env.setenv("EREGION_OPERATOR_OBJECT_ID", OPERATOR_OID)
+    who = _summary_who(
+        _row(corr="c-1", ts="2026-10-27T10:01:00Z", CallerObjectId=OPERATOR_OID.upper()),
+        _row(corr="c-2", ts="2026-10-27T10:03:00Z", CallerObjectId=OPERATOR_OID, target=f"{NSG}/securityrules/b"),
+        _row(corr="c-3", ts="2026-10-27T10:02:00Z", CallerObjectId=OPERATOR_OID, target=f"{NSG}/securityrules/c"))
+    assert who == {"name": OUTSIDER, "read_in": "caller", "oid": OPERATOR_OID, "app": "", "ip": "203.0.113.7",
+                   "at": "2026-10-27T10:03:00Z", "status": "Success", "marks": [], "known": "operator"}
+
+
+def test_a_summary_card_of_several_callers_says_so_and_names_none(who_env):
+    who_env.setenv("EREGION_OPERATOR_OBJECT_ID", OPERATOR_OID)
+    who = _summary_who(
+        _row(corr="c-1", CallerObjectId=OPERATOR_OID),
+        _row(corr="c-2", caller="other@example.org", ip="203.0.113.9", CallerObjectId=SOMEONE_OID,
+             status="Start", target=f"{NSG}/securityrules/b"))
+    assert who["marks"] == ["several_callers"]
+    assert (who["name"], who["read_in"], who["oid"], who["app"], who["known"]) == ("", "", "", "", "")
+    assert (who["ip"], who["status"]) == ("", "")
+    assert tuple(who) == WHO_KEYS
+
+
+def test_who_is_display_only_the_decision_unchanged_by_it(who_env):
+    """No mode, no guard, no action reads it: the same row decided with the operator named or not
+    is the same decision but its `who`; the signal (what the model and the memory read) never holds it."""
+    plain = _decided(CallerObjectId=OPERATOR_OID)
+    who_env.setenv("EREGION_OPERATOR_OBJECT_ID", OPERATOR_OID)
+    known = _decided(CallerObjectId=OPERATOR_OID)
+    assert known["who"]["known"] == "operator" and plain["who"]["known"] == ""
+    assert {k: v for k, v in known.items() if k != "who"} == {k: v for k, v in plain.items() if k != "who"}
+    assert "who" not in known["signal"] and "operator" not in json.dumps(known["signal"])
+
+
+def test_two_lines_of_one_operation_from_two_addresses_are_one_card(tmp_path, monkeypatch, law, who_env):
+    """The dedup has not moved: an operation's lines (its CorrelationId, operation, resource) are one
+    detection whatever their address — in one poll, or across two; its card carries `who`."""
+    from glorfindel import escalations
+    rule = _shipped("nsg-change-outside-glorfindel")
+    p, sent = _poller(_detector(), rule)
+    law["rows"] = [_row(corr="c-w", ts="2026-10-27T10:10:00Z", status="Start", ip="203.0.113.7")]
+    p.poll_once(rule)
+    law["rows"] = [_row(corr="c-w", ts="2026-10-27T10:10:30Z", status="Success", ip="203.0.113.8")]
+    p.poll_once(rule)
+    assert len(sent) == 1
+    p2, sent2 = _poller(_detector(), rule)
+    law["rows"] = [_row(corr="c-x", ts="2026-10-27T10:20:00Z", status="Start", ip="203.0.113.7"),
+                   _row(corr="c-x", ts="2026-10-27T10:20:30Z", status="Success", ip="203.0.113.8")]
+    p2.poll_once(rule)
+    assert len(sent2) == 1 and sent2[0]["raw_signal"]["first_result_row"]["CallerIpAddress"] == "203.0.113.8"
+    connector = MagicMock(dry_run=False)
+    with patch("litellm.completion", return_value=_llm("isolate_vm")) as llm:
+        _graph(tmp_path, monkeypatch, connector).invoke(_initial(sent[0]))
+    llm.assert_not_called()
+    cards = escalations.pending()
+    assert len(cards) == 1 and cards[0]["escalation_type"] == "control_plane_change"
+    assert cards[0]["who"] == {"name": OUTSIDER, "read_in": "caller", "oid": "", "app": "", "ip": "203.0.113.7",
+                               "at": "2026-10-27T10:10:00Z", "status": "Start", "marks": [], "known": ""}
+
+
+def test_who_is_never_part_of_the_stores_dedup(who_env):
+    """Two cards that fold today fold still, whatever `who` says: the latest kept beside it."""
+    from glorfindel import escalations
+    kw = dict(resource_id=VM1, action="snapshot", escalation_type="low_confidence", reason="r")
+    first = escalations.record(signal_id="s-1", who={"name": "a", "ip": "203.0.113.7"}, **kw)
+    again = escalations.record(signal_id="s-2", who={"name": "b", "ip": "203.0.113.8"}, **kw)
+    assert again == first
+    (card,) = escalations.pending()
+    assert card["occurrences"] == 2 and card["who"] == {"name": "b", "ip": "203.0.113.8"}
+    # Without `who`, no key: the card as it was.
+    other = escalations.record(signal_id="s-3", resource_id=VM2, action="snapshot",
+                               escalation_type="low_confidence", reason="r")
+    assert "who" not in next(c for c in escalations.pending() if c["id"] == other)
+
+
+def test_a_card_written_before_who_is_read_everywhere(tmp_path, monkeypatch, who_env):
+    """A control-plane card of the store without `who` (written before WHO1) is read by the store, the
+    bot and the console as before, beside one that has it."""
+    from glorfindel import bot, escalations
+
+    from .console_client import console
+    kw = dict(resource_id=NSG, action="", escalation_type="control_plane_change",
+              reason="Control plane: a write by someone@example.org.")
+    old = escalations.record(signal_id="s-old", **kw)
+    new = escalations.record(signal_id="s-new", who=_who_of(), **kw)
+    cards = {c["id"]: c for c in escalations.pending()}
+    assert "who" not in cards[old] and cards[new]["who"]["name"] == OUTSIDER
+    assert {c["id"] for c in escalations.to_judge()} == {old, new}
+    for card in cards.values():
+        assert bot._embed_body(card)[0] and bot._shown(card)
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "runs").mkdir(exist_ok=True)
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    shown = {c["id"]: c for c in console().get("/api/state").json()["escalations"]}
+    assert "who" not in shown[old] and shown[new]["who"] == cards[new]["who"]

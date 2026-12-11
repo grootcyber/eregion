@@ -1,0 +1,138 @@
+"""WHO1 (#1976): who made an operation of the control plane — its caller, read once, said two ways.
+
+`read` is the one reading of a row's caller (CPT1, CPT1b): its `Caller`, else the name, the object id,
+the application drawn from `Claims` (or the `CallerName`, `CallerObjectId`, `CallerAppId` a rule
+projects). `said` turns it into the card's phrase (`agent._caller_said`, unchanged); `of_card` into the
+card's field `who`, written by the watch for the console (JUG8), which never reads the phrase back:
+
+    name      what the phrase names: `Caller`, else the name `Claims` gives; "" when only ids are there
+    read_in   "caller" (read in `Caller`) or "claims" (`Caller` empty); "" when nothing names the caller
+    oid       the object id, lower case, or ""
+    app       the application id, lower case, or ""
+    ip        the address of the call (`CallerIpAddress`), or ""
+    at        the time of the row (`TimeGenerated`), ISO 8601, or ""
+    status    the status read (`ActivityStatusValue`), or ""
+    marks     among MARKS, in that order: the marks the decision computes already, none new
+    known     "glorfindel", "operator" or "": KNOWN_GLORFINDEL, KNOWN_OPERATOR
+
+`known`: "glorfindel" when the row is marked as made under one of Glorfindel's identities (AL1's mark,
+`GlorfindelIdentity`: its configured ids, its token's, its services' principals) or when one of the
+caller's ids is one of Glorfindel's configured ids or its services' principals; else "operator" when the
+object id is one of EREGION_OPERATOR_OBJECT_ID's (eregion_core/never_target.py); else "". Compared in
+lower case. Glorfindel's reading first: the graver one wins, should an id be in both lists.
+
+Display only: no mode, no guard, no action reads it; never part of a dedup (the RulePoller's identity of
+an operation, the store's); nothing of it reaches the model. A card written before WHO1 has no `who`.
+"""
+from __future__ import annotations
+
+from datetime import datetime
+
+KNOWN_GLORFINDEL = "glorfindel"
+KNOWN_OPERATOR = "operator"
+READ_IN_CALLER = "caller"
+READ_IN_CLAIMS = "claims"
+MARKS = ("glorfindel_managed", "glorfindel_identity", "several_callers", "incomplete")
+
+
+def read(norm: dict, row: dict) -> dict:
+    """The caller as the row names it, its values as written: `caller` (its `Caller`), else `name`, `oid`
+    and `app` drawn from the columns a rule projects, else from `Claims` (CPT1b: `claimed_caller`)."""
+    from glorfindel.detection_rules import claimed_caller
+    claimed = claimed_caller(row)
+    return {"caller": str(norm.get("caller") or row.get("Caller") or "").strip(),
+            "name": str(row.get("CallerName") or "").strip() or claimed["name"],
+            "oid": str(row.get("CallerObjectId") or "").strip() or claimed["oid"],
+            "app": str(row.get("CallerAppId") or "").strip() or claimed["app"]}
+
+
+def said(caller: dict) -> str:
+    """The card's phrase for a caller `read` gave (CPT1, #930): its `Caller`, else its name, its object id,
+    its application — each « read in Claims, Caller empty » —; « unknown caller » when none is there."""
+    if caller["caller"]:
+        return caller["caller"]
+    if caller["name"]:
+        return f"{caller['name']} (read in Claims, Caller empty)"
+    if caller["oid"]:
+        return f"the object identity {caller['oid']} (read in Claims, Caller empty)"
+    if caller["app"]:
+        return (f"the application {caller['app']} (read in Claims, Caller empty; under a user's token, "
+                "it is the tool, not the user)")
+    return "unknown caller"
+
+
+def _identity(caller: dict) -> dict:
+    """The identity fields of `who`, from a `read`: the name the phrase gives, where it was read, the ids
+    lower case."""
+    name = caller["caller"] or caller["name"]
+    found = name or caller["oid"] or caller["app"]
+    return {"name": name,
+            "read_in": (READ_IN_CALLER if caller["caller"] else READ_IN_CLAIMS) if found else "",
+            "oid": caller["oid"].lower(), "app": caller["app"].lower()}
+
+
+def known(ids, glorfindel_mark: bool) -> str:
+    """KNOWN_GLORFINDEL, KNOWN_OPERATOR or "" for a caller named by `ids` (its `Caller`, object id,
+    application), compared in lower case; `glorfindel_mark`: AL1's mark on the row (`GlorfindelIdentity`)."""
+    from eregion_core.never_target import NeverTarget, service_principals
+    from glorfindel.dossier_platform import own_ids
+    seen = {str(i).strip().lower() for i in ids if str(i or "").strip()}
+    if glorfindel_mark or seen & (own_ids()[0] | service_principals()):
+        return KNOWN_GLORFINDEL
+    if seen & NeverTarget.from_env().operators:
+        return KNOWN_OPERATOR
+    return ""
+
+
+def _at(value) -> str:
+    if isinstance(value, datetime):
+        return value.isoformat()
+    return str(value or "").strip()
+
+
+def _key(caller: dict) -> str:
+    """The stable key of a caller (the console's): its object id, else its application, else its name."""
+    i = _identity(caller)
+    return i["oid"] or i["app"] or i["name"].lower()
+
+
+def _of_operations(omitted: list, norm: dict, marks: list[str]) -> dict:
+    """A summary card (`OmittedOperations`, CPT1b): its caller when every operation names the same one
+    (`_key`), else `several_callers` and its identity fields empty; the address and the status when every
+    operation gives the same, else ""; the time of the newest."""
+    ops = [o for o in omitted if isinstance(o, dict)]
+    callers = [read({}, o) for o in ops]
+    one = len({_key(c) for c in callers}) <= 1
+    first = callers[0] if one and callers else {"caller": "", "name": "", "oid": "", "app": ""}
+    ips = {str(o.get("CallerIpAddress") or "").strip() for o in ops}
+    statuses = {str(o.get("ActivityStatusValue") or "").strip() for o in ops}
+    if not one and "several_callers" not in marks:
+        marks.append("several_callers")
+    mark = one and bool(norm.get("glorfindel_identity"))
+    return {**_identity(first),
+            "ip": ips.pop() if len(ips) == 1 else "",
+            "at": max((_at(o.get("TimeGenerated")) for o in ops), default=""),
+            "status": statuses.pop() if len(statuses) == 1 else "",
+            "known": known((first["caller"], first["oid"], first["app"]), mark) if one else ""}
+
+
+def of_card(norm: dict, row: dict, *, several: bool, incomplete: bool) -> dict:
+    """The field `who` of a card of the control plane (WHO1): `norm` and `row` as the card reads them;
+    `several`: its lines name several callers (AL1d); `incomplete`: the decision lowered it (CPT1, CPT1c)."""
+    flags = {"glorfindel_managed": bool(norm.get("glorfindel_managed")),
+             "glorfindel_identity": bool(norm.get("glorfindel_identity")),
+             "several_callers": several, "incomplete": incomplete}
+    marks = [m for m in MARKS if flags[m]]
+    omitted = row.get("OmittedOperations")
+    if isinstance(omitted, list) and omitted:
+        fields = _of_operations(omitted, norm, marks)
+    else:
+        caller = read(norm, row)
+        fields = {**_identity(caller),
+                  "ip": str(norm.get("caller_ip") or row.get("CallerIpAddress") or "").strip(),
+                  "at": _at(row.get("TimeGenerated")),
+                  "status": str(row.get("ActivityStatusValue") or "").strip(),
+                  "known": known((caller["caller"], caller["oid"], caller["app"]),
+                                 bool(norm.get("glorfindel_identity")))}
+    return {**{k: fields[k] for k in ("name", "read_in", "oid", "app", "ip", "at", "status")},
+            "marks": [m for m in MARKS if m in marks], "known": fields["known"]}
