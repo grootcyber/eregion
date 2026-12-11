@@ -18,8 +18,8 @@ renewal), from its claims, no call — an application's token (no `scp`), its ap
 token not readable — and Graph is not read with that token: each read `Unreadable` (`right`), the
 rights beyond named, said in the watch's log once at each change of token, by reader (a card, a pass
 of Verify, the freshness); the watch runs on. A token not readable is any that is no compact JWT —
-exactly three segments of base64url, its header and its claims JSON objects in UTF-8, its signature
-one that decodes to some byte (V28b, #1955, V28c, #1968, `compact_claims`; not verified: Graph does it): the
+exactly three segments of base64url, its header and its claims JSON objects in UTF-8 with no member's
+name repeated (V28d), its signature one that decodes to some byte (V28b, #1955, V28c, #1968, `compact_claims`; not verified: Graph does it): the
 empty token too, judged as any other. A read of `WATCH_READS` the token lacks
 refuses nothing (its read already says « unreadable »): it is said, only. The readers of the identity
 executor and of the test tenant judge their own tokens (`identity_contract.py`, `dir_reader.py`):
@@ -275,16 +275,26 @@ def _decoded(segment: str) -> bytes | None:
     return raw or None
 
 
+def _unique_members(pairs: list) -> dict:
+    """A JSON object whose members' names are each said once (V28d): a name repeated raises, at any depth —
+    `json.loads` would keep the last value, and `"roles": [a right], "roles": []` would hide the right (RFC 7515
+    §4, RFC 7519 §4: rejected)."""
+    out = dict(pairs)
+    if len(out) != len(pairs):
+        raise ValueError("a member's name repeated")
+    return out
+
+
 def _json_object(segment: str) -> dict | None:
     """A JWT's segment read: the JSON object it encodes in base64url, in UTF-8 as JOSE asks (V28c: no UTF-16 nor
-    UTF-32, which `json.loads` would guess from bytes; no byte order mark either, Entra writes none), None for
-    anything else."""
+    UTF-32, which `json.loads` would guess from bytes; no byte order mark either, Entra writes none), no member's
+    name repeated in it at any depth (V28d), None for anything else."""
     raw = _decoded(segment)
     if raw is None:
         return None
     try:
-        out = json.loads(raw.decode("utf-8"))
-    except Exception:                   # not UTF-8, not JSON, nested too deep (RecursionError)
+        out = json.loads(raw.decode("utf-8"), object_pairs_hook=_unique_members)
+    except Exception:                   # not UTF-8, not JSON, a name repeated, nested too deep (RecursionError)
         return None
     return out if isinstance(out, dict) else None
 
@@ -292,9 +302,10 @@ def _json_object(segment: str) -> dict | None:
 def compact_claims(token) -> dict | None:
     """The claims of a compact JWT, read, not verified (Graph verifies its signature and its expiry); None for
     any token of another form (V28b, #1955): not exactly three segments, a segment not base64url, a header or
-    claims that are no JSON objects in UTF-8, a signature that decodes to no byte (V28c: empty, or of a length one
-    more than a multiple of 4) — the empty token too. `eregion_core.inscription.token_claims` reads the second
-    segment of anything, for its own readers: the watch's judgement asks the form first."""
+    claims that are no JSON objects in UTF-8, a member's name repeated in them at any depth (V28d), a signature
+    that decodes to no byte (V28c: empty, or of a length one more than a multiple of 4) — the empty token too.
+    `eregion_core.inscription.token_claims` reads the second segment of anything, for its own readers: the
+    watch's judgement asks the form first."""
     parts = token.split(".") if isinstance(token, str) else []
     if len(parts) != 3 or not all(_B64URL.fullmatch(p) for p in parts):
         return None

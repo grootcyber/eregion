@@ -11,11 +11,11 @@ _FORM = f"{_T}::test_a_token_of_no_compact_jwt_form_is_refused_and_said_once"
 
 MUTANTS = [
     ("M6190", "the watch's token's header or claims read from bytes: JSON in UTF-16 or UTF-32 taken (V28c)", G,
-     '        out = json.loads(raw.decode("utf-8"))\n',
-     "        out = json.loads(raw)\n"),
+     '        out = json.loads(raw.decode("utf-8"), object_pairs_hook=_unique_members)\n',
+     "        out = json.loads(raw, object_pairs_hook=_unique_members)\n"),
     ("M6191", "the watch's token's header or claims read with a UTF-8 byte order mark (V28c)", G,
-     '        out = json.loads(raw.decode("utf-8"))\n',
-     '        out = json.loads(raw.decode("utf-8-sig"))\n'),
+     '        out = json.loads(raw.decode("utf-8"), object_pairs_hook=_unique_members)\n',
+     '        out = json.loads(raw.decode("utf-8-sig"), object_pairs_hook=_unique_members)\n'),
     ("M6192", "the watch's token's signature not checked: empty or of one character, it goes to Graph (V28c)", G,
      "    if _decoded(parts[2]) is None:\n        return None\n",
      ""),

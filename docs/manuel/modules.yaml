@@ -1830,6 +1830,16 @@ briques:
     pr: 1969
     doc: docs/operations.md
 
+  - id: g-identite-jeton-noms-uniques
+    composant: glorfindel
+    poste: g-agir
+    nom: "The watch's Graph token whose header or claims say a member's name twice, at any depth, is not readable and no request leaves, at the first token as at the renewal: a right said first can no longer hide behind an empty list said last; the limits name a right in the form of a Graph permission quoted as such in the refusal's reason; mutants M6195-M6198 caught, M6058 killed by the request in both its forms, M6190-M6191 re-anchored"
+    etat: main
+    release: "0.7"
+    lots: [V28d]
+    issue: 1971
+    doc: docs/operations.md
+
   - id: g-identite-geste-operateur
     composant: glorfindel
     poste: g-agir
