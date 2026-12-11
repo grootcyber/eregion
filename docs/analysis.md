@@ -216,6 +216,31 @@ par-dessus un rapport qu'Imladris n'a pas tiré lui-même : un marqueur `runs/gl
 dit lesquels viennent du canal. Un rapport refusé n'est pas écrit, et la raison est dite une
 fois. Une campagne ne change pas : ses runs ne partent qu'avec elle, sous `campaigns/<id>/`.
 
+**Ce que les tirages gardent sur Imladris (SEC-L, #1985).** Les campagnes, les rapports de run
+seul et la parole d'Orodruin (`runs/glorfindel/orodruin/`) tiennent sous le plafond des fenêtres
+(SEC-A1b) : au plus `MAX_PULLED_FILES` (4 096) fichiers et `MAX_PULLED_BYTES` (32 Mio) là où un
+tirage écrit — pour les rapports de run seul, ceux qui portent leur marqueur, jamais les fichiers
+de la watch à côté. Au-delà, aucun fichier nouveau n'est tiré (une campagne attend alors, comme
+pour un run manquant) ; un fichier déjà là se met encore à jour ; c'est dit une fois tant que ça
+dure. Et ce que le canal ne liste plus est purgé 120 jours (`KEEP_S`) après son arrivée : une campagne
+tirée entière (son marqueur `.pulled`, son rapport avec elle), un rapport de run seul et son
+marqueur, le statut d'une demande d'Orodruin. Jamais après un listage coupé, jamais à travers un
+lien, jamais un fichier écrit par l'hôte lui-même, ni le contrat d'Orodruin ni les fichiers du
+drill. Le canal, lui, efface un blob 9 jours après sa dernière écriture ; 120 jours (décision de
+Jonathan, 11/12) couvrent ce que lit la couverture : son évolution (`eregion_console/coverage.py`,
+`evolution()`) trace 12 points hebdomadaires, le plus ancien à 77 jours, et chacun lit les 30 jours
+qui le précèdent (`WINDOW_DAYS`), soit 107 jours. Une preuve de plus de 30 jours reste `stale`, son
+âge dit, jusqu'à 120 jours ; au-delà, ses runs sont purgés et sa ligne passe `never`
+(`eregion_core/pulled_room.py`).
+
+**Ce que coûtent les rapports tirés (SEC-L, #1985).** Quiconque écrit dans le canal peut y publier des
+campagnes ; chacune demande un appel au modèle d'analyse. Cet appel compte dans l'enveloppe des exercices
+du budget de la watch (`exercise` et le seau de sa campagne), jamais dans celle du réel ; refusé par le
+disjoncteur, il n'est pas fait, et le rapport attend sans compter de tentative. Au plus
+`MAX_REPORTS_PER_DAY` (20) rapports sont tentés par jour UTC, le compte gardé à côté des campagnes
+(`.reports-today.json`, `analysis/hosted_report.py`) : au-delà, les rapports attendent le lendemain, dit une
+fois (`docs/operations.md`, « Le budget du modèle »).
+
 **Quand Imladris l'écrit.** `glorfindel watch` démarre le thread `campaign-report`
 (`analysis/hosted_report.py`), seulement avec `EREGION_EXERCISE_CHANNEL`. Toutes les 30 s, il :
 1. tire les campagnes dans `runs/glorfindel/campaigns/<id>/` (`pull_campaigns`). Il écrit les runs d'abord,

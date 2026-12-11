@@ -329,19 +329,13 @@ class TagEnrollment:
         # (AZURE_SUBSCRIPTION_ID).
         self.scope = scope or replace(Scope.for_bench(), sandbox=self.bench)
 
-    def perimeter(self, resource_id: str, *, bench: bool = True) -> str:
+    def perimeter(self, resource_id: str) -> str:
         """Why a window may not mark this VM, as the injectors' guard says it (``Scope.check``,
-        SEC-A1b) — "" when it is inside. ``bench`` (a fault, a destructive gesture): the bench's
-        perimeter — its subscription, its resource groups. Otherwise (a technique declared
-        non-destructive), the perimeter Annatar gives itself for its target (annatar/cli.py
-        ``wire``, ``campaign``): the subscription and the group the id names — the tags decide
-        the rest (``enrollment``, the zone). Said once per VM; read from the id, no call."""
-        if bench:
-            scope = self.scope
-        else:
-            rg = rg_from_id(resource_id)
-            scope = Scope(sandbox=self.bench, subscription_id=subscription_from_id(resource_id),
-                          allowed_resource_groups=[rg] if rg else [], allowed_resource_ids=[resource_id])
+        SEC-A1b) — "" when it is inside. The bench's perimeter, for every window (SEC-L): its
+        subscription, its resource groups — the one ``check_target`` holds every injector to when
+        it runs, a non-destructive technique included; a VM outside it, whatever its tags say,
+        no injector touches. Said once per VM; read from the id, no call."""
+        scope = self.scope
         verdict = scope.check(resource_id)
         if verdict.allowed:
             return ""

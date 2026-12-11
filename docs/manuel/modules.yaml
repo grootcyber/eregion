@@ -6853,6 +6853,15 @@ briques:
     lots: [SEC-A1c]
     issue: 1695
 
+  - id: s-sec-l
+    composant: socle
+    poste: s-signer
+    nom: "Security hardening"
+    etat: main
+    release: "0.7"
+    lots: [SEC-L]
+    issue: 1985
+
   - id: s-sec-d
     composant: socle
     poste: s-documenter

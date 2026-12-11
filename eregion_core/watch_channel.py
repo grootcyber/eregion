@@ -61,7 +61,7 @@ from eregion_core.terminal import literal
 from eregion_core.exercise import (GRACE_AFTER_S, MAX_DURATION_S, covering_runs, live,
                                    load_windows)
 from eregion_core.exercise_channel import MAX_BLOB_BYTES, MAX_BLOBS, MAX_LISTING_BYTES, \
-    auth_headers, fetch
+    Budget, auth_headers, fetch
 
 CHANNEL_ENV = "EREGION_WATCH_CHANNEL"
 HEARTBEAT = "heartbeat.json"
@@ -90,6 +90,10 @@ MAX_COVERED = 256
 MAX_COVERS_BYTES = MAX_BLOB_BYTES // 2
 # The missing detections a run says — the rest counted only.
 MAX_MISSING = 20
+# SEC-L (#1985): what one read of a run's detections may download, its listing pages and its blobs
+# together — MAX_BLOBS names of MAX_BLOB_BYTES each would be 2 GiB. Past it, the read raises: the run
+# is unknown, never a miss. A run of the bench reads a few KiB.
+MAX_DETECTIONS_BYTES = 8 * 1024 * 1024
 # A blob name part: a run_id or a signal_id, never a path.
 _SAFE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]*$")
 # SLF1 (#929): an Entra object id, as a token's `oid` claim writes it.
@@ -343,11 +347,13 @@ def start(*, interval: float = TICK_S) -> Publisher | None:
 
 # ── The run's side (Orodruin) ──────────────────────────────────────────────────────
 
-def _get(url: str, get, credential, *, params=None, limit: int = MAX_BLOB_BYTES) -> bytes:
-    """A blob or a listing page of the return channel, read within its bound (SEC5, V-21);
-    the token goes to an Azure Storage endpoint only (N-15)."""
+def _get(url: str, get, credential, *, params=None, limit: int = MAX_BLOB_BYTES,
+         budget: Budget | None = None) -> bytes:
+    """A blob or a listing page of the return channel, read within its bound (SEC5, V-21) and,
+    with a ``budget``, within what the read has left (SEC-L: past it, ``Spent``); the token goes
+    to an Azure Storage endpoint only (N-15)."""
     r, body = fetch(get, url, auth_headers(credential, url), limit=limit, params=params,
-                    what="the watch channel")
+                    what="the watch channel", budget=budget)
     if not r.ok:
         raise RuntimeError(f"HTTP {r.status_code} reading the watch channel")
     return body
@@ -385,19 +391,23 @@ def read_named(run_id: str, *, channel: str | None = None, credential=None,
                get=None) -> list[tuple[str, object]]:
     """The storage channel's detections of this run, each with the name of its blob — the signal
     it is filed under, ``detections/<run_id>/<signal>.json`` —, as read: what ``vouched_detections``
-    checks. Raises when the channel is unset or a listed detection cannot be read."""
+    checks. Raises when the channel is unset or a listed detection cannot be read — and past
+    MAX_DETECTIONS_BYTES read in all, listing and blobs (SEC-L): a read cut short is unknown,
+    never a miss."""
     url = channel if channel is not None else channel_url()
     if not url:
         raise RuntimeError(f"{CHANNEL_ENV} is not set")
     if not _SAFE.match(run_id):
         raise ValueError(f"unsafe run_id: {run_id!r}")
     prefix = f"{DETECTIONS}/{run_id}/"
+    budget = Budget(MAX_DETECTIONS_BYTES)
     names, marker = [], ""
     while True:
         params = {"restype": "container", "comp": "list", "prefix": prefix}
         if marker:
             params["marker"] = marker
-        root = ET.fromstring(_get(url, get, credential, params=params, limit=MAX_LISTING_BYTES))
+        root = ET.fromstring(_get(url, get, credential, params=params, limit=MAX_LISTING_BYTES,
+                                  budget=budget))
         names += [b.findtext("Name") or "" for b in root.iter("Blob")]
         if len(names) > MAX_BLOBS:  # V-21: never a miss on a listing cut short — unknown
             raise RuntimeError(f"more than {MAX_BLOBS} detections listed for {run_id}")
@@ -410,7 +420,7 @@ def read_named(run_id: str, *, channel: str | None = None, credential=None,
         if not name.startswith(prefix) or not leaf.endswith(".json") \
                 or not _SAFE.match(leaf[:-5]):
             continue
-        out.append((leaf[:-5], json.loads(_get(f"{url}/{name}", get, credential))))
+        out.append((leaf[:-5], json.loads(_get(f"{url}/{name}", get, credential, budget=budget))))
     return out
 
 

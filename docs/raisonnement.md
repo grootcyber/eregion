@@ -635,6 +635,9 @@ flowchart LR
   source inconnue comptent au réel. Une force brute venue d'Internet sur une VM du banc, hors fenêtre, est
   du réel. Les appels du planificateur d'Annatar restent hors de la porte (son processus n'a pas de garde) ;
   la watch les compte dans l'enveloppe des exercices quand il tourne sur son hôte (PRT3b, ci-dessous).
+  Le rapport d'une campagne tirée du canal d'exercice, écrit par la watch hors de toute décision, compte
+  aussi aux exercices (son seau de campagne compris), jamais au réel, et au plus 20 par jour (SEC-L,
+  `docs/operations.md`, « Le budget du modèle »).
 - **Trois seaux.** Les graves (la classe critique ou grave de `call_class`, la levée après un restore
   comprise) ont une réserve que les ordinaires ne prennent jamais (décision de Jonathan du 24/11) : un
   plancher de 1 $, et 0,50 $ de plus par objet critique — une entrée `priority: essential`
