@@ -9398,6 +9398,19 @@
    "doc": "docs/design/contrats-publics.md"
   },
   {
+   "id": "s-doc-rattrapage-1112",
+   "composant": "socle",
+   "poste": "s-documenter",
+   "nom": "The architecture and the threat model catch up with the code: the B3a floor applied last, one card; the restore and identity executors, the read-only state of the console and the bot, who lifts under LEV3, the dedicated test tenant; the lesson that relaxes, the dossier posted to the channel, the HRN2 probe and the code owners' approval said as they are; no behaviour changes",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "DOC23"
+   ],
+   "issue": 1984,
+   "doc": "docs/design/modele-de-menace.md"
+  },
+  {
    "id": "s-manuel-flux",
    "composant": "socle",
    "poste": "s-documenter",
