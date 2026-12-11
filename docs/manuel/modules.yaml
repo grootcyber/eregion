@@ -1827,6 +1827,7 @@ briques:
     release: "0.7"
     lots: [V28c]
     issue: 1968
+    pr: 1969
     doc: docs/operations.md
 
   - id: g-identite-geste-operateur

@@ -212,7 +212,7 @@ _READS = _b64(json.dumps(_claims()).encode())       # claims within the watch's 
         "claims-not-base64url", "signature-not-base64url", "header-utf-16", "header-utf-16-le-no-bom",
         "claims-utf-32", "header-utf-8-bom", "signature-empty", "signature-one-character", "signature-4n-plus-1"])
 def test_a_token_of_no_compact_jwt_form_is_refused_and_said_once(token, caplog):
-    """V28b: no request for a token of any other form, the first read as the next; the refusal said once."""
+    """No request for a token of any other form, the first read as the next; the refusal said once (V28b, V28c)."""
     reader, session = _reader(token)
     _refused(reader, session, caplog, "not readable")
     for _ in range(2):
@@ -222,8 +222,15 @@ def test_a_token_of_no_compact_jwt_form_is_refused_and_said_once(token, caplog):
     assert [r.getMessage().count("not readable") for r in caplog.records] == [1]
 
 
-@pytest.mark.parametrize("token", [_jwt(_claims()), f"{_HEADER}.{_READS}.c2ln", f"{_HEADER}.{_READS}.AB"],
-                         ids=["three-segments", "base64url-signature", "signature-of-one-byte"])
+# the form Entra issues: an RS256 header naming its key (`kid`, `x5t`: placeholders), a signature of 256 bytes
+_ENTRA_HEADER = _b64(json.dumps({"typ": "JWT", "alg": "RS256", "x5t": "placeholder-x5t",
+                                 "kid": "placeholder-kid"}).encode())
+_RS256_SIGNATURE = _b64(bytes(i * 7 % 256 for i in range(256)))       # 342 characters, canonical
+
+
+@pytest.mark.parametrize("token", [_jwt(_claims()), f"{_HEADER}.{_READS}.c2ln", f"{_HEADER}.{_READS}.AQ",
+                                   f"{_ENTRA_HEADER}.{_READS}.{_RS256_SIGNATURE}"],
+                         ids=["three-segments", "base64url-signature", "signature-of-one-byte", "rs256-entra-form"])
 def test_a_compact_jwt_within_its_reads_is_still_read(token):
     reader, session = _reader(token)
     assert reader.get(f"/applications/{APP}") is not None

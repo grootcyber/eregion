@@ -266,7 +266,8 @@ class WatchReader(GraphReader):
 
 def _decoded(segment: str) -> bytes | None:
     """A JWT's segment (its alphabet already base64url) decoded, None when it decodes to no byte: empty, or of a
-    length one more than a multiple of 4, which no byte encodes (V28c)."""
+    length one more than a multiple of 4, which no byte encodes (V28c); trailing bits not canonical are taken
+    (Python's decoding is not strict), and the signature is not verified here: Graph verifies it."""
     try:
         raw = base64.urlsafe_b64decode(segment + "=" * (-len(segment) % 4))
     except ValueError:                  # binascii.Error
