@@ -18,7 +18,7 @@ _T = "tests/unit/test_annatar_stratus.py"
 _SP = f"{_T}::test_azure_provider_env_leaves_service_principal_auth_untouched"
 _MSI = f"{_T}::test_azure_provider_env_uses_msi_when_only_a_managed_identity"
 _BOTH = f"{_T}::test_azure_provider_env_sets_nothing_without_both_subscription_and_tenant"
-_MERGE = f"{_T}::test_executor_hands_the_warmup_the_managed_identity_directive"
+_MERGE = f"{_T}::test_executor_hands_the_warmup_the_federated_identity"   # STG1
 _BLANK = f"{_T}::test_azure_provider_env_ignores_blank_values"
 _FORMS = f"{_T}::test_azure_provider_env_leaves_every_service_principal_form_untouched"
 _AZTENANT = f"{_T}::test_azure_provider_env_accepts_the_azure_tenant_name"
@@ -40,8 +40,9 @@ MUTANTS = [
      ENGINE,
      "    if not (sub and tenant):",
      "    if not (sub or tenant):"),
-    ("M6104", "the executor drops the identity directive — ARM_USE_MSI never reaches the warmup "
-     "subprocess, so the provider on an armed Orodruin cannot authenticate (MSI1)",
+    ("M6104", "the executor drops the identity directive — the federated identity never reaches "
+     "the warmup subprocess, which keeps the inherited bench subscription (MSI1; STG1: the "
+     "dedicated identity alone, never ARM_USE_MSI)",
      HOST,
      "        return {**os.environ, **overrides, **identity}",
      "        return {**os.environ, **overrides}"),

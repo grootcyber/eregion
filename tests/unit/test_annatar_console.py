@@ -104,8 +104,9 @@ def test_a_failed_integrity_check_says_the_vm_s_output_as_it_is(monkeypatch):
 
 
 def test_what_stratus_answers_is_said_as_it_is(tmp_path, monkeypatch):
-    from tests.unit.test_annatar_stratus import _executor
+    from tests.unit.test_annatar_stratus import _executor, _federate
 
+    _federate(monkeypatch)   # a control-plane phase runs only under the dedicated identity (STG1)
     screen = _screen(monkeypatch, "annatar.executors.stratus_host")
     answered = lambda argv, **kw: SimpleNamespace(returncode=0, stdout=TAG, stderr="")  # noqa: E731
     assert _executor(tmp_path, run=answered).run_phase("warmup") == TAG
@@ -134,8 +135,9 @@ def test_a_phase_that_fails_on_the_outside_s_words_fails_as_itself(tmp_path, mon
 def test_a_phase_that_fails_says_stratus_s_stdout_as_it_is(tmp_path, monkeypatch):
     """SPE1 (#1457): a failed phase whose stderr is empty carries Stratus's stdout, raw in the error,
     said once through outside() where the engine prints it — never escaped twice."""
-    from tests.unit.test_annatar_stratus import _executor, _fake_executor, _scenario
+    from tests.unit.test_annatar_stratus import _executor, _fake_executor, _federate, _scenario
 
+    _federate(monkeypatch)   # a control-plane phase runs only under the dedicated identity (STG1)
     monkeypatch.chdir(tmp_path)
     screen = _screen(monkeypatch, "annatar.runner.engine", "annatar.executors.stratus_host")
     fake, resolved, calls = _fake_executor(tmp_path)

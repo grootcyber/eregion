@@ -186,11 +186,11 @@ MUTANTS = [
     ("M4488", "the exchange directive becomes the managed-identity one — the run would try the IMDS "
      "(blocked from the sandbox) instead of the federated exchange (R2c, pièce 4)",
      STRATUS_ENGINE, '        "ARM_USE_OIDC": "true",', '        "ARM_USE_MSI": "true",'),
-    ("M4489", "the executor no longer prefers the federated identity — a configured dedicated "
-     "identity is ignored and the run authenticates by the managed identity (R2c, pièce 4)",
+    ("M4489", "the executor drops the federated identity — a configured dedicated identity is "
+     "ignored (R2c, pièce 4; since STG1 the phase then refuses, never the managed identity)",
      STRATUS_HOST,
-     "        identity = stratus_run_env(os.environ) or azure_provider_env(os.environ)",
-     "        identity = azure_provider_env(os.environ)"),
+     "        identity = stratus_run_env(os.environ)\n",
+     "        identity = {}\n"),
     ("M6606", "the stratus engine no longer refuses a kind:fault scenario — a fault could be "
      "routed through the Stratus adapter, which runs control-plane techniques only (R2c, pièce 4D)",
      PARSER, '            if str(data.get("kind") or "technique") == "fault":',
@@ -236,8 +236,8 @@ MUTANTS = [
      "the sidecar is defeated and the subprocess reaches the IMDS under Orodruin's identity "
      "(R2c, pièce 4)",
      STRATUS_HOST,
-     "out, err, rc = self._detonate(name) if self._detonate else self.run_subprocess(name)",
-     "out, err, rc = self.run_subprocess(name)"),
+     "        out, err, rc = self._detonate(name)",
+     "        out, err, rc = self.run_subprocess(name)"),
     ("M6642", "the detonator loop treats a real phase as the stop sentinel — it exits before running "
      "the phase, so nothing is detonated and the engine's delegate hangs (R2c, pièce 4)",
      STRATUS_DETONATOR, "        if phase == STOP:", "        if phase != STOP:"),
