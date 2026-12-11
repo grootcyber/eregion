@@ -1290,10 +1290,11 @@ son rôle fermé, sur un abonnement dédié froid, dont le journal d'activité p
   `EREGION_STRATUS_SUBSCRIPTION`, et un run Stratus s'armait alors sans les deux garanties. Elles ne
   le sont plus : une garantie annoncée est une garantie lue.
 - **Aucune phase hors du bac à sable** : sans détonateur (`EREGION_STRATUS_IPC`), le moteur refuse un
-  run Stratus avant tout appel au cloud, et l'exécuteur refuse toute phase (filet). Le détonateur
-  refuse une technique du plan de contrôle sans l'identité dédiée ; il ne se replie plus sur
-  l'identité de l'hôte. Une technique d'annuaire garde sa propre identité, celle du tenant dédié.
-- **Le seul chemin** : `make orodruin-stratus-run` (plan de contrôle) et `make orodruin-stratus-dir`
+  run Stratus avant toute phase (seules les lectures du contrat, à l'armement, ont eu lieu), et
+  l'exécuteur refuse toute phase (filet). Le détonateur refuse une technique du plan de contrôle
+  sans l'identité dédiée ; il ne se replie plus sur l'identité de l'hôte. Une technique d'annuaire
+  garde sa propre identité, celle du tenant dédié.
+- **Le seul chemin** : `make orodruin-stratus` (plan de contrôle) et `make orodruin-stratus-dir`
   (annuaire), qui montent la preuve, l'assertion ou le certificat, et le canal du détonateur.
 - **Au banc** : l'`orodruin.env` porte `EREGION_STRATUS_SUBSCRIPTION` et `EREGION_STRATUS_CLIENT_ID`
   (`orodruin.env.example`). Vides, un run Stratus refuse : c'est voulu.

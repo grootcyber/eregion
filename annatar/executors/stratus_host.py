@@ -266,7 +266,7 @@ class StratusExecutor:
         # phase is refused here, before it is journaled and before any cloud call.
         if self._detonate is None:
             raise Passive(f"stratus {phase} on {self.target}: no detonator — a Stratus phase runs "
-                          "only in the sandbox (EREGION_STRATUS_IPC, `make orodruin-stratus-run`), "
+                          "only in the sandbox (EREGION_STRATUS_IPC, `make orodruin-stratus`), "
                           "never on the bridge where the IMDS answers with the host's identity")
         self._session.before_call(f"stratus:{phase}", self.target, detail)
 

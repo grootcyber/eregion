@@ -68,7 +68,7 @@ de MSI1). Désormais :
   du plan de contrôle sans identité dédiée refuse ; une technique d'annuaire garde la sienne
   (`stratus_dir_env`).
 
-Le seul chemin d'une technique du plan de contrôle est donc `make orodruin-stratus-run`, avec
+Le seul chemin d'une technique du plan de contrôle est donc `make orodruin-stratus`, avec
 `EREGION_STRATUS_SUBSCRIPTION` et `EREGION_STRATUS_CLIENT_ID` dans `orodruin.env`
 (`infra/orodruin/orodruin.env.example`).
 

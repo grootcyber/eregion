@@ -379,12 +379,13 @@ STRATUS_ASSERTION_FILE_ENV = "EREGION_STRATUS_ASSERTION_FILE"
 def stratus_run_env(environ: Mapping[str, str]) -> dict[str, str]:
     """The auth overrides for a Stratus run under its dedicated identity. Empty when
     ``EREGION_STRATUS_SUBSCRIPTION`` is not set — the executor then REFUSES the control-plane phase
-    (STG1, #1980: no fallback to the host's managed identity; ``stratus_host._env``). Set, the run authenticates AS STRATUS by the federated exchange, on the
-    dedicated subscription (never Orodruin's managed identity nor the bench subscription): its
-    client id, the assertion token file (fetched on the host, mounted in) and the tenant must ALL
-    be present — else it RAISES rather than fall back to the managed identity or the bench (the v1
-    blocker, fail closed). Both the ARM_* (azurerm) and AZURE_* (the Go SDK's azidentity) OIDC
-    names are set; the exact ones are confirmed at the bench (ID1, #281)."""
+    (STG1, #1980: no fallback to the host's managed identity; ``stratus_host._env``). Set, the run
+    authenticates AS STRATUS by the federated exchange, on the dedicated subscription (never
+    Orodruin's managed identity nor the bench subscription): its client id, the assertion token
+    file (fetched on the host, mounted in) and the tenant must ALL be present — else it RAISES
+    rather than fall back to the managed identity or the bench (the v1 blocker, fail closed). Both
+    the ARM_* (azurerm) and AZURE_* (the Go SDK's azidentity) OIDC names are set; the exact ones
+    are confirmed at the bench (ID1, #281)."""
     sub = _first_set(environ, (STRATUS_SUBSCRIPTION_ENV,))
     if not sub:
         return {}

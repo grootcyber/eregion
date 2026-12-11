@@ -74,12 +74,12 @@ def _stratus_detonate_from_env(environ):
 
 def _no_stratus_detonator(run_id: str) -> "RunOutcome":
     """STG1 (#1980): a Stratus run without its detonator (EREGION_STRATUS_IPC unset — a plain
-    `annatar run`, a request, a campaign, the drill) is refused before any cloud call — before the
-    bench group's tags are read, before the exercise window opens. Its phases run only in the
-    sandbox (`make orodruin-stratus-run`), never on the bridge under the host's identity; the
-    executor refuses them all the same (``StratusExecutor._before_call``)."""
+    `annatar run`, a request, a campaign, the drill) is refused before any phase: only the arming's
+    read-only contract checks have run — not the bench group's tags, not the exercise window. Its
+    phases run only in the sandbox (`make orodruin-stratus`), never on the bridge under the host's
+    identity; the executor refuses them all the same (``StratusExecutor._before_call``)."""
     why = ("no Stratus detonator (EREGION_STRATUS_IPC is not set) — a Stratus phase runs only in "
-           "the sandbox (`make orodruin-stratus-run`), never on the host's identity")
+           "the sandbox (`make orodruin-stratus`), never on the host's identity")
     console.print(f"[red]Safety check failed:[/red] {outside(why)}")
     return RunOutcome(run_id, "unknown", error=f"safety: {why}", refused=True)
 
