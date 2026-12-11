@@ -1768,6 +1768,8 @@ def to_judge(since: datetime | None = None, limit: int = 100) -> list[dict]:
             "status", "rule_name", "target",
             # SLF1: a detection attributed to no VM — the line says so, never its anchor's name.
             "attribution",
+            # WHO1: who made a control-plane operation, for TO JUDGE (JUG8) — None on a card of before.
+            "who",
             # JUG1: what the console opens a line on — the card's steps, and what an action taken
             # alone did and how it was checked.
             "suggested_steps", "executed", "run_id", "signal_id")}

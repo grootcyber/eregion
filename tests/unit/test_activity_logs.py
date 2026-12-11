@@ -1152,7 +1152,10 @@ def test_a_card_written_before_who_is_read_everywhere(tmp_path, monkeypatch, who
     new = escalations.record(signal_id="s-new", who=_who_of(), **kw)
     cards = {c["id"]: c for c in escalations.pending()}
     assert "who" not in cards[old] and cards[new]["who"]["name"] == OUTSIDER
-    assert {c["id"] for c in escalations.to_judge()} == {old, new}
+    judged = {c["id"]: c for c in escalations.to_judge()}
+    assert set(judged) == {old, new}
+    # TO JUDGE (/api/to-judge, JUG8) reads `who` too: None on a card of before.
+    assert judged[old]["who"] is None and judged[new]["who"] == cards[new]["who"]
     for card in cards.values():
         assert bot._embed_body(card)[0] and bot._shown(card)
     monkeypatch.chdir(tmp_path)
