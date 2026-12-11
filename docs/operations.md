@@ -1869,7 +1869,8 @@ compte d'utilisateur, sur un poste — la watch lit Graph sous un principal de s
 managée), tout autre droit d'application (une écriture, un autre `*.Read.All` comme
 `Directory.Read.All`), un rôle d'annuaire (Directory Readers compris), un jeton illisible : vide, ou
 qui n'est pas un JWT compact — exactement trois segments en base64url, sans remplissage (`=`),
-l'en-tête et la charge utile des objets JSON (V28b, #1955). Refusé, Graph n'est pas lu avec ce jeton, aucune requête ne part : le
+l'en-tête et la charge utile des objets JSON en UTF-8 (ni UTF-16, ni UTF-32, ni marque d'ordre des
+octets), la signature non vide et décodable (V28b, #1955 ; V28c, #1968). Refusé, Graph n'est pas lu avec ce jeton, aucune requête ne part : le
 plan garde les valeurs de la ligne du journal et ne laisse « non lus » que les paramètres qui
 dépendent d'une lecture refusée ; chaque étape que `Verify` vérifie par Graph dit « unreadable »,
 jamais « held », et la carte suit les règles de Verify (`docs/glorfindel.md`) : une étape obligatoire

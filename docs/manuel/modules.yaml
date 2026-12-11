@@ -1819,6 +1819,17 @@ briques:
     pr: 1956
     doc: docs/operations.md
 
+  - id: g-identite-jeton-forme-stricte
+    composant: glorfindel
+    poste: g-agir
+    nom: "The watch's Graph token read in its strict form before any request: its header and claims JSON in UTF-8 (no UTF-16, no UTF-32, no byte order mark), its signature neither empty nor undecodable, or it is not readable and no request leaves; the signature still verified by Graph alone; the threat model says each step Verify checks through Graph is unreadable, never held, the card following Verify's rules; mutants M6190-M6194 caught"
+    etat: main
+    release: "0.7"
+    lots: [V28c]
+    issue: 1968
+    pr: 1969
+    doc: docs/operations.md
+
   - id: g-identite-geste-operateur
     composant: glorfindel
     poste: g-agir
