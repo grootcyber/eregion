@@ -1126,7 +1126,9 @@ def test_two_lines_of_one_operation_from_two_addresses_are_one_card(tmp_path, mo
 
 
 def test_who_is_never_part_of_the_stores_dedup(who_env):
-    """Two cards that fold today fold still, whatever `who` says: the latest kept beside it."""
+    """`record` in general (a control-plane card never folds in the store, AL1; its dedup is the
+    RulePoller's identity of an operation, above): two cards that fold today fold still, whatever `who`
+    says, the latest kept beside it."""
     from glorfindel import escalations
     kw = dict(resource_id=VM1, action="snapshot", escalation_type="low_confidence", reason="r")
     first = escalations.record(signal_id="s-1", who={"name": "a", "ip": "203.0.113.7"}, **kw)

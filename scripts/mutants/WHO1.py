@@ -1,16 +1,19 @@
 """WHO1 (#1976): who made the operation, a field `who` of the control plane's card — glorfindel/caller_who.py,
-`_card_who` in glorfindel/agent.py, `record(who=…)` in glorfindel/escalations.py. M6208–M6213: `who` put in the
-store's dedup (two cards that fold today kept apart by their caller); `known` compared without lower case (an
-operator named in capitals not known); `operator` and `glorfindel` inverted; the ids of `who` kept as the row
-writes them; a summary card of several callers naming the first; the agent not handing `who` to the store.
+`_card_who` in glorfindel/agent.py, `record(who=…)` in glorfindel/escalations.py. M6208–M6214: `who` put in `record`'s fold (the store's, for a
+card that folds: two cards of one kind kept apart by their caller — a control-plane card never folds there, AL1);
+`known` compared without lower case (an operator named in capitals not known); `operator` and `glorfindel`
+inverted; the ids of `who` kept as the row writes them; a summary card of several callers naming the first; the
+agent not handing `who` to the store; the address of the call put in the RulePoller's identity of an operation
+(the dedup of these cards: two lines of one operation from two addresses, two cards).
 Measured by tests/unit/test_activity_logs.py."""
+DR = "glorfindel/detection_rules.py"
 WHO = "glorfindel/caller_who.py"
 ESC = "glorfindel/escalations.py"
 AGENT = "glorfindel/agent.py"
 _T = "tests/unit/test_activity_logs.py"
 
 MUTANTS = [
-    ("M6208", "`who` put in the store's dedup: a caller that changes makes a new card (WHO1)", ESC,
+    ("M6208", "`who` put in `record`'s fold, in general: a card that folds kept apart by its caller (WHO1)", ESC,
      "                and escalation_type != THRESHOLD_TYPE\n            ):\n",
      "                and escalation_type != THRESHOLD_TYPE\n"
      "                and (e.get(\"who\") or None) == (who or None)\n            ):\n"),
@@ -28,6 +31,11 @@ MUTANTS = [
     ("M6213", "the agent does not hand `who` to the store: the card without its caller (WHO1)", AGENT,
      "            who=state.get(\"who\") if escalation_type == \"control_plane_change\" else None,",
      "            who=None,"),
+    ("M6214", "the address of the call in an operation's identity: its lines from two addresses, two cards (WHO1)",
+     DR,
+     "                                for k in (\"CorrelationId\", \"OperationNameValue\", \"_ResourceId\"))\n",
+     "                                for k in (\"CorrelationId\", \"OperationNameValue\", \"_ResourceId\",\n"
+     "                                          \"CallerIpAddress\"))\n"),
 ]
 
-TESTS = {f"M{n}": _T for n in range(6208, 6214)}
+TESTS = {f"M{n}": _T for n in range(6208, 6215)}
