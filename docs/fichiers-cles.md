@@ -1036,7 +1036,8 @@ infra/terraform/              → module Celebrimbor : infra de test Azure modul
   model_budget.json           → PRT2 (#1160) : le compte du jour (UTC) du budget du modèle de la watch
                                 (`glorfindel/model_budget.py`) — par seau (`real`, `real/rest`, `real/noncritical`, `real/critical` :
                                 les graves des VM `essential`, son nom gardé par PRI2a pour que le compte du jour survive,
-                                `real/vm/<vm>`, `exercise`, `exercise/run/<run>`) : les dollars comptés (un coût
+                                `real/vm/<vm>`, `real/grave/vm/<vm>` : les graves d'une VM non essentielle, SEC-O,
+                                `exercise`, `exercise/run/<run>`) : les dollars comptés (un coût
                                 inconnu à 0,05 $), les appels, ceux au coût inconnu ; les disjoncteurs sautés
                                 (`tripped`, une alerte par jour chacun). Écrit d'un coup après chaque appel, par la
                                 watch seule ; un fichier d'un autre jour se lit comme un jour neuf. Effacé ou
