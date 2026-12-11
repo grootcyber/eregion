@@ -4884,6 +4884,19 @@
    "doc": "SECURITY.md"
   },
   {
+   "id": "s-sec-n",
+   "composant": "socle",
+   "poste": "s-signer",
+   "nom": "Security hardening",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "SEC-N"
+   ],
+   "issue": 1994,
+   "doc": "SECURITY.md"
+  },
+  {
    "id": "s-inf-fl",
    "composant": "socle",
    "poste": "s-signer",
