@@ -49,6 +49,29 @@ Le contrat d'Orodruin pour **sa propre identité reste quasi tel quel** (`orodru
 
 **À mesurer** : que le jeton d'Orodruin, avec `AUTHZ_READ_ONLY` sur l'abonnement dédié, liste bien les attributions de Stratus (et non un 403 ou une liste vide trompeuse).
 
+### Sans l'abonnement dédié : refus, jamais l'identité d'Orodruin (STG1, 11/12)
+
+_Audit du 04/12 (#1980)._ Avant STG1, `read_stratus` et `read_sandbox` étaient **inertes** quand
+`EREGION_STRATUS_SUBSCRIPTION` manquait : un armement pour Stratus annonçait deux garanties qu'il
+n'avait pas lues, et une phase pouvait tourner en local, sous l'identité managée d'Orodruin (le repli
+de MSI1). Désormais :
+
+- `check(for_stratus=True)` sans la variable rend la garantie `stratus` **manquante**
+  (`stratus_subscription_unset`), avec une raison qui nomme la variable : passif ;
+- `read_sandbox` lit toujours sa preuve ; seuls un armement pour Stratus ou pour l'annuaire
+  l'appellent, la base (`orodruin-check`, Gothmog, un run sur une VM, le drill) ne lit ni l'une ni
+  l'autre, variable posée ou non ;
+- **aucune phase en local** : sans détonateur (`EREGION_STRATUS_IPC`), le moteur refuse le run avant
+  tout appel au cloud (`_run_stratus`, `_run_stratus_directory`), et l'exécuteur refuse la phase
+  avant de la journaliser (filet) ;
+- le détonateur ne se replie plus sur l'identité de l'hôte (`azure_provider_env`) : une technique
+  du plan de contrôle sans identité dédiée refuse ; une technique d'annuaire garde la sienne
+  (`stratus_dir_env`).
+
+Le seul chemin d'une technique du plan de contrôle est donc `make orodruin-stratus-run`, avec
+`EREGION_STRATUS_SUBSCRIPTION` et `EREGION_STRATUS_CLIENT_ID` dans `orodruin.env`
+(`infra/orodruin/orodruin.env.example`).
+
 ### Le kill coupe l'identité Stratus seule (constat 2, N3)
 
 `orodruin-kill` ne révoque aujourd'hui que les scopes du contrat et de la VM : il ne toucherait pas le rôle de l'identité Stratus sur l'abonnement dédié. Mais **Orodruin ne peut pas le révoquer lui-même** : sur l'abonnement dédié il n'a que `AUTHZ_READ_ONLY` (lecture), et le rôle fermé de Stratus n'a aucun `Authorization/*/write`. La révocation est donc un **geste de l'opérateur** (sous son `az login`), que `kill.py` outille :

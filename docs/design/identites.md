@@ -571,6 +571,7 @@ Un module à part (TEN2b, #857), appliqué depuis la fenêtre B, dans le seul te
 | `env:EREGION_IDENTITY_QUEUE` | `dir-tenant-identity` |
 | `env:EREGION_DIR_READER_CLIENT_ID` | `dir-tenant-watch-reader` |
 | `env:EREGION_DIR_READER_CERTIFICATE` | `dir-tenant-watch-reader` |
+| `env:EREGION_STRATUS_CLIENT_ID` | `stratus` |
 | `env:EREGION_RULE_CANARY_APPID` | `canari` |
 | `env:ANTHROPIC_API_KEY` | `cle-modele` |
 | `env:OPENAI_API_KEY` | `cle-modele` |
