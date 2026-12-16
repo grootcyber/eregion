@@ -5058,6 +5058,16 @@ briques:
     lots: [DG-a, DG-b, DG-c, DG-d, DG-e]
     doc: docs/dagorlad.md
 
+  - id: k-stop-subscription-said
+    composant: console
+    poste: k-suivre
+    nom: "Stop all names a run confined to its dedicated subscription by the words dedicated subscription, never by its id: the window's confinement (read by confinement_of, an unknown value none) and the target exactly a subscription's scope decide together, the shape alone never; in such a window a VM keeps its name; a run without a confinement keeps its VM's name to the byte, open or in its grace; mutants M6254, M6255, M3124, M3125 caught"
+    etat: main
+    release: "0.7"
+    lots: [STP1]
+    issue: 2053
+    doc: docs/dagorlad.md
+
   - id: k-verdicts
     composant: console
     poste: k-juger

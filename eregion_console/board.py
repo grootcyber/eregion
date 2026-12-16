@@ -15,6 +15,9 @@ Pure functions over what the routes read (eregion_console/api.py): the catalogue
 """
 from __future__ import annotations
 
+import re
+
+from eregion_core.exercise import STRATUS_SUBSCRIPTION, confinement_of
 from eregion_core.exercise_plan import Experiment, Target, Verdict, plan as judge_plan
 from eregion_core.experiment import is_ready
 
@@ -274,6 +277,25 @@ STOP_IN_FLIGHT = (
 )
 
 
+# STP1 (#2053): a run confined to its dedicated subscription (STS1: ``confinement`` =
+# ``stratus-subscription``, its one target ``/subscriptions/<id>``) names it so, never by its id. The
+# window's confinement decides, read by ``confinement_of`` (unknown or not a string: none); the
+# target's shape alone never does — and within such a window, a target that is not a subscription's
+# scope keeps its name: a VM is never said a subscription.
+DEDICATED_SUBSCRIPTION = "dedicated subscription"
+_SUBSCRIPTION_SCOPE = re.compile(r"/subscriptions/[^/]+", re.IGNORECASE)
+
+
+def stop_target(window: dict, target) -> str:
+    """How « Stop all » names one of a window's targets: its last segment (a VM's name) — or, the
+    window confined to its dedicated subscription and the target that subscription's scope,
+    ``DEDICATED_SUBSCRIPTION``."""
+    t = str(target).rstrip("/")
+    if confinement_of(window) == STRATUS_SUBSCRIPTION and _SUBSCRIPTION_SCOPE.fullmatch(t):
+        return DEDICATED_SUBSCRIPTION
+    return t.rsplit("/", 1)[-1]
+
+
 def stop_view(windows: list[dict], states: dict[str, str]) -> dict:
     """« Stop all »: the command, what it stops — each window still open, its injector, what it
     runs and its targets (the kill closes them) — what labels its targets still (in its grace),
@@ -282,7 +304,7 @@ def stop_view(windows: list[dict], states: dict[str, str]) -> dict:
         return {"run_id": w["run_id"], "injector": str(w.get("injector") or ""),
                 "kind": str(w.get("kind") or ""), "experiment": str(w.get("experiment") or ""),
                 "request": str(w.get("request") or ""),
-                "targets": [str(t).rstrip("/").rsplit("/", 1)[-1] for t in w.get("targets") or []]}
+                "targets": [stop_target(w, t) for t in w.get("targets") or []]}
     return {"command": STOP_COMMAND,
             "stops": [row(w) for w in windows if states.get(w["run_id"]) == "open"],
             "grace": [row(w) for w in windows if states.get(w["run_id"]) == "grace"],
