@@ -146,6 +146,8 @@ def test_the_row_of_the_16_11_is_one_card_of_an_unreadable_reply(tmp_path, monke
     assert "TimeGenerated = “Exceptions”" in text and "TimeGenerated is a text, not a date" in text
     assert "Glorfindel" not in text.split("What the rows carried", 1)[1]
     assert card["suggested_steps"][0].startswith("Replay the rule's query")
+    # WHO1: its `who` says no time — « Exceptions » is not one.
+    assert card["who"]["at"] == "" and "incomplete" in card["who"]["marks"]
     # Visible where the operator judges; the rule's status says it.
     assert [c["id"] for c in escalations.to_judge()] == [card["id"]]
     counts = unreadable_counts(_load_status()[rule_name])

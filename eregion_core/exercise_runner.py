@@ -49,7 +49,8 @@ from eregion_core import exercise_request as xr
 from eregion_core import channel_reader, held, orodruin, runs_layout, watch_gate
 from eregion_core.exercise import exercises_dir
 from eregion_core.exercise_plan import Target, judge, load_catalog, plan
-from eregion_core.inscription import Scope, TagEnrollment, rg_from_id, subscription_from_id
+from eregion_core.inscription import (Scope, TagEnrollment, group_path, rg_from_id,
+                                     subscription_from_id)
 from eregion_core.terminal import literal
 
 # How long a wire waits for its VM's release when Glorfindel isolated it, before it is skipped.
@@ -63,6 +64,11 @@ REQUEST_REFUSALS = ("unreadable", "passive", "refused_wires", "busy", "replayed"
 MAX_AGE_S = 6 * 3600
 FUTURE_SKEW_S = 5 * 60
 PLAYED = "played.jsonl"
+# SEC-M (audit of 04/12, V-18): Orodruin's journal and its registry of the requests played, each read whole by
+# channel_reader (never through a link, never on a pipe), at most this — a line per call or request, a host that
+# lives a bench. Refused, or larger: the request is not played (`_spent`), no call left (`_calls_used`).
+JOURNAL_BYTES = 32 * 1024 * 1024
+UNREAD_CALLS = 1 << 30
 # Why a wire did not run, once the request was judged.
 SKIPS = ("over_cap", "no_watch", "isolated", "not_returned", "refused_now", "launch_failed", "not_ready")
 # ``not_ready``: the drill of the week's alone (DRL1, eregion_core/scheduled_drill.py) — its target
@@ -122,9 +128,11 @@ def _arm_get(path: str, api: str) -> dict:
 
 
 def read_target(resource_id: str) -> tuple[Target, str]:
-    """The VM now: its tags and its group's, and its name as Azure writes it."""
-    sub, rg = subscription_from_id(resource_id), rg_from_id(resource_id)
-    group = _arm_get(f"/subscriptions/{sub}/resourceGroups/{rg}", "2021-04-01")
+    """The VM now: its tags and its group's, and its name as Azure writes it. The group's path is
+    built by ``group_path`` (V31): a subscription or a group name that is not one raises before
+    any read — said unreadable, not enrolled, by the caller."""
+    group = _arm_get(group_path(subscription_from_id(resource_id), rg_from_id(resource_id)),
+                     "2021-04-01")
     vm = _arm_get(resource_id, "2024-07-01")
     return Target(resource_id, group.get("tags") or {}, vm.get("tags") or {}), str(vm.get("name") or "")
 
@@ -342,17 +350,20 @@ class Runner:
         call (O1), so this is never fewer than the calls made."""
         n = 0
         try:
-            with open(orodruin.audit_path(), encoding="utf-8") as f:
-                for line in f:
-                    try:
-                        rec = json.loads(line)
-                    except ValueError:
-                        continue
-                    if rec.get("request") == request_id and rec.get("outcome") == "about_to_call" \
-                            and str(rec.get("ts") or "") >= since.isoformat():
-                        n += 1
+            lines = channel_reader.read_file(orodruin.audit_path(), JOURNAL_BYTES).decode("utf-8", "replace")
         except FileNotFoundError:
-            pass
+            return 0
+        except OSError as e:        # SEC-M: a journal it cannot read counts every call: none left, never more
+            self.say(literal(f"  ✗ Orodruin's journal cannot be read ({e.strerror or e}): no call left"))
+            return UNREAD_CALLS
+        for line in lines.splitlines():
+            try:
+                rec = json.loads(line)
+            except ValueError:
+                continue
+            if isinstance(rec, dict) and rec.get("request") == request_id and rec.get("outcome") == "about_to_call" \
+                    and str(rec.get("ts") or "") >= since.isoformat():
+                n += 1
         return n
 
     def _windows(self, request_id: str) -> dict[str, dict]:
@@ -361,7 +372,7 @@ class Runner:
         dirs = [exercises_dir(runs_layout.dir_of(w, self.runs_dir)) for w in runs_layout.INJECTORS]
         for p in sorted(p for d in dict.fromkeys(dirs) for p in d.glob("*.json")):
             try:
-                w = json.loads(p.read_text(encoding="utf-8"))
+                w = channel_reader.read_json(p)       # SEC-M: bounded, never a link nor a pipe
             except (OSError, ValueError):
                 continue
             if isinstance(w, dict) and w.get("request") == request_id and w.get("run_id"):
@@ -372,8 +383,7 @@ class Runner:
         """The wire's run report, from its injector's own directory (SEC18)."""
         for w in runs_layout.INJECTORS:
             try:
-                return json.loads((runs_layout.dir_of(w, self.runs_dir) / f"{run_id}.json")
-                                  .read_text(encoding="utf-8"))
+                return channel_reader.read_json(runs_layout.dir_of(w, self.runs_dir) / f"{run_id}.json")   # SEC-M
             except (OSError, ValueError):
                 continue
         return {}
@@ -441,14 +451,13 @@ class Runner:
         """Why this request may not be played now (R-11) — None when it may: played here already
         (its id in the registry), or not fresh (written more than MAX_AGE_S ago, or dated ahead).
         A registry that cannot be read plays nothing."""
-        try:
-            with open(self._registry(), encoding="utf-8") as f:
-                for line in f:
-                    try:
-                        if json.loads(line).get("request") == req.id:
-                            return "replayed", "played on this Orodruin already: a request runs once"
-                    except (ValueError, AttributeError):
-                        continue
+        try:        # SEC-M: bounded, never a link nor a pipe — refused, it plays nothing (below)
+            for line in channel_reader.read_file(self._registry(), JOURNAL_BYTES).decode("utf-8", "replace").splitlines():
+                try:
+                    if json.loads(line).get("request") == req.id:
+                        return "replayed", "played on this Orodruin already: a request runs once"
+                except (ValueError, AttributeError):
+                    continue
         except FileNotFoundError:
             pass
         except OSError as e:

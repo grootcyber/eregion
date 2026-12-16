@@ -152,16 +152,17 @@ def _same(a: str, b: str) -> bool:
     return (a or "").rstrip("/").lower() == (b or "").rstrip("/").lower()
 
 
-def _pending_on(resource_id: str) -> list[dict]:
+def _pending_on(resource_id: str, strict: bool = False) -> list[dict]:
     from glorfindel import escalations
-    return [e for e in escalations.pending() if _same(e.get("resource_id", ""), resource_id)]
+    return [e for e in escalations.pending(strict) if _same(e.get("resource_id", ""), resource_id)]
 
 
 def direct_refusal(resource_id: str) -> str:
     """Why a human's containment of this VM by the CLI is refused — "" when it is not. A VM's own id
     the watch knows (``approval.in_perimeter``: discovered, held, or the VM of a pending card), never
     another resource; and never a VM a pending card is only anchored on (AL1): the detection does not
-    name it — read the card, acknowledge it, then act on the VM it is about."""
+    name it — read the card, acknowledge it, then act on the VM it is about. The cards' store refused (SEC-M r3):
+    refused too — an anchored card cannot be ruled out."""
     from glorfindel import approval
     if not approval.is_vm_id(resource_id):
         return (f"{str(resource_id)[:80]}: unknown VM (not discovered, held or named on a card). "
@@ -169,7 +170,14 @@ def direct_refusal(resource_id: str) -> str:
     if not approval.in_perimeter(resource_id):
         return ("This VM is outside the watch perimeter (not discovered, isolated, blocked or named on a "
                 "pending card). No changes made.")
-    anchored = [e for e in _pending_on(resource_id) if e.get("escalation_type") in ANCHORED_TYPES]
+    from glorfindel import escalations
+    try:            # SEC-M r3: strict — a store refused never reads « no card anchored here »
+        anchored = [e for e in _pending_on(resource_id, True) if e.get("escalation_type") in ANCHORED_TYPES]
+    except escalations.StoreUnreadable as exc:
+        return (f"The cards cannot be read ({str(exc)[:200]}): whether a card is only anchored on this VM is "
+                "unknown (AL1). No changes made — repair the cards' store first: a pipe or a link in its place "
+                "holds no card, remove it; a file past its ceiling, its gesture: "
+                "docs/fichiers-cles.md, “Le magasin au plafond (64 Mio)”.")
     if anchored:
         ids = ", ".join(str(e.get("id", ""))[:8] for e in anchored)
         return (f"Card(s) {ids} are anchored to this VM, but the detection does not name it (AL1). "

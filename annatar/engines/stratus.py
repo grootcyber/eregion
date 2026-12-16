@@ -40,6 +40,8 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from eregion_core.experiment import is_ready
+
 STRATUS_DIR = Path(__file__).resolve().parents[1] / "stratus"
 
 # We run two Stratus platforms: ``azure`` (the Azure resource control plane) and ``entra-id``
@@ -177,9 +179,20 @@ def _stratus_entries(catalog: dict | None = None) -> dict[str, dict]:
 
 
 def allowed_techniques(catalog: dict | None = None) -> set[str]:
-    """The closed allow-list: the Stratus technique ids the catalog vouches for (fail closed on
-    the rest)."""
-    return set(_stratus_entries(catalog))
+    """The closed allow-list: the Stratus technique ids the catalog vouches for AND marks ready —
+    ``implemented`` or ``proven`` (``eregion_core.experiment.is_ready``, V31, #889). A ``planned``
+    entry is not on it (fail closed on the rest)."""
+    return {tid for tid, entry in _stratus_entries(catalog).items()
+            if is_ready(entry.get("status"))}
+
+
+def _not_ready(tid: str, entry: dict) -> str:
+    """Why a catalog entry is not one an injector plays (its status), or "" (V31, V-17)."""
+    status = entry.get("status")
+    if is_ready(status):
+        return ""
+    return (f"technique {tid!r} has status {status!r} in the catalog — only an 'implemented' or "
+            "'proven' technique runs; not run")
 
 
 def _graph_probe(entry: dict) -> GraphProbe | None:
@@ -231,6 +244,9 @@ def resolve(technique_id: str, *, binary_path: str | Path,
     ``binary_path`` is the staged Stratus binary; its sha256 is checked against the PIN here,
     so a resolved technique already carries a verified binary."""
     tid, entry = _lookup(technique_id, catalog)
+    why = _not_ready(tid, entry)
+    if why:
+        raise StratusError(why)   # V31: refused before the binary, the arming, any phase
     digest = verify_binary(binary_path, stratus_dir)
     binary = str(binary_path)
     phases = [
@@ -254,10 +270,14 @@ def resolve(technique_id: str, *, binary_path: str | Path,
 
 def describe(technique_id: str, *, catalog: dict | None = None) -> dict:
     """What a dry run shows, from the catalog alone — no binary check, no process. Raises
-    ``StratusError`` if the id is not on the closed allow-list (the same fail-closed checks)."""
+    ``StratusError`` if the id is not in the catalog (the same fail-closed checks). V31: it shows
+    the entry's status, and ``refused`` says why a real run would refuse it (a ``planned``
+    entry), so the dry run and the run say the same thing."""
     tid, entry = _lookup(technique_id, catalog)
     return {
         "technique_id": tid,
+        "status": str(entry.get("status") or ""),
+        "refused": _not_ready(tid, entry),
         "ttp": str(entry.get("ttp") or ""),
         "tactic": str(entry.get("tactic") or ""),
         "name": str(entry.get("name") or tid),
@@ -289,8 +309,9 @@ def airgap_env(run_home: str | Path, *, terraform_binary: str | Path | None = No
     its default under the writable HOME. Stratus passes the inherited environment through to
     Terraform (pkg/stratus/runner/terraform.go), so these reach ``terraform init``.
 
-    These are overrides layered over the process environment (the Azure credentials of Orodruin's
-    identity stay); the injector merges them (annatar/executors/stratus_host.py)."""
+    These are overrides layered over the closed list of inherited names (V31: PATH, the locale, the
+    CA bundle — never the rest of the process environment, nor Orodruin's credentials); the
+    injector merges them with the run's identity (annatar/executors/stratus_host.py)."""
     env = {"HOME": str(run_home)}
     if terraform_binary is not None:
         env[STRATUS_TERRAFORM_BINARY_ENV] = str(terraform_binary)

@@ -91,11 +91,14 @@ const InfraSky = (() => {
   // SKY15 (Jonathan 07/12, on a 34" screen, then on the mockup): beside the circle, the four lists' text grown as the
   // room there grows past COL — one factor (the page sets it as their CSS zoom), ×1.5 at most, which follows the
   // browser's window, never the screen; their columns as wide as their text grows. 1 under COL, and everywhere else.
+  // SKY22 (Jonathan 16/12, on the 34″: « to judge et live feed écrits trop gros », « ça fait tache comparé aux noms
+  // dans la constellation »): never past the circle's own scale (k) — the lists' text grows as the names drawn in the
+  // circle do, never more. On the 34″ (its box 3400 × 1158), ×1.26, no longer ×1.5 beside names at ×1.26.
   const ZOOM_MAX = 1.5;
   function listZoom(box) {
     const f = skyFit(box);
     if (!(f.side >= SIDE_MIN)) return 1;
-    return Math.round(Math.max(1, Math.min(ZOOM_MAX, Math.floor(f.side - 40) / COL)) * 100) / 100;
+    return Math.round(Math.max(1, Math.min(ZOOM_MAX, f.k, Math.floor(f.side - 40) / COL)) * 100) / 100;
   }
   function skyLists(box, heightOf, feed) {
     const f = skyFit(box), c = f.c;
@@ -341,8 +344,13 @@ const InfraSky = (() => {
   // By size, the watch's workspace, which serves nearly all, went on the left and a directory's own (SKY12) on the
   // right, over their tiles of Entra ID the other way round: their lines crossed. Size still chooses who goes into the
   // « +N » (satellites). Where a satellite's tiles stand: the mean of their bodies' angles (`bodyOf`, the draw's), from
-  // its module's; one that serves no body at the end, as by size (never at the top of its arc); two at one place, their
-  // order as given.
+  // its module's; two at one place, their order as given (never at the top of its arc).
+  // SKY22 (Jonathan 16/12, on the sky: the workspace on the left, its lines over the directory to its VMs at the bottom
+  // right): one that serves no body on the side the others' lines leave free — at the start when more of their lines
+  // go to the right (each tile served, where it stands, never its satellite's mean), at the end otherwise (as before:
+  // when more go to the left, as many each way, or none serves one). At the end always, a directory that served
+  // nothing (« 0 watched ») pushed the workspace to the left, away from all it serves: its lines crossed the directory.
+  // A tile's side, seen from its arc: the sign of the sine of its angle from it — right +1, left -1, straight ahead 0.
   const FIELD = { d: 'law', p: 'nsg', r: 'vault' };
   function facing(mods, tiles, bodyOf) {
     const out = {};
@@ -350,13 +358,16 @@ const InfraSky = (() => {
       const side = b => {
         const ids = b.more || [b.id];
         const as = tiles.filter(t => ids.includes(t[FIELD[m]])).map(t => bodyOf.get(t.key)).filter(Boolean).map(x => x.ang);
-        if (!as.length) return Infinity;
+        if (!as.length) return { d: NaN, lean: 0 };
         let d = Math.atan2(as.reduce((n, a) => n + Math.sin(a), 0), as.reduce((n, a) => n + Math.cos(a), 0)) - ANG[m];
         while (d > Math.PI) d -= 2 * Math.PI;
         while (d <= -Math.PI) d += 2 * Math.PI;
-        return d;
+        return { d, lean: as.reduce((n, a) => n + Math.sign(Math.sin(a - ANG[m])), 0) };
       };
-      out[m] = list.map((b, i) => ({ b, d: side(b), i })).sort((x, y) => (x.d === y.d ? 0 : x.d - y.d) || x.i - y.i).map(x => x.b);
+      const ds = list.map((b, i) => ({ b, i, ...side(b) }));
+      const lean = ds.reduce((n, x) => n + x.lean, 0);
+      for (const x of ds) if (Number.isNaN(x.d)) x.d = lean > 0 ? -Infinity : Infinity;
+      out[m] = ds.sort((x, y) => (x.d === y.d ? 0 : x.d - y.d) || x.i - y.i).map(x => x.b);
     }
     return out;
   }

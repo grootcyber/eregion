@@ -291,6 +291,27 @@ def subscription_from_id(resource_id: str) -> str:
     return ""
 
 
+GROUP_NAME_RULE = ("a resource group name is 1 to 90 characters among ASCII letters, digits, '.', "
+                   "'_', '-', '(' and ')', and does not end with '.'")
+
+
+def group_path(subscription_id: str, resource_group: str) -> str:
+    """The ARM path of a resource group, built only from a subscription that is a GUID and a group
+    name that follows ``GROUP_NAME_RULE`` (V31, #889) — so nothing of a scenario or a request
+    reaches the read the enrollment guard makes but a group of that subscription: no '/', no '?',
+    no '..', no other segment. Azure also accepts other Unicode letters in a group name; they are
+    refused here (stricter). Raises ``ValueError``, the value said, never obeyed."""
+    sub = subscription_id if isinstance(subscription_id, str) else ""
+    if not _GUID.fullmatch(sub.lower()):
+        raise ValueError(f"the subscription {literal(subscription_id)!r} is not a GUID — "
+                         "no resource group path is built from it")
+    rg = resource_group if isinstance(resource_group, str) else ""
+    if not _SAFE_RG.fullmatch(rg) or rg.endswith("."):
+        raise ValueError(f"{GROUP_NAME_RULE}; {literal(resource_group)!r} is not one — "
+                         "no resource group path is built from it")
+    return f"/subscriptions/{sub}/resourceGroups/{rg}"
+
+
 # ── The reader's side (H-1): is this VM enrolled, read by the watch itself ─────────────
 
 ARM = "https://management.azure.com"
@@ -329,19 +350,13 @@ class TagEnrollment:
         # (AZURE_SUBSCRIPTION_ID).
         self.scope = scope or replace(Scope.for_bench(), sandbox=self.bench)
 
-    def perimeter(self, resource_id: str, *, bench: bool = True) -> str:
+    def perimeter(self, resource_id: str) -> str:
         """Why a window may not mark this VM, as the injectors' guard says it (``Scope.check``,
-        SEC-A1b) — "" when it is inside. ``bench`` (a fault, a destructive gesture): the bench's
-        perimeter — its subscription, its resource groups. Otherwise (a technique declared
-        non-destructive), the perimeter Annatar gives itself for its target (annatar/cli.py
-        ``wire``, ``campaign``): the subscription and the group the id names — the tags decide
-        the rest (``enrollment``, the zone). Said once per VM; read from the id, no call."""
-        if bench:
-            scope = self.scope
-        else:
-            rg = rg_from_id(resource_id)
-            scope = Scope(sandbox=self.bench, subscription_id=subscription_from_id(resource_id),
-                          allowed_resource_groups=[rg] if rg else [], allowed_resource_ids=[resource_id])
+        SEC-A1b) — "" when it is inside. The bench's perimeter, for every window (SEC-L): its
+        subscription, its resource groups — the one ``check_target`` holds every injector to when
+        it runs, a non-destructive technique included; a VM outside it, whatever its tags say,
+        no injector touches. Said once per VM; read from the id, no call."""
+        scope = self.scope
         verdict = scope.check(resource_id)
         if verdict.allowed:
             return ""

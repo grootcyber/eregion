@@ -894,7 +894,15 @@ docker compose exec watch sh -c 'test -n "$GLORFINDEL_INJECTOR_PRINCIPALS" && ec
 
 Après un commit déployé à la main (`make imladris-start REF=…`), `make imladris-push` remet toutes
 les VM en `human_only` : pousser pendant qu'une release publiée tourne. **Orodruin reconstruit** :
-refaire le geste (et celui de SLF2).
+refaire le geste (et celui de SLF2, et celui de WHO2).
+
+**L'injecteur sur une carte (WHO2)** : une carte du plan de contrôle n'est un exercice, dans une
+fenêtre, que si son appelant est Orodruin, lu dans `EREGION_INJECTOR_OBJECT_ID` (encore la même
+valeur, la sortie `principal_id` d'`infra/orodruin`). Vide, ces cartes restent réelles (détection
+seule) et le disent. Le geste, la commande qui lit la valeur, les contrôles sans l'afficher et le
+retour arrière : `docs/operations.md`, « L'injecteur sur une carte (WHO2, #2021) ». Un Imladris en
+place : `.venv/bin/python infra/glorfindel-host/host_env.py --add EREGION_INJECTOR_OBJECT_ID
+infra/glorfindel-host/host.env`, puis `make imladris-push` et `docker compose up -d watch`.
 
 **Après une mise à jour de Glorfindel**, si une règle livrée recopiée a changé (n'importe quel
 champ : l'empreinte `base_sha256` est celle de la règle entière), la watch **écarte la copie** et

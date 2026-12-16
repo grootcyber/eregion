@@ -111,6 +111,7 @@ class GlorfindelState(TypedDict):
     threshold: dict             # CAL1: the gate's threshold for this action, learned or the base, on the cycle's line
     corroboration: dict | None  # SEC-A3b: the verdict, bound to its VM and address — never shown to the model
     decided_by: str             # LEV4: "probation" when the code decided a VM in probation (§6.3) — no memory
+    who: dict                   # WHO1: who made a control-plane operation, for its card — display only
 
 
 # ── LLM decision tool schema ──────────────────────────────────────────────────
@@ -874,29 +875,12 @@ def _named_callers(row: dict) -> int:
 
 
 def _caller_said(norm: dict, row: dict) -> str:
-    """Who made the operation, as the row names it (CPT1, #930): its `Caller`, else the ids the
-    shipped rules draw from `Claims` and project — the object id, then the application's (under a
-    user's token, the tool's: said as such) —; « unknown caller » only when none is there.
-    CPT1b: a rule that projects `Claims` itself (a client's) is read the same, its name first —
-    the claims `names_no_one` reads; and each operation of a summary card is read by this too."""
-    from glorfindel.detection_rules import claimed_caller
-    who = str(norm.get("caller") or row.get("Caller") or "").strip()
-    if who:
-        return who
-    claimed = claimed_caller(row)
-    name = str(row.get("CallerName") or "").strip() or claimed["name"]
-    if name:
-        return f"{name} (read in Claims, Caller empty)"
-    oid = str(row.get("CallerObjectId") or "").strip()
-    oid = oid or claimed["oid"]
-    if oid:
-        return f"the object identity {oid} (read in Claims, Caller empty)"
-    app = str(row.get("CallerAppId") or "").strip()
-    app = app or claimed["app"]
-    if app:
-        return (f"the application {app} (read in Claims, Caller empty; under a user's token, "
-                "it is the tool, not the user)")
-    return "unknown caller"
+    """Who made the operation, as the row names it (CPT1, #930): its `Caller`, else the ids the shipped rules
+    draw from `Claims` and project — the object id, then the application's —; « unknown caller » only when none
+    is there (CPT1b: a client's `Claims` too; each operation of a summary card). WHO1: one reading with `who`;
+    WHO2: a known caller named before its id (glorfindel/caller_who.py, `named`)."""
+    from glorfindel import caller_who
+    return caller_who.named(norm, row, several=_named_callers(row) > 1)
 
 
 # CPT1 (#930): what a card of the control plane says of an operation its row names nobody and
@@ -1102,7 +1086,19 @@ def _control_plane_decision(state: GlorfindelState) -> GlorfindelState:
                     "control_plane_incomplete" if incomplete else "control_plane"),
         "autonomy_gate": {},
         "decision_draws": [],
+        "who": _card_who(signal, incomplete),      # WHO1: for the console, never read by a guard
     }
+
+
+def _card_who(signal: dict, incomplete: bool, window=None) -> dict:
+    """WHO1 (#1976): the card's field `who` (glorfindel/caller_who.py) — the row read as its text reads it.
+    WHO2: and why an exercise window on its VM does not make it one (`with_window`; `window`: B2's source)."""
+    from glorfindel import caller_who
+    from glorfindel.detection_rules import normalize_row
+    row = _control_plane_row(signal)
+    norm = (signal.get("raw_signal") or {}).get("normalized_signal") or normalize_row(row, signal.get("ttp", ""))
+    who = caller_who.of_card(norm, row, several=_named_callers(row) > 1, incomplete=incomplete)
+    return caller_who.with_window(who, window or _window_source(signal))
 
 
 def _is_identity(signal: dict) -> bool:
@@ -2395,6 +2391,7 @@ def escalate_to_human(state: GlorfindelState) -> GlorfindelState:
             forensic=forensic_source.card_field(signal) if action == "isolate_vm"
             and not (state.get("outcome") or {}).get("forensic_note") else None,
             audit_hint=_audit_hint(signal),     # SEC-A3e: what the audit's table found, a hint, never a proof
+            who=state.get("who") if escalation_type == "control_plane_change" else None,     # WHO1: display only
             # AL1c: what a card of the control plane or of an identity is filed on — whatever its
             # type (a cycle that failed on one is filed there too).
             target=_card_target(signal),
@@ -2534,16 +2531,28 @@ def _platform_note(outcome: dict) -> str:
 
 
 def _cycle_source(signal: dict) -> tuple[str, str]:
-    """B2: (`exercise`, run_id) when an injector's window covers the signal's VM at its
-    time, else (`real`, "") — eregion_core/exercise.py. Recorded in the memory and on the
-    card; never shown to the model yet. Unreadable → (`unknown`, "").
+    """The source of a cycle, the one every reader reads (the memory, the card, the breaker, the budget):
+    B2's (`_window_source`); on the control plane, WHO2 (#2021): an exercise only when an injector made
+    the operation (`caller_who.source`), else `real` — its card says why. Unreadable → (`unknown`, "")."""
+    window = _window_source(signal)
+    try:
+        if _is_control_plane(signal):
+            from glorfindel import caller_who
+            return caller_who.source(window, _card_who(signal, False, window))
+        return window
+    except Exception:  # labelling must never break a cycle
+        return "unknown", ""
 
-    An identity detection (C2), and a control-plane one the RulePoller says
-    `unattributed` (AL1), are `real` (a `respond` signal on the Activity Log has no
-    attribution, and keeps its declared window):
-    their VM is an anchor, and an exercise window on it says nothing of an identity or of
-    an operation elsewhere — until an identity can be enrolled, nothing ties one to an
-    exercise (an attack on it would otherwise be labelled one)."""
+
+def _window_source(signal: dict) -> tuple[str, str]:
+    """B2: (`exercise`, run_id) when an injector's window covers the signal's VM at its time, else
+    (`real`, "") — eregion_core/exercise.py, never who made it (`_cycle_source` reads that, WHO2).
+    Never shown to the model yet. Unreadable → (`unknown`, "").
+
+    An identity detection (C2), and a control-plane one the RulePoller says `unattributed` (AL1), are
+    `real` (a `respond` signal on the Activity Log has no attribution, and keeps its declared window):
+    their VM is an anchor, and an exercise window on it says nothing of an identity or of an operation
+    elsewhere — until an identity can be enrolled, nothing ties one to an exercise."""
     if _is_identity(signal) or (
             # `unattributed` is the RulePoller's own word; a respond signal (an
             # attack_started resolved on the Activity Log) has none, and keeps its window.

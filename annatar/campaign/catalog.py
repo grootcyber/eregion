@@ -74,6 +74,45 @@ def ready_techniques(
     return [e for e in catalog.values() if is_ready(e.get("status"))]
 
 
+# The engines a campaign materializes (V31, #889): a script of the repository, or an atomic of the
+# public library. A Stratus technique is ready too, but it runs only through
+# ``make orodruin-stratus`` (the sandbox detonator, STG1) — never through a synthesized scenario.
+SYNTHESIZABLE_ENGINES = ("local-script", "atomic")
+
+
+def synthesis_engine(entry: dict[str, Any]) -> str:
+    """The entry's engine as the synthesis reads it: absent means ``local-script``."""
+    return entry.get("engine") or "local-script"
+
+
+def engine_refusal(entry: dict[str, Any]) -> str | None:
+    """Why a campaign does not play this entry's engine — None when it does (V31)."""
+    engine = synthesis_engine(entry)
+    if engine in SYNTHESIZABLE_ENGINES:
+        return None
+    where = " — a Stratus technique runs only through `make orodruin-stratus`" if engine == "stratus" else ""
+    return f"engine {engine!r} is not synthesizable (local-script or atomic){where}"
+
+
+def synthesis_refusal(entry: dict[str, Any]) -> str | None:
+    """The one predicate « playable by the synthesis » (V31, #889), read by the planner and the
+    synthesizer alike, so the two never diverge: ready (``is_ready``: implemented or proven) and
+    on an engine the synthesis materializes. Returns why not, or None."""
+    ttp = entry.get("ttp", "")
+    if not is_ready(entry.get("status")):
+        return f"{ttp}: status not ready (implemented or proven) — not synthesizable"
+    why = engine_refusal(entry)
+    return f"{ttp}: {why}" if why else None
+
+
+def synthesizable_techniques(
+    catalog: dict[str, dict[str, Any]],
+) -> list[dict[str, Any]]:
+    """The entries a campaign plans: those ``synthesis_refusal`` lets through (V31) — a ready
+    Stratus entry stays out, so it never takes a place in the plan's budget."""
+    return [e for e in catalog.values() if synthesis_refusal(e) is None]
+
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
 
