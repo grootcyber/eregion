@@ -320,7 +320,10 @@ glorfindel/
                           `reachable`/`last_error` (dérivé du poll status) → la console rougit le DETECT.
   caller_who.py         → WHO1 : qui a fait l'opération, le champ `who` d'une carte du plan de contrôle (nom, lu
                           où, oid/app en minuscules, ip, at, status, marques, known) ; affichage seul, jamais dans
-                          la dédup ; la lecture que `_caller_said` partage
+                          la dédup ; la lecture que `_caller_said` partage. WHO2 : `known` = injector (Orodruin),
+                          la marque `not_by_injector`, `source` (EXERCISE vérifie l'appelant) et `who.window`
+  injector_identity.py  → WHO2 : l'identité de l'injecteur (EREGION_INJECTOR_OBJECT_ID, oid ou app, en minuscules) ;
+                          vide ou illisible → aucune carte du plan de contrôle n'est un exercice, et elle le dit
   own_identity.py       → WHO1 : les identités configurées de Glorfindel (AZURE_CLIENT_ID, GLORFINDEL_OWN_CALLERS,
                           en minuscules), lues une fois pour le dossier (`dossier_platform.own_ids`, qui y ajoute
                           celles du jeton) et pour `known` du champ `who` ; module neutre : il n'importe rien du
