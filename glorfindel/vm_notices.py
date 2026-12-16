@@ -244,13 +244,27 @@ def _lock():
     return _file_lock(_STORE.with_name(_STORE.name + ".lock"))
 
 
+# SEC-M (audit of 04/12, V-18): the store read bounded — KEPT notices of a few hundred bytes each, far below. A link,
+# a pipe, or a file past it, refused: no notice read, said once; the next record rewrites the store, trimmed to KEPT.
+NOTICES_BYTES = 4 * 1024 * 1024
+_REFUSAL_SAID: set[str] = set()
+
+
 def _read() -> list[dict]:
-    if not _STORE.exists():
+    from eregion_core import channel_reader
+    try:
+        data = channel_reader.read_file(_STORE, NOTICES_BYTES)
+    except FileNotFoundError:
+        return []
+    except channel_reader.Refused as exc:
+        if str(exc) not in _REFUSAL_SAID:
+            _REFUSAL_SAID.add(str(exc))
+            log.warning("%s: %s — no notice read (SEC-M)", _STORE.name, exc)
         return []
     out = []
     # Bytes that are not UTF-8 (a store damaged or written by another hand) never stop a reader:
     # replaced, their line no longer reads as JSON and is skipped (DRN2 review).
-    for line in _STORE.read_bytes().decode("utf-8", errors="replace").splitlines():
+    for line in data.decode("utf-8", errors="replace").splitlines():
         try:
             n = json.loads(line)
         except ValueError:

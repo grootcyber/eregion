@@ -20,14 +20,44 @@ once it returned or failed. No guard (Annatar's planner, the harness, `glorfinde
 call as before — and, for Annatar's planner alone (a tool of `model_spend.PLANNER_TOOLS`), a line in its
 own journal once it returned or failed (PRT3b, eregion_core/model_spend.py), which the watch counts in the
 exercises' envelope.
+
+A call made for an exercise outside any decision — the report of a campaign pulled from the exercise
+channel (analysis/hosted_report.py) — is made under `exercise_charge(<campaign>)` (SEC-L): the guard
+reads `charge()` and counts it in the exercises' envelope, never the real's. A guard that refuses a call
+raises a `Refused` (glorfindel/model_budget.py's derives from it): the caller can tell a call refused —
+never made, nothing spent — from a call that failed.
 """
 from __future__ import annotations
+
+import contextlib
+import contextvars
 
 from eregion_core import model_spend
 
 _AUTO_TOOL_CHOICE: set[str] = set()
 _NO_TEMPERATURE: set[str] = set()
 _GUARD = None
+# SEC-L: the exercise a call outside any decision is made for (its campaign), or None — read by the guard.
+_CHARGE: contextvars.ContextVar = contextvars.ContextVar("eregion_llm_charge", default=None)
+
+
+class Refused(Exception):
+    """A call a guard refused: never made, nothing spent."""
+
+
+@contextlib.contextmanager
+def exercise_charge(label: str):
+    """The calls made inside, outside any decision, are the exercise `label`'s (a campaign): its envelope."""
+    token = _CHARGE.set(str(label or "?")[:120])
+    try:
+        yield
+    finally:
+        _CHARGE.reset(token)
+
+
+def charge() -> str | None:
+    """The exercise the calls of this context are charged to (`exercise_charge`), or None."""
+    return _CHARGE.get()
 
 
 def set_guard(guard):

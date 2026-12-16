@@ -195,3 +195,42 @@ emit(JSON.stringify({ acked: _escGroupGestures([acked], 'k', 'vm-1'),
     assert got["acked"] == ""                                        # no Snapshot, no Cmd: nothing waits there
     assert got["mixed"] == [["approveActionAndClose", '["p1","vm-1"]'], ["openCommandModal", '["p1","k"]']]
 
+
+
+# ── JUG9: Happened says a detection's words once ─────────────────────────────────────────────────────────────────────
+_SAID_TWICE = r"""
+const what = 'Rule deny-inbound on nsg-web written by user@example.com from 203.0.113.7.';
+const cp = { id: 'cp1', action: '', escalation_type: 'control_plane_change', title: 'NSG changed outside Glorfindel',
+             explanation: what, reason: what + ' Severity: high. Detection only: no autonomous action on the control plane — a decision of the code, with no call to the model; human review.' };
+const other = { id: 'm1', action: 'isolate_vm', confidence: 0.9, title: 'Ransomware', reason: 'Massive disk writes on vm-web.',
+                explanation: 'The model: writes of 74 MB/s, three times the week before.' };
+const same = { id: 's1', action: '', title: 'Run Command', reason: 'a Run Command ran', explanation: 'a Run Command ran' };
+const happened = html => html.split('<dt>Happened</dt><dd>')[1].split('</dd>')[0];
+const count = (html, text) => happened(html).split(text).length - 1;
+"""
+
+
+def test_happened_says_a_detections_words_once():
+    """JUG9 (Jonathan 16/12, « NSG changed outside Glorfindel »): the reason holds the explanation and adds its
+    severity — the grey line goes; an explanation the reason does not hold stays; the same text, once (as before)."""
+    got = _run(_SAID_TWICE + r"""
+for (const c of [cp, other, same]) _jcOpen.add('w|' + c.id);
+const [a, b, s] = [cp, other, same].map(c => _jcHtml(c, 'w', {}));
+emit(JSON.stringify({ cp: [count(a, what), happened(a).includes('jc-dim')],
+                      other: [count(b, other.explanation), happened(b).includes('<div class="jc-dim">The model: writes of 74 MB/s')],
+                      same: [count(s, 'a Run Command ran'), happened(s).includes('jc-dim')] }));""")
+    assert got["cp"] == [1, False]
+    assert got["other"] == [1, True]
+    assert got["same"] == [1, False]
+
+
+def test_a_cards_body_in_its_window_says_them_once_too():
+    """The same in a tile's details (`_cardBody`, glorfindel.js): a card of the control plane, its words once; a
+    different explanation, under its reason."""
+    body = js_engine.take(JS, "_attr", "_cardBody") + r"""
+const _targetNote = () => '', _ceilingNote = () => '', _auditHintNote = () => '', _executedDetail = () => '';
+""" + _SAID_TWICE + r"""
+const n = (html, text) => html.split(text).length - 1;
+emit(JSON.stringify([n(_cardBody(cp, 'vm-web'), what), n(_cardBody(other, 'vm-web'), other.explanation),
+                     n(_cardBody(same, 'vm-web'), 'a Run Command ran')]));"""
+    assert json.loads(js_engine.run(body)) == [1, 1, 1]

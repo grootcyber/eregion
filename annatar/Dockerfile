@@ -5,7 +5,7 @@
 # Dependabot proposes that bump every Monday, for both Dockerfiles at once (.github/dependabot.yml), and
 # the release gate refuses a release whose packages carry a High or Critical CVE fixed upstream
 # (scripts/image_cves.py) — no apt-get upgrade here: the image stays what its digest says, but for
-# the two exceptions written and dated below (OSSL1, LIBC2), each package at its exact version.
+# the three exceptions written and dated below (OSSL1, LIBC2, SHD1), each package at its exact version.
 FROM python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
 
 # OSSL1 (#1784) — the first exception, Jonathan's decision of 06/12. openssl, libssl3t64 and openssl-provider-legacy
@@ -32,8 +32,20 @@ FROM python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0
 # itself leaves with the last of its exceptions. If Debian replaces this version, apt-get no longer finds it and
 # the build breaks loudly — on purpose: the decision is taken again, never another version slipped in unseen.
 # Both Dockerfiles, byte for byte (tests/unit/test_image_cves.py).
+# SHD1 (#2019) — the third exception, Jonathan's decision of 16/12, in the same layer: one layer, each package
+# named at its exact version. passwd and login.defs carry a High CVE in the base's 1:4.17.4-2: CVE-2026-150246;
+# Debian fixed it in 1:4.17.5-0+deb13u1 (the epoch 1: included), from trixie-security, a suite the base already
+# reads, and no digest of python:3.12-slim carries the fix yet (the digest of 06/12 is still the one served on
+# 16/12). This exact version, both packages named: never an apt-get upgrade, never a free version; they bring no
+# other package (apt-get install --dry-run on the base, measured on 16/12; login, from another source package,
+# stays the base's).
+# Remove passwd and login.defs from the layer as soon as the base digest carries them at 1:4.17.5-0+deb13u1 or
+# newer: in the very PR of Dependabot's bump that brings it (docs/operations.md, « Les images publiées »); the
+# layer itself leaves with the last of its exceptions. If Debian replaces this version, apt-get no longer finds
+# it and the build breaks loudly — on purpose: the decision is taken again, never another version slipped in
+# unseen. Both Dockerfiles, byte for byte (tests/unit/test_image_cves.py).
 RUN apt-get update && \
-    apt-get install -y --no-install-recommends openssl=3.5.10-1~deb13u1 libssl3t64=3.5.10-1~deb13u1 openssl-provider-legacy=3.5.10-1~deb13u1 libc6=2.41-12+deb13u6 libc-bin=2.41-12+deb13u6 && \
+    apt-get install -y --no-install-recommends openssl=3.5.10-1~deb13u1 libssl3t64=3.5.10-1~deb13u1 openssl-provider-legacy=3.5.10-1~deb13u1 libc6=2.41-12+deb13u6 libc-bin=2.41-12+deb13u6 passwd=1:4.17.5-0+deb13u1 login.defs=1:4.17.5-0+deb13u1 && \
     rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
