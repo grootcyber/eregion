@@ -151,21 +151,26 @@ emit(JSON.stringify({{ z: InfraSky.listZoom(box), side: f.side, arr: L.arr, zoom
         got = run(w, h)
         assert got["arr"] == "sides" and got["z"] == got["zoom"] == 1, (w, h, got)
         assert got["judge"] == min(440, int(got["side"] - 40)) and got["legend"] <= 1100, (w, h, got)   # as before
-    # A 34″ (3423 × 1260, its box 3400 × 1158; and 3416 × 1234): ×1.5, the columns at 660 px, the legend at 1650 at most.
-    for w, h in ((3400, 1158), (3416, 1234)):
+    # A 34″ (3423 × 1260, its box 3400 × 1158; and 3416 × 1234): SKY22 (Jonathan 16/12, « trop gros », « ça fait tache
+    # comparé aux noms dans la constellation »), the circle's own scale — ×1.26 and ×1.34, no longer ×1.5 —, the columns
+    # 440 px of their own text, the legend 1100 px of its own at most.
+    for (w, h), k in (((3400, 1158), 1.26), ((3416, 1234), 1.34)):
         got = run(w, h)
-        assert got["z"] == got["zoom"] == 1.5, (w, h, got)
-        assert got["judge"] == got["feed"] == 660 and got["guard"] <= 660, (w, h, got)
-        assert 1100 < got["legend"] <= 1650, (w, h, got)
+        assert got["z"] == got["zoom"] == k == round(h / 920, 2), (w, h, got)
+        assert got["judge"] == got["feed"] == round(440 * k) and got["guard"] <= round(440 * k), (w, h, got)
+        assert 1100 < got["legend"] <= round(1100 * k), (w, h, got)
+    # A taller window (a 4K's, 3840 × 1800: the circle at ×1.96): ×1.5 still at most, the columns at 660 px.
+    got = run(3840, 1800)
+    assert got["z"] == got["zoom"] == 1.5 and got["judge"] == got["feed"] == 660, got
     # Between (a QHD window): the factor the room gives (to the hundredth), the column 440 px of its own text, in it.
     for w, h in ((2540, 1238), (2536, 1300)):
         got = run(w, h)
         room = int(got["side"] - 40)
         assert 1 < got["z"] < 1.5 and got["z"] == round(room / 440, 2), (w, h, got)
         assert got["judge"] == min(round(440 * got["z"]), room), (w, h, got)
-    # Wider and wider: never less, never past ×1.5.
+    # Wider and wider: never less, never past the circle's scale (SKY22: 1158 / 920, ×1.26), whatever the room.
     zs = [run(w, 1158)["z"] for w in (1900, 2400, 2800, 3400, 5000, 7000)]
-    assert zs == sorted(zs) and zs[0] == 1 and zs[-1] == 1.5
+    assert zs == sorted(zs) and zs[0] == 1 and zs[-1] == zs[-3] == 1.26
     # The circle at the right, or under it: 1.
     for w, h in ((1696, 1234), (1256, 900), (1056, 754), (900, 1400)):
         got = run(w, h)
@@ -527,7 +532,7 @@ def test_the_lists_keep_where_they_were_read_when_they_are_placed_again():
 
 _ZOOM = r"""
 const zoomed = h => ({ offsetHeight: h, style: {}, read: [], getBoundingClientRect() { this.read.push(this.style.width); return { height: h * (Number(this.style.zoom) || 1) }; } });
-const els = { 'sky-wrap': { clientWidth: 3400, clientHeight: 1158, dataset: {} }, 'sky-judge': zoomed(300), 'sky-feed': zoomed(400),
+const els = { 'sky-wrap': { clientWidth: 3840, clientHeight: 1800, dataset: {} }, 'sky-judge': zoomed(300), 'sky-feed': zoomed(400),
               'sky-legend': zoomed(60), 'sky-guard': zoomed(120) };
 const doc = { getElementById: id => els[id] || null };
 const InfraSkyDraw = { align() {} }, _skyFull = () => true;
@@ -560,8 +565,9 @@ def test_the_page_sets_the_lists_zoom_and_writes_their_places_in_their_own_px():
     assert j["width"] == "440px" and j["right"] == "10.7px" and j["top"] == "10.7px"   # 660 and 16 px of the box, ÷ 1.5
     assert j["maxHeight"] == f"{round(got['layout']['judge']['maxH'] / 1.5 * 10) / 10:g}px"
     # A height read as drawn: GUARDRAILS' 120 px of its own are 180 of the box, To judge the rest of the column
-    # (1158 − 16 − 180 − 14 − 32; its own 120, 976: To judge over GUARDRAILS).
-    assert got["layout"]["judge"]["maxH"] == 916
+    # (1800 − 16 − 180 − 14 − 32; its own 120, 1618: To judge over GUARDRAILS). SKY22: a 4K's window (3840 × 1800), where
+    # the circle at ×1.96 lets the lists reach ×1.5 — no longer the 34″'s (×1.26 since, the circle's own scale).
+    assert got["layout"]["judge"]["maxH"] == 1558
     # Measured at the width it will be given, in its own px: 660 px of the box, 440 of its own (660: its text wrapped
     # wider than it will be, its height too short).
     assert got["read"] == {"sky-judge": ["440px"], "sky-guard": ["440px"]}

@@ -6800,6 +6800,19 @@
    "doc": "docs/design/console.md"
   },
   {
+   "id": "k-sky-lists-at-the-circle",
+   "composant": "console",
+   "poste": "k-voir",
+   "nom": "On a wide screen, the sky's lists never grow past the circle's own scale: their text at the size of the names drawn in it, x1.26 on a 34-inch window, no longer x1.5; a satellite that serves nothing stands on the side the others' lines leave free, never across them",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "SKY22"
+   ],
+   "issue": 2016,
+   "doc": "docs/design/console.md"
+  },
+  {
    "id": "k-sky-watch-cards",
    "composant": "console",
    "poste": "k-voir",
