@@ -16,7 +16,8 @@ watch's restart). A card whose `first_seen` comes before `rows_since` saw detect
 `rows` nor `rows_omitted` counts: the console says « since … » and never a total. When `rows_since` is before
 `first_seen` or the same, `rows` and `rows_omitted` cover the whole card, and the card alone: a `Kept` holds
 one card's entries (`Kept.card`), and a new card of the same VM, rule and source — opened after the one before
-was judged, or of another attribution (SLF1) — starts from its own detection, never from the other's. A row without
+was judged, or of another attribution (SLF1) — starts from its own detection, never from the other's; one thread
+at once reads, writes and replaces one key's entries (`decision_queue._key_lock`). A row without
 an address (another rule's: a command, a message) is an entry of its own, by its content. `CARD_ROWS` (20)
 bounds something else: the lines the card's text names (`reason`, « Most recent »), `glorfindel pending`'s.
 
@@ -183,7 +184,8 @@ class Kept:
     `since`, when this began (ISO, UTC: `rows_since`), before the card's first write of this run; `card`, the
     id of the card they are (r2): "" until the card is written. Another card — the one before judged, a new
     one opened (`escalations.record`), or one of another attribution — never takes them: it takes a `Kept` of
-    its own detection (`decision_queue.record_undecided`)."""
+    its own detection (`decision_queue.record_undecided`). Read, written and replaced by one thread at once: its
+    key's lock (`decision_queue._key_lock`, r3) — it holds no lock of its own."""
 
     def __init__(self) -> None:
         self.since = datetime.now(timezone.utc).isoformat()
