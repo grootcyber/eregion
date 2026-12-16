@@ -90,7 +90,10 @@ L'exécuteur du plan de contrôle, durci :
   ou l'application du tenant dédié, plus l'emplacement des fichiers mis en place. Jamais la clé du
   modèle, les canaux, la clé de la watch ni l'abonnement du banc. Le fichier est supprimé dès que
   `docker run` l'a lu (le détonateur part en `-d`), en succès comme en échec : sur le chemin
-  d'annuaire, il porte le secret de l'application du tenant dédié, s'il est posé. Le filtre ne garde
+  d'annuaire, il porte le secret de l'application du tenant dédié, s'il est posé. Il s'écrit après
+  la garde de `~/runs` (`ORO_DIRS`, qui arrête le run avant sa suppression) : une garde en échec
+  n'écrit rien (IPC1) ; seul un run coupé net entre l'écriture et la suppression le laisse, en 600,
+  jusqu'au suivant qui le réécrit. Le filtre ne garde
   qu'une ligne `NOM=valeur` écrite dès la première colonne : une ligne indentée, ou un nom sans `=`,
   que docker accepterait, est écartée, et le run échoue alors fermé, faute du réglage, sans le dire.
 - **Ce que ça ne fait pas.** Un nom non transmis n'est pas un nom illisible : le moteur, sur le
@@ -334,6 +337,17 @@ Le bac à sable coupe l'IMDS (pièce 3) — mais le **run entier ne peut pas y v
 - le **moteur** (`ORO_RUN_ENGINE`) reste sur le bridge sous l'identité d'Orodruin, **garde tous les contrôles**, et délègue chaque phase au détonateur par un **répertoire IPC partagé** (fichiers requête/réponse JSON — jamais de réseau entre eux, jamais le socket docker).
 
 Les montages de run d'Orodruin **n'entrent jamais** dans le détonateur : une bibliothèque Stratus compromise ne peut pas lire le jeton d'identité managée d'Orodruin, même par le canal IPC (seul un nom de phase le traverse). `make orodruin-stratus` tire l'assertion sur le bridge, démarre le détonateur, lance le moteur, puis retire le détonateur (démonté même si le run échoue). `StratusExecutor(detonate=…)` prend le délégué ; `run_subprocess` = la phase brute que joue le détonateur (sans journal), `run_phase` journalise sur le moteur puis délègue. Mutants **M6641–M6650** (`scripts/mutants/R2c.py`).
+
+#### La boîte du run, la suite des phases, le journal du détonateur (IPC1, #1981)
+
+Le canal vivait sous `~/runs/orodruin`, que tous les conteneurs d'Orodruin montent en écriture (moteurs, Gothmog, contrat) : n'importe lequel pouvait y déposer une demande, et le détonateur la jouait. IPC1 le resserre en trois points.
+
+- **La boîte.** Un répertoire par run, hors de `~/runs` : `~/.eregion-ipc/run.XXXXXX`, créé par la ligne de commande de la cible (`ORO_IPC_BOX` : `~/.eregion-ipc` en 700, gardé comme `ORO_DIRS` — pas un lien, un répertoire, SEC18 —, puis `mktemp -d`, 700 et vide). Il n'est monté que dans le moteur et le détonateur de ce run (`ORO_RUN_ENGINE*`, `ORO_RUN_DETONATOR*`). Un trap le retire à la sortie du shell distant, quelle qu'elle soit, après avoir montré le journal du détonateur. L'image tourne sous l'UID de l'utilisateur de la VM : la boîte en 700 lui reste accessible.
+- **La porte V1 reste au moteur.** Le moteur relit la garde de watch avant chaque étape ; il est seul, avec le détonateur, à voir la boîte : seul à pouvoir y déposer une demande. Le détonateur ne relit aucune porte : il n'a ni l'identité ni le réseau pour le faire.
+- **La suite des phases.** Le détonateur n'accepte que la suite que joue le moteur (`Engine._run_stratus_cycle`) : `warmup` d'abord ; `detonate` seulement après un `warmup` réussi ; `revert` seulement après un `detonate` réussi ; `cleanup` à tout moment (chaque échec y saute, même avant un `warmup`) ; rien après `cleanup` ; chaque phase une fois au plus, quel que soit son résultat. Le reste est refusé avec une réponse (rc 3 et sa raison, `PhaseSequence` dans `annatar/executors/stratus_detonator.py`), jamais un silence : le moteur voit une phase en échec. Une demande qui n'est pas un objet JSON est refusée de même.
+- **Le journal du détonateur.** Chaque phase jouée ou refusée laisse une ligne — l'heure, l'id de la demande, la phase, le rc ou la raison du refus — sur la sortie du conteneur et dans `detonator.log` de la boîte, que la cible imprime (`cat -v`) avant de la retirer. Rien de ce que Stratus a imprimé n'y est copié ; l'id et la phase y sont cités en JSON, leurs caractères de contrôle rendus visibles (`literal`), coupés à 80 caractères : une demande ne forge pas une ligne.
+- **Suite de phases plutôt qu'un jeton de run.** Un jeton n'authentifierait que l'écrivain ; il demanderait un canal de plus vers les deux conteneurs (variable, fichier ou argument, que `docker inspect` ou `ps` montrent) et n'empêcherait pas un rejeu. La boîte restreint déjà les écrivains aux deux conteneurs du run ; la suite borne ce qu'un écrivain obtient, même légitime : chaque phase une fois, dans l'ordre.
+- **Ce qui reste.** Une phase dont le délégué expire (`ipc_detonate`, timeout) : le moteur passe à `cleanup` pendant que le détonateur joue encore, et ce dernier peut effacer la demande de `cleanup` en retirant la sienne ; le run échoue alors fermé (le `cleanup` expire aussi), le nettoyage reste à faire à la main. Inchangé par IPC1. Le chemin réel se confirme par un run Stratus au prochain banc. Mutants **M2286–M2291** (`scripts/mutants/IPC1.py`).
 
 ### Après le code
 **ID1c au banc** (= ID1, #281) : le run réel d'une **écriture**-technique depuis Orodruin armé, vu par Glorfindel (le témoin fédéré, une lecture, n'entre pas dans les Activity Logs). La PR corrige la doc (C1–C6).

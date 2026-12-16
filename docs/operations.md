@@ -11337,10 +11337,16 @@ les autres conteneurs d'Orodruin montent en écriture) — est monté en lecture
 détonateur (`/run/stratus/dir-cert.pfx`, nommé par `EREGION_STRATUS_DIR_CLIENT_CERTIFICATE_PATH`),
 et le détonateur ne reçoit d'`orodruin.env` qu'un fichier filtré, refait à chaque run
 (`~/.eregion-detonator/detonator.env`, V31 ; supprimé dès que `docker run` l'a lu, en succès comme en
-échec ; il ne garde qu'une ligne `NOM=valeur` écrite dès la première colonne, si bien qu'une ligne
+échec ; écrit après la garde de `~/runs`, si bien qu'une garde en échec n'en laisse aucun, IPC1 ; il ne garde qu'une ligne `NOM=valeur` écrite dès la première colonne, si bien qu'une ligne
 indentée d'`orodruin.env` est écartée et le run échoue fermé, faute du réglage) ; le sous-processus
 cross-tenant n'en hérite qu'une liste
 fermée de noms (ni sous du banc, ni tenant réel, ni `EREGION_STRATUS_*` de R2b, ni la clé du modèle).
+Le moteur et le détonateur se parlent par la **boîte du run** (IPC1) : `~/.eregion-ipc/run.*`, en 700,
+neuve à chaque run, montée dans ces deux conteneurs seuls ; à la sortie, la cible imprime le journal
+du détonateur (une ligne par phase jouée ou refusée : heure, demande, phase, rc ou raison) puis retire
+la boîte. Un `~/.eregion-ipc` qui n'est pas un répertoire (un lien) arrête le run avant le détonateur ;
+une ligne `refused:` dit qu'une demande sortait de la suite du run (`docs/design/stratus-cible.md`,
+« La boîte du run »). Les deux cibles, `orodruin-stratus` et `orodruin-stratus-dir`, font de même.
 `orodruin.env` porte `EREGION_STRATUS_DIR_TENANT` (`DIR_TENANT`) et
 `EREGION_STRATUS_DIR_CLIENT_ID` (`DIR_APPID`), puis `make orodruin-push` (ou `orodruin-push-dev`) les
 pose sur Orodruin. Une phase qui échoue dit la cause donnée par Stratus : son stderr, sinon son stdout,
