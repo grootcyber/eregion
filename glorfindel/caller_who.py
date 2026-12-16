@@ -13,18 +13,29 @@ card's field `who`, written by the watch for the console (JUG8), which never rea
     at        the time of the row (`TimeGenerated`), ISO 8601, or "" — also when its text does not begin
               with a date (CPT1c: « Exceptions »)
     status    the status read (`ActivityStatusValue`), or ""
-    marks     among MARKS, in that order: the marks the decision computes already, none new
-    known     "glorfindel", "operator" or "": KNOWN_GLORFINDEL, KNOWN_OPERATOR
+    marks     among MARKS, in that order: the marks the decision computes already, and WHO2's
+              NOT_BY_INJECTOR (`with_window`)
+    known     "glorfindel", "operator", "injector" or "": KNOWN_GLORFINDEL, KNOWN_OPERATOR, KNOWN_INJECTOR
+    window    WHO2, only with the mark NOT_BY_INJECTOR: {"run", "why", "said"} — an exercise window covered
+              the VM, and why the card is real all the same (WINDOW_WHY)
 
 `known`: "glorfindel" when the row is marked as made under one of Glorfindel's identities (AL1's mark,
 `GlorfindelIdentity`: its configured ids, its token's, its services' principals) or when one of the
 caller's ids is one of Glorfindel's configured ids or its services' principals; else "operator" when the
-object id is one of EREGION_OPERATOR_OBJECT_ID's (eregion_core/never_target.py); else "". Compared in
-lower case. Glorfindel's reading first: the graver one wins, should an id be in both lists. Lines that
-name several callers (`several_callers`): "" — the caller named is the last line's, perhaps not the one
-that succeeded; its name and ids are kept, no badge on them.
+object id is one of EREGION_OPERATOR_OBJECT_ID's (eregion_core/never_target.py); else "injector" (WHO2,
+#2021) when its object id — else its application — is one of an injector's (EREGION_INJECTOR_OBJECT_ID,
+glorfindel/injector_identity.py); else "". Compared in lower case. Glorfindel's reading first, then the
+operator's, then the injector's: the graver one wins, should an id be in two lists — and an injector's
+label, the one that makes an exercise, is never given to an id another list names. Lines that name several
+callers (`several_callers`): "" — the caller named is the last line's, perhaps not the one that succeeded;
+its name and ids are kept, no badge on them.
 
-Display only: no mode, no guard, no action reads it; never part of a dedup (the RulePoller's identity of
+WHO2: the card's phrase names a known caller (`named`): « Orodruin (injector host, <id>) », « Glorfindel
+(its own identity, <id>) », « an operator (EREGION_OPERATOR_OBJECT_ID, <id>) » — the id still readable.
+And the source of a cycle of the control plane (`source`): an exercise only when its window covers the VM
+**and** an injector made the operation (`refusal` empty); else real, and its card says why (`with_window`).
+
+Display only, but for `source` (WHO2): no mode, no guard, no action reads it; never part of a dedup (the RulePoller's identity of
 an operation, the store's); nothing of it reaches the model. A card written before WHO1 has no `who`.
 """
 from __future__ import annotations
@@ -33,9 +44,27 @@ from datetime import datetime
 
 KNOWN_GLORFINDEL = "glorfindel"
 KNOWN_OPERATOR = "operator"
+KNOWN_INJECTOR = "injector"
 READ_IN_CALLER = "caller"
 READ_IN_CLAIMS = "claims"
-MARKS = ("glorfindel_managed", "glorfindel_identity", "several_callers", "incomplete")
+# WHO2: a window covered the VM, and the injector did not make the operation (`with_window`).
+NOT_BY_INJECTOR = "not_by_injector"
+MARKS = ("glorfindel_managed", "glorfindel_identity", "several_callers", "incomplete", NOT_BY_INJECTOR)
+EXERCISE, REAL = "exercise", "real"
+# WHO2: why a card of the control plane in an exercise window is real — its `window.why`, what it says.
+NOT_INJECTOR, NO_CALLER, SEVERAL = "not_injector", "no_caller", "several_callers"
+WINDOW_WHY = {
+    NOT_INJECTOR: "in an exercise window, not by the injector: real",
+    NO_CALLER: "in an exercise window, but the row names no caller: real",
+    SEVERAL: "in an exercise window, but its lines name several callers: real",
+    "injector_unset": ("in an exercise window, but EREGION_INJECTOR_OBJECT_ID is not set: no caller is known "
+                       "as the injector, real"),
+    "injector_unreadable": ("in an exercise window, but EREGION_INJECTOR_OBJECT_ID holds what is no object id: "
+                            "no caller is known as the injector, real"),
+}
+# How the phrase names a known caller: « <name> (<role>, <id>) » — an injector's, from its own line.
+_KNOWN_SAID = {KNOWN_GLORFINDEL: ("Glorfindel", "its own identity"),
+               KNOWN_OPERATOR: ("an operator", "EREGION_OPERATOR_OBJECT_ID")}
 
 
 def read(norm: dict, row: dict) -> dict:
@@ -74,9 +103,10 @@ def _identity(caller: dict) -> dict:
             "oid": caller["oid"].lower(), "app": caller["app"].lower()}
 
 
-def known(ids, glorfindel_mark: bool) -> str:
-    """KNOWN_GLORFINDEL, KNOWN_OPERATOR or "" for a caller named by `ids` (its `Caller`, object id,
-    application), compared in lower case; `glorfindel_mark`: AL1's mark on the row (`GlorfindelIdentity`)."""
+def known(ids, glorfindel_mark: bool, *, oid: str = "", app: str = "") -> str:
+    """KNOWN_GLORFINDEL, KNOWN_OPERATOR, KNOWN_INJECTOR or "" for a caller named by `ids` (its `Caller`,
+    object id, application), compared in lower case; `glorfindel_mark`: AL1's mark on the row
+    (`GlorfindelIdentity`); `oid`, `app`: the ids an injector is read by (its object id, else its app)."""
     from eregion_core.never_target import NeverTarget, service_principals
     from glorfindel.own_identity import configured_ids
     seen = {str(i).strip().lower() for i in ids if str(i or "").strip()}
@@ -84,7 +114,59 @@ def known(ids, glorfindel_mark: bool) -> str:
         return KNOWN_GLORFINDEL
     if seen & NeverTarget.from_env().operators:
         return KNOWN_OPERATOR
+    if _injector(oid, app):
+        return KNOWN_INJECTOR
     return ""
+
+
+def _injector(oid: str, app: str):
+    from glorfindel import injector_identity
+    return injector_identity.from_env().of(oid, app)
+
+
+def named(norm: dict, row: dict, *, several: bool = False) -> str:
+    """WHO2 (#2021): the card's phrase (`said`), a known caller named before its id — « Orodruin (injector
+    host, <id>) »; none on lines that name several callers (`several`), as `known`."""
+    caller = read(norm, row)
+    mark = bool(norm.get("glorfindel_identity") or row.get("GlorfindelIdentity"))
+    k = "" if several else known((caller["caller"], caller["oid"], caller["app"]), mark,
+                                 oid=caller["oid"], app=caller["app"])
+    label = _injector(caller["oid"], caller["app"]) if k == KNOWN_INJECTOR else _KNOWN_SAID.get(k)
+    return f"{label[0]} ({label[1]}, {said(caller)})" if label else said(caller)
+
+
+def refusal(who: dict) -> str:
+    """WHO2 (#2021): "" when an injector made the operation `who` describes (`known` is KNOWN_INJECTOR, one
+    caller named); else why not, a key of WINDOW_WHY. The unknown is real (A0): no caller named, several,
+    the injectors' list unset or unreadable."""
+    from glorfindel import injector_identity
+    if SEVERAL in (who.get("marks") or ()):
+        return SEVERAL
+    if not (who.get("name") or who.get("oid") or who.get("app")):
+        return NO_CALLER
+    unread = injector_identity.from_env().refusal
+    if unread:
+        return unread
+    return "" if who.get("known") == KNOWN_INJECTOR else NOT_INJECTOR
+
+
+def source(window: tuple[str, str], who: dict) -> tuple[str, str]:
+    """WHO2 (#2021): the source of a cycle of the control plane — `window`, the source its window alone gives
+    (B2), kept as `exercise` only if an injector made the operation; else `real`. Never an exercise the
+    window did not give: it only tightens."""
+    if window[0] == EXERCISE and not refusal(who):
+        return window
+    return (REAL, "") if window[0] == EXERCISE else window
+
+
+def with_window(who: dict, window: tuple[str, str]) -> dict:
+    """WHO2 (#2021): the card's `who`, and when the window alone gave `exercise` but `source` says real, the
+    mark NOT_BY_INJECTOR and `window` {run, why, said} — the card says why it is no exercise."""
+    why = refusal(who) if window[0] == EXERCISE else ""
+    if not why:
+        return who
+    marks = [m for m in MARKS if m in who["marks"] or m == NOT_BY_INJECTOR]
+    return {**who, "marks": marks, "window": {"run": window[1], "why": why, "said": WINDOW_WHY[why]}}
 
 
 def _at(value) -> str:
@@ -119,7 +201,8 @@ def _of_operations(omitted: list, norm: dict, marks: list[str]) -> dict:
             "ip": ips.pop() if len(ips) == 1 else "",
             "at": max((_at(o.get("TimeGenerated")) for o in ops), default=""),
             "status": statuses.pop() if len(statuses) == 1 else "",
-            "known": known((first["caller"], first["oid"], first["app"]), mark) if one else ""}
+            "known": known((first["caller"], first["oid"], first["app"]), mark, oid=first["oid"],
+                           app=first["app"]) if one else ""}
 
 
 def of_card(norm: dict, row: dict, *, several: bool, incomplete: bool) -> dict:
@@ -128,7 +211,7 @@ def of_card(norm: dict, row: dict, *, several: bool, incomplete: bool) -> dict:
     flags = {"glorfindel_managed": bool(norm.get("glorfindel_managed")),
              "glorfindel_identity": bool(norm.get("glorfindel_identity")),
              "several_callers": several, "incomplete": incomplete}
-    marks = [m for m in MARKS if flags[m]]
+    marks = [m for m in MARKS if flags.get(m)]
     omitted = row.get("OmittedOperations")
     if isinstance(omitted, list) and omitted:
         fields = _of_operations(omitted, norm, marks)
@@ -141,6 +224,7 @@ def of_card(norm: dict, row: dict, *, several: bool, incomplete: bool) -> dict:
                   "at": _at(row.get("TimeGenerated")),
                   "status": str(row.get("ActivityStatusValue") or "").strip(),
                   "known": "" if several else known((caller["caller"], caller["oid"], caller["app"]),
-                                                    bool(norm.get("glorfindel_identity")))}
+                                                    bool(norm.get("glorfindel_identity")),
+                                                    oid=caller["oid"], app=caller["app"])}
     return {**{k: fields[k] for k in ("name", "read_in", "oid", "app", "ip", "at", "status")},
             "marks": [m for m in MARKS if m in marks], "known": fields["known"]}
