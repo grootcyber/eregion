@@ -655,7 +655,25 @@ flowchart LR
   1 $ + 0,50 $ × objets critiques). Le plancher sert à toutes les graves ; la part qu'apportent les objets
   critiques ne sert qu'aux graves des objets critiques (décision de Jonathan du 24/11) : une rafale de
   graves sur des VM non critiques s'arrête avant elle (`real/noncritical`), et une grave sur un objet
-  critique puise dans toute l'enveloppe — seul le disjoncteur général l'envoie au chemin du code. Les
+  critique puise dans toute l'enveloppe — seul le disjoncteur général l'envoie au chemin du code. **Une part par
+  VM pour les graves des VM non critiques** (SEC-O, #1998 ; décisions de Jonathan du 11/12, « 3 $ par VM, comme les
+  ordinaires », « sauf les VM critiques ») : au plus 3 $ par VM et par jour, la même variable que les ordinaires
+  (`GLORFINDEL_MODEL_VM_USD_PER_DAY`), dans un seau à elle (`real/grave/vm/<vm>`), à part de celui des ordinaires de
+  la même VM (`real/vm/<vm>`) : une VM bruyante ne vide plus l'enveloppe des graves des autres (avec l'enquête en
+  boucle, ENQ5a, chaque décision coûte deux à quatre fois plus), et ses ordinaires ne mangent pas la part de ses
+  graves, ni l'inverse. Épuisée, la grave suivante de cette VM prend le chemin du code (l'instantané, sa carte, le
+  plancher B3a qui propose l'isolement), sans appel au modèle ; la raison le dit (« la part des graves de la VM … »),
+  et la carte du disjoncteur aussi ; Guardrails et `make imladris-status` la disent à part de celle des ordinaires
+  (« its grave detections go the code's path »). Une grave sur un objet critique n'a pas de part par VM. **La levée
+  après un restore non plus** (`recovery_complete` ; décision de Jonathan du 16/12, « Exempter la levée ») : la
+  restauration vient toujours de l'opérateur, jamais d'une source bruyante, et la boucle restore → levée autonome
+  reste comme avant — la levée d'une VM dont l'incident a épuisé la part des graves est encore décidée par le
+  modèle, bornée par l'enveloppe des graves et le disjoncteur général seuls, comme une grave sur un objet critique.
+  Les limites de la part : elle se tient par le nom de la VM (le dernier segment de son `resource_id`, en
+  minuscules ; « ? » sans `resource_id`), si bien que deux VM de même nom dans deux groupes de ressources, ou toutes
+  les détections sans ressource, partagent une même part — c'était déjà vrai des ordinaires ; et une configuration
+  qui lève une erreur quand la watch lit la priorité (`is_critical`) compte la VM comme non critique, ses graves
+  alors soumises à la part (le repli existait, `real/noncritical`). Les
   ordinaires partagent ce que la réserve laisse (4 $ sans objet critique), au plus 3 $ par VM et par jour (MBC2, #1463 ; 1 $ avant),
   et ne touchent jamais la réserve. Les exercices, leur enveloppe.
 - **« N'attend jamais »**, ce que le code fait : la part qu'apportent les objets critiques est réservée à

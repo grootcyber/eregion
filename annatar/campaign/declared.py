@@ -13,9 +13,10 @@ campaign report attaches a fault run on one of its targets around it (analysis/c
 
 ``problems`` checks a declaration against the catalog before anything is planned: each
 technique implemented, on a public library's engine (never ``local-script``: no offensive logic
-of our own), not destructive; each fault implemented, not destructive, declared by its
-experiment file on the same targets, in the zone ``bench``; the zone ``bench`` (a fault and a
-response run nowhere else — the production rule, O0) and the mode ``non_disruptive``.
+of our own) that the synthesis plays (``atomic``; a Stratus technique runs only through
+``make orodruin-stratus``, V31), not destructive; each fault implemented, not destructive,
+declared by its experiment file on the same targets, in the zone ``bench``; the zone ``bench``
+(a fault and a response run nowhere else — the production rule, O0) and the mode ``non_disruptive``.
 
 These are the declaration's own words, checked on paper: ``problems`` reads no tag and no
 watch. That each VM really is enrolled in ``bench`` is checked by the injectors before they act
@@ -29,7 +30,7 @@ from pathlib import Path
 
 import yaml
 
-from annatar.campaign.catalog import load_catalog
+from annatar.campaign.catalog import engine_refusal, load_catalog
 from eregion_core.experiment import is_ready
 
 REPO = Path(__file__).resolve().parents[2]
@@ -119,6 +120,9 @@ def problems(d: Declared, catalog: dict | None = None, faults_dir: Path = FAULTS
                 out.append(f"{where}: not ready (implemented or proven)")
             if (entry.get("engine") or "local-script") == "local-script":
                 out.append(f"{where}: a home-grown script — a public library's engine only")
+            elif why := engine_refusal(entry):
+                # the synthesis would skip it (V31): refused here, with the reason, not later in silence
+                out.append(f"{where}: {why}")
             if entry.get("destructive") is not False:
                 out.append(f"{where}: destructive (or unsaid) — not in a response campaign")
         elif s.kind == "fault":

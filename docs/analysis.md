@@ -750,7 +750,8 @@ contenir (les trois partent du T0), ni sur les tuiles, ni dans la matrice. L'inc
 issue, le run reste compté dans la part contenue seul. La tuile « Time to contain · exercises » dit
 combien de T0 ne sont pas retenus (« N T0 not believed: no time counted ») et combien de demandes
 Dagorlad l'hôte tient sans pouvoir les lire ; la ligne d'un fil dans Dagorlad et celle d'un run dans
-la matrice disent la raison (« T0 not believed, no time counted — … »). Une preuve dont le T0 n'est
+la matrice disent la raison (« T0 not believed, no time counted — … »), en anglais (T0I1 : la console
+demande `lang="en"`, le rapport garde le français, `containment.T0_SAID`). Une preuve dont le T0 n'est
 pas retenu est datée par la détection de la watch, jamais par le T0 de l'injecteur seul : son âge,
 l'état de sa ligne (prouvée, vieillissante, périmée) et la tuile « Last proof · exercise » de
 l'accueil, qui le dit (« dated by the watch's detection »), en partent. Un appel sans les fenêtres
@@ -781,13 +782,30 @@ dit à part (« (N: window purged, a week after its end) »), la ligne du fil au
   qu'a lue sa règle (`TimeGenerated`, quand la règle la rend). Les règles agrégées
   (`ransomware-disk-write`, `ssh-brute-force`, `data-exfiltration-blob`) ne rendent pas d'heure :
   pour elles, cette borne est la détection elle-même, et c'est l'heure reçue qui tient le T0.
+  Un geste de l'injecteur lui-même n'est jamais cette première vue (T0I1, #2039) : une détection
+  dont la ligne de la watch porte le `who` de WHO2 avec l'appelant reconnu comme l'injecteur
+  (`known: injector`, un seul appelant nommé) en sort, ses sondes de préparation comprises. Tout le
+  reste compte, comme avant : un opérateur, Glorfindel, un appelant inconnu, plusieurs appelants, une
+  ligne sans `who` (écrite avant T0I1, ou un signal du dedans de la VM). La console le lit sur son
+  cycle allégé (`by_injector`), la watch écrit `who` sur sa ligne de débogage. Conséquence : la
+  commande d'attaque de l'injecteur ne borne plus son propre T0 ; restent la fenêtre, la demande, la
+  détection rattachée, l'heure reçue et ce que d'autres que lui ont fait. La détection rattachée borne
+  par l'heure où la watch l'a vue (`decision_seen`, sans tolérance d'horloge), jamais par le
+  `TimeGenerated` de sa ligne : pour une technique dont la seule détection est une opération de
+  l'injecteur sur le plan de contrôle, la marge laissée à un T0 tardif passe donc de 10 s à la latence
+  d'ingestion d'AzureActivity (quelques minutes, non mesurée au banc).
 
 La seule tolérance est celle des horloges de deux hôtes : 10 s (`CLOCK_SKEW_S`) ; d'une seconde
 pour l'heure reçue, le même instant écrit deux fois par l'injecteur. Aucun délai minimal n'est
 inventé entre l'attaque et la détection : la borne est ce que la watch a vu. Sinon, l'incident garde
 son issue, puisque la décision est celle de la watch, mais aucun temps n'est compté depuis ce T0. Le
-rapport le dit dans la ligne de l'incident (« T0 non retenu, temps non compté »), dans la colonne T0
-(« non retenu ») et dans ses notes, avec la raison. Un run sans fenêtre sur cet hôte n'est pas
+rapport le dit dans la ligne de l'incident (« T0 not believed, no time counted: … », en anglais
+depuis T0I1, comme la console), dans la colonne T0 (« non retenu ») et dans ses notes (« T0 not
+believed for the time to contain — … »), avec la raison, en français dans le rapport, en anglais
+dans le bloc RESPONSE d'une campagne dans la console (`load(lang="en")`). Sans aucun temps, la médiane le dit sans le
+confondre avec une part nulle (T0I1) : « aucun incident contenu seul » seulement quand aucun ne l'a
+été ; sinon « aucun temps compté : T0 non retenu, N contenu(s) seul(s) sans temps », ou, quand les
+raisons diffèrent, « chaque incident dit pourquoi ». Un run sans fenêtre sur cet hôte n'est pas
 chronométré non plus ; une fenêtre purgée (une semaine après sa fin) ou refusée est dite comme
 telle. Une demande Dagorlad que l'hôte tient mais ne peut lire est dite dans les notes.
 
@@ -833,9 +851,11 @@ n'est jamais rien (A0).
   Console).
 - Le rattachement de la décision ne change pas : elle est cherchée depuis le T0 du rapport. Un T0
   non retenu ne compte pas au temps, mais la décision qu'il a trouvée compte dans la part.
-- La première vue de la VM compte toute détection sur elle dans la fenêtre du run : une détection
-  causée par la préparation du run, ou tardive du run précédent, peut écarter un T0 honnête. C'est le
-  côté prudent : aucun temps, et c'est dit.
+- La première vue de la VM compte toute détection sur elle dans la fenêtre du run, sauf les gestes de
+  l'injecteur lui-même que WHO2 reconnaît (T0I1) : une détection tardive du run précédent, ou une
+  préparation dont la ligne ne porte pas `who` (les lignes d'avant T0I1, un injecteur dont
+  l'identifiant n'est pas renseigné), peut encore écarter un T0 honnête. C'est le côté prudent :
+  aucun temps, et c'est dit.
 
 ### Où ils sont publiés
 

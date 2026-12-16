@@ -442,7 +442,7 @@ def test_the_route_confronts_a_runs_t0_with_the_windows_held_here(client, tmp_pa
         _report("run-live", at=now - timedelta(seconds=5), request=rid)))
     [w] = client.get(f"/api/dagorlad/requests/{rid}").json()["wires"]
     assert w["run"] == "run-live"
-    assert "postérieur à l'heure d'attaque que la watch a reçue de l'injecteur" in w["t0_refused"]
+    assert "after the attack time the watch received from the injector" in w["t0_refused"]
 
 
 def test_following_a_request_writes_nothing_and_tells_the_watch_nothing(client, tmp_path):
@@ -513,8 +513,8 @@ def test_a_status_that_is_no_file_is_refused_said_never_not_carried_yet(client, 
 @pytest.mark.parametrize("t0, why", [
     (T, ""),
     # Moved later than the attack time the watch received in the run: the time would shrink.
-    (T + timedelta(seconds=50), "postérieur à l'heure d'attaque que la watch a reçue de l'injecteur"),
-    (T - timedelta(minutes=30), "antérieur à l'ouverture de sa fenêtre d'exercice"),
+    (T + timedelta(seconds=50), "after the attack time the watch received from the injector"),
+    (T - timedelta(minutes=30), "before its exercise window opened"),
 ])
 def test_an_attack_runs_t0_is_confronted_refused_never_counted_and_said(t0, why):
     """SEC15 (#425): a wire's T0 is its injector's word, confronted as the overview and the
@@ -536,7 +536,7 @@ def test_an_attack_runs_t0_is_confronted_refused_never_counted_and_said(t0, why)
     assert w["outcome"] == "contained_alone" and w["t0_unconfronted"] == ""
     if why:
         assert (w["contain_s"], w["detect_s"], w["decision"]["decide_s"]) == (None, None, None)
-        assert w["outcome_why"].startswith("T0 non retenu, temps non compté")
+        assert w["outcome_why"].startswith("T0 not believed, no time counted: T0 (")
     else:
         assert (w["contain_s"], w["detect_s"]) == (140.0, 60.0)   # verified 80 s after it was seen
 
@@ -548,7 +548,7 @@ def test_a_wire_whose_window_was_purged_is_not_timed_and_says_why():
                   reports={"run-1": _report("run-1", at=T)}, cycles=[_cycle(seen=T + timedelta(seconds=60))],
                   held={"run-1": {"run_id": "run-1", "purged_at": _iso(T + timedelta(days=8))}})
     [w] = out["wires"]
-    assert w["t0_refused"].startswith("fenêtre d'exercice purgée")
+    assert w["t0_refused"].startswith("exercise window purged")
     assert (w["contain_s"], w["detect_s"]) == (None, None)
 
 

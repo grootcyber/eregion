@@ -14,13 +14,13 @@ Le cycle de R2a est inchangé — `warmup → detonate → revert → cleanup` ;
 
 ---
 
-## La provenance du binaire — submodule officiel + patch en repo (R2BW, #608)
+## La provenance du binaire — submodule officiel + patchs relus en repo (R2BW, #608 ; SPN1, #2005)
 
-**Montrer d'où vient le rouge, et upgrader quand on veut.** Jusqu'à R2BV, `make stratus-stage` **téléchargeait** le binaire officiel de DataDog et vérifiait son sha256 contre le `checksums.txt` publié. R2BW remplace cette étape binaire : Stratus est **vendoré en submodule** — le dépôt **officiel** `DataDog/stratus-red-team` à `annatar/stratus/stratus-red-team/`, **épinglé au commit d'un tag** (`v2.38.1`) — et le binaire est **construit depuis cette source** (`scripts/stratus_build.py`, `make stratus-build`), jamais téléchargé. Terraform et les providers **restent des downloads HashiCorp officiels**, vérifiés contre le PIN ; seules leurs versions sont **lues dans le submodule** (`TerraformVersion` et les `required_providers` des techniques azure) — source unique de vérité.
+**Montrer d'où vient le rouge, et upgrader quand on veut.** Jusqu'à R2BV, `make stratus-stage` **téléchargeait** le binaire officiel de DataDog et vérifiait son sha256 contre le `checksums.txt` publié. R2BW remplace cette étape binaire : Stratus est **vendoré en submodule** — le dépôt **officiel** `DataDog/stratus-red-team` à `annatar/stratus/stratus-red-team/`, **épinglé au commit d'un tag** (`v2.39.0` depuis SPN1, `2b63bed6d0d9`, après `v2.38.1`) — et le binaire est **construit depuis cette source** (`scripts/stratus_build.py`, `make stratus-build`), jamais téléchargé. Terraform et les providers **restent des downloads HashiCorp officiels**, vérifiés contre le PIN ; seules leurs versions sont **lues dans le submodule** (`TerraformVersion` et les `required_providers` des techniques azure) — source unique de vérité.
 
-**Notre modif vit dans eregion, pas dans un fork.** Le submodule reste **l'officiel pristine** ; notre changement est un patch en repo, relu : `annatar/stratus/patches/bastion-sku.patch` (`create-bastion-shareable-link` : `Standard_F2` → `Standard_D2as_v7` + image Gen2 `2022-datacenter-g2` — **uniquement des SKU de gabarit cible**, aucune logique offensive réécrite, cf. le fix bastion validé au banc et proposé à DataDog). Le build applique le patch à une **copie** de la source, puis `CGO_ENABLED=0 go build -trimpath -ldflags="-w -s"` (Go épinglé) → un binaire **reproductible** dont le sha256 est enregistré dans `annatar/stratus/PIN` et **revérifié avant chaque phase** par l'adaptateur (SEC5, inchangé). Le build tourne **par défaut dans le conteneur `golang` épinglé par digest** (`GO_IMAGE`, = go1.26.11 ; R2BX), donc **aucun Go local n'est requis** sur le poste ; `EREGION_GO=<chemin>` force un `go` local à la place (qui doit être go1.26.11 pour reproduire le sha). Quiconque rebuild le commit + le patch avec le même Go obtient le même sha : la provenance devient **la nôtre** (notre build), compensée par le commit épinglé + le build reproductible + le patch minimal — l'invariant « pas de logique offensive maison, bibliothèque publique » tient (on vendore et on build la lib, on ne la réécrit pas).
+**Notre modif vit dans eregion, pas dans un fork — et l'amont l'a reprise.** Le submodule reste **l'officiel pristine** ; un changement de notre part est un patch en repo, relu, dans `annatar/stratus/patches/`. Le build applique **chaque** `*.patch` de ce répertoire, par ordre de nom, à une **copie** de la source ; un patch qui ne s'applique pas refuse le build. **Aucun patch depuis SPN1 (#2005)** : notre seul patch, `bastion-sku.patch` (`create-bastion-shareable-link` : `Standard_F2` → `Standard_D2as_v7` + image Gen2 `2022-datacenter-g2` — **uniquement des SKU de gabarit cible**, aucune logique offensive réécrite, validé au banc), a été proposé à DataDog, fusionné (DataDog/stratus-red-team#1044, 14/12) et publié dans **v2.39.0** ; le binaire est donc le **commit officiel tel quel**. Le mécanisme reste, à zéro patch, pour que la provenance « commit officiel + patchs relus » reste possible (`annatar/stratus/patches/README.md`). Le build fait ensuite `CGO_ENABLED=0 go build -trimpath -ldflags="-w -s"` (Go épinglé) → un binaire **reproductible** dont le sha256 est enregistré dans `annatar/stratus/PIN` et **revérifié avant chaque phase** par l'adaptateur (SEC5, inchangé). Le build tourne **par défaut dans le conteneur `golang` épinglé par digest** (`GO_IMAGE` ; R2BX), donc **aucun Go local n'est requis** sur le poste. v2.39.0 exige `go 1.27.0` (`v2/go.mod`) : depuis SPN1, l'image est `golang:1.27.5` épinglée par digest, et `GO_VERSION` (go1.27.5) dit ce que le build exige ; `EREGION_GO=<chemin>` force un `go` local à la place, **refusé avant tout build** s'il n'est pas `GO_VERSION` (un autre Go donne un autre sha). Deux builds propres donnent le même sha (`ad5b7052…f6cd81`, mesuré par SPN1). Quiconque rebuild le commit (+ les patchs) avec le même Go obtient le même sha : la provenance devient **la nôtre** (notre build), compensée par le commit épinglé + le build reproductible + aucun patch — l'invariant « pas de logique offensive maison, bibliothèque publique » tient (on vendore et on build la lib, on ne la réécrit pas).
 
-**Upgrader « quand on veut »** = bumper le submodule sur un nouveau tag officiel, vérifier que le patch s'applique (l'ajuster sinon, 2 lignes), relancer `make stratus-build` (enregistre le nouveau sha + les versions lues du submodule), re-stage, re-build l'image. Le submodule est un **intrant de build**, exclu de l'image (`.dockerignore`) ; le binaire construit n'est jamais commité (`annatar/stratus/staged/` gitignoré, l'image le `COPY`). Défense en profondeur possible en v2 : signer le binaire construit par cosign (clé dédiée, comme SEC19).
+**Upgrader « quand on veut »** = bumper le submodule sur le commit d'un nouveau tag officiel, vérifier que les patchs du répertoire s'appliquent (s'il y en a), monter `GO_IMAGE` et `GO_VERSION` ensemble si le `v2/go.mod` du tag l'exige, relancer deux fois `make stratus-build` à vide (le même sha, enregistré dans `PIN` ; relire `TerraformVersion`, les `required_providers` et `IMPLICIT_VERSIONS` — inchangés de v2.38.1 à v2.39.0), re-stage, re-build l'image (`make orodruin-push`, de la main de Jonathan, après son propre `make stratus-build`). Le submodule est un **intrant de build**, exclu de l'image (`.dockerignore`) ; le binaire construit n'est jamais commité (`annatar/stratus/staged/` gitignoré, l'image le `COPY`). Défense en profondeur possible en v2 : signer le binaire construit par cosign (clé dédiée, comme SEC19).
 
 ---
 
@@ -62,8 +62,8 @@ de MSI1). Désormais :
   l'appellent, la base (`orodruin-check`, Gothmog, un run sur une VM, le drill) ne lit ni l'une ni
   l'autre, variable posée ou non ;
 - **aucune phase en local** : sans détonateur (`EREGION_STRATUS_IPC`), le moteur refuse le run avant
-  tout appel au cloud (`_run_stratus`, `_run_stratus_directory`), et l'exécuteur refuse la phase
-  avant de la journaliser (filet) ;
+  toute phase (seules les lectures du contrat, à l'armement, ont eu lieu ; `_run_stratus`,
+  `_run_stratus_directory`), et l'exécuteur refuse la phase avant de la journaliser (filet) ;
 - le détonateur ne se replie plus sur l'identité de l'hôte (`azure_provider_env`) : une technique
   du plan de contrôle sans identité dédiée refuse ; une technique d'annuaire garde la sienne
   (`stratus_dir_env`).
@@ -71,6 +71,48 @@ de MSI1). Désormais :
 Le seul chemin d'une technique du plan de contrôle est donc `make orodruin-stratus`, avec
 `EREGION_STRATUS_SUBSCRIPTION` et `EREGION_STRATUS_CLIENT_ID` dans `orodruin.env`
 (`infra/orodruin/orodruin.env.example`).
+
+### Ce que le sous-processus reçoit, ce qui tourne, où il agit (V31, #889)
+
+L'exécuteur du plan de contrôle, durci :
+
+- **Une liste fermée de noms.** Le sous-processus de Stratus n'hérite plus de l'environnement du
+  processus : seulement `PATH`, la locale (`LANG`, `LC_ALL`, `LC_CTYPE`), `TZ`, le magasin de
+  certificats (`SSL_CERT_FILE`, `SSL_CERT_DIR`) et `TMPDIR`
+  (`annatar/executors/stratus_host.py::INHERITED_ENV`), puis les réglages hors ligne (`airgap_env`)
+  et l'identité du run : la fédérée sur l'abonnement dédié (plan de contrôle) ou l'application
+  native du tenant dédié (annuaire). Les deux chemins partagent la même liste ; la liste de noms à
+  retirer de TEN2 a disparu avec elle.
+- **Le détonateur ne reçoit plus tout `orodruin.env`.** `make orodruin-stratus` et
+  `make orodruin-stratus-dir` en tirent, à chaque run, un fichier filtré
+  (`~/.eregion-detonator/detonator.env`, répertoire en 700, fichier en 600, hors de `~/runs` que
+  les autres conteneurs montent en écriture) : le tenant, l'abonnement et le client id de Stratus,
+  ou l'application du tenant dédié, plus l'emplacement des fichiers mis en place. Jamais la clé du
+  modèle, les canaux, la clé de la watch ni l'abonnement du banc. Le fichier est supprimé dès que
+  `docker run` l'a lu (le détonateur part en `-d`), en succès comme en échec : sur le chemin
+  d'annuaire, il porte le secret de l'application du tenant dédié, s'il est posé. Le filtre ne garde
+  qu'une ligne `NOM=valeur` écrite dès la première colonne : une ligne indentée, ou un nom sans `=`,
+  que docker accepterait, est écartée, et le run échoue alors fermé, faute du réglage, sans le dire.
+- **Ce que ça ne fait pas.** Un nom non transmis n'est pas un nom illisible : le moteur, sur le
+  bridge, garde tout `orodruin.env`, et un processus du même utilisateur dans un même conteneur
+  pourrait lire l'environnement d'un autre (`/proc/<pid>/environ`). La séparation tient parce que
+  le code tiers tourne dans un autre conteneur, le détonateur, qui ne reçoit que le fichier filtré.
+- **Seule une entrée prête tourne.** `allowed_techniques` ne garde que les entrées `implemented` ou
+  `proven` (`eregion_core.experiment.is_ready`) ; `resolve` refuse une entrée `planned` avec la
+  raison, avant le binaire ; le dry-run montre le statut et le refus.
+- **Le chemin du groupe.** `group_path` (`eregion_core/inscription.py`) ne bâtit le chemin ARM que
+  d'un abonnement GUID et d'un nom de groupe valide (1 à 90 caractères ASCII parmi lettres,
+  chiffres, `.`, `_`, `-`, `(`, `)`, sans `.` final), sinon il refuse avant toute lecture ; le
+  moteur, l'exécuteur et `exercise_runner.read_target` passent par lui.
+- **Où le sous-processus agit.** Le moteur refuse une cible dont l'abonnement n'est pas
+  `EREGION_STRATUS_SUBSCRIPTION` (ou si la variable manque), avant la lecture des étiquettes : la
+  garde d'inscription lirait sinon un groupe que le binaire ne touche jamais. Le périmètre
+  (`Scope.for_bench`) reste celui d'`AZURE_SUBSCRIPTION_ID`, que l'armement protège ; tant que le
+  `Scope` propre à Stratus du § 2 n'est pas codé, un run du plan de contrôle est donc refusé
+  (fail closed).
+- **Ni le synthétiseur ni le drill.** Le synthétiseur de campagne refuse le moteur `stratus`, même
+  `implemented` ; `drill.eligible` aussi : une technique Stratus ne tourne que par
+  `make orodruin-stratus`.
 
 ### Le kill coupe l'identité Stratus seule (constat 2, N3)
 
@@ -87,7 +129,7 @@ Le seul chemin d'une technique du plan de contrôle est donc `make orodruin-stra
 
 ### L'abonnement vient de la config, jamais du banc (constat 7)
 
-`stratus_host.py:_env` passe tout `os.environ` au sous-processus, donc `AZURE_SUBSCRIPTION_ID` = le banc ; `_run_stratus` retombe aussi dessus (`engine.py`). R2b doit :
+`stratus_host.py:_env` passe tout `os.environ` au sous-processus, donc `AZURE_SUBSCRIPTION_ID` = le banc ; `_run_stratus` retombe aussi dessus (`engine.py`). (V31 : plus maintenant, une liste fermée de noms, § 1.) R2b doit :
 
 - l'abonnement de Stratus vient **seulement** de `EREGION_STRATUS_SUBSCRIPTION` ;
 - l'environnement du sous-processus **remplace** `AZURE_SUBSCRIPTION_ID` et `ARM_SUBSCRIPTION_ID` par l'abonnement dédié (noms exacts à mesurer ; un 403 attendu si on vise l'abonnement du banc) ;
@@ -156,7 +198,7 @@ L'ingestion d'`AzureActivity` est **gratuite** (pas « marginale »).
 
 ## 5. La technique FIC sort du périmètre de R2b
 
-`azure.persistence.backdoor-managed-identity-fic` **ne touche aucune application** (ma sonde de R2a était fausse) : elle demande des écritures d'annuaire privilégiées et des attributions de rôles, que le contrat refuse à raison. Elle **reste `planned`**, **hors R2b**. À corriger au code : **retirer/corriger sa `graph_probe`** du catalogue (ajoutée à tort en R2a). Aucun droit Graph d'écriture n'entre dans R2b ; les techniques Entra reviendront dans un lot dédié.
+`azure.persistence.backdoor-managed-identity-fic` **ne touche aucune application** (ma sonde de R2a était fausse) : elle demande des écritures d'annuaire privilégiées et des attributions de rôles, que le contrat refuse à raison. Elle **reste `planned`**, **hors R2b** (V31, 11/12 : `implemented`, comme toutes les entrées Stratus). À corriger au code : **retirer/corriger sa `graph_probe`** du catalogue (ajoutée à tort en R2a). Aucun droit Graph d'écriture n'entre dans R2b ; les techniques Entra reviendront dans un lot dédié.
 
 ---
 
@@ -181,7 +223,7 @@ Ces gestes iront dans `docs/operations.md` au code (avec la date), pas dans cett
 
 - **Le run réel au banc** et la mesure de détection (`azure_activity`, AL1) : **ID1 (#281)**.
 - **Appliquer** le rôle / la policy / le diag setting / le budget : gestes de Jonathan, jamais une session.
-- Les techniques **Entra** (dont la FIC) : hors périmètre, `planned`.
+- Les techniques **Entra** (dont la FIC) : hors périmètre de R2b, `planned` alors (V31, décision du 11/12 : toutes les entrées Stratus passent `implemented`, `proven` seulement avec une preuve datée au banc).
 - Les règles AL1 pour Run Command et le lien Bastion : à écrire (ID1).
 
 ## À mesurer au banc avant le code

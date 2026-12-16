@@ -2,7 +2,7 @@
 mode, and since CFG5 (#1319, docs/design/configuration-console.md §4) the history and what the watch applies.
 
 **The mode, one way** (FS1f, #1600): the console never writes glorfindel-config.yaml (it mounts it read-only,
-``EREGION_CONFIG_CONSOLE_MOUNT=ro`` by default), nor ``readiness.json``: it reads the file, notes its digest
+fixed in docker-compose.yml since SEC-Ja), nor ``readiness.json``: it reads the file, notes its digest
 (``base``), and deposits a request of the configuration signed by its key (``runs/console/queue/``); the watch
 checks it, writes the file, keeps the history, notes the reserves acknowledged (``acknowledged``, in the
 request) and its receipt is followed by ``GET /api/queue/<id>`` (the page's ``_settled``). Whatever CFG5's flag
@@ -77,7 +77,7 @@ def _refused(api, mode) -> dict | None:
 @router.on_event("startup")
 async def _say_the_config_mount() -> None:
     """FS1f: the queue on, the console says at its start whether it still mounts the file writable — it
-    should not (the watch alone writes it: EREGION_CONFIG_CONSOLE_MOUNT=ro, its default)."""
+    should not (the watch alone writes it: docker-compose.yml mounts it read-only, fixed since SEC-Ja)."""
     if not _queue_on():
         return
     from eregion_console import config_view

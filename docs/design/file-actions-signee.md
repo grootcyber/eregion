@@ -1482,7 +1482,8 @@ attend (ci-dessous).
   `human_only` jusqu'à la vérification suivante : jamais plus ouvert.
 - **Les montages du fichier, ceux de compose** (`docker-compose.yml`) : la watch en écriture
   (`${EREGION_CONFIG_WATCH_MOUNT:-rw}`), la console en lecture seule
-  (`${EREGION_CONFIG_CONSOLE_MOUNT:-ro}`), quel que soit le drapeau. Le Makefile n'en pose plus aucun.
+  (`:ro` en dur depuis SEC-Ja, #1986 : aucune variable ne la rend inscriptible), quel que soit le drapeau. Le
+  Makefile n'en pose plus aucun.
   `host_env.py --check` refuse une valeur posée qui n'est pas ce défaut (« laisser la ligne vide ») :
   un `host.env` qui garde `EREGION_CONFIG_WATCH_MOUNT=ro` refuserait chaque mode. La watch qui ne peut
   pas écrire le fichier le dit à son démarrage, et refuse chaque demande avec la variable à poser.

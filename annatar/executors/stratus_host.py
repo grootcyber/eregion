@@ -19,6 +19,7 @@ from annatar.console import console, outside
 from annatar.engines.stratus import (STRATUS_SUBSCRIPTION_ENV, ResolvedTechnique, airgap_env,
                                       assert_directory_tenant, is_directory_technique,
                                       stratus_dir_env, stratus_run_env)
+from eregion_core.inscription import group_path
 
 
 GRAPH = "https://graph.microsoft.com"
@@ -47,34 +48,23 @@ _DEFAULTS = {
 # A Stratus phase can provision/destroy cloud infrastructure; give it room, but bounded.
 PHASE_TIMEOUT_S = 900
 
-# TEN2 (#857): for a DIRECTORY run the inherited environment is CLEANED before the dedicated
-# tenant's credential is layered on — the Stratus subprocess must authenticate cross-tenant as the
-# native application alone, never carry anything that points at the real tenant or Orodruin's
-# identity. Dropped: every ARM_* / AZURE_* (the managed-identity directives ARM_USE_MSI/ARM_USE_OIDC,
-# the subscription AZURE_SUBSCRIPTION_ID, the federated assertion AZURE_FEDERATED_TOKEN_FILE /
-# ARM_OIDC_TOKEN_FILE_PATH, and any inherited client credential — stratus_dir_env re-adds only the
-# dedicated tenant's), the real tenant EREGION_TENANT_ID, and R2b's own EREGION_STRATUS_* (the
-# control-plane subscription, client id and host-fetched assertion file — never pulled nor mounted
-# for a directory run). The dedicated certificate reaches the subprocess only through
-# stratus_dir_env (ARM_/AZURE_CLIENT_CERTIFICATE_PATH), mounted read-only into the one detonator.
-_DIR_DROP_PREFIXES = ("ARM_", "AZURE_")
-_DIR_DROP_NAMES = frozenset({
-    "EREGION_TENANT_ID",
-    # R2b's control-plane (federated) identity — not the directory one (EREGION_STRATUS_DIR_*).
-    "EREGION_STRATUS_SUBSCRIPTION",
-    "EREGION_STRATUS_CLIENT_ID",
-    "EREGION_STRATUS_ASSERTION_FILE",
-})
+# V31 (#889, V-14): the Stratus/Terraform subprocess inherits a CLOSED list of names, on both
+# paths (control plane and directory) — never the whole process environment. What it needs to run
+# offline (HOME, the staged Terraform, the provider mirror) comes from airgap_env, and its identity
+# from stratus_run_env / stratus_dir_env; from the inherited environment it keeps only the search
+# path, the locale, the time zone, the CA bundle and the temporary directory. Anything else that
+# sits in orodruin.env or the host's environment — a model key, the exercise and watch channels,
+# the watch key, the bench subscription, the real tenant, Orodruin's managed-identity directives,
+# R2b's assertion — is not handed to the subprocess (TEN2's directory cleaning, generalised). "Not
+# handed" is not "unreadable": a process of the same UID can still read its parent's
+# /proc/<pid>/environ (docs/design/modele-de-menace.md, the control-plane injector).
+INHERITED_ENV = ("PATH", "LANG", "LC_ALL", "LC_CTYPE", "TZ", "SSL_CERT_FILE", "SSL_CERT_DIR",
+                 "TMPDIR")
 
 
-def _directory_base_env(environ) -> dict[str, str]:
-    """The inherited environment with everything that points at the real tenant, the bench
-    subscription or Orodruin's/R2b's identity removed (TEN2) — the base a directory run layers the
-    dedicated tenant's credential over."""
-    return {
-        k: v for k, v in environ.items()
-        if not k.startswith(_DIR_DROP_PREFIXES) and k not in _DIR_DROP_NAMES
-    }
+def inherited_env(environ) -> dict[str, str]:
+    """The closed list of names the subprocess inherits (``INHERITED_ENV``), those set only."""
+    return {k: environ[k] for k in INHERITED_ENV if k in environ}
 
 
 @dataclass
@@ -152,8 +142,10 @@ class StratusExecutor:
     def resource_group_tags(self, subscription_id: str, resource_group: str) -> dict:
         """The bench group's tags, read through ARM — the control-plane enrollment guard
         (eregion_core/inscription.py). The reader (``arm_get``) is injected in the tests; a
-        read that fails raises, so the run refuses before anything is provisioned."""
-        path = f"/subscriptions/{subscription_id}/resourceGroups/{resource_group}"
+        read that fails raises, so the run refuses before anything is provisioned. V31: the path
+        is built by ``group_path`` — a GUID subscription and a valid group name, else it raises
+        before any read."""
+        path = group_path(subscription_id, resource_group)
         body = self._arm_get(path, _RG_API)
         return (body.get("tags") if isinstance(body, dict) else {}) or {}
 
@@ -206,15 +198,15 @@ class StratusExecutor:
             self._run_home_path = None
 
     def _env(self) -> dict[str, str]:
-        """The process environment: the inherited one with the offline overrides layered on
-        (annatar/engines/stratus.py::airgap_env) — a writable run HOME, the staged Terraform binary
-        (STRATUS_TERRAFORM_BINARY_PATH) and the provider mirror (TF_CLI_CONFIG_FILE) — plus the
-        run's identity. R2c pièce 4: a control-plane technique authenticates AS STRATUS by the
-        federated exchange (stratus_run_env), on the dedicated subscription — never Orodruin's
-        managed identity nor the bench. STG1 (#1980): without EREGION_STRATUS_SUBSCRIPTION it
-        REFUSES — it no longer falls back to the host's managed identity (MSI1's
-        azure_provider_env), so the detonator (session None) never plays a control-plane phase
-        under the host's identity, whatever drove it."""
+        """The process environment: the closed inherited list (``inherited_env``, V31) with the
+        offline overrides layered on (annatar/engines/stratus.py::airgap_env) — a writable run
+        HOME, the staged Terraform binary (STRATUS_TERRAFORM_BINARY_PATH) and the provider mirror
+        (TF_CLI_CONFIG_FILE) — plus the run's identity. R2c pièce 4: a control-plane technique
+        authenticates AS STRATUS by the federated exchange (stratus_run_env), on the dedicated
+        subscription — never Orodruin's managed identity nor the bench. STG1 (#1980): without
+        EREGION_STRATUS_SUBSCRIPTION it REFUSES — it no longer falls back to the host's managed
+        identity (MSI1's azure_provider_env), so the detonator (session None) never plays a
+        control-plane phase under the host's identity, whatever drove it."""
         overrides = airgap_env(self._ensure_run_home(),
                                terraform_binary=self._staged_terraform(),
                                terraformrc=self.layout.terraformrc)
@@ -223,12 +215,13 @@ class StratusExecutor:
         # guard inside stratus_dir_env refuses before any cloud call if the dedicated tenant is
         # unset or equals the real one. A control-plane technique keeps R2b's path.
         if is_directory_technique(self.resolved.technique_id):
-            # The dedicated tenant's native app alone — over a CLEANED base (no real tenant, no
-            # bench subscription, no managed-identity / R2b assertion). stratus_dir_env runs the
-            # guard first (refuse before any cloud call) and re-adds only the directory credential
-            # (incl. the read-only certificate path, mounted into the one detonator).
-            identity = stratus_dir_env(os.environ, technique_id=self.resolved.technique_id)
-            return {**_directory_base_env(os.environ), **overrides, **identity}
+            # The dedicated tenant's native app alone, over the closed inherited list (no real
+            # tenant, no bench subscription, no managed-identity / R2b assertion: none is in it).
+            # stratus_dir_env runs the guard first (refuse before any cloud call) and adds only the
+            # directory credential (incl. the read-only certificate path, mounted into the one
+            # detonator).
+            credential = stratus_dir_env(os.environ, technique_id=self.resolved.technique_id)
+            return {**inherited_env(os.environ), **overrides, **credential}
         identity = stratus_run_env(os.environ)
         if not identity:
             # STG1 (#1980): no dedicated identity → refused, never the host's (no MSI fallback).
@@ -236,7 +229,7 @@ class StratusExecutor:
                 f"{STRATUS_SUBSCRIPTION_ENV} is not set — a control-plane Stratus technique runs "
                 "only under its dedicated identity, never the host's; set it in orodruin.env; "
                 "not run")
-        return {**os.environ, **overrides, **identity}
+        return {**inherited_env(os.environ), **overrides, **identity}
 
     def _before_call(self, phase: str, detail: str) -> None:
         """The journal precedes the call (O1) — a phase runs only from an armed contract."""
