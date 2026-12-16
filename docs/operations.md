@@ -789,6 +789,12 @@ GLORFINDEL_INJECTOR_PRINCIPALS=oid  # LEV3 : l'identité d'Orodruin (la sortie p
                                     # (la watch le dit une fois au démarrage). INJ1 : copiée par host_env.py depuis le .envrc
                                     # (make orodruin-principal l'imprime), des GUID séparés par des virgules, sinon refusée
                                     # (la variable nommée, jamais la valeur) ; « L'identité d'Orodruin pour la levée (INJ1) »
+EREGION_INJECTOR_OBJECT_ID=oid      # WHO2 : l'identité d'Orodruin sur une carte du plan de contrôle (la même valeur, sortie
+                                    # principal_id d'infra/orodruin) ; la carte la nomme « Orodruin (injector host, <id>) », et
+                                    # une opération dans une fenêtre d'exercice n'en est un que si Orodruin l'a faite. Vide ou
+                                    # mal formée : aucun injecteur connu, chaque carte du plan de contrôle dans une fenêtre est
+                                    # réelle (la carte dit pourquoi). À la watch seule ; copiée par host_env.py, sinon refusée
+                                    # (la variable nommée, jamais la valeur) ; « L'injecteur sur une carte (WHO2) »
 GLORFINDEL_LIFT_LOG_SETTLE_S=900    # LEV3 : aucun verdict de levée avant la fin du job plus cette marge (lift.log_settle_s ;
                                     # l'environnement prime ; jamais moins que GLORFINDEL_RECOVERY_GRACE_S)
 GLORFINDEL_LIFT_SETTLE_S=600        # LEV3 : la porte relue fermée, l'attente avant la levée (lift.settle_s, §4.6)
@@ -2664,9 +2670,63 @@ formée (la variable nommée, jamais la valeur), à l'écriture, au `--check` de
 `imladris-env-injector`. Seule la watch la reçoit (`docker-compose.yml`), comme
 `GLORFINDEL_RESTORE_PRINCIPALS`.
 
-**Orodruin reconstruit** change d'identité : refaire le geste (les deux variables, celle de SLF2 aussi).
+**Orodruin reconstruit** change d'identité : refaire le geste (les trois variables, celles de SLF2 et de WHO2 aussi).
 **Pour revenir à la règle d'un incident réel** : retirer la ligne du `.envrc` et de `host.env`, puis les
 étapes 4 et 5.
+
+### L'injecteur sur une carte (WHO2, #2021)
+
+Une carte du plan de contrôle (`control_plane_change`) nomme l'appelant de l'opération. Sans cette
+variable, celle d'Orodruin ne se lit que par un object id brut. Et la marque « exercise » ne regardait
+que le créneau d'une fenêtre : une opération de n'importe qui, sur une VM inscrite et pendant une
+fenêtre, comptait avec les exercices. Avec `EREGION_INJECTOR_OBJECT_ID`, la carte dit
+« by Orodruin (injector host, <id>) ». Dans une fenêtre, une opération n'est un exercice que si Orodruin
+l'a faite ; sinon la carte est réelle et dit pourquoi (`docs/glorfindel.md`, « L'injecteur reconnu »).
+
+**Ce que coûte la variable vide** : rien n'est relâché. Les cartes du plan de contrôle d'un drill sont
+réelles, avec la raison « EREGION_INJECTOR_OBJECT_ID is not set » : ce sont des cartes de détection
+seule, sans action ni appel au modèle, qui comptent au réel (le disjoncteur, le budget, les règles).
+Les signaux de l'intérieur de la VM (syslog, Perf) ne changent pas : ils n'ont pas d'appelant.
+
+**Le modop de la variable**, une fois déployée une release qui porte WHO2 :
+
+- **La valeur** : encore l'object id du principal de l'identité managée de la VM d'Orodruin, la même que
+  `EREGION_ORODRUIN_PRINCIPAL_ID` (SLF2) et `GLORFINDEL_INJECTOR_PRINCIPALS` (INJ1). C'est la sortie
+  `principal_id` d'`infra/orodruin`, ce que le journal d'activité écrit en `CallerObjectId` (la claim
+  `oid`). Un GUID, aucun secret, jamais dans le dépôt ni affiché. Plusieurs valeurs, par exemple un
+  Orodruin reconstruit pendant qu'un ancien drill se lit encore : séparées par des virgules ou des
+  espaces, comparées en minuscules.
+- **La commande qui la lit**, en lecture seule, depuis le poste, en zsh :
+  `P=$(make -s orodruin-principal | sed 's/.*=//')`, qui lit l'état d'Orodruin et imprime la ligne
+  d'INJ1. Sinon, sur Azure, l'identité de la VM d'Orodruin :
+  `P=$(az vm show --ids "$ORO_VM_ID" --query identity.principalId -o tsv | tr A-F a-f)`. `$ORO_VM_ID`
+  est la sortie `vm_id` d'`infra/orodruin` (`terraform -chdir=infra/orodruin output -no-color -raw vm_id`).
+  La valeur n'est jamais recopiée de l'écran.
+- **Où l'écrire** :
+  - dans le `.envrc` du poste, par le shell : `print -r -- "export EREGION_INJECTOR_OBJECT_ID=$P" >> .envrc`,
+    puis `source .envrc` ;
+  - **un `host.env` neuf** : `make imladris-env` la copie avec le reste ;
+  - **un Imladris en place** :
+    `.venv/bin/python infra/glorfindel-host/host_env.py --add EREGION_INJECTOR_OBJECT_ID infra/glorfindel-host/host.env`.
+    Cette commande n'écrit que cette ligne, toutes les autres gardées à l'octet, comme
+    `make imladris-env-injector` le fait pour INJ1 ;
+  - puis `make imladris-push`, sans `HUMAN_ONLY=1`, pendant qu'une release publiée tourne (INJ1, étape 4) ;
+  - puis la watch recréée : sur Imladris, `cd eregion && docker compose up -d watch` (un `restart` ne
+    relit pas `.env`).
+- **Les contrôles, sans afficher la valeur** :
+  - `grep -cE '^EREGION_INJECTOR_OBJECT_ID=[0-9a-f, -]+$' infra/glorfindel-host/host.env` rend 1 ;
+  - `test "$EREGION_INJECTOR_OBJECT_ID" = "$GLORFINDEL_INJECTOR_PRINCIPALS" && echo même` rend « même »
+    dans le shell du poste où `.envrc` est chargé ;
+  - sur Imladris, `docker compose exec watch sh -c 'test -n "$EREGION_INJECTOR_OBJECT_ID" && echo posée'`
+    rend « posée » ;
+  - au drill suivant, la carte d'une Run Command d'Orodruin dit « by Orodruin (injector host, … ) » et
+    porte la source `exercise`.
+  - `host_env.py` refuse une valeur mal formée, à l'écriture, au `--check` d'`imladris-push` et à `--add`,
+    en nommant la variable, jamais la valeur. Seule la watch la reçoit (`docker-compose.yml`).
+- **Orodruin reconstruit** change d'identité : refaire le geste, avec les trois variables.
+- **Pour revenir en arrière**, retirer la ligne du `.envrc` et de `host.env`, `make imladris-push`, puis
+  recréer la watch. Les cartes du plan de contrôle dans une fenêtre redeviennent réelles. Ce n'est pas
+  l'état d'avant WHO2, où elles étaient « exercise » : c'est le côté sûr.
 
 ## Le canari azurerm, sans secret (P-04, 30/10)
 
@@ -2926,6 +2986,84 @@ le journal de chaque conteneur depuis la bascule : un « Read-only file system �
 d'avant ne montrait pas (relu dans sa dernière heure, avant la bascule) est une régression, et
 Imladris revient en arrière (`infra/glorfindel-host/cd/eregion_cd.py`, `read_only_errors`) ; le même
 avant et après est dit, jamais un retour ; un journal illisible est dit en orange, non prouvé.
+
+### Les plafonds des conteneurs (SEC-Ja, #1986)
+
+Chaque service du compose a un plafond de mémoire (`mem_limit`) et de processus (`pids_limit`) : un
+conteneur qui s'emballe (une fuite, un fork en boucle) est arrêté seul, sans prendre l'hôte, et la watch
+avec lui. `tests/unit/test_profiles.py` les exige sur chaque service (`test_each_container_has_its_ceilings`),
+avec un plancher pour la watch et un toit sous la mémoire d'Imladris (4 Go, `Standard_D2als_v6`).
+
+| Service | `mem_limit` | `pids_limit` | Mesuré hors charge (poste, imports seuls) |
+|---|---|---|---|
+| `watch` | 2g | 512 | ~280 Mo ses imports ; ~700 Mo avec le modèle d'embedding de ChromaDB chargé |
+| `war-room` (la console) | 1g | 256 | ~85 Mo ; plus la CLI qu'elle lance (`glorfindel restore`, ~140 Mo) |
+| `bot` | 1g | 256 | ~100 Mo ; plus la CLI qu'il lance |
+| `restore` | 512m | 256 | ~80 Mo |
+| `identity` | 512m | 256 | ~80 Mo |
+| `annatar` | 1g | 256 | le planificateur et ses appels au modèle (litellm, ~300 Mo importé) |
+| `gothmog` | 512m | 256 | ~20 Mo |
+
+Ces mesures sont des planchers : prises sur le poste, imports et modèle chargés, sans enquête, sans graphe ni
+rapport en cours. **La mesure sur Imladris reste à prendre** (le pic de chaque conteneur sur une journée,
+`docker stats --no-stream` à intervalles, ou `memory.peak` de son cgroup), **avant de publier la release
+qui porte les plafonds** : publier, c'est déployer, et un plafond trop bas tuerait la watch à sa première
+enquête. Ce qui rattrape un plafond trop bas, et ce qui ne le rattrape pas :
+
+- la watch, la console, le bot et l'exécuteur de restore (`restart: unless-stopped`) redémarrent. La santé
+  du CD ne lit que les trois premiers (`CONTAINERS` d'`eregion_cd.py`), et seulement pendant les 180 s qui
+  suivent une bascule (`HEALTH_S`) : un redémarrage dans ce délai fait revenir en arrière ;
+- au-delà, rien ne le rattrape : une passe sans release nouvelle ne lance pas `deploy.sh` et ne lit pas la
+  santé ; la watch qui dépasse son plafond à une enquête, des heures après la bascule, redémarre sans
+  retour arrière ni alerte. Seul `docker inspect -f '{{.State.OOMKilled}} {{.RestartCount}}' eregion-watch`
+  le dit ;
+- l'exécuteur d'identité, Annatar et Gothmog (`restart: "no"`) restent arrêtés, et la santé du CD ne
+  les lit pas.
+
+Les `docker run` du Makefile (`make glorfindel-shell`, `annatar-shell`) et des
+injecteurs sur Orodruin (`ORO_HARDEN`) ne passent pas par le compose : ils n'ont pas encore de plafond.
+
+### Ce que chaque service monte en écriture (SEC-Ja, #1986)
+
+Tout ce qu'un service n'écrit pas est monté en lecture seule (`test_what_a_service_does_not_write_is_read_only`) :
+
+- **La console** monte `glorfindel-config.yaml` en lecture seule, en dur : aucune variable ne la rend
+  inscriptible (`EREGION_CONFIG_CONSOLE_MOUNT` n'est plus lue).
+- **L'exécuteur de restore** monte `~/.glorfindel` en écriture, et à sa racine : il y écrit le job du
+  restore (`active_jobs/`, sa réclamation de la VM et son verrou), la date du restore
+  (`recovery/last_restore_at`) et ses cartes critiques (`escalations.jsonl`, à la racine, réécrit par un
+  remplacement atomique à côté de son verrou). Un fichier monté seul répondrait `EBUSY` au remplacement ;
+  une racine en lecture seule perdrait ces cartes en silence (l'écriture d'une carte n'arrête jamais le
+  restore). Le battement des injecteurs (`~/.glorfindel/injectors`), que la watch seule écrit, y est en
+  lecture seule, comme chez la console. Le resserrer encore (la racine en lecture seule, `active_jobs/` et
+  `recovery/` seuls en écriture) demande que ses cartes passent par son statut signé (`runs/restore`), que
+  la watch relirait : une question de conception, ouverte.
+
+### Le bac à sable des unités du CD (SEC-Ja, #1986)
+
+Les trois unités systemd d'Imladris (`infra/glorfindel-host/cd/`) tournent dans un bac à sable. **Elles ne
+valent qu'après `make imladris-cd-install`**, qui les recopie ; `make imladris-cd-check`,
+`make imladris-cd-retry` et `make imladris-probe-check` lancent l'agent par ssh, hors de l'unité : seul le
+minuteur les éprouve (`journalctl -u eregion-cd` après sa passe suivante).
+
+- **`eregion-cd.service`, `harness-probe.service`** (l'utilisateur de la VM) : `NoNewPrivileges` (un `sudo`
+  lancé par une passe ne regagne rien), aucune capacité, `/tmp` et `/dev` privés, le système en lecture seule
+  (`ProtectSystem=strict`), les autres comptes en lecture seule, le sien en écriture (`ReadWritePaths=` son
+  `HOME` : la passe écrit `~/.eregion-cd`, `~/eregion`, `~/.eregion/`, `~/.glorfindel/`, le verrou du
+  déploiement et les caches de `docker` et de `cosign`), mais `~/.ssh`, les fichiers du shell et le code
+  du CD lui-même (`eregion_cd.py`, `deploy.sh`, `cosign`, `discord.env`…) en lecture seule ; noyau, cgroups,
+  horloge, nom d'hôte et espaces de noms protégés ; sockets Unix, IP et netlink seulement. Le démon
+  Docker vit hors de ce bac à sable : chaque chemin qu'on lui passe est sous `HOME`, jamais dans le `/tmp`
+  privé. Jamais `PrivateUsers` : le groupe `docker` y serait perdu.
+- **`eregion-notoken.service`** (root, pour `iptables`) : les capacités du pare-feu seules
+  (`CAP_NET_ADMIN`, `CAP_NET_RAW`), le système en lecture seule sauf `/run` (sa preuve,
+  `/run/eregion-notoken-rules`, et le verrou d'`iptables`), aucun `HOME`, le reste comme ci-dessus, plus
+  `MemoryDenyWriteExecute`. Jamais `PrivateNetwork` : la règle est celle de l'hôte. `install.sh` la démarre
+  aussitôt installée et s'arrête si elle échoue : le bac à sable s'éprouve là, sur Imladris.
+
+Leur exposition, `systemd-analyze security --offline=yes` (systemd 255, sur le poste) : `eregion-cd` et
+`harness-probe` de 9.0 à 3.2, `eregion-notoken` de 9.4 à 3.7. Pas encore de `SystemCallFilter` : `docker`,
+`cosign` et `git` à mesurer d'abord sous systemd 249 (Ubuntu 22.04, Imladris).
 
 ---
 
@@ -3807,8 +3945,9 @@ configuration (les exclusions, ce qui relâche, CFG6).
 
 **Les montages, ceux de compose, quel que soit le drapeau** (`docker-compose.yml`, FS1f) : la watch monte
 `glorfindel-config.yaml` en écriture (`EREGION_CONFIG_WATCH_MOUNT`, `rw` par défaut), la console en lecture
-seule (`EREGION_CONFIG_CONSOLE_MOUNT`, `ro` par défaut). Le Makefile n'en pose plus aucun ; les deux
-variables restent vides. Le bot monte `runs/glorfindel/config/` en lecture seule (le Makefile et
+seule, sans variable depuis SEC-Ja (#1986) : `EREGION_CONFIG_CONSOLE_MOUNT` n'est plus lue, rien dans
+l'environnement ne rend le fichier inscriptible chez elle. Le Makefile n'en pose aucun ; les deux variables
+restent vides. Le bot monte `runs/glorfindel/config/` en lecture seule (le Makefile et
 `deploy.sh` créent le répertoire avant compose). Une watch qui ne peut pas écrire le fichier le dit en
 rouge à son démarrage et refuse chaque demande de mode ; une console qui le monte encore en écriture le
 dit au sien.
@@ -3840,7 +3979,8 @@ EREGION_CONFIG_CONSOLE_MOUNT=
 
 `host_env.py --check` refuse le drapeau sans la file d'actions, et un montage posé à autre chose que son
 défaut (`rw` pour la watch, `ro` pour la console) : un `host.env` d'avant FS1f qui garde
-`EREGION_CONFIG_WATCH_MOUNT=ro` ou `EREGION_CONFIG_CONSOLE_MOUNT=rw` est refusé, les lignes à vider. Puis
+`EREGION_CONFIG_WATCH_MOUNT=ro` ou `EREGION_CONFIG_CONSOLE_MOUNT=rw` est refusé, les lignes à vider (la
+seconde ne change plus rien au montage depuis SEC-Ja : son refus dit qu'elle est à vider). Puis
 `make imladris-push` ; au démarrage, la watch dit « Configuration:
 asked through the signed queue… », la console « configuration: asked through the signed queue, written by
 the watch ». Le mesurer au banc : un mode changé depuis la carte d'une VM (le reçu `done`, la ligne dans
@@ -11275,8 +11415,13 @@ l'identité managée ; le **certificat** de l'application native du tenant dédi
 `~/.eregion-dir/dir-client-cert.pfx` sur Orodruin, mode 600, dans un dossier 700 **hors de `~/runs`** (que
 les autres conteneurs d'Orodruin montent en écriture) — est monté en lecture seule dans le **seul**
 détonateur (`/run/stratus/dir-cert.pfx`, nommé par `EREGION_STRATUS_DIR_CLIENT_CERTIFICATE_PATH`),
-et l'env hérité est nettoyé pour le sous-processus cross-tenant (sous du banc, tenant réel,
-`EREGION_STRATUS_*` de R2b). `orodruin.env` porte `EREGION_STRATUS_DIR_TENANT` (`DIR_TENANT`) et
+et le détonateur ne reçoit d'`orodruin.env` qu'un fichier filtré, refait à chaque run
+(`~/.eregion-detonator/detonator.env`, V31 ; supprimé dès que `docker run` l'a lu, en succès comme en
+échec ; il ne garde qu'une ligne `NOM=valeur` écrite dès la première colonne, si bien qu'une ligne
+indentée d'`orodruin.env` est écartée et le run échoue fermé, faute du réglage) ; le sous-processus
+cross-tenant n'en hérite qu'une liste
+fermée de noms (ni sous du banc, ni tenant réel, ni `EREGION_STRATUS_*` de R2b, ni la clé du modèle).
+`orodruin.env` porte `EREGION_STRATUS_DIR_TENANT` (`DIR_TENANT`) et
 `EREGION_STRATUS_DIR_CLIENT_ID` (`DIR_APPID`), puis `make orodruin-push` (ou `orodruin-push-dev`) les
 pose sur Orodruin. Une phase qui échoue dit la cause donnée par Stratus : son stderr, sinon son stdout,
 où Stratus écrit l'erreur de Terraform (SPE1, #1457), ses 600 derniers caractères — plus besoin de

@@ -759,12 +759,22 @@ def test_an_identity_card_or_an_unattributed_control_plane_one_is_never_an_exerc
                "raw_signal": {"detection_source": "azure_activity"}}
     assert _cycle_source(control) == ("real", "")
     attributed = {**control, "context": {"plane": "control", "attribution": "asset"}}
-    assert _cycle_source(attributed) == ("exercise", "run-1")
+    # WHO2 (#2021): a control-plane row that names no caller is real, window or not (A0) …
+    assert _cycle_source(attributed) == ("real", "")
+    # … an exercise only when the injector made it (EREGION_INJECTOR_OBJECT_ID).
+    injector = "a1111111-b111-c111-d111-e11111111111"
+    monkeypatch.setenv("EREGION_INJECTOR_OBJECT_ID", injector)
+    by_injector = {**attributed, "raw_signal": {"detection_source": "azure_activity",
+                                                "first_result_row": {"CallerObjectId": injector.upper()}}}
+    assert _cycle_source(by_injector) == ("exercise", "run-1")
     # `respond`: an Annatar attack_started resolved on the Activity Log — no attribution
-    # (only the RulePoller sets one), the run_id of its declared window: still an exercise.
+    # (only the RulePoller sets one), the run_id of its declared window: an exercise when
+    # the injector made it (WHO2), real when its row names no caller.
+    op = {"OperationNameValue": "MICROSOFT.NETWORK/X/WRITE"}
     respond = {"resource_id": VM1, "context": {"run_id": "run-1"},
-               "raw_signal": {"detection_source": "azure_activity",
-                              "detected_data": {"OperationNameValue": "MICROSOFT.NETWORK/X/WRITE"}}}
+               "raw_signal": {"detection_source": "azure_activity", "detected_data": op}}
+    assert _cycle_source(respond) == ("real", "")
+    respond["raw_signal"]["detected_data"] = {**op, "CallerObjectId": injector}
     assert _cycle_source(respond) == ("exercise", "run-1")
     data = {"resource_id": VM1, "context": {}, "raw_signal": {"first_result_row": {"Computer": "vm1"}}}
     assert _cycle_source(data) == ("exercise", "run-1")
