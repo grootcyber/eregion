@@ -5861,6 +5861,16 @@ briques:
     issue: 280
     doc: docs/analysis.md
 
+  - id: i-t0-sondes-injecteur
+    composant: analyse
+    poste: i-rapporter
+    nom: "The T0's guard leaves the injector's own gestures out of the watch's first sight: a detection whose line carries WHO2's who with the injector as the one caller known (its preparation probes included) no longer refuses its T0; an operator, Glorfindel, an unknown caller, several callers or a line without who still count; the watch writes who on its debug line, the console keeps by_injector on its slim cycle; Dagorlad says the refusal in English, the report keeps French and no longer says no incident contained alone when only the time is missing; mutants M2382-M2389 caught"
+    etat: main
+    release: "0.7"
+    lots: [T0I1]
+    issue: 2039
+    doc: docs/analysis.md
+
   # ── Foundation and proofs ───────────────────────────────────────────────────────────
   - id: s-heberge
     composant: socle
