@@ -58,7 +58,7 @@ flowchart LR
 - **Marque** : l'empreinte de l'identifiant de la carte, 32 caractères hexadécimaux de SHA-256 de
   l'identifiant normalisé (`_nic_mark`, `nsg.py:204`, SEC-H), à la fin du nom de chaque règle de la carte.
   La marque seule ne suffit pas : une règle est à la carte quand son nom est l'un des noms complets que
-  l'appelant attend pour elle (`_nic_owns`, `nsg.py:291` : l'appartenance au jeu `hashed` qu'il fournit).
+  l'appelant attend pour elle (`_nic_owns`, `nsg.py:306` : l'appartenance au jeu `hashed` qu'il fournit).
   Le balayage des orphelines (U1, `find_orphan_rules`, `sweep.py:290`) ne lit que les deny à nos préfixes
   dont la marque n'est d'aucune carte connue ni vivante, et consulte l'état, les VM tenues, les règles
   retournées et l'abonnement avant de dire une règle retirable ; un nom sans marque ne passe pas son
@@ -450,7 +450,7 @@ le mode ou la remise laissaient retournée : une décision de l'opérateur repri
 - **Ce que dit le résultat** : `bypass`, `exposure` et `precedence_unknown` selon le cas
   (`nsg.py:144-165`, `_report_block_shadowing`, `blocks.py:334-367`). `bypassed` et `drop_to` sont des
   données du plan (`blocks.py:98-117`), pas du résultat.
-- **I4D ne refuse pas le PUT.** `_allows_passed_by_its_replacement` (`nsg.py:251-277`) garde en place un
+- **I4D ne refuse pas le PUT.** `_allows_passed_by_its_replacement` (`nsg.py:251-292`) garde en place un
   ancien deny candidat à la suppression, qui tient une adresse actuelle de la carte, quand une allow de
   même sens s'intercale entre lui et son remplaçant, même sans chevauchement de trafic prouvé, ou quand
   un numéro est illisible (`before_allow`, `blocks.py:108`). La graine 1618 qui l'a trouvé concernait
@@ -459,7 +459,16 @@ le mode ou la remise laissaient retournée : une décision de l'opérateur repri
   quand le blocage, ciblé sur les adresses de la carte (`covers`), est réécrit : toute allow placée
   après lui compte, au-delà du numéro du remplaçant, et il reste (INV11, #2000 : sans cela, l'allow
   443 du sous-réseau et celle du NSG de l'autre carte rouvraient la VM bloquée). Le blocage par carte
-  seul passe `covers` ; l'isolation et le blocage groupé l'appellent encore sans.
+  seul passe `covers` ; l'isolation et le blocage groupé l'appellent encore sans. `covers` ne vérifie pas
+  que ce NSG gouverne l'autre carte : un deny peut rester, dit gardé, là où rien ne s'ouvrait, jusqu'au
+  déblocage ; cela n'ouvre rien.
+- **Limite connue : la réécriture en place (#2009, INV13).** La garde ne voit que les deny de l'autre paire
+  de noms, écartés par `drop`. Sans règle retournée, la paire de la carte est réécrite sous ses propres
+  noms, sur les seules adresses actuelles de la carte (un PUT) : le deny qui tenait l'adresse de l'autre
+  carte disparaît sans passer par `drop`. Sur la VM à deux cartes de la séquence d'INV11, blocage →
+  l'adresse de la première carte change → celle de la seconde change → blocage rouvre le 443 de la
+  seconde (I5) ; de même avec deux isolements. INV11 ne couvre que la réécriture sous l'autre paire de
+  noms ; la réécriture en place, pour le blocage comme pour l'isolement, est le lot INV13.
 
 Tout est **par adresse**.
 
@@ -1105,7 +1114,7 @@ chemin, ce qui casse, ce qui le tient. Ce qui demande un arbitrage est une quest
     que devient une adresse ISO9 dont le refus a disparu est BLK2-Q6. Mutant de BLK2b2 (M2589).
 - **E4. La présence d'une adresse ne prouve pas l'égalité du filtre.**
   - Chemin : `_block_pair_state` appelle `_deny_blocks` pour une adresse (`block_pair.py:16-32`,
-    `nsg.py:350-364`) ; `_names_every` accepte une couverture par un préfixe ou un joker
+    `nsg.py:365-379`) ; `_names_every` accepte une couverture par un préfixe ou un joker
     (`nsg_addresses.py:241-254`).
   - Ce qui casse : une règle changée en `0.0.0.0/0`, ou en [A, une adresse du client], est dite présente à
     la reprise de A, et continue à couper un trafic de plus.
