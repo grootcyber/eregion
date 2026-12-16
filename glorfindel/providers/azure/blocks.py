@@ -102,10 +102,12 @@ class BlockMixin:
         drop_to = {n: [a for d in ("destination", "source") for a in _prefixes(by_name[n.lower()], d)
                        if a not in ("*", ip.lower())] for n in drop}
         priority = _pair_priorities(existing, *own, 200, step, assigned.get(nsg_key, set()))
-        # I4D: a deny of the other pair before an allow its replacement comes after stays.
+        # I4D: a deny of the other pair before an allow its replacement comes after stays — or one holding
+        # another NIC's address of the VM, which the replacement, scoped to this NIC's, never holds (INV11).
         for n in list(drop):
             if passed := _allows_passed_by_its_replacement(existing, by_name[n.lower()], priority,
-                                                           list(holders.get("vm_nics") or {})):
+                                                           list(holders.get("vm_nics") or {}),
+                                                           (t["private_ips"] or []) if ip_scoped else None):
                 drop.remove(n)
                 left.append({"nsg": nsg_key, "rule": n, "to": ", ".join(drop_to.pop(n)) or "?",
                              "on": ", ".join(passed), "kind": "before_allow",
