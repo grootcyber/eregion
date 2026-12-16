@@ -7,10 +7,15 @@
   - `docs/design/reaffirmation.md` and `docs/design/registre-isolation.md`: the `nsg.py` references
     recalibrated on `main`, function name first; the address readers now in
     `glorfindel/providers/azure/nsg_addresses.py`.
-  - `docs/glorfindel.md`: the cost of the expiry lift's fallback said — a NIC in quarantine whose original
-    NSG stays unknown is held by `lift_unreadable` before any unblock, without reading the subscription's
-    NSG list; a lift that fails where a NIC is not placed, or the VM is gone, reads that list again on each
-    pass, about sixty times an hour while the failure lasts.
+  - `docs/glorfindel.md`: the cost of the expiry lift's fallback said — each try at lifting a placed block
+    reads the subscription's NSG list once for the I4B guard (`_held_by_turned`), and again where a NIC is
+    not placed or the VM is gone (`_unplaced_blocks`, `_gone_vm_blocks`), so a lift that fails (a 403, a
+    429…) reads it again on each pass, about sixty times an hour while the failure lasts; a NIC that carries
+    our quarantine NSG, its original unknown, is held by `lift_unreadable` without reading the list; a NIC
+    left bare, its original unknown, reads it on each pass in `lift_unreadable` itself
+    (`_bare_nic_original`) before it is held.
+  - `docs/azure.md`: the I4B open point says the lift by expiry no longer reads the list each minute for a
+    rule kept on purpose (it rests), but still does for a failed lift.
   - `glorfindel/providers/azure/nsg.py` (docstrings): the I4D guard names the NIC's own pair rewritten in
     place, for a block (`_plan_block`) and an isolation (`_plan_isolation`), held by `_rewrite_holds`;
     `_rewrite_holds` says the address kept cuts nothing beyond what the old deny cut.
