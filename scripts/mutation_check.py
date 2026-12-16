@@ -2315,11 +2315,7 @@ MUTANTS += [
      "    client = guid(row.get(\"TargetId\")) if op == \"consent to application\" else guid(row.get(\"ClientId\"))\n",
      "    client = guid(row.get(\"TargetId\")) or guid(row.get(\"ClientId\"))\n"),
     ("M947", "an identity card labelled exercise by a window on its anchor VM (C2)", AGT,
-     "    if _is_identity(signal) or (\n"
-     "            # `unattributed` is the RulePoller's own word; a respond signal (an\n"
-     "            # attack_started resolved on the Activity Log) has none, and keeps its window.\n"
-     "            _is_control_plane(signal) and (signal.get(\"context\") or {}).get(\"attribution\") == \"unattributed\"):\n"
-     "        return \"real\", \"\"\n", ""),
+     "    if _is_identity(signal):\n        return \"real\", \"\"\n", ""),  # WSUB1: the anchor follows the code
     ("M948", "Global Administrator's former name not privileged (C2)", ENT, "    \"Company Administrator\",\n", ""),
     ("M949", "the role's target not the fallback name: an assignment without Role.DisplayName unnamed (C2)", RUL,
      "      | extend RoleName = coalesce(RoleName, RoleTargetName)\n", ""),
@@ -2329,8 +2325,8 @@ MUTANTS += [
 # tests/unit/test_entra_detection.py.
 MUTANTS += [
     ("M955", "a respond signal on the Activity Log forced real: a declared exercise counted as an incident (C2)",
-     AGT, "(signal.get(\"context\") or {}).get(\"attribution\") == \"unattributed\"):",
-     "(signal.get(\"context\") or {}).get(\"attribution\") != \"asset\"):"),
+     AGT, "_is_control_plane(signal) and (signal.get(\"context\") or {}).get(\"attribution\") == \"unattributed\":\n",
+     "_is_control_plane(signal) and (signal.get(\"context\") or {}).get(\"attribution\") != \"asset\":\n"),
 ]
 
 

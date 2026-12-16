@@ -497,10 +497,12 @@ class _EverythingEnrolled:
 
 
 def test_the_current_reader_marks_no_vm_on_a_stratus_window(monkeypatch):
-    """STS1: until WSUB1, the watch believes such a window and marks nothing with it — a VM of
-    the dedicated subscription is not its target (an exact match), and the subscription itself is
-    no VM: the reader's tag check reads nothing for it (not enrolled), and the bench's perimeter
-    refuses it anyway. Every cycle there stays labelled real."""
+    """STS1: the VM reader believes such a window and marks nothing with it — a VM of the dedicated
+    subscription is not its target (an exact match), and the subscription itself is no VM: the
+    reader's tag check reads nothing for it (not enrolled), and the bench's perimeter refuses it
+    anyway. WSUB1 (#2052) leaves it so: the watch reads the window only for a row of the control
+    plane filed on no VM, the subscription enrolled by its own configuration alone
+    (glorfindel/engine_exercise.py, tests/unit/test_engine_exercise.py)."""
     monkeypatch.setenv("AZURE_SUBSCRIPTION_ID", WATCH_SUB)
     monkeypatch.setenv("EREGION_BENCH", "celebrimbor")
     _stratus_window()

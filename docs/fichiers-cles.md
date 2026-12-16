@@ -324,6 +324,10 @@ glorfindel/
                           la marque `not_by_injector`, `source` (EXERCISE vérifie l'appelant) et `who.window`
   injector_identity.py  → WHO2 : l'identité de l'injecteur (EREGION_INJECTOR_OBJECT_ID, oid ou app, en minuscules) ;
                           vide ou illisible → aucune carte du plan de contrôle n'est un exercice, et elle le dit
+                          ; WSUB1 : la ligne du moteur Stratus (EREGION_STRATUS_OBJECT_ID, EREGION_STRATUS_CLIENT_ID)
+  engine_exercise.py    → WSUB1 : la fenêtre du moteur Stratus, sur son abonnement dédié (EREGION_STRATUS_SUBSCRIPTION,
+                          N8 contre AZURE_SUBSCRIPTION_ID et EREGION_PROTECTED_SUBSCRIPTIONS) ; une opération rangée
+                          sur aucune VM n'est un exercice que faite par le moteur, à l'heure de la ligne ; ne lève jamais
   own_identity.py       → WHO1 : les identités configurées de Glorfindel (AZURE_CLIENT_ID, GLORFINDEL_OWN_CALLERS,
                           en minuscules), lues une fois pour le dossier (`dossier_platform.own_ids`, qui y ajoute
                           celles du jeton) et pour `known` du champ `who` ; module neutre : il n'importe rien du

@@ -169,6 +169,11 @@ def fake_anthropic_key(monkeypatch):
     # WHO2: the injectors' identities (glorfindel/injector_identity.py), whose operations alone make an
     # exercise of the control plane — never the developer's shell; a test sets them itself.
     monkeypatch.delenv("EREGION_INJECTOR_OBJECT_ID", raising=False)
+    # WSUB1: the Stratus engine's dedicated subscription, its identities and the subscriptions never the dedicated
+    # one (glorfindel/engine_exercise.py) — never the developer's shell; a test sets them itself.
+    for name in ("EREGION_STRATUS_SUBSCRIPTION", "EREGION_STRATUS_OBJECT_ID", "EREGION_STRATUS_CLIENT_ID",
+                 "EREGION_PROTECTED_SUBSCRIPTIONS"):
+        monkeypatch.delenv(name, raising=False)
     # FS1d: the console's and the bot's principals (GLORFINDEL_SERVICE_PRINCIPALS), which the watch reads for its
     # marks and never_target — never the developer's shell; a test sets them itself.
     monkeypatch.delenv("GLORFINDEL_SERVICE_PRINCIPALS", raising=False)

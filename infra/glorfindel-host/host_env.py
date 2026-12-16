@@ -87,6 +87,16 @@ exercise one only when Orodruin made the operation. Object ids, commas or spaces
 and by `--add`, the variable named, never the value (`injector_object_problem`). Empty: nothing written, every
 card of the control plane in an exercise window real (detection only, the card says why).
 
+The Stratus engine and its dedicated subscription (WSUB1, #2052): EREGION_STRATUS_SUBSCRIPTION (one GUID, the
+name orodruin.env gives it), EREGION_STRATUS_OBJECT_ID and EREGION_STRATUS_CLIENT_ID (the engine's service
+principal, its application), EREGION_PROTECTED_SUBSCRIPTIONS (where the engine never arms): the watch reads them
+(glorfindel/engine_exercise.py, glorfindel/injector_identity.py) to keep an operation of the control plane on
+the dedicated subscription an exercise only when the engine made it, in its window. Ids, no secret, copied
+like the rest. A value that is not what the watch reads, or a dedicated subscription that is the watch's own
+(AZURE_SUBSCRIPTION_ID) or a protected one, is **refused**, by the writing, by `--check` and by `--add`, the
+variable named, never the value (`stratus_problem`). Empty: nothing written, no card of the control plane on
+that subscription an exercise (the card says why).
+
 `--add NAME host.env` (`make imladris-env-injector`): on an Imladris in place, the one line of NAME (ADDABLE)
 written from the operator's environment into the existing host.env — its line replaced, or appended — every
 other line kept to the byte (the console's token, the queue's keys, identity's lines, all written by hand).
@@ -183,6 +193,10 @@ COPIED = ("AZURE_SUBSCRIPTION_ID", "AZURE_WORKSPACE_ID",
           # WHO2: Orodruin's identity again, whose operations on the control plane the watch names, and alone
           # keeps as an exercise inside a window (glorfindel/injector_identity.py) — ids, no secret.
           "EREGION_INJECTOR_OBJECT_ID",
+          # WSUB1: the Stratus engine's dedicated subscription and identity, and where it never arms — the watch
+          # keeps an operation there an exercise only when the engine made it (glorfindel/engine_exercise.py).
+          "EREGION_STRATUS_SUBSCRIPTION", "EREGION_STRATUS_OBJECT_ID", "EREGION_STRATUS_CLIENT_ID",
+          "EREGION_PROTECTED_SUBSCRIPTIONS",
           # NT1: who is never a target, read by the watch (eregion_core/never_target.py).
           *NEVER_TARGET)
 CANARY = "EREGION_RULE_CANARY_APPID"
@@ -192,7 +206,11 @@ INJECTOR = "GLORFINDEL_INJECTOR_PRINCIPALS"
 INJECTOR_OBJECT = "EREGION_INJECTOR_OBJECT_ID"
 # INJ1: what `--add` may write into an existing host.env, one line, from the operator's environment (WHO2: and
 # the injector's identity on a card of the control plane).
-ADDABLE = (INJECTOR, INJECTOR_OBJECT)
+STRATUS_SUB = "EREGION_STRATUS_SUBSCRIPTION"
+STRATUS_IDS = ("EREGION_STRATUS_OBJECT_ID", "EREGION_STRATUS_CLIENT_ID")
+PROTECTED_SUBS = "EREGION_PROTECTED_SUBSCRIPTIONS"
+STRATUS = (STRATUS_SUB, *STRATUS_IDS, PROTECTED_SUBS)
+ADDABLE = (INJECTOR, INJECTOR_OBJECT, *STRATUS)
 # The model's key is required by its provider (model_missing), never here.
 REQUIRED = ("AZURE_SUBSCRIPTION_ID",)
 MODEL = "GLORFINDEL_LLM_MODEL"
@@ -546,6 +564,32 @@ def injector_object_problem(value: str) -> str:
             "value make orodruin-principal prints (docs/operations.md, “L'injecteur sur une carte (WHO2)”).")
 
 
+def stratus_problem(env: dict) -> str:
+    """WSUB1: the Stratus engine's variables, as the watch reads them (engine_exercise.config,
+    injector_identity.from_env) — a refusal when the dedicated subscription is no GUID, or is the watch's own
+    (AZURE_SUBSCRIPTION_ID) or a protected one (N8); when an entry of the engine's ids or of the protected list
+    is no GUID. "" otherwise (empty: no card of the control plane there an exercise, the card says why).
+    The variable named, never the value."""
+    for name in (*STRATUS_IDS, PROTECTED_SUBS):
+        if ids(env.get(name) or "")[1]:
+            return (f"{name} is no list of ids (GUIDs): the watch would mark no operation of the Stratus engine "
+                    "an exercise. Its value is not printed (docs/operations.md, “Le moteur Stratus et son "
+                    "abonnement dédié (WSUB1)”).")
+    sub = (env.get(STRATUS_SUB) or "").strip()
+    if not sub:
+        return ""
+    if not _GUID.fullmatch(sub):
+        return (f"{STRATUS_SUB} is no subscription id (a GUID): the watch would mark no operation of the "
+                "Stratus engine an exercise. Its value is not printed (docs/operations.md, “Le moteur Stratus "
+                "et son abonnement dédié (WSUB1)”).")
+    forbidden = ids(env.get(PROTECTED_SUBS) or "")[0] | {(env.get("AZURE_SUBSCRIPTION_ID") or "").strip().lower()}
+    if sub.lower() in forbidden:
+        return (f"{STRATUS_SUB} is AZURE_SUBSCRIPTION_ID or one of {PROTECTED_SUBS}: never a dedicated "
+                "subscription, the watch would refuse it (N8). Set the dedicated subscription's id (docs/"
+                "operations.md, “Le moteur Stratus et son abonnement dédié (WSUB1)”).")
+    return ""
+
+
 def never_target_read(env: dict) -> dict:
     """The list's variables as the watch receives them (model_value: a pair of quotes removed, a
     comment alone empty) — `terraform output` without `-raw` gives a quoted value."""
@@ -749,6 +793,8 @@ def check(dst: str) -> int:
         raise SystemExit(f"{dst}: {problem}")
     if problem := injector_object_problem(model_value(env.get(INJECTOR_OBJECT, ""))):  # WHO2: refused
         raise SystemExit(f"{dst}: {problem}")
+    if problem := stratus_problem({k: model_value(env.get(k, "")) for k in (*STRATUS, "AZURE_SUBSCRIPTION_ID")}):
+        raise SystemExit(f"{dst}: {problem}")                           # WSUB1: refused
     if canary := canary_warning(model_value(env.get(CANARY, ""))):      # CAN2: said, never refused
         print(f"{dst}: {canary}", file=sys.stderr)
     if name == LEGACY_TOKEN:
@@ -774,6 +820,8 @@ def main(dst: str) -> int:
     if problem := injector_problem(env.get(INJECTOR, "")):              # INJ1: refused, nothing written
         raise SystemExit(problem)
     if problem := injector_object_problem(env.get(INJECTOR_OBJECT, "")):  # WHO2: refused, nothing written
+        raise SystemExit(problem)
+    if problem := stratus_problem(env):                                 # WSUB1: refused, nothing written
         raise SystemExit(problem)
     if env.get("DISCORD_BOT_TOKEN") and not (env.get("DISCORD_ALLOWED_USERS") or env.get("DISCORD_ALLOWED_ROLES")):
         print("⚠ DISCORD_ALLOWED_USERS / DISCORD_ALLOWED_ROLES are empty: the bot rejects all button clicks (fail closed). Add your Discord ID to host.env.", file=sys.stderr)
@@ -857,10 +905,15 @@ def add(name: str, dst: str, environ=None) -> int:
         raise SystemExit(f"{dst} missing — make imladris-env writes it whole, {name} with it")
     value = unquoted(environ.get(name, "").strip())
     if not value:
-        raise SystemExit(f"{name} is empty in your environment (load .envrc; make orodruin-principal prints its "
-                         "line) — nothing written")
+        raise SystemExit(f"{name} is empty in your environment (load .envrc; " + (
+            "docs/operations.md, WSUB1, says how to read it" if name in STRATUS
+            else "make orodruin-principal prints its line") + ") — nothing written")
     unsafe({name: value})
-    if problem := (injector_problem if name == INJECTOR else injector_object_problem)(value):
+    if name in STRATUS:                                                 # WSUB1: read with the file's others
+        problem = stratus_problem({k: model_value(v) for k, v in read_env(path).items()} | {name: value})
+    else:
+        problem = (injector_problem if name == INJECTOR else injector_object_problem)(value)
+    if problem:
         raise SystemExit(problem)
     lines = path.read_bytes().decode("utf-8").splitlines(keepends=True)   # CRLF kept: no newline translation
     new = f"{name}={value}\n"

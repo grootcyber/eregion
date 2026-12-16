@@ -2532,13 +2532,13 @@ def _platform_note(outcome: dict) -> str:
 
 def _cycle_source(signal: dict) -> tuple[str, str]:
     """The source of a cycle, the one every reader reads (the memory, the card, the breaker, the budget):
-    B2's (`_window_source`); on the control plane, WHO2 (#2021): an exercise only when an injector made
-    the operation (`caller_who.source`), else `real` — its card says why. Unreadable → (`unknown`, "")."""
+    B2's (`_window_source`); on the control plane, WHO2 (#2021): an exercise only when the window's injector
+    made the operation (`caller_who.source`, WSUB1), else `real` — its card says why. Unreadable → `unknown`."""
     window = _window_source(signal)
     try:
         if _is_control_plane(signal):
             from glorfindel import caller_who
-            return caller_who.source(window, _card_who(signal, False, window))
+            return tuple(caller_who.source(window, _card_who(signal, False, window)))
         return window
     except Exception:  # labelling must never break a cycle
         return "unknown", ""
@@ -2549,15 +2549,14 @@ def _window_source(signal: dict) -> tuple[str, str]:
     (`real`, "") — eregion_core/exercise.py, never who made it (`_cycle_source` reads that, WHO2).
     Never shown to the model yet. Unreadable → (`unknown`, "").
 
-    An identity detection (C2), and a control-plane one the RulePoller says `unattributed` (AL1), are
-    `real` (a `respond` signal on the Activity Log has no attribution, and keeps its declared window):
-    their VM is an anchor, and an exercise window on it says nothing of an identity or of an operation
-    elsewhere — until an identity can be enrolled, nothing ties one to an exercise."""
-    if _is_identity(signal) or (
-            # `unattributed` is the RulePoller's own word; a respond signal (an
-            # attack_started resolved on the Activity Log) has none, and keeps its window.
-            _is_control_plane(signal) and (signal.get("context") or {}).get("attribution") == "unattributed"):
+    An identity detection (C2) is `real`. A control-plane one the RulePoller says `unattributed` (AL1, AL3:
+    on no VM it knows) is read by no VM window, only by the Stratus engine's on its dedicated subscription
+    (WSUB1, glorfindel/engine_exercise.py); a `respond` signal has no attribution, and keeps its window."""
+    if _is_identity(signal):
         return "real", ""
+    if _is_control_plane(signal) and (signal.get("context") or {}).get("attribution") == "unattributed":
+        from glorfindel import engine_exercise
+        return engine_exercise.source(signal)        # never raises: unreadable → (`unknown`, "")
     try:
         from eregion_core.exercise import source_of
         return source_of(signal.get("resource_id", ""), signal.get("timestamp"),

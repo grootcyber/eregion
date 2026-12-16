@@ -264,6 +264,16 @@ services:
       # Des object ids, aucun secret ; vide ou mal formée, aucun injecteur connu : la carte est réelle et dit
       # pourquoi ; mal formée, --check refuse.
       EREGION_INJECTOR_OBJECT_ID: ${EREGION_INJECTOR_OBJECT_ID:-}
+      # WSUB1 (#2052) : le moteur Stratus et son abonnement dédié (glorfindel/engine_exercise.py,
+      # glorfindel/injector_identity.py) — une opération du plan de contrôle sur cet abonnement, dans une
+      # fenêtre du moteur, n'est un exercice que si le moteur l'a faite. L'abonnement dédié (un GUID), jamais
+      # celui du banc ni un abonnement protégé (EREGION_PROTECTED_SUBSCRIPTIONS) : refusé, dit au journal ;
+      # l'object id du principal du moteur, sinon son application. Des ids, aucun secret ; vide ou mal
+      # formé, aucune carte n'est un exercice (elle dit pourquoi) ; mal formé, --check refuse.
+      EREGION_STRATUS_SUBSCRIPTION: ${EREGION_STRATUS_SUBSCRIPTION:-}
+      EREGION_STRATUS_OBJECT_ID: ${EREGION_STRATUS_OBJECT_ID:-}
+      EREGION_STRATUS_CLIENT_ID: ${EREGION_STRATUS_CLIENT_ID:-}
+      EREGION_PROTECTED_SUBSCRIPTIONS: ${EREGION_PROTECTED_SUBSCRIPTIONS:-}
       # JUG2 (#765) : le rôle que le bot pingue, aussi pour la watch — le bot muet (son battement,
       # runs/bot/state/bot_heartbeat.json depuis FS1i, absent ou vieux), son webhook annonce une action prise
       # seule dans le salon et pingue ce rôle, seul permis. Un id, aucun secret.
