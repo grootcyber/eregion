@@ -197,7 +197,6 @@ emit(JSON.stringify({ acked: _escGroupGestures([acked], 'k', 'vm-1'),
     assert got["mixed"] == [["approveActionAndClose", '["p1","vm-1"]'], ["openCommandModal", '["p1","k"]']]
 
 
-
 # ── JUG9: Happened says a detection's words once ─────────────────────────────────────────────────────────────────────
 _SAID_TWICE = r"""
 const what = 'Rule deny-inbound on nsg-web written by user@example.com from 203.0.113.7.';
@@ -343,3 +342,82 @@ def test_the_page_opens_its_window_by_the_operators_fold_and_shows_the_notes_in_
     assert "  if (focusId) _jcFocus(focusId);\n" in JS and "_jcOpen.add('w|' + focusId)" not in JS
     assert "  judgeMore(where, id) { _jcFold(where, id); if (where === 'list') renderToJudge(); else _escWindowAgain(); }," in JS
     assert "  judgeNotes(id) { if (typeof id !== 'string') return; _jcNotesFold(id); renderToJudge(); _escWindowAgain(); }," in JS
+
+
+# ── JUG11: the relectures' remarks of JUG9 and JUG10 ─────────────────────────────────────────────────────────────────
+def test_an_explanation_with_spaces_on_its_edges_is_still_said_once():
+    """M1602 (the card), M1604 (a tile's details, `_cardBody`): an explanation the reason holds, but with a space or a
+    line feed on its edges, said twice again. The fact said apart is trimmed; an explanation of spaces only, nothing."""
+    got = _run(_SAID_TWICE + r"""
+const padded = Object.assign({}, cp, { id: 'p1', explanation: '  ' + what + '\n' });
+const spaced = Object.assign({}, other, { id: 'p2', explanation: ' ' + other.explanation + ' ' });
+const blank = Object.assign({}, other, { id: 'p3', explanation: '   ' });
+for (const c of [padded, spaced, blank]) _jcOpen.add('w|' + c.id);
+const [a, b, z] = [padded, spaced, blank].map(c => happened(_jcHtml(c, 'w', {})));
+emit(JSON.stringify({ padded: [a.split(what).length - 1, a.includes('jc-fact')],
+                      spaced: b.startsWith('<div class="jc-fact">The model: writes of 74 MB/s, three times the week before.</div>'),
+                      blank: z }));""")
+    assert got["padded"] == [1, False]
+    assert got["spaced"] is True
+    assert got["blank"] == "<div>Massive disk writes on vm-web.</div>"
+    body = js_engine.take(JS, "_attr", "_cardBody") + r"""
+const _targetNote = () => '', _ceilingNote = () => '', _auditHintNote = () => '', _executedDetail = () => '';
+""" + _SAID_TWICE + r"""
+emit(JSON.stringify(_cardBody(Object.assign({}, cp, { explanation: '  ' + what + '\n' }), 'vm-web').split(what).length - 1));"""
+    assert json.loads(js_engine.run(body)) == 1
+
+
+def test_a_quotation_holding_the_glue_is_cut_there_too_its_text_whole_and_in_order():
+    """A limit kept (the relecture of JUG10): the reason is cut wherever « . — » then a capital stands, a quotation's
+    inside too — never rewritten: its notes joined again give it back, in its order."""
+    reason = ("Le modèle cite « Le disque s'emballe. — Écrit par l'agent » ici. — "
+              "Low confidence (40%) — human review required")
+    got = _run(f"emit(JSON.stringify(_jcNotes({json.dumps(reason)})));")
+    assert got == ["Le modèle cite « Le disque s'emballe.", "Écrit par l'agent » ici.",
+                   "Low confidence (40%) — human review required"]
+    assert " — ".join(got) == reason
+
+
+# The notes of a card as the page lays them out: a box, its « ▸ all », its notes' heights (shown, whole).
+_FIT = r"""
+const box = (full, hs) => {
+  const more = { hidden: 'as drawn' }, notes = hs.map(([c, s]) => ({ clientHeight: c, scrollHeight: s }));
+  return { more, notes, classList: { contains: k => k === 'full' && full },
+           querySelector: q => (q === '.jc-notes-h .jc-more' ? more : null),
+           querySelectorAll: q => (q === '.jc-note' ? notes : []) };
+};
+const boxes = { holds: box(false, [[30, 30], [15, 15]]), cut: box(false, [[30, 30], [30, 62]]),
+                subpixel: box(false, [[30, 30.5]]), full: box(true, [[60, 60]]), unlaid: box(false, [[0, 0], [0, 0]]),
+                empty: box(false, []) };
+const root = { querySelectorAll: q => (q === '.jc-notes' ? Object.values(boxes) : []) };
+const shown = () => Object.fromEntries(Object.entries(boxes).map(([k, b]) => [k, b.more.hidden]));
+"""
+
+
+def test_all_only_where_a_note_is_cut_measured_once_drawn():
+    """JUG11 (the relecture of JUG10: « ▸ all » on notes that all held in their two lines showed nothing more). M1605:
+    « ▸ all » always shown. Measured in the page, two lines depending on its width: hidden where every note holds,
+    shown again where one is cut (a window narrowed); in full, not laid out (a tab hidden), as drawn."""
+    got = _run(_FIT + r"""
+_jcNotesFit(root); const first = shown();
+boxes.holds.notes[1].scrollHeight = 45; _jcNotesFit(root); const narrowed = shown();
+_jcNotesFit(null); _jcNotesFit({});
+emit(JSON.stringify({ first, narrowed }));""")
+    assert got["first"] == {"holds": True, "cut": False, "subpixel": True, "full": "as drawn", "unlaid": "as drawn",
+                            "empty": "as drawn"}
+    assert got["narrowed"]["holds"] is False
+
+
+def test_notes_drawn_are_measured_once_a_frame_and_again_on_a_resize():
+    """Whichever way a card is drawn (To judge, its VM's window), its notes ask to be measured once the page drew them:
+    one frame for all the cards drawn together; none for a card without notes."""
+    got = _run(_HELD + _SAID_TWICE.replace("const happened", "const _h") + r"""
+const frames = [];
+globalThis.requestAnimationFrame = f => { frames.push(f); return frames.length; };
+_jcOpen.add('w|h1'); _jcOpen.add('list|h1');
+_jcHtml(held, 'w', {}); _jcHtml(held, 'list', { line: true }); const together = frames.length;
+frames[0](); _jcHtml(held, 'w', {}); const next = frames.length;
+frames[1](); _jcOpen.add('w|cp1'); _jcHtml(cp, 'w', {}); const without = frames.length;
+emit(JSON.stringify([together, next, without]));""")
+    assert got == [1, 2, 2]
+    assert "  window.addEventListener('resize', _jcFitSoon);\n" in JC

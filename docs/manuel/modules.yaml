@@ -5511,6 +5511,16 @@ briques:
     issue: 2030
     doc: docs/design/console.md
 
+  - id: k-judge-notes-fit
+    composant: console
+    poste: k-juger
+    nom: "The watch's notes measured on the card: ▸ all only where a note is cut at the window's width, measured once drawn and on a resize, hidden where every note holds in its two lines; an explanation with spaces on its edges that the reason holds said once, in the card and in a tile's details; mutants M1602-M1605 caught"
+    etat: main
+    release: "0.7"
+    lots: [JUG11]
+    issue: 2032
+    doc: docs/design/console.md
+
   - id: k-dossier-card
     composant: console
     poste: k-juger
