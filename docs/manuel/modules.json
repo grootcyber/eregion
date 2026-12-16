@@ -1387,6 +1387,18 @@
    "doc": "docs/operations.md"
   },
   {
+   "id": "s-sec-o",
+   "composant": "socle",
+   "poste": "s-signer",
+   "nom": "Security hardening",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "SEC-O"
+   ],
+   "issue": 1998
+  },
+  {
    "id": "g-budget-modele-local",
    "composant": "glorfindel",
    "poste": "g-decider",
@@ -5281,6 +5293,19 @@
    "issue": 608
   },
   {
+   "id": "a-injecteur-v2390",
+   "composant": "annatar",
+   "poste": "a-attaquer",
+   "nom": "The control-plane injector built from the official v2.39.0 release as is: upstream took our only patch, the build still applies every reviewed patch of its directory and accepts none, Go 1.27 pinned by digest and a local Go of another version refused; two clean builds give the pinned sha; mutants M7578-M7581 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "SPN1"
+   ],
+   "issue": 2005,
+   "doc": "docs/design/stratus-cible.md"
+  },
+  {
    "id": "a-injecteur-host-exec",
    "composant": "annatar",
    "poste": "a-attaquer",
@@ -7063,6 +7088,19 @@
    "doc": "docs/design/console.md"
   },
   {
+   "id": "k-dossier-read-said",
+   "composant": "console",
+   "poste": "k-juger",
+   "nom": "What the dossier read, said on the card: each family's lead fact first, read or empty, its first sentence, then what the family lacks counted and named; under Happened, a block since the decision faces each read the enquiry left open with what the dossier read of the same source since, or not read by the dossier, a fact that reads wider than the enquiry (every address over 24 h) answers when empty and says its reach when read; the watch's words never rewritten; mutants M1471-M1479 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "DOS11"
+   ],
+   "issue": 2030,
+   "doc": "docs/design/console.md"
+  },
+  {
    "id": "k-dossier-card",
    "composant": "console",
    "poste": "k-juger",
@@ -7602,6 +7640,19 @@
     "BL1"
    ],
    "issue": 280,
+   "doc": "docs/analysis.md"
+  },
+  {
+   "id": "i-t0-sondes-injecteur",
+   "composant": "analyse",
+   "poste": "i-rapporter",
+   "nom": "The T0's guard leaves the injector's own gestures out of the watch's first sight: a detection whose line carries WHO2's who with the injector as the one caller known (its preparation probes included) no longer refuses its T0; an operator, Glorfindel, an unknown caller, several callers or a line without who still count; the watch writes who on its debug line, the console keeps by_injector on its slim cycle; Dagorlad and a campaign's RESPONSE block say the refusal in English, the report keeps its French reason and no longer says no incident contained alone when only the time is missing; mutants M2382-M2389 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "T0I1"
+   ],
+   "issue": 2039,
    "doc": "docs/analysis.md"
   },
   {

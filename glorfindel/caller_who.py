@@ -36,7 +36,10 @@ And the source of a cycle of the control plane (`source`): an exercise only when
 **and** an injector made the operation (`refusal` empty); else real, and its card says why (`with_window`).
 
 Display only, but for `source` (WHO2): no mode, no guard, no action reads it; never part of a dedup (the RulePoller's identity of
-an operation, the store's); nothing of it reaches the model. A card written before WHO1 has no `who`.
+an operation, the store's); nothing of it reaches the model. One exception, outside the watch: the T0's guard
+of the measure (analysis/containment.py `by_injector`, T0I1) leaves a detection whose `known` is « injector »
+(one caller) out of the first sight of the VM; the watch's path is unchanged. A card written before WHO1 has
+no `who`.
 """
 from __future__ import annotations
 

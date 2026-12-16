@@ -240,10 +240,11 @@ def model_budget(today: str | None = None) -> dict:
     # PRT3b: a count lost with no journal, counted full until midnight but for the graves' reserve (`_fill`).
     filled = str(raw["filled"])[:32] if isinstance(raw.get("filled"), str) else None
 
-    def envelope(key: str, scopes: tuple, apart: str) -> dict:
+    def envelope(key: str, scopes: tuple, apart: str, graves: str | None = None) -> dict:
         """An envelope tripped as soon as one of its breakers is (`Ledger._trip`: `real/rest` first, at the bound less
         the graves' reserve), at the earliest of them, its scope the widest; the VMs' or the campaigns' own shares
-        spent, counted apart."""
+        spent, counted apart — and, the real, the VMs whose graves' share is spent (SEC-O, `real/grave/vm/<vm>`):
+        their grave detections go the code's path, counted and named apart from the ordinaries'."""
         hit = [(k, scope) for k, scope in scopes if k in tripped]
         at = min([tripped[k] for k, _ in hit] + ([filled] if filled else []), default=None)
         scope = hit[0][1] if hit else ("ordinaries" if filled and key == "real" else "all" if filled else None)
@@ -252,12 +253,17 @@ def model_budget(today: str | None = None) -> dict:
         # names as the watch's keys hold them, each at most _APART_NAME, the first _APART_SHOWN in order (the page
         # escapes them).
         names = sorted({k[len(apart):][:_APART_NAME] for k in tripped if k.startswith(apart) and k[len(apart):]})
+        grave = sorted({k[len(graves):][:_APART_NAME] for k in tripped if graves and k.startswith(graves)
+                        and k[len(graves):]})
         return {"spent": _usd(raw["spent"].get(key, 0.0)), "limit": _usd(limits.get(key)), "tripped": at, "scope": scope,
                 "filled": bool(filled), "apart": sum(1 for k in tripped if k.startswith(apart)),
                 "apart_names": names[:_APART_SHOWN],
+                "apart_graves": sum(1 for k in tripped if graves and k.startswith(graves)),
+                "apart_graves_names": grave[:_APART_SHOWN],
                 "calls": n if isinstance(n, int) and not isinstance(n, bool) else None}
     return {"state": "ok", "why": "", "day": today,
-            "real": envelope("real", (("real", "all"), ("real/noncritical", "noncritical"), ("real/rest", "ordinaries")), "real/vm/"),
+            "real": envelope("real", (("real", "all"), ("real/noncritical", "noncritical"), ("real/rest", "ordinaries")), "real/vm/",
+                             "real/grave/vm/"),
             "exercise": envelope("exercise", (("exercise", "all"),), "exercise/run/"),
             "campaign_limit": _usd(limits.get("campaign"))}
 

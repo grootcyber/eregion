@@ -1086,7 +1086,7 @@ def _control_plane_decision(state: GlorfindelState) -> GlorfindelState:
                     "control_plane_incomplete" if incomplete else "control_plane"),
         "autonomy_gate": {},
         "decision_draws": [],
-        "who": _card_who(signal, incomplete),      # WHO1: for the console, never read by a guard
+        "who": _card_who(signal, incomplete),      # WHO1: for the console; no guard of the watch reads it (T0I1: the measure's T0 guard does)
     }
 
 
@@ -2915,7 +2915,7 @@ def _record_uncontained(state: GlorfindelState, source: str, exercise_run: str) 
 
 def _write_debug_record(state: GlorfindelState, dossier_file: str = "") -> None:
     """Append the cycle to runs/glorfindel/<run_id>_debug.jsonl (no-op without a run_id); the name of
-    its dossier's file (DOS3), never its content."""
+    its dossier's file (DOS3), never its content; WHO1's `who` (T0I1: the T0's guard, analysis/containment.py)."""
     import json
     from datetime import datetime, timezone
 
@@ -2943,7 +2943,7 @@ def _write_debug_record(state: GlorfindelState, dossier_file: str = "") -> None:
         debug_record["source"], debug_record["exercise_run"] = _cycle_source(signal)
     except Exception:
         debug_record["source"], debug_record["exercise_run"] = "unknown", ""
-    debug_record.update({k: state[k] for k in ("autonomy_gate", "cycle_error", "telemetry_gaps") if state.get(k)})
+    debug_record.update({k: state[k] for k in ("autonomy_gate", "cycle_error", "telemetry_gaps", "who") if state.get(k)})
     # D-1, DOS2: how the decision was drawn and with what — the model, its sampling, the settings, the
     # version, the rule's fingerprint (glorfindel/cycle_line.py). Never in the memory's cycle.
     from glorfindel.cycle_line import decision_fields
