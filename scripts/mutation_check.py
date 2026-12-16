@@ -7188,8 +7188,8 @@ MUTANTS += [
      '                why = _held_by_turned(self._network, guard, n_rg, n_name, name, t0["nic_id"], mates)\n',
      '                why = ""\n'),
     ("M2342", "the subscription's NSGs unreadable read as nothing there: the bare NIC's rules unlooked for, unsaid (D80)",
-     AWY, "        except Exception as exc:\n            nics = ",
-     "        except Exception as exc:\n            return []\n            nics = "),
+     AWY, "        except Exception as exc:\n            err, unlooked = ",
+     "        except Exception as exc:\n            return [], []\n            err, unlooked = "),
     ("M2343", "the bare NIC's subnet NSG searched twice: its kept rule named twice (D80)", AWY,
      '                if t0 is None or k in views[t0["nic_id"]] or skip(k, name):\n',
      "                if t0 is None or skip(k, name):\n"),
@@ -7198,7 +7198,7 @@ MUTANTS += [
      '            for b in self._placement_rule_bases("glorfindel-iso", vm_name, t0["nic_short"], t0["nic_id"])[:1]:\n'),
     ("M2345", "`reset --from-azure` blind away from a bare NIC: a rule kept on its mate's NSG unsaid (D80, macOS #391)",
      SWP, ('        held, gone = self._away_split(vm_name, targets, guard, mates, lambda k, n: (k, n.lower()) in seen,\n'
-           '                                      recorded=recorded,\n'
+           '                                      recorded=recorded, originals=originals,   # INV14: one left unknown\n'
            '                                      lifted=[t0 for t0 in lifted if originals[t0["nic_id"]] is None],\n'
            '                                      blocks=True, unverified="reset non vérifié")   # a bare NIC\'s (D80)\n'),
      "        held, gone = [], []\n"),

@@ -12348,6 +12348,36 @@ def test_inv12_every_tag_holds_the_attacker_in_the_worst_world():
     assert "destination_address_prefixes" not in bare["nsgs"]["/sub"]["rules"]["allow-storage"]
 
 
+# INV14 (#2012): INV12's first sequence, its last step a reset instead of the unblock — the open item of INV12's
+# review (Opus 5.5): the reset searched a bare card's blocks by its hash (D80), never a card it leaves in our
+# quarantine, its original unreadable (`_reset_originals`). `kept_at_the_lift`'s draws for « reset »: not isolated
+# first (False), blocked (22), the same rule turned, the same card's address given to a new VM, the entry lost.
+_INV14_RESET = ("kept_at_the_lift", DB, DB, ("rule.list", "always-429"), "reset", False, 22,
+                (_INV12_NSG.format(rg="rg-net", n="nsg-tier"),
+                 "glorfindel-block-192-31-196-7-db--01-1226071a55648029598364adf7c4dd07"),
+                _INV12_NIC.format("db-nic-1"), 0, 4, "rg-new", "api",
+                "/subscriptions/s/resourceGroups/rg-net/providers/Microsoft.Network/networkSecurityGroups/nsg-tier",
+                "Linux", True)
+
+
+def test_inv14_the_reset_looks_for_the_block_of_a_card_whose_original_is_unknown(monkeypatch):
+    """INV14, I3 (said) (#2012). Db--01's two cards on nsg-tier, db-nic-1 in our quarantine, its original known to
+    neither its state nor our tag; its block's pair on nsg-tier, its inbound deny turned into an allow toward a new
+    VM given db-nic-1's old address, the entry lost; then `reset --from-azure`. The reset read nsg-tier for
+    db-nic-0's names alone and left db-nic-1 in quarantine (its original unreadable, said): the turned rule stayed
+    unnamed — « I3 (said): reset --from-azure said swept_partial, rules of Db--01 kept without saying so ». Its
+    blocks are looked for by their hash now, as the unblock does since INV12 (`_away_split`, `originals`): the
+    turned rule kept, said « gardée », its `-out` taken off; still `swept_partial`. Red on `origin/main` ea65959d4
+    and on v0.8.5, v0.8.0, v0.7.0. Red under M5981."""
+    net = _inv12_net(
+        None, [("allow-lateral-out", 100), ("deny-lateral-in", 1300)],
+        {"web-nic": ("dedicated", [("allow-https", 110), ("allow-lateral-out", 120)], False),
+         "db-nic-0": ("tier", [("allow-ssh", 101), ("allow-https", 100), ("allow-lateral-out", 100)], True),
+         "db-nic-1": ("tier", [("allow-ssh", 150), ("allow-lateral-out", 120)], False),
+         "api-nic": (None, [], False)},
+        {"rg": "", "quarantine": True}, ("web-nic", False), True, ("AzureCloud", "Inbound", 105))
+    _replay(monkeypatch, net, *_INV12_KEPT[:2], _INV14_RESET)
+
 def _inv11_net() -> dict:
     def r(name, prio, access, direction, src, dst, port):
         return _rule(name, prio, {"access": access, "direction": direction, "source_address_prefix": src,
