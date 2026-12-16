@@ -4,6 +4,69 @@ Notable changes to Eregion. The format follows [Keep a Changelog](https://keepac
 
 ## [Unreleased]
 
+## [0.8.7] — 2026-12-16 — "a two-NIC VM stays blocked through every rewrite"
+
+### Security
+- **Both images install `passwd` and `login.defs` at their fixed version `1:4.17.5-0+deb13u1`, the third written and dated exception to « no `apt-get upgrade` », in the same layer as OpenSSL's and the libc's** (SHD1, #2019; `docs/operations.md`, « Les exceptions, écrites et datées »). The release gate of 0.8.7 refused both images (Debian 13.8): `passwd` and `login.defs` (source package shadow) in `1:4.17.4-2`, with a High CVE (CVE-2026-150246), fixed upstream in `1:4.17.5-0+deb13u1`. Docker Hub still serves the base digest of 06/12 (`python:3.12-slim@sha256:5b5fe805…`): no base bump to take. Measured on that base, `1:4.17.5-0+deb13u1` comes from trixie-security, and installing the seven pinned packages brings no other package (seven upgraded, none new, none removed); `login`, from another source package and not flagged, stays the base's. The one exception layer of `glorfindel/Dockerfile` and `annatar/Dockerfile`, right after the `FROM`, as root, byte for byte the same in both, now names `openssl`, `libssl3t64` and `openssl-provider-legacy` at `3.5.10-1~deb13u1` (OSSL1), `libc6` and `libc-bin` at `2.41-12+deb13u6` (LIBC2), and `passwd` and `login.defs` at `1:4.17.5-0+deb13u1`, the epoch included (SHD1): never an upgrade, never a free version, never a second `apt-get` layer. Each exception keeps its own dated comment and way out; the header names the three. `passwd` and `login.defs` leave the layer in the pull request of the base's bump whose digest carries `1:4.17.5-0+deb13u1` or newer; the layer itself leaves with its last exception. If Debian replaces that version, the build breaks loudly, on purpose. The release gate is unchanged and as strict: both images, built and scanned on 16/12, show no High or Critical CVE fixed upstream in their system packages (the base alone shows shadow's, the libc pair's and OpenSSL's).
+  - Tests: `tests/unit/test_image_cves.py` (the same layer in both Dockerfiles, each exception's packages at their exact version, one layer right after the `FROM` and before any `USER`, the written exceptions and nothing else installed, each one's reason, date and removal said, the header naming the three; the versions read in images already built when `EREGION_EXCEPTION_IMAGES` names them); mutants M7683–M7689 (`scripts/mutants/SHD1.py`); OSSL1's, LIBC2's and ZLIB1's follow the shared layer.
+- **An arming for Stratus announces only guarantees it read, and no Stratus phase runs on Orodruin's own identity** (STG1, #1980; audit of 04/12; `docs/design/stratus-cible.md` § 1, `docs/design/orodruin-contract.md`, « Les garanties de Stratus »; `eregion_core/orodruin.py`, `annatar/executors/stratus_host.py`, `annatar/runner/engine.py`). Without `EREGION_STRATUS_SUBSCRIPTION`, `read_stratus` and `read_sandbox` were inert: `check(for_stratus=True)` armed without either guarantee, and a phase could run locally, its provider falling back on Orodruin's managed identity (MSI1). Now `check(for_stratus=True)` without the variable makes the `stratus` guarantee missing (`stratus_subscription_unset`, the reason names the variable) and the arming passive; `read_sandbox` always reads its proof, and only an arming for Stratus or for the directory calls it — the base contract (`orodruin-check`, Gothmog, a VM run, the drill) reads neither, the variable set or not. Without a detonator (`EREGION_STRATUS_IPC`), the engine refuses a Stratus run, control-plane or directory, before any phase (only the arming's read-only contract checks have run), and the executor refuses any phase before journaling it (the net). The detonator no longer falls back on the host's identity (`azure_provider_env`): a control-plane technique without the dedicated identity is refused; a directory technique keeps its own (`stratus_dir_env`). The only path is `make orodruin-stratus` (or `orodruin-stratus-dir`).
+  - Tests: `tests/unit/test_orodruin.py`, `tests/unit/test_stratus_contract.py`, `tests/unit/test_annatar_stratus.py`, `tests/unit/test_annatar_console.py`; mutants M2280–M2285 (`scripts/mutants/STG1.py`); M4489, M6641 (`scripts/mutants/R2c.py`) and M6104 (`scripts/mutants/MSI1.py`) re-anchored.
+
+### Changed
+- **`orodruin.env.example` names the dedicated Stratus subscription and client id, empty** (STG1, #1980; `infra/orodruin/orodruin.env.example`, `docs/design/identites.md`). Empty, no control-plane Stratus technique arms; the rest of Orodruin does not depend on them. On the bench, `orodruin.env` must carry both, or a Stratus run refuses — by design.
+  - Tests: `tests/unit/test_identity_map.py`.
+
+### Fixed
+- **A NIC's block rewritten under its other pair of names no longer takes off the deny that holds another NIC
+  of the VM** (INV11, #2000; `docs/design/blocage-groupe.md` §5). A NIC's block rewritten under its other pair
+  of names, scoped to the NIC's own addresses, took off the old inbound deny that still held another NIC of
+  the same VM — that NIC given the old address —, the customer's allows after it then letting that NIC's 443
+  in: the invariant machine's I5, every night from 11/12, the first nights of 2 × 5,000 sequences (NGT2). The
+  defect is older: the frozen sequence is red on v0.7.0 already. A deny of the other pair holding an address
+  of the VM its replacement never holds now counts every allow after it, past the replacement's number: kept
+  and said (`before_allow`). The isolation and the grouped block still call that guard without the addresses
+  their replacement holds. The limit INV11 left, the NIC's own pair rewritten in place on its current
+  addresses alone (one PUT, no rule turned), which took the other NIC's deny off without passing through the
+  guard — block, both NICs' addresses changed, block again (or the same with two isolations) opened that
+  NIC's 443 —, is lifted by INV13 (#2009) for the block and the isolation; it stays for the grouped pair
+  (BLK2b, behind its switch), followed in INV13b.
+  - Tests: `tests/unit/test_invariant_regressions.py` (the sequence frozen, the guard alone); mutants
+    M5842–M5843 (`scripts/mutants/INV11.py`), M2073 re-anchored.
+- **The unblock of a NIC in quarantine whose original NSG is unknown looks for its block by its hash** (INV12, #2007;
+  `docs/azure.md`). A VM with two NICs, one in our quarantine with neither its state nor our tag saying its original
+  NSG, the block's entry lost: the unblock said « NSG d'origine inconnu » for that NIC and looked for its block
+  nowhere. Its pair, left on the VM's other NIC's NSG — read there for that other NIC's names alone —, stayed unsaid,
+  its inbound deny turned into an allow by someone and aimed at an address a new VM had taken (`unblock_partial`,
+  `kept: []`). Such a NIC, placed by no entry, is now looked for by its hash on every NSG of the subscription, as a
+  bare NIC's (`_unplaced_blocks`): taken off, or kept and said — a VM's single such NIC too, whose pair on the NSG it
+  carried before the quarantine was left as it was (U3F, ISU), and goes now, the verdict still `unblock_partial`. The
+  defect dates from 30/10 (f2b4333ba, v0.4.8); the frozen sequence is red from v0.7.6, the first tag it replays on.
+  Found by the mutant tranches' unmutated machine (I3, seed 773729937, 14/12).
+- **The invariants' I3 oracle reads a NIC cut off whatever a service tag holds** (INV12, #2007;
+  `docs/design/preuves.md`). A block unsure of its precedence (an allow by tag before another VM's deny that holds
+  the NIC's address) whose check said `verified` was judged false, though the NIC's own NSG denied the attacker in
+  each direction with nothing before (I3, seed 637057342, 15/12). The oracle now also allows it where each NIC is cut
+  off with every tag holding the attacker (`_tags_hold_the_attacker`); never where the attacker reaches the VM. The
+  product is unchanged there.
+  - Tests: `tests/unit/test_invariant_regressions.py` (the two sequences frozen, the worst world alone; the U3F and
+    ISU regressions now want the pair gone); mutants M5850–M5853 (`scripts/mutants/INV12.py`).
+- **A block or an isolation written again in place never opens the VM through its other NIC** (INV13, #2009;
+  `docs/design/blocage-groupe.md` §5, `docs/azure.md`). With no rule of ours turned, nothing sets a NIC's pair
+  aside: it is written again in place (one PUT, its own names) on the NIC's current addresses. The address
+  another NIC of the same VM was given since — the NIC's old one — left the deny with no rule dropped, so
+  without the I4D guard (INV11) to weigh it, and the customer's allows after the deny opened that NIC to the
+  attacker, inbound and outbound: the invariant machine's I5, found by INV11's review on the same VM. The
+  defect is old: the frozen sequences are red on v0.5.0 already. A pair written again in place now holds the
+  NIC's addresses and every address of the VM its deny held already; an address no longer the VM's goes, as
+  before. This lifts the known limit INV11 left (#2009). It stays for the grouped pair (BLK2b, behind its
+  switch, off), which still writes its NIC side on the NIC's addresses alone (INV13b, to come). Two more
+  known limits, neither opening anything: the I4D guard gets `covers` narrowed to the NIC's addresses, so a deny whose
+  address a replacement already there holds is kept, and said kept; and `note_same_address` does not say
+  R-A08 again for the address kept (the cut was there before the rewrite: no regression).
+  - Tests: `tests/unit/test_invariant_regressions.py` (the block, threat port 22 or unknown, and the isolation,
+    inbound and outbound, frozen; `_rewrite_holds` alone); mutants M5912–M5918 (`scripts/mutants/INV13.py`),
+    M03 and M252 re-anchored.
+
 ## [0.8.6] — 2026-12-11 — "the watch refuses a malformed Graph token, Imladris says its model budget"
 
 ### Security

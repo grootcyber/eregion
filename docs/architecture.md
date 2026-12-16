@@ -83,22 +83,25 @@ flowchart TB
         S[("~/.glorfindel<br/>isolation/ et blocks/ par VM<br/>escalations.jsonl, readiness.json<br/>locks/")]
         K[("~/.eregion/watch-key<br/>clé Ed25519, la watch seule")]
         Q[("runs/console/queue/, runs/bot/queue/<br/>demandes signées, FS1")]
+        RX["exécuteur de restore — conteneur<br/>profil restore, réseau notoken<br/>EREGION_RESTORE_QUEUE=1 (FS1g)"]
+        ID["exécuteur d'identité — conteneur<br/>profil identity, réseau notoken<br/>EREGION_IDENTITY_QUEUE=1 (IR1cf)"]
     end
     W <--> S
-    WR <--> S
-    BOT <--> S
+    S -->|"lecture seule (FS1i)"| WR & BOT
     CLI <--> S
     K --- W
     WR -. "dépose (0 : geste refusé)" .-> Q
     BOT -. "dépose (0 : geste refusé)" .-> Q
     Q -. "relève, vérifie" .-> W
     W & CLI -->|"un écrivain par VM<br/>verrou de fil + flock"| AZ["Azure<br/>NSG, cartes réseau, Compute, Backup"]
-    WR & BOT -. "le restore seul, jusqu'à FS1g" .-> AZ
+    WR & BOT -. "restore : demande signée<br/>runs/console/restore, runs/bot/restore" .-> RX
+    RX -->|"restore seul, sa propre paire,<br/>ses droits lus d'abord (RST1)"| AZ
+    WR -. "verbe d'identité :<br/>demande signée, runs/console/identity" .-> ID
+    ID -->|"son certificat, tenant de test seul"| GRW["Microsoft Graph<br/>du tenant de test"]
     W -->|"KQL"| LAW[("Log Analytics")]
     W -->|"LiteLLM"| LLM["LLM<br/>Claude par défaut"]
     W -->|"GET seulement, IR1a"| GR["Microsoft Graph<br/>en lecture"]
     W -->|"GET seulement, sous Reader :<br/>jobs du coffre, VM, disques (REC1)<br/>journal d'activité (REC1b, LEV2)<br/>attributions de rôle (LEV2)"| ARM["Azure en lecture<br/>Backup, ARM, journal d'activité"]
-    WR & BOT -->|"restore : ses droits lus d'abord,<br/>dont listKeys du compte de transit (RST1)"| AZ
     BOT -->|"fils, cartes, boutons"| DS["Discord<br/>le salon"]
     W & WR -->|"webhook, à sens unique :<br/>sans bot, ou bot muet (JUG1, JUG2)"| DS
     classDef blue fill:#2f6fd6,stroke:#1d4a9a,color:#ffffff
@@ -107,17 +110,50 @@ flowchart TB
     classDef azure fill:#7b5cd6,stroke:#4f3a99,color:#ffffff
     class W blue
     class WR,BOT,CLI human
+    class RX,ID blue
     class S,K,Q,LLM,DS data
-    class AZ,LAW,GR,ARM azure
+    class AZ,LAW,GR,ARM,GRW azure
     style Host fill:#f4f7fb,stroke:#aab4c3,color:#18212b
 ```
 
 - **La console et le bot déposent une demande signée, que la watch juge et exécute** (la file
   d'actions, le défaut depuis FSD1 ; [plus bas](#la-clé-de-la-watch-et-la-file-dactions-signée)). Ils
-  n'écrivent plus sur Azure eux-mêmes (FS1e, #1599, `tests/unit/test_action_boundary.py`), le restore
-  seul jusqu'à FS1g ; avec `EREGION_ACTION_QUEUE=0`, leurs gestes sont refusés, la CLI de la watch reste.
-  Ils gardent leur identité d'écriture jusqu'aux gestes de FS1d (sur Imladris, celle de la VM, partagée
-  par les trois conteneurs tant qu'Imladris n'est pas séparé).
+  n'écrivent plus sur Azure eux-mêmes (FS1e, #1599, `tests/unit/test_action_boundary.py`) ; avec
+  `EREGION_ACTION_QUEUE=0`, leurs gestes sont refusés, la CLI de la watch reste. Dans leur conteneur,
+  `~/.glorfindel` est monté en lecture seule : leurs gestes sur l'état local (un verdict, un ack, une
+  leçon acceptée) passent par la file de l'état, signée, et la watch écrit seule (FS1i, #1770 ;
+  `eregion_core/state_queue.py`). Sur Imladris, ils gardent l'identité de la VM, partagée par les
+  trois conteneurs tant qu'Imladris n'est pas séparé (FS1d).
+- **Le restore d'un bouton passe par l'exécuteur de restore** (FS1g, #1127 ; TOT1, #685), un
+  conteneur à part (`python -m glorfindel.restore_executor`, profil `restore`), seulement avec
+  `EREGION_RESTORE_QUEUE=1` : la console et le bot déposent une demande signée, avec le nom de la VM
+  tapé et le code à usage unique de l'opérateur, que l'exécuteur seul vérifie
+  (`glorfindel/restore_code.py`). Il tient sa propre paire (un certificat, jamais un secret ni
+  l'identité de la VM), sur le réseau `notoken` ; il refuse de démarrer sans le drapeau, sans sa paire
+  ou si le point de jeton de la VM lui répond ; un restore à la fois, et son seul verbe est le restore
+  (neutraliser la dernière Run Command, désallouer la VM, lancer le job, la redémarrer) ; ni isolement,
+  ni blocage, ni configuration. Son principal est posé par `infra/glorfindel-host/restore_executor.tf`,
+  désactivé par défaut (`restore_executor_enabled`). Drapeau vide (le défaut), le restore d'un bouton
+  est refusé dans le conteneur de la console ou du bot, la raison dite (FS1i, FS1j #1793 ;
+  `eregion_core/restore_queue.py`) : la voie qui reste est `glorfindel restore <vm> --yes` ou
+  `make bench-restore` depuis le poste de l'opérateur, hors conteneur, sous la paire qui tient le rôle
+  Restore — jamais celle de la watch. La console lancée hors conteneur, `~/.glorfindel` en écriture,
+  lance encore la CLI elle-même.
+- **L'exécuteur d'identité** (IR1cf, #1603) : un conteneur à part (profil `identity`,
+  `EREGION_IDENTITY_QUEUE=1`), lancé derrière la sonde du point de jeton
+  (`glorfindel/token_point.py`, IR1ci #1495 : seul « silent » le laisse démarrer), sur le réseau
+  `notoken` qu'une règle `DOCKER-USER` de l'hôte coupe de l'IMDS (IR1cj, #1502 ;
+  `infra/glorfindel-host/cd/notoken.sh`). Il lit les demandes signées de la console
+  (`runs/console/identity`) et épingle trois clés : celle de la watch, celle de la console et celle
+  de l'opérateur (`eregion_core/operator_key.py`, IR1ch #1503 : Ed25519, tirée sur le poste par
+  `make operator-key`, jamais sur Imladris, chiffrée par une phrase de passe). Désactivé par défaut
+  ([plus bas](#les-identités)).
+- **La configuration** : montée en lecture seule chez la console et le bot, en écriture chez la
+  watch. Le mode d'une VM passe par la file dès qu'elle est allumée (FS1f, #1600). Avec
+  `EREGION_CONFIG_QUEUE=1` et la file d'actions allumée (CFG5, #1319), toute la configuration
+  demandée passe par la file, la watch l'écrit seule, et ce qui relâche est retenu jusqu'à
+  `glorfindel config confirm` sur l'hôte ([`operations.md`](operations.md)) ; drapeau vide (le
+  défaut), ce que dit le fichier s'applique à sa lecture.
 - **La watch lit Microsoft Graph, en lecture seule** (IR1a) : les paramètres du plan d'une carte
   d'identité, et sa vérification après le geste d'un humain. Sans droit sur Graph, elle dit
   « unreadable », jamais « held ». Elle n'écrit jamais sur Entra ID.
@@ -131,9 +167,10 @@ flowchart TB
 - **La watch lit qui a agi sur une VM isolée** (LEV2 ; toutes les 900 s) : le journal d'activité et
   les attributions de rôle, sous Reader, écrits dans `~/.glorfindel/door/` pour la carte
   d'isolement. Une information : rien ne lève ni ne retient sur ces faits, le modèle ne les voit pas
-  (`glorfindel/door_facts.py`).
-- **Le restore lit ses droits avant de toucher la VM** (RST1) : la console et le bot, qui
-  restaurent, lisent sur le coffre, la VM et le compte de transit les droits qu'un restore demande
+  (`glorfindel/door_facts.py`) ; la levée lit la porte elle-même, par sa propre règle
+  (`glorfindel/lift_facts.py`, LEV3 ; [plus bas](#la-vie-dune-isolation)).
+- **Le restore lit ses droits avant de toucher la VM** (RST1) : le restore — la CLI du poste ou
+  l'exécuteur de restore — lit sur le coffre, la VM et le compte de transit les droits qu'il demande
   — dont les clés du seul compte de transit, un cinquième rôle personnalisé (« Eregion Glorfindel
   Restore Staging »), jamais donné à la watch ni à l'identité d'Imladris. Un refus d'Azure est dit
   entier, sans identifiant (`glorfindel/providers/azure/restore_rights.py`).
@@ -144,6 +181,20 @@ flowchart TB
   mention du rôle `DISCORD_PING_ROLE` (JUG1, JUG2 ; [`glorfindel.md`](glorfindel.md), « alerting
   webhook + bot Discord »). Son URL porte son jeton : c'est un secret ([carte des
   identités](design/identites.md)).
+- **Le dossier d'une isolation part dans le fil de la VM** (DOS7, #1321 ;
+  `glorfindel/dossier_notice.py`) : à chaque étape réglée, une notice, par le bot, sinon par le
+  webhook ; bot muet, elle attend le bot, 24 h au plus, et reste sur la carte. Elle porte ce que le
+  dossier a lu, dont les comptes et les adresses des connexions SSH acceptées (le fait F4a, lu dans
+  Syslog) : des données personnelles, qui sortent vers Discord. Le texte est rendu inerte, les ids
+  d'abonnement masqués (MSK3). Ce qui sort, et vers qui : le [modèle de
+  menace](design/modele-de-menace.md), §3.
+- **La sonde du modèle, sur Imladris** (HRN2, #1079 ; `infra/glorfindel-host/cd/harness_probe.py`) :
+  une fois par semaine, par un minuteur installé éteint (`make imladris-probe-check`, gratuit, puis
+  `make imladris-probe-enable`), elle lance le harnais sur le modèle et la clé de la watch en service,
+  dans un conteneur jetable de son image, sans l'état ni la configuration, sous un plafond en dollars,
+  et le juge contre l'attestation signée, par la règle du CD. Son rapport va dans
+  `~/.glorfindel/harness-probe/`, une ligne dans `#deploy` par le webhook du CD. Elle ne change jamais
+  un mode, une règle ni une configuration.
 
 - **Un fichier d'état par VM**, nommé `<nom>--<empreinte de l'ID>.json` en minuscules : deux VMs
   homonymes dans deux groupes ne se mélangent pas, et la casse de l'ID ne crée pas de doublon.
@@ -490,12 +541,8 @@ rejoue un geste : le schéma de la table est dans [`raisonnement.md`](raisonneme
 ```mermaid
 flowchart LR
     LLM["Réponse du LLM<br/>tool call"] --> P{"décision<br/>lisible ?"}
-    P -->|non| F0{"plancher B3a :<br/>les mêmes faits ?"}
-    F0 -->|non| E0["escalade forcée"]
-    F0 -->|"oui"| E0F["escalade forcée<br/>isolate_vm proposée"]
-    P -->|oui| F{"plancher B3a :<br/>brute force réussi et root<br/>confirmés sur la VM ?"}
-    F -->|"oui : isolate_vm,<br/>quel que soit le modèle"| K{"quelle<br/>action ?"}
-    F -->|"non : le choix<br/>du modèle"| K
+    P -->|non| E0["escalade forcée"]
+    P -->|oui| K{"quelle<br/>action ?"}
     K -->|"destructive<br/>restore, delete…"| E7["destructive_action<br/>jamais autonome"]
     K -->|"inconnue"| E1["proposed_action"]
     K -->|"autonome"| X{"implémentée ?"}
@@ -529,8 +576,8 @@ flowchart LR
     classDef warn fill:#fbe3e3,stroke:#d64545,color:#7a1f1f
     classDef go fill:#2e9e6a,stroke:#1d6b47,color:#ffffff
     class LLM blue
-    class P,F0,F,K,X,C,S,A,T,R,M,D,B,W guard
-    class E0,E0F,E1,E2,E3,E4,E5,E6,E7,E8,E9,E10,E11 warn
+    class P,K,X,C,S,A,T,R,M,D,B,W guard
+    class E0,E1,E2,E3,E4,E5,E6,E7,E8,E9,E10,E11 warn
     class GO go
 ```
 
@@ -551,16 +598,41 @@ Le mode configuré n'est qu'une intention : une VM ne devient autonome qu'une fo
 **prête** (droits, préséance des règles, coupure des sessions possible), ou après que ses
 réserves ont été montrées et acceptées.
 
-**Le plancher B3a, appliqué avant toutes les gardes** (`glorfindel/agent.py`,
-`_root_compromise_floor`) : quand la corrélation a confirmé sur la VM — par cette détection ou par
-celles que son incident garde — un brute force SSH suivi d'une connexion réussie et une élévation
-vers root, l'action devient `isolate_vm`, par-dessus le choix du modèle — y compris quand la
-décision du modèle est illisible : elle reste une escalade forcée, qui propose alors `isolate_vm` ;
-une action qui demande un humain (un restore…) reste proposée, sur sa propre carte. Chaque tirage de confirmation est élevé de
-même : l'accord des tirages ne le contredit pas. Les gardes et le mode jugent ensuite l'isolation
-comme celle du modèle : en `human_only`, une carte la propose ; en `non_disruptive`, sur une VM
-prête, elle part seule. Ces deux faits sont lus dans des lignes Syslog que la VM écrit : ce qui
-reste ouvert, et ce qui est planifié, est au [modèle de menace](design/modele-de-menace.md), §4.
+```mermaid
+flowchart LR
+    J["la décision,<br/>telle que les gardes<br/>l'ont jugée"] --> FL{"plancher B3a, en dernier :<br/>brute force réussi et root<br/>confirmés sur la VM ?"}
+    FL -->|"non, ou la décision<br/>isole déjà"| KEEP["la décision<br/>telle que jugée"]
+    FL -->|"oui, la détection<br/>ne nomme pas la VM"| ATT["la carte de l'attribution,<br/>rien en un clic"]
+    FL -->|"oui, l'action du modèle<br/>part seule"| APART["elle part comme jugée ;<br/>une carte à part<br/>propose isolate_vm"]
+    FL -->|"oui, sinon"| FLOOR["floor_proposal :<br/>isolate_vm proposée,<br/>jamais exécutée,<br/>quel que soit le mode"]
+    classDef blue fill:#2f6fd6,stroke:#1d4a9a,color:#ffffff
+    classDef guard fill:#f2b33d,stroke:#b07a12,color:#2b1d00
+    classDef warn fill:#fbe3e3,stroke:#d64545,color:#7a1f1f
+    classDef go fill:#2e9e6a,stroke:#1d6b47,color:#ffffff
+    class J blue
+    class FL guard
+    class ATT,APART,FLOOR warn
+    class KEEP go
+```
+
+**Le plancher B3a, appliqué en dernier** (`glorfindel/agent.py`, `_root_compromise_floor`, après la
+table des gardes ; SEC-E, #846) : il ne joue que sur une détection, quand la corrélation a confirmé
+sur la VM — par cette détection ou par celles que son incident garde — un brute force SSH suivi
+d'une connexion réussie et une élévation vers root. Il ne lance jamais l'isolement, quel que soit le
+mode (décision du 15/11) : il le propose à un humain. Si l'action du modèle part seule (autonome, que
+rien n'a retenue), elle part comme ses gardes l'ont jugée, et une carte à part propose `isolate_vm`.
+Sinon, la carte de la décision devient celle du plancher (`floor_proposal`) : elle propose
+`isolate_vm` à la place du choix du modèle, nommé avec sa confiance ; une action qui demande un
+humain (un restore…) n'est pas perdue, sa raison la dit (`displaced`). Une décision illisible reste
+une escalade forcée, qui propose alors `isolate_vm`. Sur une détection qui ne nomme pas la VM, la
+carte reste celle de l'attribution : rien ne s'y approuve en un clic. Les gardes, et l'accord des
+tirages, jugent le choix du modèle, jamais une action élevée par le plancher. Après lui viennent la
+carte du plafond de la règle (RDW1), le plancher des techniques graves de l'enquête (ENQ5b) et la carte d'une
+détection qu'un instantané seul contient (V-11), une seule carte en tout. Le chemin du code, quand le
+modèle n'est pas appelé (`glorfindel/model_budget.py`), applique le même plancher, sauf sur une levée
+ou un signal ordinaire. Ces deux faits
+sont lus dans des lignes Syslog que la VM écrit : ce qui reste ouvert, et ce qui est planifié, est
+au [modèle de menace](design/modele-de-menace.md), §4.
 
 ## La vie d'une isolation
 
@@ -609,13 +681,21 @@ stateDiagram-v2
   une seule VM : il le déclare (`platform_open`).
 - **La levée balaie toujours** : elle défait ce que l'état connaît, puis relit chaque carte et
   retire ce que l'état ignore (crash, réponse perdue, ancienne adresse d'une carte).
-- **Qui lève** : un humain (la CLI, la console, le bot), ou la watch seule, sur un
-  `recovery_complete` que Glorfindel a émis lui-même et qui prouve la neutralisation de la dernière
-  Run Command — celui de `glorfindel restore --wait` sur cet hôte, ou celui que la watch construit
-  sur les faits qu'elle lit sur Azure après un restore fait ailleurs (REC1, REC1b). Seule une VM en
-  `non_disruptive` est levée seule ; en `human_only`, une carte propose la levée. Les faits de la
-  porte (LEV2) sont montrés sur la carte d'isolement, pour information : la levée ne les lit pas
-  encore ([`design/levee-probation.md`](design/levee-probation.md)).
+- **Qui lève** : une seule règle, pour tous les chemins (LEV3, #690 ; `glorfindel/response/lift.py`).
+  Après un restore, elle lit, dans l'ordre, et s'arrête au premier cas qui s'applique : un fait de
+  REC1 manquant (retenue) ; une détection sur la VM après le restore (retenue, levée par un humain
+  seul) ; la VM marquée pour une levée humaine, ou une retenue posée (retenue) ; un exercice prouvé,
+  en zone `bench` ou `twin` (levée sans probation) ; la porte non prouvée fermée — un tiers a agi sur
+  la VM et ses droits sont lus tenus, ou illisibles (retenue, relue à chaque passe) ; une
+  réinfection pendant une probation (retenue) ; la règle des ports à poser et pas posée (retenue) ;
+  sinon, la levée, puis la probation (LEV4). Aucun verdict avant la fin du job plus 900 s
+  (`log_settle_s`) : le journal d'activité est en retard. La règle donne le verdict ; le mode décide
+  qui le porte : la watch seule en `non_disruptive`, un humain en `human_only`. Le verdict est noté à
+  côté du signal, jamais dedans : le modèle ne le voit pas (`glorfindel/recovery_watch.py`). Un
+  humain qui lève (la CLI, la console, le bot) passe par la même règle (`glorfindel/human_lift.py`) :
+  il lit lui-même le restore sur le cloud ; ce qu'il ne lit pas en entier lève en probation ; une VM
+  prouvée supprimée lève sans probation (ISO23b, #1833). Les faits de la porte (LEV2) sont aussi
+  montrés sur la carte d'isolement : [`design/levee-probation.md`](design/levee-probation.md).
 
 ## La réaffirmation
 
@@ -701,30 +781,35 @@ flowchart LR
 - **Les détections** (SEC21) : un injecteur ne compte une détection pour « vue » que signée par la
   clé épinglée, pour son run et son signal. Un `missed` ne se conclut que sur un battement signé ;
   sinon, le run est `unknown`. Détail : [`design/watch-key.md`](design/watch-key.md).
-- **La file d'actions signée** (FS1a à FS1c ; le défaut depuis FSD1 ; le seul chemin de la console et du bot depuis FS1e, `EREGION_ACTION_QUEUE=0` l'éteint et refuse leurs gestes) :
+- **La file d'actions signée** (FS1a à FS1c ; le défaut depuis FSD1 ; le seul chemin de la console et du bot depuis FS1e, `EREGION_ACTION_QUEUE=0` l'éteint et refuse leurs gestes ; le mode par la file depuis FS1f, l'état local depuis FS1i) :
   la console et le bot déposent une demande signée par la clé de leur service, chacun dans son
   répertoire de `runs/` ; la watch la vérifie avant tout appel au cloud (la clé épinglée de ce
   répertoire, `EREGION_QUEUE_KEYS`, dans son seul environnement ; la fraîcheur ; le nonce ; un verbe
   d'une liste fermée, permis à ce service ; une proposition qu'elle a elle-même signée sur la carte),
-  rejoue les gardes du geste et exécute avec son propre code. Le reçu est signé par la watch. Ce qui
-  reste avant de l'activer, et avant que seule la watch tienne le rôle d'écriture (FS1d à FS1f) :
-  [`design/file-actions-signee.md`](design/file-actions-signee.md), et le [modèle de
-  menace](design/modele-de-menace.md), §5.
+  rejoue les gardes du geste et exécute avec son propre code. Le reçu est signé par la watch. Le
+  restore suit sa propre file, vers l'exécuteur de restore (FS1g en partie, TOT1 ; [plus
+  haut](#processus-et-état-partagé)), la configuration la sienne (CFG5). Ce qui reste avant que
+  seule la watch tienne le rôle d'écriture : la séparation des identités lectrices de la console et
+  du bot (FS1d, fait en partie ; ses quatre questions tranchées le 07/12, trois pas encore codées), puis le
+  retrait de leurs rôles, geste de Jonathan : [`design/file-actions-signee.md`](design/file-actions-signee.md),
+  §13, et le [modèle de menace](design/modele-de-menace.md), §5.
 
 ## Les identités
 
 Chaque service a l'identité de ce que son code appelle ; sur Imladris, la watch, la console et le bot
 partagent celle de la VM (le [modèle de menace](design/modele-de-menace.md), §5).
 
-**La carte complète** (IDM1) — chaque identité d'Azure, d'Entra ID, de GitHub, de Discord, du poste et
+**La carte complète** (IDM1, #687) — chaque identité d'Azure, d'Entra ID, de GitHub, de Discord, du poste et
 du téléphone, où vit son secret, ses droits, ce qu'elle ne peut pas, sa rotation, et les schémas de
 leurs liens : [`design/identites.md`](design/identites.md). Un test la tient aux déclarations du dépôt.
 
 | Identité | Ce qu'elle tient | Ce qu'elle ne tient jamais |
 |---|---|---|
 | la watch | la lecture des journaux, la réponse sur les groupes inscrits ; Microsoft Graph en lecture (IR1a, quatre permissions à poser à la main, pas encore posées, `docs/operations.md`) | une écriture sur Entra ID, le restore |
-| la console, le bot | leurs gestes sur Azure, le restore compris (hors Imladris, qui ne restaure pas ; la console isole ce qu'un humain approuve) ; avec la file, une demande signée | le bot : la coupure des sessions (il n'isole pas) |
+| la console, le bot | une demande signée, que la watch juge et exécute (la file, le défaut depuis FSD1) ; leur identité d'écriture tant que ses rôles ne sont pas retirés (FS1d, geste de Jonathan ; sur Imladris, celle de la VM) | le restore depuis leur conteneur (refusé, FS1i, FS1j : il passe par l'exécuteur de restore ou par la CLI du poste) ; l'écriture de `~/.glorfindel` dans leur conteneur ; le bot : la coupure des sessions (il n'isole pas) |
+| l'exécuteur de restore (FS1g, TOT1) | sa propre application, un certificat ; « Eregion Glorfindel Restore » et Reader sur le groupe du banc (et celui du coffre s'il est distinct), « Restore Neutralize » par VM de `restore_vms`, « Restore Staging » sur le seul compte de transit ; **désactivé par défaut** (`infra/glorfindel-host/restore_executor.tf`) | l'identité de la VM, un secret client, l'abonnement entier, un autre verbe que le restore |
 | l'exécuteur d'identité (IR1b) | son application, deux permissions de Graph (`Application.ReadWrite.OwnedBy`, `User.RevokeSessions.All`) ; User Administrator sur la seule unité administrative du banc, Directory Readers au tenant, Attribute Assignment Reader sur l'ensemble d'attributs d'Eregion ; Log Analytics Reader sur le workspace ; **désactivé par défaut** | l'identité de la VM (son propre certificat seulement), un droit hors de son contrat |
+| le tenant de test dédié (`infra/dir-tenant/`, TEN2b #857) | l'injecteur des techniques d'annuaire, natif à ce tenant seul : par défaut `Application.ReadWrite.OwnedBy` et `RoleManagement.ReadWrite.Directory` de Graph, un certificat public de 91 jours au plus ; derrière leurs drapeaux, éteints par défaut (IR1cc, #1602), `identity` (`Application.ReadWrite.OwnedBy`, Directory Readers, Log Analytics Reader sur le groupe du workspace d'audit) et le lecteur de la watch (`Application.Read.All` seule) ; la watch du tenant réel y lit le workspace d'audit par Lighthouse, Log Analytics Reader seul | le tenant réel : le module refuse de s'appliquer si le tenant dédié est le tenant réel, si la session `az` n'est pas celle du tenant dédié ou si l'abonnement n'en est pas |
 | Orodruin | la lecture du groupe du banc, l'écriture sur chaque VM inscrite et chaque expérience ; Graph en lecture (IDI1), désactivé par défaut ; le binaire Stratus, lancé depuis Orodruin, emploie cette identité (R2b la sépare) | une écriture sur le groupe entier |
 
 **Plusieurs abonnements** (MSUB1, en conception, tranchée le 25/11, MSUB1b) : aujourd'hui, chaque identité de Glorfindel agit dans l'abonnement de la watch seul. Pour une watch par client, une seule identité pour la watch, avec dans chaque abonnement ajouté les rôles qu'elle tient dans le sien, déclarés en Terraform, et un abonnement qui n'est en portée que déclaré et ses droits lus. Un abonnement en portée se traite comme celui de la watch : la console et le bot y écrivent comme dans le sien, et sur Imladris, où ils partagent l'identité de la VM, leur rayon s'étend à chaque abonnement en portée jusqu'à l'identité par conteneur ; rien ne s'écrit hors d'un abonnement en portée : [`design/watch-multi-abonnement.md`](design/watch-multi-abonnement.md).
@@ -738,8 +823,13 @@ dans Graph contre une liste fermée ; tout droit de plus le rend passif, et pass
 démarrer. Son premier verbe (IR1cf, `glorfindel/identity_executor.py`) : désactiver, dans le tenant de
 test seul, le principal d'une application inscrite, puis le réactiver — sur une demande signée de la
 console, la proposition signée de la watch et, pour l'aller, l'approbation de l'opérateur ; son registre
-prend le verbe avant Graph, un verbe par carte et un par heure pour le tenant. Conception :
-[`design/reponse-identite.md`](design/reponse-identite.md), §9.14.
+prend le verbe avant Graph, un verbe par carte et un par heure pour le tenant. Il tourne dans le
+service `identity` du compose (profil `identity`, `EREGION_IDENTITY_QUEUE=1`), lancé derrière la sonde
+du point de jeton (`glorfindel/token_point.py`), sur le réseau `notoken` que l'hôte coupe de l'IMDS ;
+Docker ne le relance jamais seul. L'approbation de l'opérateur est signée par sa propre clé
+(`eregion_core/operator_key.py`), tirée sur le poste et épinglée chez `identity` seul. Dans le tenant
+de test, son application est posée par `infra/dir-tenant/` (`identity_enabled`, IR1cc), éteinte par
+défaut. Conception : [`design/reponse-identite.md`](design/reponse-identite.md), §9.14.
 
 ## Vers la 0.3 : composants, vocabulaire et zones
 
