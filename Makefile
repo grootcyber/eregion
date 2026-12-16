@@ -1934,7 +1934,19 @@ ORO_STRATUS_FETCH = $(ORO_DIRS) docker run --rm $(ORO_HARDEN) --env-file orodrui
 # R2c pièce 4 (sidecar) : le moteur (bridge) et le détonateur (bac à sable) se parlent par un
 # répertoire partagé — ni réseau entre eux, ni socket docker. L'identité d'Orodruin n'entre jamais
 # dans le conteneur où tourne le code tiers de Stratus.
-ORO_IPC_HOST = $$HOME/runs/orodruin/stratus-ipc
+# IPC1 (#1981) : la boîte du run, HORS de ~/runs (que tous les conteneurs d'Orodruin montent en
+# écriture : moteurs, Gothmog, contrat), comme le certificat de TEN2c. ORO_IPC_BOX la crée dans la
+# ligne de commande de la cible : ~/.eregion-ipc en 700, gardé comme ORO_DIRS (SEC18 : pas un lien,
+# un répertoire), puis un répertoire neuf par run (mktemp -d : 700, vide), nommé $$ipc ; un trap le
+# retire à la sortie du shell distant, quelle qu'elle soit, après avoir montré le journal du
+# détonateur (detonator.log, ses caractères de contrôle rendus visibles par cat -v). Elle n'est
+# montée que dans le moteur et le détonateur de ce run (ORO_RUN_ENGINE*, ORO_RUN_DETONATOR*) : le
+# moteur, qui relit la porte V1 avant chaque étape, est seul à pouvoir y déposer une demande.
+# La garde est entre accolades et enchaînée par && : derrière un « A && », un A en échec garde son
+# code et ne passe jamais pour une faute SEC18 de la racine.
+ORO_IPC_ROOT = $$HOME/.eregion-ipc
+ORO_IPC_BOX = { { test ! -L $(ORO_IPC_ROOT) && { test ! -e $(ORO_IPC_ROOT) || test -d $(ORO_IPC_ROOT); }; } || { echo "✗ $(ORO_IPC_ROOT): not a directory (a link?), nothing starts (SEC18)" >&2; exit 1; }; } && (umask 077 && mkdir -p $(ORO_IPC_ROOT)) && chmod 700 $(ORO_IPC_ROOT) && ipc=$$(mktemp -d $(ORO_IPC_ROOT)/run.XXXXXX) && trap "cat -v $$ipc/detonator.log 2>/dev/null; rm -rf -- $${ipc:?}" EXIT &&
+ORO_IPC_HOST = $$ipc
 ORO_IPC_MOUNT = /run/stratus-ipc
 # V31 (#889) : le détonateur ne reçoit PLUS tout orodruin.env (ni la clé du modèle, ni les canaux,
 # ni la clé de la watch, ni l'abonnement du banc) — seulement les noms qu'il lit, filtrés d'orodruin.env
@@ -1947,9 +1959,11 @@ ORO_IPC_MOUNT = /run/stratus-ipc
 # commence au premier caractère : une ligne indentée ou un nom sans « = », que docker accepterait,
 # est écartée, et le run échoue alors fermé, faute du réglage. Le fichier est supprimé dès que docker
 # l'a lu (ORO_DETONATOR_ENV_DROP : le détonateur part en -d, docker run l'a lu à son retour), en
-# succès comme en échec ; seul un run coupé net entre les deux le laisse, en 600, jusqu'au suivant
-# qui le réécrit. Le code ne transmet au sous-processus qu'une liste fermée de ces noms
-# (annatar/executors/stratus_host.py::INHERITED_ENV, plus son identité).
+# succès comme en échec. IPC1 : il s'écrit APRÈS la garde ORO_DIRS, qui sort en exit 1 avant
+# ORO_DETONATOR_ENV_DROP — une garde en échec n'écrit rien ; seul un run coupé net entre l'écriture
+# et la suppression le laisse, en 600, jusqu'au suivant qui le réécrit. Le code ne transmet au
+# sous-processus qu'une liste fermée de ces noms (annatar/executors/stratus_host.py::INHERITED_ENV,
+# plus son identité).
 ORO_DETONATOR_DIR_HOST = $$HOME/.eregion-detonator
 ORO_DETONATOR_ENV = $(ORO_DETONATOR_DIR_HOST)/detonator.env
 ORO_DETONATOR_LAYOUT = EREGION_STRATUS_BINARY|EREGION_STRATUS_HOME|EREGION_STRATUS_PLUGIN_CACHE|EREGION_STRATUS_TERRAFORMRC|EREGION_STRATUS_TARGET|EREGION_STRATUS_DETONATOR_IDLE_S
@@ -1960,7 +1974,7 @@ ORO_DETONATOR_ENVFILE_DIR = (umask 077 && mkdir -p $(ORO_DETONATOR_DIR_HOST) && 
 ORO_DETONATOR_ENV_DROP = drc=$$?; rm -f $(ORO_DETONATOR_ENV); test $$drc -eq 0 || exit $$drc;
 # Le DÉTONATEUR : le sous-processus Stratus DANS le bac à sable (IMDS bloqué, identité fédérée par
 # l'assertion montée), le HOME exécutable pour Terraform ; aucun montage du contrat ni du journal.
-ORO_RUN_DETONATOR = $(ORO_DETONATOR_ENVFILE) $(ORO_DIRS) docker run --rm $(ORO_HARDEN) -d --name eregion-stratus-detonator $(ORO_EXEC_HOME) --network $(ORO_SANDBOX_NET) --env-file $(ORO_DETONATOR_ENV) -e EREGION_STRATUS_ASSERTION_FILE=$(ORO_STRATUS_MOUNT) -v $(ORO_STRATUS_ASSERTION):$(ORO_STRATUS_MOUNT):ro -v $(ORO_IPC_HOST):$(ORO_IPC_MOUNT) $(ORO_IMAGE)
+ORO_RUN_DETONATOR = $(ORO_DIRS) $(ORO_DETONATOR_ENVFILE) docker run --rm $(ORO_HARDEN) -d --name eregion-stratus-detonator $(ORO_EXEC_HOME) --network $(ORO_SANDBOX_NET) --env-file $(ORO_DETONATOR_ENV) -e EREGION_STRATUS_ASSERTION_FILE=$(ORO_STRATUS_MOUNT) -v $(ORO_STRATUS_ASSERTION):$(ORO_STRATUS_MOUNT):ro -v $(ORO_IPC_HOST):$(ORO_IPC_MOUNT) $(ORO_IMAGE)
 # Le MOTEUR : les contrôles sur le BRIDGE (identité d'Orodruin, IMDS joignable) — le contrat
 # (l'assertion pour la lecture (b) de read_stratus, la preuve sandbox), la watch, la fenêtre, le
 # journal ; chaque phase déléguée au détonateur par EREGION_STRATUS_IPC. JAMAIS --network sandbox.
@@ -1984,7 +1998,7 @@ ORO_STRATUS_DIR_CERT_MOUNT = /run/stratus/dir-cert.pfx
 # NB : l'ordre des arguments diffère volontairement d'ORO_RUN_DETONATOR (env-file avant --network,
 # le montage IPC avant celui du certificat) pour que les fragments ancrés par les mutants de R2c
 # restent uniques dans le Makefile (scripts/mutant_anchors.py) — même effet docker.
-ORO_RUN_DETONATOR_DIR = $(ORO_DETONATOR_ENVFILE_DIR) $(ORO_DIRS) docker run --rm $(ORO_HARDEN) -d --name eregion-stratus-detonator $(ORO_EXEC_HOME) --env-file $(ORO_DETONATOR_ENV) --network $(ORO_SANDBOX_NET) -e EREGION_STRATUS_DIR_CLIENT_CERTIFICATE_PATH=$(ORO_STRATUS_DIR_CERT_MOUNT) -v $(ORO_IPC_HOST):$(ORO_IPC_MOUNT) -v $(ORO_STRATUS_DIR_CERT):$(ORO_STRATUS_DIR_CERT_MOUNT):ro $(ORO_IMAGE)
+ORO_RUN_DETONATOR_DIR = $(ORO_DIRS) $(ORO_DETONATOR_ENVFILE_DIR) docker run --rm $(ORO_HARDEN) -d --name eregion-stratus-detonator $(ORO_EXEC_HOME) --env-file $(ORO_DETONATOR_ENV) --network $(ORO_SANDBOX_NET) -e EREGION_STRATUS_DIR_CLIENT_CERTIFICATE_PATH=$(ORO_STRATUS_DIR_CERT_MOUNT) -v $(ORO_IPC_HOST):$(ORO_IPC_MOUNT) -v $(ORO_STRATUS_DIR_CERT):$(ORO_STRATUS_DIR_CERT_MOUNT):ro $(ORO_IMAGE)
 ORO_RUN_ENGINE_DIR = $(ORO_DIRS) docker run --rm $(ORO_HARDEN) --env-file orodruin.env -e EREGION_STRATUS_IPC=$(ORO_IPC_MOUNT) -v $(ORO_SANDBOX_PROOF):$(ORO_SANDBOX_PROOF):ro -v $(ORO_IPC_HOST):$(ORO_IPC_MOUNT) $(call ORO_MOUNT,annatar) $(call ORO_MOUNT,orodruin) $(ORO_IMAGE)
 # PRINCIPAL / VM_ID : pour un kill même si l'état Terraform est illisible.
 ORO_PRINCIPAL  = $(or $(PRINCIPAL),$(shell $(ORO_TF) output -no-color -raw principal_id 2>/dev/null))
@@ -2798,7 +2812,7 @@ orodruin-stratus: orodruin-known
 	@case "$(SCENARIO)" in ''|*[!A-Za-z0-9._-]*) echo "SCENARIO invalide : « $(SCENARIO) » (un nom de scénario)"; exit 1;; esac
 	@case "$(DRY_RUN)" in ''|1) ;; *) echo "DRY_RUN invalide : « $(DRY_RUN) » (DRY_RUN=1, ou rien)"; exit 1;; esac
 	@$(PYTHON) scripts/orodruin_run.py --guard-only
-	ssh $(SSH_OPTS) -o ServerAliveInterval=60 $(ORO_USER)@$(ORO_IP) '$(ORO_STRATUS_FETCH) && rm -rf $(ORO_IPC_HOST) && mkdir -p $(ORO_IPC_HOST) && $(ORO_RUN_DETONATOR) python -m annatar.executors.stratus_detonator $(ORO_IPC_MOUNT) $(SCENARIO); $(ORO_DETONATOR_ENV_DROP) { $(ORO_RUN_ENGINE) annatar run $(SCENARIO)$(if $(filter 1,$(DRY_RUN)), --dry-run) --yes$(ORO_WITHOUT); rc=$$?; docker rm -f eregion-stratus-detonator >/dev/null 2>&1; exit $$rc; }'
+	ssh $(SSH_OPTS) -o ServerAliveInterval=60 $(ORO_USER)@$(ORO_IP) '$(ORO_STRATUS_FETCH) && $(ORO_IPC_BOX) $(ORO_RUN_DETONATOR) python -m annatar.executors.stratus_detonator $(ORO_IPC_MOUNT) $(SCENARIO); $(ORO_DETONATOR_ENV_DROP) { $(ORO_RUN_ENGINE) annatar run $(SCENARIO)$(if $(filter 1,$(DRY_RUN)), --dry-run) --yes$(ORO_WITHOUT); rc=$$?; docker rm -f eregion-stratus-detonator >/dev/null 2>&1; exit $$rc; }'
 
 # TEN2 (#857) : un run d'ANNUAIRE — comme orodruin-stratus, mais SANS tirer ni monter l'assertion de
 # la MI ; le CERTIFICAT de l'application native monté en lecture seule dans le SEUL détonateur. Le
@@ -2810,7 +2824,7 @@ orodruin-stratus-dir: orodruin-known
 	@case "$(SCENARIO)" in ''|*[!A-Za-z0-9._-]*) echo "invalid SCENARIO: $(SCENARIO) (a scenario name)"; exit 1;; esac
 	@case "$(DRY_RUN)" in ''|1) ;; *) echo "invalid DRY_RUN: $(DRY_RUN) (DRY_RUN=1, or nothing)"; exit 1;; esac
 	@$(PYTHON) scripts/orodruin_run.py --guard-only
-	ssh $(SSH_OPTS) -o ServerAliveInterval=60 $(ORO_USER)@$(ORO_IP) 'test -s "$(ORO_STRATUS_DIR_CERT)" || { echo "the dedicated tenant certificate is missing or empty: $(ORO_STRATUS_DIR_CERT) (make orodruin-dir-cert copies it from this workstation; G-T3, never in the repo)" >&2; exit 1; }; rm -rf $(ORO_IPC_HOST) && mkdir -p $(ORO_IPC_HOST) && $(ORO_RUN_DETONATOR_DIR) python -m annatar.executors.stratus_detonator $(ORO_IPC_MOUNT) $(SCENARIO); $(ORO_DETONATOR_ENV_DROP) { $(ORO_RUN_ENGINE_DIR) annatar run $(SCENARIO)$(if $(filter 1,$(DRY_RUN)), --dry-run) --yes$(ORO_WITHOUT); rc=$$?; docker rm -f eregion-stratus-detonator >/dev/null 2>&1 || true; exit $$rc; }'
+	ssh $(SSH_OPTS) -o ServerAliveInterval=60 $(ORO_USER)@$(ORO_IP) 'test -s "$(ORO_STRATUS_DIR_CERT)" || { echo "the dedicated tenant certificate is missing or empty: $(ORO_STRATUS_DIR_CERT) (make orodruin-dir-cert copies it from this workstation; G-T3, never in the repo)" >&2; exit 1; }; $(ORO_IPC_BOX) $(ORO_RUN_DETONATOR_DIR) python -m annatar.executors.stratus_detonator $(ORO_IPC_MOUNT) $(SCENARIO); $(ORO_DETONATOR_ENV_DROP) { $(ORO_RUN_ENGINE_DIR) annatar run $(SCENARIO)$(if $(filter 1,$(DRY_RUN)), --dry-run) --yes$(ORO_WITHOUT); rc=$$?; docker rm -f eregion-stratus-detonator >/dev/null 2>&1 || true; exit $$rc; }'
 
 # TEN2c (#857) : le PKCS#12 du run d'annuaire, du poste vers Orodruin (ORO_STRATUS_DIR_CERT), par le SSH
 # ÉPINGLÉ (orodruin-known, SSH_OPTS : jamais un scp à la main, qui sauterait la clé d'hôte). La source :

@@ -2040,3 +2040,189 @@ def test_the_phase_delegate_is_built_only_with_an_ipc_dir():
     assert _stratus_detonate_from_env({"EREGION_STRATUS_IPC": ""}) is None
     delegate = _stratus_detonate_from_env({"EREGION_STRATUS_IPC": "/run/stratus-ipc"})
     assert callable(delegate) and callable(delegate.stop)
+
+
+# ── IPC1 (#1981) : le détonateur ne joue que la suite du run, et la journalise ─────────
+
+def _serve_once(d: Path, requests: list[dict], run_one=None, *, clock=lambda: "T") -> tuple[list, list, list]:
+    """Each request served in turn by ONE detonator loop (its sequence kept across them), as the
+    engine would send them: the responses, the phases run, the journal lines."""
+    import annatar.executors.stratus_detonator as det
+    ran, lines, answers = [], [], []
+    pending = iter(requests)
+
+    def run(phase):
+        ran.append(phase)
+        return (f"ran {phase}", "", 0) if run_one is None else run_one(phase)
+
+    def sleep(_):                     # between two polls: take the answer, send the next request
+        if (d / "response.json").exists():
+            answers.append(json.loads((d / "response.json").read_text(encoding="utf-8")))
+            (d / "response.json").unlink()
+        nxt = next(pending, None)
+        _write_json(d / "request.json", nxt if nxt is not None else {"phase": det.STOP})
+
+    sleep(0)
+    det.serve(d, run, poll=0.0, sleep=sleep, max_idle_s=60, journal=lines.append, clock=clock)
+    return answers, ran, lines
+
+
+def test_the_detonator_plays_the_cycle_in_its_order(tmp_path):
+    answers, ran, lines = _serve_once(tmp_path, [{"id": i, "phase": p} for i, p in enumerate(PHASES, 1)])
+    assert ran == list(PHASES)
+    assert [a["rc"] for a in answers] == [0, 0, 0, 0]
+    assert lines == [f"T detonator request={i} phase=\"{p}\" rc=0" for i, p in enumerate(PHASES, 1)] + [
+        "T detonator request=null stop"]
+
+
+@pytest.mark.parametrize("requests, refused, why", [
+    ([{"id": 1, "phase": "detonate"}], "detonate", "detonate only after a warmup that passed"),
+    ([{"id": 1, "phase": "revert"}], "revert", "revert only after a detonate that passed"),
+    ([{"id": 1, "phase": "warmup"}, {"id": 2, "phase": "warmup"}], "warmup", "already played in this run"),
+    ([{"id": 1, "phase": "warmup"}, {"id": 2, "phase": "detonate"}, {"id": 3, "phase": "detonate"}],
+     "detonate", "already played in this run"),
+    ([{"id": 1, "phase": "warmup"}, {"id": 2, "phase": "cleanup"}, {"id": 3, "phase": "detonate"}],
+     "detonate", "the run is over (cleanup played)"),
+    ([{"id": 1, "phase": "cleanup"}, {"id": 2, "phase": "warmup"}], "warmup", "the run is over (cleanup played)"),
+    ([{"id": 1, "phase": "warmup"}, {"id": 2, "phase": "revert"}], "revert", "revert only after a detonate that passed"),
+    ([{"id": 1, "phase": "status"}], "status", "not a phase of the cycle"),
+    ([{"id": 1, "phase": None}], None, "not a phase of the cycle"),
+])
+def test_a_request_off_the_sequence_is_refused_answered_and_journaled(tmp_path, requests, refused, why):
+    answers, ran, lines = _serve_once(tmp_path, requests)
+    last = answers[-1]
+    assert last["id"] == requests[-1]["id"] and last["rc"] == 3            # answered, never a silence
+    assert last["stdout"] == "" and last["stderr"] == f"detonator refused phase {json.dumps(refused)}: {why}"
+    assert ran.count(refused) == sum(1 for r in requests[:-1] if r["phase"] == refused)   # never run
+    assert f"T detonator request={requests[-1]['id']} phase={json.dumps(refused)} refused: {why}" in lines
+
+
+def test_a_phase_that_failed_is_never_played_again_nor_followed(tmp_path):
+    """A warmup that failed: the engine jumps to cleanup; a detonate (or a second warmup) is refused."""
+    answers, ran, lines = _serve_once(
+        tmp_path, [{"id": 1, "phase": "warmup"}, {"id": 2, "phase": "warmup"},
+                   {"id": 3, "phase": "detonate"}, {"id": 4, "phase": "cleanup"}],
+        run_one=lambda p: ("", "boom", 1 if p == "warmup" else 0))
+    assert ran == ["warmup", "cleanup"]
+    assert [a["rc"] for a in answers] == [1, 3, 3, 0]
+    assert lines[0] == 'T detonator request=1 phase="warmup" rc=1'
+
+
+def test_a_crashed_phase_is_journaled_and_counts_as_played(tmp_path):
+    def run_one(phase):
+        raise RuntimeError("secret detail from the phase")
+    answers, ran, lines = _serve_once(tmp_path, [{"id": 1, "phase": "warmup"}, {"id": 2, "phase": "warmup"}],
+                                      run_one=run_one)
+    assert [a["rc"] for a in answers] == [1, 3]
+    assert lines[0] == 'T detonator request=1 phase="warmup" rc=1 crashed: RuntimeError'
+    assert "secret detail" not in "\n".join(lines)
+
+
+def test_a_request_that_is_not_an_object_is_refused_not_a_crash(tmp_path):
+    answers, ran, lines = _serve_once(tmp_path, [["warmup"], {"id": 2, "phase": "warmup"}])
+    assert answers[0] == {"id": None, "stdout": "", "rc": 3,
+                          "stderr": "detonator refused phase null: not a request (a JSON object)"}
+    assert ran == ["warmup"] and answers[1]["rc"] == 0                  # the loop goes on
+    assert lines[0] == "T detonator request=null phase=null refused: not a request (a JSON object)"
+
+
+def test_the_journal_carries_nothing_stratus_printed(tmp_path):
+    out = "Terraform said: subscription 00000000-0000-0000-0000-000000000000 token=abc"
+    answers, ran, lines = _serve_once(tmp_path, [{"id": 1, "phase": "warmup"}],
+                                      run_one=lambda p: (out, "an error on stderr", 0))
+    assert answers[0]["stdout"] == out                                   # the engine still gets it
+    assert lines[0] == 'T detonator request=1 phase="warmup" rc=0'
+    assert "Terraform" not in "\n".join(lines) and "stderr" not in "\n".join(lines)
+
+
+def test_a_forged_id_or_phase_never_forges_a_journal_line(tmp_path):
+    forged = "warmup\nT detonator request=9 phase=\"detonate\" rc=0\x1b[2J"
+    answers, ran, lines = _serve_once(tmp_path, [{"id": "x\ny\x07" * 40, "phase": forged}])
+    assert ran == [] and answers[0]["rc"] == 3
+    assert len(lines) == 2 and "\n" not in lines[0] and "\x1b" not in lines[0] and "\x07" not in lines[0]
+    assert lines[0].endswith("refused: not a phase of the cycle")
+    assert "\x1b" not in answers[0]["stderr"] and "\n" not in answers[0]["stderr"]
+
+
+def test_the_journal_is_written_in_the_box_and_on_stdout(tmp_path, capsys):
+    """By default the journal is the box's detonator.log (the Makefile shows it, then removes the
+    box) and the container's standard output."""
+    import annatar.executors.stratus_detonator as det
+    _write_json(tmp_path / "request.json", {"id": 4, "phase": "detonate"})
+    det.serve(tmp_path, lambda p: ("", "", 0), poll=0.0, max_idle_s=0.0, clock=lambda: "2026-12-16T00:00:00Z")
+    line = '2026-12-16T00:00:00Z detonator request=4 phase="detonate" refused: detonate only after a warmup that passed'
+    assert (tmp_path / "detonator.log").read_text(encoding="utf-8") == line + "\n"
+    assert capsys.readouterr().out == line + "\n"
+
+
+def test_a_journal_that_cannot_be_written_never_stops_a_phase(tmp_path, capsys):
+    import annatar.executors.stratus_detonator as det
+    (tmp_path / "detonator.log").mkdir()                     # unwritable as a file
+    _write_json(tmp_path / "request.json", {"id": 1, "phase": "warmup"})
+    det.serve(tmp_path, lambda p: ("ok", "", 0), poll=0.0, max_idle_s=0.0, clock=lambda: "T")
+    assert json.loads((tmp_path / "response.json").read_text(encoding="utf-8"))["rc"] == 0
+    assert 'request=1 phase="warmup" rc=0' in capsys.readouterr().out
+
+
+def test_a_broken_stdout_never_loses_the_answer(tmp_path, monkeypatch):
+    import builtins
+    import annatar.executors.stratus_detonator as det
+
+    def broken(*args, **kwargs):
+        raise BrokenPipeError("stdout closed")
+    monkeypatch.setattr(builtins, "print", broken)
+    _write_json(tmp_path / "request.json", {"id": 1, "phase": "warmup"})
+    det.serve(tmp_path, lambda p: ("ok", "", 0), poll=0.0, max_idle_s=0.0, clock=lambda: "T")
+    assert json.loads((tmp_path / "response.json").read_text(encoding="utf-8"))["rc"] == 0
+    assert 'request=1 phase="warmup" rc=0' in (tmp_path / "detonator.log").read_text(encoding="utf-8")
+
+def _engine_through_the_box(tmp_path, monkeypatch, run_one):
+    """A run of the cycle from end to end: the engine (Engine._run_stratus_cycle, a real
+    StratusExecutor) delegates each phase through the box to a detonator loop in a thread."""
+    monkeypatch.chdir(tmp_path)
+    box = tmp_path / "box"
+    lines: list = []
+    t = threading.Thread(target=serve, kwargs=dict(ipc_dir=box, run_one=run_one, poll=0.01,
+                                                   max_idle_s=10, journal=lines.append))
+    t.start()
+    delegate = ipc_detonate(box, timeout=10, poll=0.01)
+    ex = _executor(tmp_path, session=_session(tmp_path), get=lambda path: {"value": []},
+                   detonate=delegate)
+    try:
+        try:
+            Engine()._run_stratus_cycle(_scenario(), ex, "20261216T000000Z", ex.resolved)
+        except RuntimeError:
+            pass
+    finally:
+        delegate.stop()
+        t.join(timeout=10)
+        ex.close()
+    assert not t.is_alive()
+    return lines
+
+
+def test_a_normal_run_goes_through_the_box_from_end_to_end(tmp_path, monkeypatch, federated):
+    ran: list = []
+
+    def run_one(phase):
+        ran.append(phase)
+        return (f"ran {phase}", "", 0)
+
+    lines = _engine_through_the_box(tmp_path, monkeypatch, run_one)
+    assert ran == ["warmup", "detonate", "revert", "cleanup"]
+    assert [ln.rsplit(" ", 1)[-1] for ln in lines] == ["rc=0"] * 4 + ["stop"]
+    assert not any("refused" in ln for ln in lines)          # the engine's sequence is the detonator's
+    assert _report(tmp_path)["result"] == "PASS"
+
+
+def test_a_failed_detonate_jumps_to_cleanup_through_the_box(tmp_path, monkeypatch, federated):
+    ran: list = []
+
+    def run_one(phase):
+        ran.append(phase)
+        return ("", "boom", 1 if phase == "detonate" else 0)
+
+    lines = _engine_through_the_box(tmp_path, monkeypatch, run_one)
+    assert ran == ["warmup", "detonate", "cleanup"]           # no revert after a failed detonate
+    assert not any("refused" in ln for ln in lines)
+    assert _report(tmp_path)["result"] == "FAIL"

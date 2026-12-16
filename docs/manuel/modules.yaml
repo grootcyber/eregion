@@ -4230,6 +4230,16 @@ briques:
     issue: 889
     doc: docs/design/stratus-cible.md
 
+  - id: a-stratus-boite-detonateur
+    composant: annatar
+    poste: a-attaquer
+    nom: "The Stratus engine and its sandbox container talk through a private box of their own for each run, outside ~/runs; the sandbox side plays only the run's sequence of phases, each once, refuses the rest with an answer, and journals each phase played or refused; mutants M2286-M2291 caught"
+    etat: main
+    release: "0.7"
+    lots: [IPC1]
+    issue: 1981
+    doc: docs/design/stratus-cible.md
+
   - id: a-pendant-panne
     composant: annatar
     poste: a-attaquer
