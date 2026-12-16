@@ -1,0 +1,13 @@
+### Added
+- **The card of a detection the model did not decide carries fields, for display** (UND1, #2040;
+  `docs/glorfindel.md`, `docs/design/correlation.md`). The card « Detection not decided by the model » said its rows
+  as text only, a VM as a cut `_ResourceId`, and a duplicate without the decision it follows. It now carries `rows`,
+  one entry per source address, its latest detection (`source`, `attempts`, `vm`, `kind`, and `login` written plain:
+  `seen` with its `logins`, `none_seen`, `unchecked`, `not_checked` — never read from a missing field), at most ten
+  (`card_rows.ROWS_MAX`, the newest first), `rows_omitted` (what the bound leaves out, and the lines a summary counts
+  without carrying them), and `dedup_of` on a duplicate's card (`signal_id`, `at`, `action`, `executed`, `address`:
+  the decided detection's address, maybe another one; the dedup key unchanged). A row's label names the VM (`VM=`) and
+  its `FailedAttempts=`. Nothing of it reaches the model: `none_seen` travels beside the signal, never in its row, and
+  a copy of the signal falls back to `not_checked`. A card written before reads and folds as it did.
+  - Tests: `tests/unit/test_undecided_card.py`; mutants M2370–M2377 (`scripts/mutants/UND1.py`); the anchor of M5736
+    (SEC-E) follows the read of `_decided`.
