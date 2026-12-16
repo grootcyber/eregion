@@ -1808,7 +1808,10 @@ def to_judge(since: datetime | None = None, limit: int = 100) -> list[dict]:
 
     VP1c (#920): a card whose time cannot be placed — without a time zone, or unreadable — is never
     dated by a guess, nor left out: it stays in the list whatever ``since``, flagged
-    ``time_unreadable``, first, where ``limit`` never cuts it — for the operator to judge all the same."""
+    ``time_unreadable``, first, where ``limit`` never cuts it — for the operator to judge all the same.
+
+    DOS12 (#2036): each card carries its ``enquete``, ``timestamp`` and ``updated_at`` — what the console's block
+    « since the decision » reads (`eregion_console/dossier_view.since`), in TO JUDGE as in its VM's window."""
     since = _aware(since)
     out = []
     escs = all_escalations()
@@ -1834,7 +1837,13 @@ def to_judge(since: datetime | None = None, limit: int = 100) -> list[dict]:
             "who",
             # JUG1: what the console opens a line on — the card's steps, and what an action taken
             # alone did and how it was checked.
-            "suggested_steps", "executed", "run_id", "signal_id")}
+            "suggested_steps", "executed", "run_id", "signal_id",
+            # DOS12 (#2036): the card's time and its last decision's (a card fired again), for the console's block
+            # « since the decision » (dossier_view.since) — None on a card of before.
+            "timestamp", "updated_at")}
+        # DOS12: the cycle's enquiry as the watch wrote it (enquiry/decision.py `carte`, bounded there), served as
+        # its VM's window serves it (`pending`), never rewritten; the console writes none of it raw. None: none.
+        card["enquete"] = e.get("enquete") if isinstance(e.get("enquete"), dict) else None
         # HLD1: acknowledged, or closed by its action run on approval — the console's title says which.
         card["resolution"] = e.get("resolution")
         # VRD1: an action can have been too strong only after a gesture — what the console offers.

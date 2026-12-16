@@ -468,7 +468,8 @@ Sur la carte d'isolement (`/api/state`, `eregion_console/api.py:681-735`, à cô
   manque dit son état comme avant ;
 - **depuis la décision** (DOS11) : sous les notes de la watch, chaque lecture que l'enquête de la carte a laissée
   ouverte, en face de ce que le dossier a lu de la même source depuis (`eregion_console/dossier_view.py`, `SINCE`), ou
-  « non lue par le dossier ». Le texte de la watch n'est jamais réécrit ;
+  « non lue par le dossier ». Le texte de la watch n'est jamais réécrit. Dans la fenêtre de la VM comme dans TO
+  JUDGE (DOS12 : `/api/to-judge` sert l'enquête et les heures de la carte) ;
 - **le détail au dépli** : chaque fait, sa phrase, sa source, sa requête, son auteur, son état, l'heure
   de sa lecture, « à mesurer » quand il l'est ;
 - tout texte venu d'Azure ou de l'invité passe par l'échappement de la console (`_attr`, #254, #257 :

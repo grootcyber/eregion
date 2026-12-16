@@ -2354,6 +2354,14 @@ décisions) :
   de trou : pas de bloc. Le texte de la watch n'est jamais réécrit (`dossier_view.since`, le champ `since_decision` des
   cartes ; `_dossierSince`). La notice de Discord ne change pas. Tests `tests/unit/test_dossier_console.py` ; mutants
   M1471–M1479, `scripts/mutants/DOS11.py`.
+- **Le bloc « since the decision » aussi dans TO JUDGE** (DOS12, #2036). `escalations.to_judge` construisait la carte
+  d'une liste fermée de clés, sans l'enquête ni l'heure de la décision : la fenêtre « details » montrait le bloc,
+  la liste TO JUDGE jamais. Elle sert désormais `enquete` (telle que la watch l'a écrite, bornée à l'écriture par
+  `enquiry/decision.py` `carte`, comme `pending` la sert à la fenêtre de la VM ; jamais réécrite ; `None` si elle
+  manque ou n'est pas un objet), `timestamp` et `updated_at` (`None` sur une carte d'avant). La route passait déjà
+  par `with_dossiers` et la carte de la liste par `_jcKnown` : le bloc y paraît avec un trou, et l'enquête
+  (`_enquiryNote`) aussi, comme dans la fenêtre. Une carte d'avant reste à sa place, sans bloc. Tests
+  `tests/unit/test_observation.py`, `tests/unit/test_dossier_console.py` ; mutants `scripts/mutants/DOS12.py`.
 - **« ▸ all » seulement là où une note est coupée** (JUG11, #2032 ; les relectures de JUG9 et de JUG10). Deux lignes
   dépendent de la largeur de la fenêtre (un 34 pouces, une moitié d'écran) : la page mesure les notes de la watch une
   fois dessinées, une fois par image pour toutes les cartes dessinées ensemble, et de nouveau à chaque redimensionnement
