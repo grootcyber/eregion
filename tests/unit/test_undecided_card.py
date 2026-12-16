@@ -14,12 +14,15 @@ follows — display only, for the console (UND2) and `glorfindel pending`.
 7. `rows_since`: the watch's restart starts the entries again, and the card says since when.
 8. A new card of the same VM, rule and source — opened after one judged, or of another attribution — holds its
    own entries alone, never the other card's (r2): `rows_since` no later than `first_seen`, the whole card.
+9. Two threads on one key — the VM's worker, and the reader of a full queue — write its card one at a time: no
+   entry lost, none of another card's (r3, `decision_queue._key_lock`); two keys never wait for each other.
 
 Addresses of the documentation ranges only, made-up VMs. No Azure, no model.
 """
 from __future__ import annotations
 
 import json
+import threading
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -361,6 +364,93 @@ def test_two_cards_of_another_attribution_never_take_each_other_s_entries():
     assert [r["source"] for r in card["rows"]] == ["203.0.113.4"] and _iso(card["rows_since"]) > _iso(card["first_seen"])
     assert "203.0.113.3" not in {r["source"] for r in card["rows"]}
 
+
+
+# ── 9. Two threads on one key — the VM's worker, and the reader of a full queue (r3) ────────────────
+
+def _race(monkeypatch, first: tuple, second: tuple, *, wait_s: float = 1.0) -> dict:
+    """`first` (`record_undecided`'s arguments) is in its card's writing when `second` starts; `first` waits there
+    for `second` to reach its own (`wait_s`, in vain while the key's lock holds it out), then writes; `second`
+    writes after it. The id each wrote, and whether `second` reached its writing while `first` waited (`met`)."""
+    real, out, errors = escalations.record, {}, []
+    first_in, second_in, first_done = threading.Event(), threading.Event(), threading.Event()
+
+    def record(*a, **k):
+        name = threading.current_thread().name
+        if name == "first":
+            first_in.set()
+            out["met"] = second_in.wait(wait_s)
+            try:
+                return real(*a, **k)
+            finally:
+                first_done.set()
+        if name == "second":
+            second_in.set()
+            first_done.wait(5)
+        return real(*a, **k)
+
+    def run(name, args, before=None):
+        if before is not None:
+            before.wait(5)
+        try:
+            out[name] = dq.record_undecided(*args)
+        except BaseException as e:     # said in the test's thread
+            errors.append(e)
+
+    monkeypatch.setattr(escalations, "record", record)
+    threads = [threading.Thread(target=run, args=("first", first), name="first"),
+               threading.Thread(target=run, args=("second", second, first_in), name="second")]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(10)
+    assert not errors and not any(t.is_alive() for t in threads), errors
+    monkeypatch.setattr(escalations, "record", real)
+    return out
+
+
+def _holds_its_own(card_id: str, written: set[str]) -> None:
+    """The contract given to the console: `rows` the card's alone; and all of it when `rows_since` is no later
+    than its `first_seen`."""
+    card = _by_id(card_id)
+    sources = {r["source"] for r in card["rows"]}
+    assert sources <= written, (sources, written)
+    if _iso(card["rows_since"]) <= _iso(card["first_seen"]):
+        assert sources == written and card["rows_omitted"] == 0, (sources, written)
+
+
+def test_two_threads_at_a_new_card_lose_no_entry(monkeypatch):
+    """race.py: the worker opens a card after one judged while the reader of a full queue folds into it — the
+    reader's entry is never lost, and the card's total is never false."""
+    judged = dq.record_undecided(_ssh(1), "dedup", "x")
+    dq.record_undecided(_ssh(2), "dedup", "x")
+    escalations.resolve(judged, "judged")
+    out = _race(monkeypatch, (_ssh(3), "dedup", "x"), (_ssh(4), "full", "x"))
+    new = out["first"]
+    assert new != judged and out["second"] == new
+    _holds_its_own(new, {"203.0.113.3", "203.0.113.4"})
+    assert dq.record_undecided(_ssh(5), "dedup", "x") == new
+    _holds_its_own(new, {"203.0.113.3", "203.0.113.4", "203.0.113.5"})
+    assert {r["source"] for r in _by_id(judged)["rows"]} == {"203.0.113.1", "203.0.113.2"}
+
+
+def test_two_threads_of_two_attributions_never_mix_their_entries(monkeypatch):
+    """race2.py: an unattributed detection (SLF1) out of a full queue and an attributed one of its worker, the same
+    VM, rule and source — neither card holds the other's entry."""
+    loose = {"attribution": "unattributed", "candidates": [_vm("vm-example-02")]}
+    named = dq.record_undecided(_ssh(1), "dedup", "x")
+    out = _race(monkeypatch, (_ssh(2, **loose), "full", "x"), (_ssh(3), "dedup", "x"))
+    unnamed = out["first"]
+    assert unnamed != named and out["second"] == named
+    _holds_its_own(unnamed, {"203.0.113.2"})
+    _holds_its_own(named, {"203.0.113.1", "203.0.113.3"})
+
+
+def test_two_keys_never_wait_for_each_other(monkeypatch):
+    """The lock is one key's: another VM's card is written while this one's is."""
+    out = _race(monkeypatch, (_ssh(1), "dedup", "x"), (_ssh(2, vm=_vm("vm-example-02")), "dedup", "x"),
+                wait_s=5)
+    assert out["met"] and out["first"] and out["second"] and out["first"] != out["second"]
 
 # ── 6. TO JUDGE gives the fields, None on a card of before ─────────────────────────────────────────
 

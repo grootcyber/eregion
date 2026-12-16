@@ -890,6 +890,24 @@ _SEEN_LOCK = threading.Lock()
 # (vm, rule, source) → the latest detections without a decision, the count of each reason, and the card's
 # entries, one per address (UND1, `rows`, `card_rows.Kept`).
 _SEEN: dict[tuple, tuple] = {}
+# UND1 (r3): one lock per key of `_SEEN`, made under `_SEEN_LOCK` and never dropped, as no entry of `_SEEN` is:
+# one per (vm, rule, source), bounded as `_SEEN` is. Held by `record_undecided` from reading the entries to
+# replacing them, the card's writing included: the worker of a VM's queue and the thread reading the signals (a
+# full queue, `Dispatcher._left`) never write one key's card at once — two keys never wait for each other. Its
+# order: this lock first, then `_SEEN_LOCK` or the store's (`escalations`), each taken and let go under it; never
+# this lock under one of them.
+_KEY_LOCKS: dict[tuple, threading.Lock] = {}
+
+
+def _key_lock(key: tuple) -> threading.Lock:
+    """UND1 (r3): the lock of one key of `_SEEN`, made the first time it is asked for."""
+    with _SEEN_LOCK:
+        lock = _KEY_LOCKS.get(key)
+        if lock is None:
+            lock = _KEY_LOCKS[key] = threading.Lock()
+        return lock
+
+
 _KIND_WORD = {"dedup": "duplicates", "same_pass": "same pass", "ceiling": "over the limit",
               "full": "queue full", "addresses": "addresses over the limit",
               # PRT2: the budget in dollars (glorfindel/model_budget.py).
@@ -1031,7 +1049,18 @@ def record_undecided(data: dict, kind: str, why: str, *, dry_run: bool = False,
     newest first, and `rows_omitted`, what the bound left out (`card_rows.Kept`); and `dedup_of`, the decision
     whose window held a duplicate (`DecisionGate.followed`), when there is one. `CARD_ROWS` bounds the text.
     The entries are one card's (`Kept.card`): a card written that is another — opened after one judged, or of
-    another attribution — takes this detection's alone, and holds them from now on (r2)."""
+    another attribution — takes this detection's alone, and holds them from now on (r2). One key's card is
+    written by one thread at once (`_key_lock`, r3): its entries are never lost nor mixed between two threads."""
+    from glorfindel.agent import _cycle_source
+    source, exercise_run = _cycle_source(data)
+    key = (str(data.get("resource_id") or "").lower(), str(_context(data).get("rule_name") or ""), source)
+    with _key_lock(key):
+        return _undecided(data, kind, why, key, exercise_run, dry_run=dry_run, dedup_of=dedup_of)
+
+
+def _undecided(data: dict, kind: str, why: str, key: tuple, exercise_run: str, *, dry_run: bool,
+               dedup_of: dict | None) -> str:
+    """`record_undecided`, its key's lock held: from reading its entries to replacing them."""
     ctx = _context(data)
     rule = str(ctx.get("rule_name") or "")
     raw = data.get("raw_signal") if isinstance(data.get("raw_signal"), dict) else {}
@@ -1039,9 +1068,8 @@ def record_undecided(data: dict, kind: str, why: str, *, dry_run: bool = False,
     labels, n = row_labels(row)
     from glorfindel import card_rows
     entries, unread = card_rows.views(row, card_rows.carried(data), kind)
-    from glorfindel.agent import _card_attribution, _card_target, _cycle_source
-    source, exercise_run = _cycle_source(data)
-    key = (str(data.get("resource_id") or "").lower(), rule, source)
+    from glorfindel.agent import _card_attribution, _card_target
+    source = key[2]
     fresh = card_rows.Kept()            # UND1 (r2): this detection alone — a card it opens holds no other's
     fresh.add(entries, unread)
     with _SEEN_LOCK:

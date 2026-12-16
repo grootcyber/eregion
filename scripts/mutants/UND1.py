@@ -10,7 +10,9 @@ without the fields (M2391); a card folded after the watch's restart that never s
 (M2392); a fault in saying the decision that keeps the window shut (M2393).
 After the review (r2): the entries of a card judged kept for the card opened after it (M2394); a card written that
 is another than the entries' — new, or another attribution's — takes them all the same (M2396).
-M2370–M2377, M2390–M2394, M2396, measured by tests/unit/test_undecided_card.py."""
+After the review (r3): the worker and the reader of a full queue write one key's card at once, an entry lost or
+mixed between two cards (M2397); one lock for every key, two VMs waiting for each other (M2398).
+M2370–M2377, M2390–M2394, M2396–M2398, measured by tests/unit/test_undecided_card.py."""
 CR = "glorfindel/card_rows.py"
 DQ = "glorfindel/decision_queue.py"
 COR = "glorfindel/correlation.py"
@@ -61,6 +63,12 @@ MUTANTS = [
     ("M2396", "a card written that is another than its entries' takes them all the same (UND1, r2)", ESC,
      "    if rows_fresh is not None and rows_card and card_id != rows_card:\n",
      "    if False:\n"),
+    ("M2397", "one key's card written by two threads at once: an entry lost, or another card's (UND1, r3)", DQ,
+     "    with _key_lock(key):\n",
+     "    if True:\n"),
+    ("M2398", "one lock for every key: a VM's card waits for another VM's (UND1, r3)", DQ,
+     "    with _key_lock(key):\n",
+     "    with _key_lock(()):\n"),
 ]
 TESTS = {
     "M2370": _U + "test_logins_read_none_from_the_address_is_none_seen",
@@ -77,4 +85,7 @@ TESTS = {
     "M2393": _U + "test_a_fault_in_saying_the_decision_never_touches_the_window",
     "M2394": _U + "test_a_card_opened_after_one_judged_holds_its_own_entries_alone",
     "M2396": _U + "test_two_cards_of_another_attribution_never_take_each_other_s_entries",
+    "M2397": (_U + "test_two_threads_at_a_new_card_lose_no_entry "
+              + _U + "test_two_threads_of_two_attributions_never_mix_their_entries"),
+    "M2398": _U + "test_two_keys_never_wait_for_each_other",
 }
