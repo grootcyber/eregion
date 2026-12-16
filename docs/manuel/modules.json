@@ -7156,6 +7156,19 @@
    "doc": "docs/design/console.md"
   },
   {
+   "id": "k-enquiry-kept-open",
+   "composant": "console",
+   "poste": "k-juger",
+   "nom": "The enquiry keeps its unfolding from one redraw to the next, as the dossier does: kept by the card's id, changed by its summary's click alone, the same in TO JUDGE and in the VM's details window; an enquiry never unfolded is drawn folded; mutants M4554-M4557 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "DPL1"
+   ],
+   "issue": 2046,
+   "doc": "docs/design/console.md"
+  },
+  {
    "id": "k-judge-source-first",
    "composant": "console",
    "poste": "k-juger",
