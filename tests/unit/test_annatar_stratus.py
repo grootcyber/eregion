@@ -1603,6 +1603,26 @@ def test_a_group_of_another_subscription_is_never_the_reports(tmp_path, monkeypa
     assert not out.refused and "stratus_group" not in _report(tmp_path)["metrics"]
 
 
+_DEDICATED_RG = f"/subscriptions/{DEDICATED_SUB}/resourceGroups"
+
+
+@pytest.mark.parametrize("said, group", [
+    (f"created ({_DEDICATED_RG}/stratus-red-team-abc1)\n", "stratus-red-team-abc1"),   # a closing paren
+    (f"created {_DEDICATED_RG}/stratus-red-team-abc1.\n", "stratus-red-team-abc1"),    # a final full stop
+    (f"created ({_DEDICATED_RG}/stratus-red-team-abc1).", "stratus-red-team-abc1"),    # both
+    (f"created ({_DEDICATED_RG}/rg(x)) here", "rg(x)"),     # the name's own parens, then the closing one
+    (f"created {_DEDICATED_RG}/rg-x) here", "rg-x)"),        # a legal name ending in ')', no '(' before
+    (f"created {_DEDICATED_RG}/rg(x) here", "rg(x)"),
+    (f"created ({_DEDICATED_RG}/...)", ""),                  # nothing left once the punctuation goes
+])
+def test_the_warmup_group_stops_at_the_punctuation_after_its_name(said, group):
+    """STS1 (review): the punctuation that follows a group's path is not its name — the right
+    group, or "" — and a legal name ending in ')' outside a parenthesis is taken as written, never
+    cut into another group."""
+    from annatar.runner.engine import _warmup_group
+    assert _warmup_group(said, DEDICATED_SUB) == group
+
+
 @pytest.mark.parametrize("dedicated, protected, said", [
     (None, "", "EREGION_STRATUS_SUBSCRIPTION is not set"),
     ("", "", "EREGION_STRATUS_SUBSCRIPTION is not set"),

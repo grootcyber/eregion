@@ -111,13 +111,23 @@ _GROUP_IN_OUTPUT = re.compile(r"/subscriptions/([0-9a-fA-F-]{36})/resourceGroups
 
 def _warmup_group(stdout, subscription: str) -> str:
     """The resource group the warmup created, when its output names one in the dedicated
-    subscription by its ARM path (a valid name, ``group_path``) — else "": unknown, never guessed."""
-    for m in _GROUP_IN_OUTPUT.finditer(stdout if isinstance(stdout, str) else ""):
-        if subscription and m.group(1).lower() == subscription:
-            try:
-                return group_path(subscription, m.group(2)).rsplit("/", 1)[1]
-            except ValueError:
-                continue
+    subscription by its ARM path (a valid name, ``group_path``) — else "": unknown, never guessed.
+
+    The capture can take the punctuation that follows the name: a final ``.`` (a group name never
+    ends with one) is a sentence's, so it goes; a final ``)`` goes only when the path itself opens
+    after a ``(`` and the name holds more ``)`` than ``(`` — else it is the name's own, kept."""
+    text = stdout if isinstance(stdout, str) else ""
+    for m in _GROUP_IN_OUTPUT.finditer(text):
+        if not subscription or m.group(1).lower() != subscription:
+            continue
+        name = m.group(2).rstrip(".")
+        if (name.endswith(")") and name.count(")") > name.count("(")
+                and m.start() > 0 and text[m.start() - 1] == "("):
+            name = name[:-1]
+        try:
+            return group_path(subscription, name).rsplit("/", 1)[1]
+        except ValueError:
+            continue
     return ""
 
 
