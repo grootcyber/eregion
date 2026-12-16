@@ -5412,6 +5412,19 @@ verrou, chaque reconstruction de l'image prenait la dernière version de tout.
   `--exclude-newer-package filelock=2026-12-05T00:00:00Z` (à côté de celle d'oauthlib dans
   `dev.txt` et `glorfindel.txt`) ; aucun autre paquet ne bouge.
 
+**Le binaire de Stratus n'est pas dans ces verrous** (R2BW, #608 ; SPN1, #2005). `make stratus-build`
+(`scripts/stratus_build.py`, avec le réseau) le construit sur le poste depuis le submodule officiel
+`annatar/stratus/stratus-red-team`, épinglé au commit d'un tag (v2.39.0 depuis SPN1). Il applique
+chaque patch de `annatar/stratus/patches/`, et aucun aujourd'hui : l'amont a repris notre patch de
+SKU dans v2.39.0. Le build tourne dans le conteneur `golang` épinglé par digest (`GO_IMAGE`,
+go1.27.5) ; un `EREGION_GO` local qui n'est pas `GO_VERSION` est refusé avant tout build. Le sha256
+du binaire, celui de Terraform et ceux des providers sont dans `annatar/stratus/PIN` ; un build qui
+ne les reproduit pas est refusé. Monter le pin : le submodule sur le commit du nouveau tag, la
+version de Go si son `v2/go.mod` l'exige, deux `make stratus-build` propres qui donnent le même sha,
+ce sha dans `PIN`, une PR ; puis, de la main de Jonathan, son propre `make stratus-build` (le même
+sha), `make orodruin-push` et le run de banc. Le détail : `docs/design/stratus-cible.md`, « La
+provenance du binaire ».
+
 **Mettre à jour** (une PR, jamais directement sur Imladris) :
 
 ```bash
