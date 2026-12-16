@@ -27,6 +27,11 @@ blocks, or that does not end, stops all of them. So:
   newest; a name gone from the directory is forgotten at the next poll.
 
 The lines read are then admitted, or refused, by `glorfindel/signal_origin.py`.
+
+**The reader of the state files too** (SEC-M, audit of 04/12, V-18): a file another service may write — the cards'
+store, the notices, a heartbeat, a request, a registry — is read by ``read_file`` (``read_text``, ``read_json``) as a
+file of runs/ is, never ``Path.read_bytes``: a link, a pipe, a device refused at once, and at most the ceiling its
+reader names (docs/fichiers-cles.md, « Les lecteurs bornés »). One reader, never a copy of it.
 """
 from __future__ import annotations
 
@@ -199,6 +204,9 @@ def tail_lines(path, max_bytes: int = READ_BYTES, max_lines: int = READ_LINES) -
 # a few hundred kilobytes over weeks; a report, a window, a manifest, a status — a few kilobytes.
 FILE_BYTES = 16 * 1024 * 1024
 DOC_BYTES = 1024 * 1024
+# SEC-M: the cards' store (~/.glorfindel/escalations.jsonl) — every card ever filed, resolved ones kept: a few
+# kilobytes each, tens of thousands before this ceiling. Read by the watch, the console, the bot, the analysis.
+CARDS_BYTES = 64 * 1024 * 1024
 
 
 def read_file(path, max_bytes: int = FILE_BYTES) -> bytes:
@@ -228,6 +236,14 @@ def read_text(path, max_bytes: int = FILE_BYTES) -> str:
 def read_json(path, max_bytes: int = DOC_BYTES):
     """A JSON document of runs/, read by ``read_file`` — ValueError when it is not JSON."""
     return json.loads(read_text(path, max_bytes))
+
+
+def is_regular(path) -> bool:
+    """Whether ``path`` is itself a regular file (lstat: a link is never followed) — False when it is gone."""
+    try:
+        return stat.S_ISREG(os.lstat(path).st_mode)
+    except OSError:
+        return False
 
 
 def lstat_regular(path) -> os.stat_result:

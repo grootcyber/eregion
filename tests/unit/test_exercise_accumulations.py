@@ -448,11 +448,15 @@ def test_a_zone_not_written_exactly_marks_nothing(zone):
 
 
 TWIN = VM.replace("rg-celebrimbor", "rg-twin").replace("gondolin", "twin1")
+# Inside the bench's perimeter (rg-celebrimbor-*): the sentinel and a twin, by their zone.
+SENTINEL = VM.replace("rg-celebrimbor", "rg-celebrimbor-sentinel").replace("gondolin", "sentinel1")
+BENCH_TWIN = VM.replace("rg-celebrimbor", "rg-celebrimbor-twin").replace("gondolin", "twin2")
 
 
 def _tags_get(url, headers=None, params=None, timeout=None):
     """The tags of each VM and of its group: enrolled, in the zone its group says."""
-    zone = "production" if "rg-prod" in url else "twin" if "rg-twin" in url else "bench"
+    zone = ("production" if "rg-prod" in url or "sentinel" in url else "twin" if "twin" in url
+            else "bench")
     return SimpleNamespace(ok=True, status_code=200,
                            json=lambda: {"tags": {"eregion-target": "celebrimbor", "eregion-zone": zone}})
 
@@ -473,51 +477,53 @@ def tags(monkeypatch):
 
 
 def test_the_sentinel_in_production_is_marked_by_a_non_destructive_technique_only(tags):
-    """Decision of 18/11: the marking follows the injectors' guard. A technique declared
-    non-destructive is held as Annatar holds its target — its subscription and its group —, the
-    tags decide the rest: the sentinel, in zone production outside the bench, is marked (O0)."""
-    assert _marks(tags, PROD)
-    assert not _marks(tags, PROD, destructive=True)
-    assert not _marks(tags, PROD, destructive=None)
-    assert not _marks(tags, PROD, kind="fault")
+    """Decision of 18/11: the marking follows the injectors' guard. The sentinel, in zone
+    production inside the bench's perimeter, is marked by a technique declared non-destructive
+    only (O0)."""
+    assert _marks(tags, SENTINEL)
+    assert not _marks(tags, SENTINEL, destructive=True)
+    assert not _marks(tags, SENTINEL, destructive=None)
+    assert not _marks(tags, SENTINEL, kind="fault")
 
 
-def test_a_twin_outside_the_bench_is_marked_by_its_tags(tags):
-    """A twin outside rg-celebrimbor*: a non-destructive technique marks it, by its tags."""
-    assert _marks(tags, TWIN)
-    assert tags(TWIN) is True and tags.zone(TWIN) == "twin"
+def test_a_twin_inside_the_bench_is_marked_by_its_tags(tags):
+    """A twin in the bench's groups: a technique, a fault, a destructive gesture mark it."""
+    assert _marks(tags, BENCH_TWIN)
+    assert _marks(tags, BENCH_TWIN, kind="fault") and _marks(tags, BENCH_TWIN, destructive=True)
+    assert tags(BENCH_TWIN) is True and tags.zone(BENCH_TWIN) == "twin"
 
 
-def test_a_fault_or_a_destructive_gesture_marks_the_bench_only(tags):
-    """M5797: a fault, or a gesture nobody declared non-destructive, keeps the bench's perimeter —
-    its subscription, its groups —, as Gothmog and a destructive run are held: a twin outside the
-    bench, a VM of another subscription, tagged by mistake, are never marked by them."""
-    assert _marks(tags, VM, kind="fault") and _marks(tags, VM, destructive=True)
-    for target in (TWIN, ELSEWHERE):
-        assert not _marks(tags, target, kind="fault"), target
-        assert not _marks(tags, target, destructive=True), target
-        assert tags(target) is True                     # enrolled by its tags all the same
+@pytest.mark.parametrize("target", [PROD, TWIN, ELSEWHERE])
+def test_a_vm_outside_the_bench_is_never_marked_whatever_its_tags(tags, target):
+    """M5797, SEC-L: the mark holds inside the injectors' perimeter only — the bench's, the one
+    ``check_target`` holds every injector to when it runs. A VM outside it, tagged by mistake
+    (another group, another subscription), no injector touches: no window marks it, a technique
+    declared non-destructive no more than a fault — its cycle stays real."""
+    for change in ({}, {"kind": "fault"}, {"destructive": True}, {"destructive": None}):
+        assert not _marks(tags, target, **change), change
+    assert tags(target) is True                         # enrolled by its tags all the same
+    assert _marks(tags, VM) and _marks(tags, VM, kind="fault") and _marks(tags, VM, destructive=True)
     exercise.set_enrollment_check(tags)
     now = _now()
-    w = {**_window(start=now - timedelta(minutes=1), targets=[TWIN]), "kind": "fault"}
-    assert exercise.source_of(TWIN, now, run_id="r1", windows=[w]) == ("real", "")
-    # A technique declared non-destructive: the subscription and the group of its target.
-    assert _marks(tags, ELSEWHERE)
+    w = _window(start=now - timedelta(minutes=1), targets=[target])
+    assert exercise.source_of(target, now, run_id="r1", windows=[w]) == ("real", "")
 
 
-def test_a_zone_written_otherwise_marks_nothing_outside_the_bench(tags, monkeypatch):
-    """Whatever the branch: a zone not written exactly marks nothing."""
+def test_a_zone_written_otherwise_marks_nothing_inside_the_bench(tags, monkeypatch):
+    """Whatever the window: a zone not written exactly marks nothing."""
     monkeypatch.setattr(tags, "zone", lambda rid: "Production")
     for change in ({}, {"kind": "fault"}, {"destructive": True}):
-        assert not _marks(tags, PROD, **change), change
+        assert not _marks(tags, SENTINEL, **change), change
         assert not _marks(tags, VM, **change), change
 
 
 def test_a_perimeter_names_its_subscription(tags):
-    """Without a subscription, the bench's perimeter names none: nothing is marked by a fault."""
+    """Without a subscription, the bench's perimeter names none: nothing is marked; another
+    subscription than the watch's is outside it."""
     from eregion_core.inscription import Scope, TagEnrollment
     assert TagEnrollment(credential=CRED, get=_tags_get, scope=Scope()).perimeter(VM)
-    assert TagEnrollment(credential=CRED, get=_tags_get, scope=Scope()).perimeter(VM, bench=False) == ""
+    assert TagEnrollment(credential=CRED, get=_tags_get, scope=Scope()).perimeter(SENTINEL)
+    assert tags.perimeter(ELSEWHERE) and tags.perimeter(PROD) and tags.perimeter(VM) == ""
 
 
 # ── 9. The kill sees every window (SEC-A1b) ────────────────────────────────────────────────────

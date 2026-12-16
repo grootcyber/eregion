@@ -3832,6 +3832,17 @@ briques:
     issue: 1567
     doc: SECURITY.md
 
+  - id: s-sec-n
+    composant: socle
+    poste: s-signer
+    nom: "Security hardening"
+    etat: main
+    release: "0.7"
+    lots: [SEC-N]
+    issue: 1994
+    pr: 1995
+    doc: SECURITY.md
+
   - id: s-inf-fl
     composant: socle
     poste: s-signer
@@ -6607,6 +6618,16 @@ briques:
     issue: 1880
     doc: docs/operations.md
 
+  - id: c-banc-de-demain
+    composant: celebrimbor
+    poste: c-construire
+    nom: "Design: the bench of tomorrow. Three classes of targets (the persistent reference, the dated disposable target forged by the operator, the on-demand target forged by a machine identity, which does not exist), what each lets a report claim and what it costs in safety and money; the restore of an old recovery point, the parallel bench as a change to Orodruin's contract, the twin composed from the shapes discovery finds and its gap report, testing on events; every unmeasured statement about Azure a numbered hypothesis; nothing decided, eleven questions for the maintainer, then the lots that follow"
+    etat: main
+    release: "0.7"
+    lots: [CEL1]
+    issue: 1996
+    doc: docs/design/banc-de-demain.md
+
   - id: k-approuver-depuis-la-fenetre
     composant: console
     poste: k-juger
@@ -6928,6 +6949,15 @@ briques:
     lots: [SEC-A1b]
     issue: 642
 
+  - id: s-sec-m
+    composant: socle
+    poste: s-signer
+    nom: "Security hardening"
+    etat: main
+    release: "0.7"
+    lots: [SEC-M]
+    issue: 1990
+
   - id: s-sec-a1c
     composant: socle
     poste: s-signer
@@ -6937,6 +6967,15 @@ briques:
     version: "0.8.0"
     lots: [SEC-A1c]
     issue: 1695
+
+  - id: s-sec-l
+    composant: socle
+    poste: s-signer
+    nom: "Security hardening"
+    etat: main
+    release: "0.7"
+    lots: [SEC-L]
+    issue: 1985
 
   - id: s-sec-d
     composant: socle
