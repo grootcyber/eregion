@@ -8,7 +8,10 @@ d'Azure cite sa source, ou porte le mot « hypothèse ». La note garde les règ
 les levées retenues, I5 et le contrat `human_only`) ; une recommandation en restreint une et le dit :
 BLK2-Q5 refuse, depuis un hôte sans watch vivante, une écriture que CMD1 dit sans l'empêcher aujourd'hui,
 avec une échappée nommée. Aucune paire groupée n'est écrite avant que les exigences du §13 soient tenues :
-BLK2b1 l'écrit derrière un interrupteur éteint par défaut (§14)._
+BLK2b1 l'écrit derrière un interrupteur éteint par défaut (§14). Hors du §5, un renvoi `fichier:ligne`
+vaut au jour où son paragraphe a été écrit ou repris (la note, le 07/12, à `a37321b2` ; ses suites, de
+BLK2b à INV13) ; le §5, et les définitions de `_block_ip_vm` et `_block_ip_subnet` partout, sont recalés
+sur `main` à `04e58c87` (16/12, DOC24). Une fonction se retrouve d'abord par son nom._
 
 ---
 
@@ -79,7 +82,7 @@ flowchart LR
     (`exposed_blocks.marked`) : un blocage posé à la main d'une adresse de la zone expire comme les
     autres. Il prend le verrou de la VM, mais ne fait pas la prélecture `lift_unreadable` de BLK1c.
 - **Périmètre** : le blocage d'une adresse pour tout un sous-réseau, sur le NSG du sous-réseau, nom
-  `glorfindel-block-<adresse>` sans VM ni marque (`_block_ip_subnet`, `blocks.py:370`). Un geste de
+  `glorfindel-block-<adresse>` sans VM ni marque (`_block_ip_subnet`, `blocks.py:278`). Un geste de
   l'opérateur seul (`--scope subnet`, « Extend to subnet »), jamais autonome.
 - **Règle retournée** : une règle à nous qu'un tiers a passée en `Allow`. Elle laisse passer, dans son
   sens, les flux qu'elle couvre, si le reste de la chaîne des NSG les laisse passer. Le garde (`turned.py`,
@@ -131,7 +134,7 @@ flowchart LR
 
 ## 1. La forme de la règle : son nom, sa marque, ce qu'elle porte
 
-**Aujourd'hui.** `_block_ip_vm` (`blocks.py:217`) écrit une paire par adresse et par carte. Le nom se
+**Aujourd'hui.** `_block_ip_vm` (`blocks.py:125`) écrit une paire par adresse et par carte. Le nom se
 fait en deux temps : `_block_rule_prefix` (`block_rule_prefix`, `block_names.py`) donne le préfixe de
 l'adresse, puis `_placement_rule_bases` y ajoute la VM, la carte et la marque (`blocks.py:226-235`), sans
 passer par `_block_rule_name` (`network.py:354`). Le nom de la VM est coupé pour tenir dans les 80
@@ -435,7 +438,7 @@ le mode ou la remise laissaient retournée : une décision de l'opérateur repri
 
 ## 5. L'ordre face aux allow du client (I4D), l'ombre, le port de la menace
 
-**Aujourd'hui.** `_plan_block` (`blocks.py:70`) juge chaque adresse. Quatre distinctions :
+**Aujourd'hui.** `_plan_block` (`blocks.py:71`) juge chaque adresse. Quatre distinctions :
 
 - **Contournement et exposition** (`_shadowing_rules`, `nsg.py:36`, `:67-95`). Une allow placée avant le
   numéro choisi qui laisse passer l'attaquant vers la carte est un contournement si elle ouvre le port de
@@ -443,19 +446,19 @@ le mode ou la remise laissaient retournée : une décision de l'opérateur repri
   qui laisse passer la carte vers l'attaquant est un contournement, quel que soit le port.** Une allow qui
   porte un nom de Glorfindel est examinée comme les autres (`nsg.py:73-78,98-114`) ; seuls nos deny sont
   écartés comme preuve qu'une allow est sans effet (`_dropped_first`).
-- **Le repli sur le NSG du sous-réseau** (`alt_nsg`, ISO4b, `blocks.py:249-267`). Il est essayé quand le
-  plan est contourné, d'un contournement certain ou incertain, et qu'un autre NSG existe. La paire y va
-  seulement si son plan y est meilleur : ni incertain, et (le premier plan certain, ou celui-ci sans
+- **Le repli sur le NSG du sous-réseau** (`alt_nsg`, ISO4b, `_block_ip_vm`, `blocks.py:159-175`). Il est
+  essayé quand le plan est contourné, d'un contournement certain ou incertain, et qu'un autre NSG existe.
+  La paire y va seulement si son plan y est meilleur : ni incertain, et (le premier plan certain, ou celui-ci sans
   contournement). Sinon, le premier NSG est relu sous son verrou, et la paire y reste.
 - **Ce que dit le résultat** : `bypass`, `exposure` et `precedence_unknown` selon le cas
-  (`nsg.py:144-165`, `_report_block_shadowing`, `blocks.py:334-367`). `bypassed` et `drop_to` sont des
-  données du plan (`blocks.py:98-117`), pas du résultat.
+  (`nsg.py:144-165`, `_report_block_shadowing`, appelée par `blocks.py:273` et `:396`). `bypassed` et
+  `drop_to` sont des données du plan (`_plan_block`, `blocks.py:101-122`), pas du résultat.
 - **I4D ne refuse pas le PUT.** `_allows_passed_by_its_replacement` (`nsg.py:251-293`) garde en place un
   ancien deny candidat à la suppression, qui tient une adresse actuelle de la carte, quand une allow de
   même sens s'intercale entre lui et son remplaçant, même sans chevauchement de trafic prouvé, ou quand
-  un numéro est illisible (`before_allow`, `blocks.py:108`). La graine 1618 qui l'a trouvé concernait
-  l'isolation (`isolation.py:449-461`), qui partage cette fonction. **Un ancien deny qui tient l'adresse
-  d'une autre carte de la VM** (cette carte a repris l'ancienne adresse) n'a pas de remplaçant pour elle
+  un numéro est illisible (`before_allow`, `blocks.py:106-115`). La graine 1618 qui l'a trouvé concernait
+  l'isolation (`_plan_isolation`, `isolation.py:447-463`), qui partage cette fonction. **Un ancien deny
+  qui tient l'adresse d'une autre carte de la VM** (cette carte a repris l'ancienne adresse) n'a pas de remplaçant pour elle
   quand le blocage, ciblé sur les adresses de la carte (`covers`), est réécrit : toute allow placée
   après lui compte, au-delà du numéro du remplaçant, et il reste (INV11, #2000 : sans cela, l'allow
   443 du sous-réseau et celle du NSG de l'autre carte rouvraient la VM bloquée). Le blocage par carte
@@ -472,16 +475,17 @@ le mode ou la remise laissaient retournée : une décision de l'opérateur repri
   `nsg.py:296`, appelée par `blocks.py:120` et `isolation.py:468`) ; une adresse qui
   n'est plus à la VM part, comme avant, et rien d'une autre VM n'est gardé. Comme `beyond`,
   `_rewrite_holds` ne vérifie pas que ce NSG gouverne l'autre carte ; c'est sans danger : l'adresse gardée
-  est celle de la VM, rien d'une autre VM n'est ouvert ni coupé. **Limites connues, qui restent** :
+  est celle de la VM, rien d'une autre VM n'est ouvert, ni coupé de plus qu'avant la réécriture (R-A08, la
+  troisième limite ci-dessous). **Limites connues, qui restent** :
   - la paire groupée (BLK2b, derrière son interrupteur) écrit encore son côté carte sur les seules
     adresses de la carte (`_grouped_lists`, `nic_side`) ; la même séquence la met en défaut (INV13b, à
     venir) ;
   - la garde d'I4D reçoit `covers` réduit aux adresses de la carte (`blocks.py:105-110`), pas ce que la
     remplaçante tient vraiment : une remplaçante déjà là peut tenir l'adresse gardée, et l'ancien deny
     reste alors, dit gardé ; c'est conservateur, donc sûr ;
-  - `note_same_address` (`isolation.py:169`) ne redit pas R-A08 pour l'adresse gardée : si elle coupe
-    aussi une carte d'un autre VNet à la même adresse, ce n'est pas dit ; la coupure existait déjà
-    avant la réécriture, ce n'est pas une régression.
+  - `note_same_address` (`fallback_reach.py:76`, appelée par `isolation.py:169`) ne redit pas R-A08
+    pour l'adresse gardée : si elle coupe aussi une carte d'un autre VNet à la même adresse, ce n'est
+    pas dit ; la coupure existait déjà avant la réécriture, ce n'est pas une régression.
 
 Tout est **par adresse**.
 
@@ -697,7 +701,7 @@ carte perd ses blocages.
 
 ## 8. Le périmètre du sous-réseau : par adresse, ou une liste par NSG
 
-**Aujourd'hui.** `_block_ip_subnet` (`blocks.py:370`) écrit une paire `glorfindel-block-<adresse>`
+**Aujourd'hui.** `_block_ip_subnet` (`blocks.py:278`) écrit une paire `glorfindel-block-<adresse>`
 (sans VM ni marque) sur le NSG du sous-réseau, de l'attaquant vers `*`. Plusieurs VM peuvent la nommer :
 elle ne tombe qu'avec tous ses détenteurs (BLK1c). La promotion d'un blocage de VM en périmètre
 (`replace=True`, « Extend to subnet ») écrit d'abord le périmètre, puis retire le blocage de la VM
