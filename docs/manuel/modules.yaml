@@ -2245,11 +2245,21 @@ briques:
   - id: g-blocage-reecrit-autre-carte
     composant: glorfindel
     poste: g-verifier
-    nom: "A NIC's block rewritten under its other pair of names no longer takes off the old deny that still holds another NIC of the VM, given the old address (the nights' I5 from 11/12, red on v0.7.0 already); no general guarantee: the pair rewritten in place on the NIC's addresses alone still does, for the block and the isolation (#2009); the sequence frozen, mutants M5842-M5843 caught"
+    nom: "A NIC's block rewritten under its other pair of names no longer takes off the old deny that still holds another NIC of the VM, given the old address (the nights' I5 from 11/12, red on v0.7.0 already); the pair rewritten in place on the NIC's addresses alone, a limit INV11 left, lifted by INV13 (#2009) for the block and the isolation, still a limit for the grouped pair (INV13b, to come); the sequence frozen, mutants M5842-M5843 caught"
     etat: main
     release: "0.7"
     lots: [INV11]
     issue: 2000
+    doc: docs/design/blocage-groupe.md
+
+  - id: g-paire-reecrite-en-place
+    composant: glorfindel
+    poste: g-verifier
+    nom: "A block or an isolation written again in place keeps every address of the VM its deny held: another NIC given the NIC's old address stays behind it, never opened by the rewrite (I5, red on v0.5.0 already); the sequences frozen, mutants M5912-M5918 caught"
+    etat: main
+    release: "0.x"
+    lots: [INV13]
+    issue: 2009
     doc: docs/design/blocage-groupe.md
 
   - id: g-reaffirmation-promesse

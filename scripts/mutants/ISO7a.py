@@ -13,9 +13,9 @@ the journal, the fake Azure's rules left, the order of its calls.
 _ISO = "glorfindel/providers/azure/isolation.py"
 _PAIR = (    # the pair written, each deny counted (PRB2's put_counted)
     "                    put_counted(self, placement[\"applied\"], plan[\"existing\"], nsg_rg, nsg_name, in_name, \"Inbound\",\n"
-    "                                priority[\"inbound\"], src=\"*\", dsts=ips)\n"
+    "                                priority[\"inbound\"], src=\"*\", dsts=plan[\"holds\"][\"inbound\"])     # INV13\n"
     "                    put_counted(self, placement[\"applied\"], plan[\"existing\"], nsg_rg, nsg_name, out_name, \"Outbound\",\n"
-    "                                priority[\"outbound\"], srcs=ips, dst=\"*\")\n")
+    "                                priority[\"outbound\"], srcs=plan[\"holds\"][\"outbound\"], dst=\"*\")\n")   # re-anchored (INV13)
 _NOTE = "                    note_same_address(self._network, guard, t, nsg_rg, nsg_name, ips, mates)  # R-A08: said, after\n"
 _REACH = "glorfindel/providers/azure/fallback_reach.py"
 _T = "tests/unit/test_fallback_said.py::"
