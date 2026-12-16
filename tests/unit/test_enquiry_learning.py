@@ -599,6 +599,53 @@ def test_unfolding_the_enquiry_in_a_line_of_to_judge_never_opens_its_vms_window(
     assert out.startswith('<details class="esc-context" style="margin:4px 0" data-on-click="stop">')
 
 
+def _enq(id_: str) -> dict:
+    return {"id": id_, "status": "pending", "enquete": {"fiche": "T1486", "fin": "conclue", "tours": 1, "citees": True,
+                                                         "trous": [], "lectures": [],
+                                                         "hypotheses": [{"id": "T1486-H1", "verdict": "confirme"}]}}
+
+
+_OPEN = '<details class="esc-context" style="margin:4px 0" open data-on-click="stop">'
+_SHUT = '<details class="esc-context" style="margin:4px 0" data-on-click="stop">'
+
+
+def test_the_enquiry_unfolded_stays_so_across_the_redraws_and_folded_stays_folded():
+    """DPL1 (#2046): every refreshObservation (30 s, a verdict — a hypothesis's in the enquiry itself) drew the enquiry
+    folded under the eyes of whoever read it. Kept by the card's id, as the dossier's (_dossierOpen): the summary's
+    click alone changes it; another card is never touched; never unfolded, it is drawn folded. M4554, M4555."""
+    a, b = json.dumps(_enq("c1")), json.dumps(_enq("c2"))
+    got = json.loads(js_engine.run(_enquiry_js() + f"""
+const a = {a}, b = {b};
+const never = _enquiryNote(a);
+_enquiryFold('c1');
+const again = _enquiryNote(a), twice = _enquiryNote(a), other = _enquiryNote(b);
+_enquiryFold('c1');
+emit(JSON.stringify({{ never, again, twice, other, shut: _enquiryNote(a) }}));"""))
+    assert got["never"].startswith(_SHUT) and got["shut"].startswith(_SHUT)
+    assert got["again"].startswith(_OPEN) and got["twice"].startswith(_OPEN)       # drawn again: still open
+    assert got["other"].startswith(_SHUT)                                          # another card: untouched
+    assert '<summary style="cursor:pointer" data-on-click="enquiryFold" data-click-args="[&quot;c1&quot;]">' in got["never"]
+
+
+def test_the_enquiry_of_a_card_without_an_id_is_never_kept_open_nor_its_summary_a_fold():
+    """No id, nothing to keep it by: drawn folded, its summary without a click of its own (the <details> keeps the
+    line's click from it all the same). M4556."""
+    card = json.dumps({k: v for k, v in _enq("x").items() if k != "id"})
+    got = js_engine.run(_enquiry_js() + f"\n_enquiryFold(''); emit(_enquiryNote({card}));")
+    assert got.startswith(_SHUT) and "enquiryFold" not in got
+
+
+def test_the_fold_is_the_pages_action_kept_by_the_card_in_to_judge_and_in_its_window():
+    """The summary's click reaches the page's table of actions (glorfindel.js ACTIONS, the dispatcher takes the closest
+    data-on-click), and both places draw the enquiry with the same function by the card's id: TO JUDGE's line
+    (judge_card.js) and the window « details » (glorfindel.js) — unfolded in one, unfolded in the other. M4557."""
+    gf = (STATIC / "glorfindel.js").read_text(encoding="utf-8")
+    jc = (STATIC / "judge_card.js").read_text(encoding="utf-8")
+    assert ("  enquiryFold(id) { if (typeof id === 'string' && typeof _enquiryFold === 'function') _enquiryFold(id); },"
+            in gf)
+    assert "_enquiryNote(c)" in jc and "_enquiryNote(e)" in gf
+
+
 def test_an_enquiry_with_an_entry_that_is_no_object_is_drawn_without_it_never_a_throw():
     """DOS12: `null` (or a word) among the hypotheses or the reads — a line of the store written by hand — is not drawn;
     the rest is, and the list it is drawn in never freezes on a throw."""

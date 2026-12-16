@@ -6048,6 +6048,7 @@ const ACTIONS = {
   _glowNsgVms,
   stop() {},                                      // only keeps the click from the element around
   dossierFold(id) { if (typeof id === 'string' && typeof _dossierFold === 'function') _dossierFold(id); },   // DOS6: kept unfolded across redraws
+  enquiryFold(id) { if (typeof id === 'string' && typeof _enquiryFold === 'function') _enquiryFold(id); },   // DPL1: the enquiry too
   ackAllAndClose(ids) { doAckAll(ids); closeModal(); },
   snapshotAndClose(vm) { doSnapshot(vm); closeModal(); },
   approveRuleAndClose(pid, id) { doApproveRule(pid, id); closeModal(); },

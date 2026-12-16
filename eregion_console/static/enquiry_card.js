@@ -110,6 +110,15 @@ function _enquiryRead(x) {
   return `<span title="${_attr(x.why)}">${_attr(x.id)}: ${_attr(state)} <span style="color:var(--dim)">(${_attr(who)})</span></span>`;
 }
 
+// DPL1 (#2046): unfolded, the enquiry stays so across the page's redraws (refreshObservation every 30 s and after a
+// verdict, a hypothesis's included; the details window's every 5 s), as the dossier does (dossier_card.js,
+// _dossierOpen): by the card's id, set by its summary's click alone (enquiryFold, glorfindel.js's ACTIONS), drawn back
+// as `open` — in TO JUDGE as in the window « details », the same card's. Never unfolded, it is drawn folded.
+const _enquiryOpen = new Set();
+function _enquiryFold(id) {
+  const k = String(id);
+  if (_enquiryOpen.has(k)) _enquiryOpen.delete(k); else _enquiryOpen.add(k);
+}
 function _enquiryNote(e) {
   if (e && e.lecon) return _lessonNote(e);
   const q = _enquiryOf(e);
@@ -127,8 +136,11 @@ function _enquiryNote(e) {
   const ref = q.reference && typeof q.reference === 'object'
     ? `<div style="font-size:10px;color:var(--dim);margin-top:3px">last enquiry on this VM and rule: ${_attr(q.reference.date)} · decision ${_attr(q.reference.decision || '—')} · human verdict ${_attr(q.reference.verdict_humain || 'none')} (history, never the VM's state)</div>` : '';
   // DOS12: unfolded in a line of TO JUDGE, never the line's own click (its VM's window) — as the dossier (dossier_card.js).
-  return `<details class="esc-context" style="margin:4px 0" ${_on('click', 'stop')}>`
-    + `<summary style="cursor:pointer">🔎 enquiry ${_attr(q.fiche || 'base')} · ended ${_attr(q.fin || '?')}`
+  const id = String((e && e.id) || '');
+  const open = id && _enquiryOpen.has(id) ? ' open' : '';
+  const fold = id ? ` ${_on('click', 'enquiryFold', id)}` : '';
+  return `<details class="esc-context" style="margin:4px 0"${open} ${_on('click', 'stop')}>`
+    + `<summary style="cursor:pointer"${fold}>🔎 enquiry ${_attr(q.fiche || 'base')} · ended ${_attr(q.fin || '?')}`
     + ` · ${Number(q.tours) || 0} turn(s) · ${Number(hyps.length)} hypothesis(es)${gaps}${cited}</summary>`
     + `${hyps.map(h => _enquiryHypothesis(h, e)).join('')}`
     + `<div style="font-size:10px;margin-top:3px">reads — ${reads.map(_enquiryRead).join(' · ') || 'none'}</div>`
