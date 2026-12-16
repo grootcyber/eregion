@@ -152,12 +152,13 @@ _MOUNT = _MEASURING + r"""
   // Several satellites to a module (r1 of SKY17): three VMs, each its workspace, its NSG, its vault — the words of any
   // length (what matters is their width), the satellites placed in their order (DETECT's, PROTECT's, RECOVER's).
   // SKY20: that order, side by side as what each serves stands (vm-0, vm-1, vm-2 from the left of the top round), one
-  // that serves none at the end — the places of SKY17's crowd, each satellite at its own.
+  // that serves none at the end — the places of SKY17's crowd, each satellite at its own. SKY22: RECOVER's that serves
+  // none (rsv) where the others' lines do not go, at the start: rsv first, vault-backup-1 serving vm-2, the places kept.
   const B = (m, list) => list.map(([name, sub], i) => ({ id: 'nb-' + m + i, name, sub }));
   const crowd = () => ({ d: B('d', [['workspace-0', '12 watched · logs silent 3h'], ['workspace-1', ''], ['law', '1 watched'], ['ops', '12 watched · logs silent 3h']]),
                          p: B('p', [['nsg-prod-eu', NSG], ['nsg-backend-01', NSG]]),
                          r: B('r', [['rsv', ''], ['rsv-prod-eu', '1 restore'], ['vault-backup-1', '12 protected · 1 to restore'], ['bkp', '1 restore']]) });
-  const served = [['d3', 'p0', 'r2'], ['d3', 'p1', 'r3'], ['d0', 'p1', 'r0']].map(([d, p, r], i) => T('vm-' + i, 'nb-' + d, 'nb-' + p, 'nb-' + r));
+  const served = [['d3', 'p0', 'r3'], ['d3', 'p1', 'r1'], ['d0', 'p1', 'r2']].map(([d, p, r], i) => T('vm-' + i, 'nb-' + d, 'nb-' + p, 'nb-' + r));
   out.crowd = once(served, 'none', {}, crowd);
   // At each draw: the same sky, its NSG's line written, then cleared, then written again.
   const s = sky(vms(8), 'none');
@@ -235,7 +236,9 @@ def test_a_satellite_s_words_keep_clear_of_another_s_ring(kept):
     assert (nx, sx, nan, san) == (cx, cx, "middle", "middle")
     assert ny < sy < cy - r                                    # over its ring, its line under its name
     rx, ry, rr = crowd["ring"]["nb-r0"]
-    assert abs(rx - cx) < 60 and ry - rr < cy + r + 30        # under its ring, its line would be on rsv's ring
+    # Under its ring, its line (baseline cy + r + 30, its text below it) would be on rsv's ring — rsv serving none
+    # since SKY22, its ring the smallest: its top on that baseline.
+    assert abs(rx - cx) < 60 and ry - rr <= cy + r + 30
 
 
 def test_the_satellites_words_keep_clear_of_each_other_in_their_order(kept, drawn):
@@ -256,7 +259,7 @@ def test_the_satellites_words_keep_clear_of_each_other_in_their_order(kept, draw
 _ZOOM = r"""
 let full = true, _skyLayout = { zoom: 1.5 };
 const _skyFull = () => full;
-const modal = { style: {}, classList: { remove() {} } }, outer = { classList: { remove() {} }, dataset: { owner: 'x' } };
+const modal = { style: {}, dataset: {}, classList: { remove() {} } }, outer = { classList: { remove() {} }, dataset: { owner: 'x' } };
 const confirm = { style: { display: 'none' }, disabled: true };
 (function (document) {
   ZOOM_CLOSE
@@ -266,22 +269,74 @@ const confirm = { style: { display: 'none' }, disabled: true };
   _skyLayout = { zoom: 1.5 }; full = false; out.lists = z();
   full = true; _skyLayout = null; out.early = z();
   _skyLayout = { zoom: 1.5 }; z(); closeModal(); out.closed = [modal.style.zoom, modal.style.maxHeight];
+  out.unmarked = 'lists' in modal.dataset;
+  // SKY23: open, it follows each resize — the 34″ at ×1.5, half of it at 1, out of the full sky at 1, back at ×1.5.
+  const r = () => { _detailsRezoom(); return [modal.style.zoom, modal.style.maxHeight]; };
+  z(); _skyLayout = { zoom: 1 }; out.half = r();
+  _skyLayout = { zoom: 1.5 }; out.big = r();
+  full = false; out.narrow = r();
+  full = true; out.again = r();
+  // closed, or a window never at the lists' zoom: a resize leaves it as it is.
+  closeModal(); out.closedThen = r();
+  modal.style.zoom = '2'; out.other = r();
   emit(JSON.stringify(out));
 })({ getElementById: id => id === 'modal' ? outer : confirm, querySelector: () => modal });
 """
 
 
 def test_the_details_window_at_the_lists_zoom_its_bound_its_own():
-    got = json.loads(js_engine.run(_ZOOM.replace("ZOOM_CLOSE", js_engine.take(JS, "_detailsZoom", "closeModal"))))
+    got = json.loads(js_engine.run(_ZOOM.replace(
+        "ZOOM_CLOSE", js_engine.take(JS, "_detailsZoom", "_detailsRezoom", "closeModal"))))
     zoom, bound = got["wide"]
     assert zoom == "1.5" and bound.endswith("vh") and abs(float(bound[:-2]) * 1.5 - 92) < 1e-9   # 92vh on the screen
     assert got["fhd"] == ["", ""] and got["lists"] == ["", ""] and got["early"] == ["", ""]
-    assert got["closed"] == ["", ""]                                                          # closed: ×1 again
+    assert got["closed"] == ["", ""] and got["unmarked"] is False                             # closed: ×1, unmarked
+
+
+def test_the_details_window_open_follows_each_resize():
+    """SKY23 (Jonathan 16/12): from the 34″ to half of it and back, the details window open takes the lists' zoom
+    again — its bound with it; out of the full sky, 1. Closed, or a window never at the lists' zoom, a resize leaves it."""
+    got = json.loads(js_engine.run(_ZOOM.replace(
+        "ZOOM_CLOSE", js_engine.take(JS, "_detailsZoom", "_detailsRezoom", "closeModal"))))
+    assert got["half"] == ["", ""]                                                            # half the 34″: 1
+    zoom, bound = got["big"]
+    assert zoom == "1.5" and abs(float(bound[:-2]) * 1.5 - 92) < 1e-9                         # back on it: ×1.5
+    assert got["narrow"] == ["", ""] and got["again"][0] == "1.5"
+    assert got["closedThen"] == ["", ""] and got["other"] == ["2", ""]
+
+
+_RESIZE = r"""
+let full = false, rezoomed = 0, placed = 0, frame = null;
+const order = [];
+const _skyFull = () => full, _skyLists = () => { order.push('lists'); }, _skyPlaceAll = () => { placed++; order.push('place'); };
+const _detailsRezoom = () => { rezoomed++; order.push('details'); };
+const cancelAnimationFrame = () => {}, requestAnimationFrame = f => { frame = f; return 1; };
+const handlers = {};
+(function (window) {
+  RESIZE
+  handlers.resize(); frame(); const narrow = [rezoomed, placed];
+  full = true; handlers.resize(); frame();
+  emit(JSON.stringify({ narrow, full: [rezoomed, placed], order }));
+})({ addEventListener: (type, f) => { handlers[type] = f; } });
+"""
+
+
+def test_a_resize_takes_the_details_window_again_out_of_the_full_sky_too():
+    """The resize handler itself: out of the full sky, the lists are not placed again, the details window is. In the
+    full sky, the lists first: `_detailsZoom` reads `_skyLayout.zoom`, which `_skyLists` alone computes again — the
+    details window after them, or one snap to half the 34″ would leave it at ×1.5 (relecture 5.5, SKY23)."""
+    start = JS.index("let _skyResizeRaf = 0;")
+    handler = JS[start:JS.index("\n});\n", start) + 5]
+    got = json.loads(js_engine.run(_RESIZE.replace("RESIZE", handler)))
+    assert got["narrow"] == [1, 0] and got["full"] == [2, 1]
+    assert got["order"] == ["details", "lists", "place", "details"]                          # the lists, then details
 
 
 def test_only_the_details_window_the_bubble_at_one():
     calls = [m.start() for m in re.finditer(r"_detailsZoom\(", JS)]
-    assert len(calls) == 2                                   # its definition, one call
+    assert len(calls) == 3                                   # its definition, its opening, a resize (SKY23)
+    rezoom = JS[JS.index("function _detailsRezoom("):].split("\n}\n", 1)[0]
+    assert "_detailsZoom(m)" in rezoom and "m.dataset.lists" in rezoom
     body = JS[JS.index("function showEscModal("):].split("\n}\n", 1)[0]
     assert "_detailsZoom(document.querySelector('.modal'));" in body
     bubble = JS[JS.index("function _skyPlaceBubble("):].split("\n}\n", 1)[0]

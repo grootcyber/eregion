@@ -135,7 +135,7 @@ class Tail:
     def read(self) -> tuple[list[str], bool]:
         """(the new complete lines, whether the file is there)."""
         try:
-            st = os.stat(self.path)
+            st = os.lstat(self.path)        # SEC-M: the entry itself — a link never followed
         except FileNotFoundError:
             self._ino, self._offset = None, 0
             return [], False
@@ -145,8 +145,9 @@ class Tail:
             self._ino, self._offset = st.st_ino, 0
         if st.st_size == self._offset:
             return [], True
-        try:
-            with open(self.path, "rb") as fh:
+        try:        # SEC-M: a regular file only, never through a link nor waiting on a pipe (channel_reader)
+            from eregion_core.channel_reader import open_regular
+            with os.fdopen(open_regular(self.path), "rb") as fh:
                 fh.seek(self._offset)
                 chunk = fh.read(READ_MAX)
         except OSError:

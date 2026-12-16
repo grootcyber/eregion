@@ -953,6 +953,7 @@ function closeModal() {
   document.getElementById('modal').classList.remove('open');
   document.querySelector('.modal').classList.remove('wide');
   Object.assign(document.querySelector('.modal').style, { zoom: '', maxHeight: '' });   // SKY17: the details' zoom
+  delete document.querySelector('.modal').dataset.lists;                                 // SKY23: no longer followed
   document.getElementById('modal-confirm').style.display = '';  // restore (block-scope modal hides it)
   document.getElementById('modal-confirm').disabled = false;    // the restore's, while it reads
   document.getElementById('modal').dataset.owner = '';           // the restore's window token
@@ -1808,10 +1809,10 @@ _skyListen(document);
 // SKY6: a window resized, the lists placed again; the phone's width crossed, the infra drawn again — the column's
 // nodes back in it for a phone, in the sky for a desktop.
 let _skyResizeRaf = 0;
+// SKY23: the details window open, its zoom taken again after the lists' — out of the full sky too (1 there).
 window.addEventListener('resize', () => {
-  if (!_skyFull()) return;
   cancelAnimationFrame(_skyResizeRaf);
-  _skyResizeRaf = requestAnimationFrame(() => { _skyLists(); _skyPlaceAll(); });
+  _skyResizeRaf = requestAnimationFrame(() => { if (_skyFull()) { _skyLists(); _skyPlaceAll(); } _detailsRezoom(); });
 });
 if (window.matchMedia) {
   const mq = window.matchMedia('(max-width: 759px)'), again = () => renderInfra();
@@ -2465,16 +2466,22 @@ function _watchNameList(cards) {
   return [...new Set(names)].map(n => { const k = names.filter(x => x === n).length; return k > 1 ? `${n} ×${k}` : n; });
 }
 function _watchNames(cards) { return _watchNameList(cards).join(' · '); }
+// SEC-M (V-18): the cards' store refused by its reader (a pipe, a link, past its ceiling) — said on the node, never
+// read as « no card ».
+function _storeRefused() {
+  const why = String(_state?.escalations_unreadable || '');
+  return why ? `<div class="node-watch" id="cards-unreadable" title="The cards' store, refused by its reader"><span>⚠ <b>cards unreadable</b> · ${_attr(why)}</span></div>` : '';
+}
 function _watchBand() {
-  const cards = _watchCards();
-  if (!cards.length) return '';
+  const cards = _watchCards(), refused = _storeRefused();
+  if (!cards.length) return refused;
   const breakers = cards.filter(e => e.escalation_type === 'model_budget_tripped').length;
   const others = cards.filter(e => e.escalation_type !== 'model_budget_tripped');
   const last = cards.map(e => e.last_seen || e.first_seen || '').sort().pop();
   const what = [breakers ? `MODEL BREAKER ×${Number(breakers)}` : '',
                 others.length ? `the watch: ${_watchNames(others)}` : ''].filter(Boolean).join(' · ');
   // A button: a key opens it too (the page's dispatch reads no key).
-  return `<button type="button" class="node-watch" ${_on('click', 'openWatchCards')} title="Cards about the watch itself: open them">
+  return refused + `<button type="button" class="node-watch" ${_on('click', 'openWatchCards')} title="Cards about the watch itself: open them">
       <span>${breakers ? '⚡' : '⚠'} <b>${_attr(what)}</b>${last ? ` · last ${_attr(Console.hms(last))} UTC` : ''}</span>
       <span class="node-watch-lnk">details ▸</span></button>`;
 }
@@ -5590,6 +5597,16 @@ function _detailsZoom(m) {
   const z = _skyFull() && _skyLayout ? _skyLayout.zoom || 1 : 1;
   m.style.zoom = z === 1 ? '' : String(z);
   m.style.maxHeight = z === 1 ? '' : 92 / z + 'vh';
+  m.dataset.lists = '1';
+}
+// SKY23 (Jonathan 16/12, from the 34″ to half of it and back, the details window open: « pas de rescaling des
+// modales ? »): at each resize, the details window open — or a window opened from it, which keeps its zoom — takes the
+// lists' zoom again, its bound with it; out of the full sky, 1. Before, its zoom was read at its opening only: opened
+// at ×1.5, it covered the half screen; opened there at 1, it stayed small on the 34″. Its mark (`data-lists`) set at
+// its zoom, taken off by closeModal, the one way a window closes.
+function _detailsRezoom() {
+  const m = document.querySelector('.modal');
+  if (m && m.dataset.lists) _detailsZoom(m);
 }
 // `focusId`: the card it opens on — unfolded, unless the operator folded it (JUG10), and scrolled to.
 function showEscModal(key, focusId) {

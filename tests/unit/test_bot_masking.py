@@ -268,7 +268,7 @@ def test_a_card_filed_on_a_subscription_names_no_id(monkeypatch):
 
     interaction = SimpleNamespace(user=SimpleNamespace(id=1, roles=()), response=_Response(),
                                   client=SimpleNamespace(button_policy=bot.ButtonPolicy(frozenset({1}))))
-    monkeypatch.setattr(bot.esc_module, "pending", lambda: [_card(resource_id=rid), _card()])
+    monkeypatch.setattr(bot.esc_module, "pending", lambda strict=False: [_card(resource_id=rid), _card()])
     asyncio.run(bot._pending_reply(interaction))
     _clean(sent[0])
     assert "vm-example-01" in sent[0]
@@ -286,7 +286,7 @@ class _Channel:
 
 def _settled(monkeypatch):
     monkeypatch.setattr(bot.esc_module, "resolve", lambda esc_id: None)
-    monkeypatch.setattr(bot.esc_module, "pending", lambda: [])
+    monkeypatch.setattr(bot.esc_module, "pending", lambda strict=False: [])   # SEC-M r2: the door reads strictly
 
 
 @pytest.mark.parametrize("ran", ["output", "error"])

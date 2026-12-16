@@ -67,8 +67,8 @@ MUTANTS = [
      '    view["said"] = str(forged.get("text") or said)\n'),
     ("M4907", "bytes that are not UTF-8 in the notices' store stop the follow of every cut (DRN2 review)",
      NOTICES,
-     '    for line in _STORE.read_bytes().decode("utf-8", errors="replace").splitlines():\n',
-     '    for line in _STORE.read_bytes().decode("utf-8").splitlines():\n'),
+     '    for line in data.decode("utf-8", errors="replace").splitlines():\n',
+     '    for line in data.decode("utf-8").splitlines():\n'),
     ("M4908", "a notices' store that cannot be read stops the bot's turn: its cards, its week, its sync "
      "frozen (DRN2 review)", BOT,
      "        try:\n            notices = vm_notices.for_bot()\n"

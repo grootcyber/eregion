@@ -5950,6 +5950,15 @@ critique, les ordinaires de toutes les VM s'arrêtent à 4 $. Le planificateur d
 son appel, mais le compte dans l'enveloppe des exercices quand il tourne sur le même hôte (PRT3b,
 ci-dessous, « Le compte partagé »).
 
+**Le rapport d'une campagne tirée du canal d'exercice (SEC-L, #1985).** Imladris l'écrit sur un fil de la
+watch, hors de toute décision : son appel au modèle d'analyse compte dans l'enveloppe des exercices
+(`exercise` et `exercise/run/<campagne>`), jamais dans celle du réel (`llm_call.exercise_charge`,
+`glorfindel/model_budget.py`). Refusé par le disjoncteur, il n'est pas fait : le rapport attend la passe
+suivante, sans compter de tentative, et le fil le dit une fois. Au plus 20 rapports tentés par jour UTC
+(`MAX_REPORTS_PER_DAY`, `analysis/hosted_report.py`), le compte gardé à côté des campagnes
+(`runs/glorfindel/campaigns/.reports-today.json`) : un redémarrage ne le remet pas à zéro ; au-delà, les
+rapports attendent le lendemain, dit une fois. Avant, cet appel comptait au réel.
+
 **Le prix lu, et le modèle local (MBC3, #1863).** Le disjoncteur compte chaque appel au prix que LiteLLM lui donne
 (`litellm.completion_cost`). Trois cas, mesurés le 07/12 avec LiteLLM 1.100.4 :
 - **un prix au-dessus de 0** : compté à ce prix, que le modèle soit local ou non ;
