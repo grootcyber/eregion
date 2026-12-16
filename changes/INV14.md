@@ -8,7 +8,9 @@
   staying isolated — by its hash on every NSG of the subscription, as a bare NIC's (`_away_split`, `originals`): taken
   off, as the unblock does since INV12 (the quarantine still cuts the NIC; a pair only named would stay unfound at the
   next reset); a turned rule another VM needs kept and said; a homonym's pair untouched; an unreadable listing said;
-  the preview says it and writes nothing. The verdict stays `swept_partial` while the original is unreadable. The
-  defect dates from D80 (31/10, v0.4.10); the frozen sequence is red on v0.7.0, v0.8.0 and v0.8.5.
+  the preview says it and writes nothing; a pair under an older name (SEC-H) is left and said, with the command to
+  take it off by hand. The verdict stays `swept_partial` while the original is unreadable. The defect is older than
+  D80 (31/10, v0.4.10), which searched bare NICs only; the frozen sequence is red on v0.7.0, v0.8.0 and v0.8.5.
+  Still open: that search away from the NICs does not read the grouped pairs (BLK2b) out of the views.
   - Tests: `tests/unit/test_invariant_regressions.py` (the sequence frozen), `tests/unit/test_reset_left_quarantine.py`
-    (removal, kept and said, homonym, unreadable listing); mutants M5981–M5984 (`scripts/mutants/INV14.py`).
+    (removal, kept and said, homonym, older name, unreadable listing); mutants M5981–M5984 (`scripts/mutants/INV14.py`).

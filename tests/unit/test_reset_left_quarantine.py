@@ -384,6 +384,27 @@ def test_a_homonyms_block_stays_beside_the_nic_whose_original_is_unknown(monkeyp
     assert _blocks(f, a) == sorted([twin, f"{twin}-out"])
 
 
+def test_a_block_under_an_older_name_of_a_nic_whose_original_is_unknown_is_left_and_said(monkeypatch):
+    """Its pair written by an earlier version, under its name before SEC-H (6 or 8 hex: shared by NICs whose hash
+    met), its entry lost: nothing proves it is web's (older_taken), so it is never taken off on its name alone — left
+    on A and said, the command to take it off by hand with it. Without the search by older names for such a NIC,
+    it stayed unsaid (I3 said)."""
+    f, c, a, q = _blocked_then_unknown(monkeypatch)
+    older = c._older_rule_bases(c._block_rule_prefix(ATTACKER), "web", "web-nic", NIC)[0]
+    rules = f.nsgs[key(a)]["rules"]
+    for new, old in ((_block(), older), (f"{_block()}-out", f"{older}-out")):
+        f._put_rule(f.nsgs[key(a)], {**rules.pop(new), "name": old})
+    assert _blocks(f, a) == sorted([older, f"{older}-out"])
+    out = c.sweep_vm_rules(WEB)
+    assert out["status"] == "swept_partial", out
+    assert _blocks(f, a) == sorted([older, f"{older}-out"]), "an older name is never taken off on its name alone"
+    for name in (older, f"{older}-out"):
+        said = [s for s in out["failed"] if f"rg-app1/nsg-web/{name} laissée" in s]
+        assert len(said) == 1, out
+        assert f"az network nsg rule delete -g rg-app1 --nsg-name nsg-web -n {name}" in said[0], said
+    assert key(f.nics[key(NIC)]["nsg"]) == key(q)
+
+
 def test_an_unreadable_listing_says_the_block_unlooked_for(monkeypatch):
     """The subscription's NSGs can't be listed: the block of the NIC whose original is unknown is looked for
     nowhere — said, the NIC named, never swept; the pair untouched (A0)."""

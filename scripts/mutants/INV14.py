@@ -4,9 +4,10 @@ INV12's review (Opus 5.5) saw it out of its range: the unblock looks for such a 
 isolation's pairs alone. INV12's sequence ended by a reset instead of the unblock: the turned rule left unnamed (I3
 said, red on v0.7.0, v0.8.0, v0.8.5). Its blocks are looked for by their hash now (`_away_split`, `originals`).
 Taken away from the reset (M5981), the name search for those NICs (M5982), their listing failure unsaid (M5983), or
-their isolation's rules searched too, the NIC still in our quarantine (M5984): a test goes red.
+their isolation's rules searched too, the NIC still in our quarantine (M5984), or the search by their older names
+(SEC-H) skipping them, a pair under such a name left unsaid (M5985): a test goes red.
 
-M5981–M5984 of the lot's range M5981–M5990."""
+M5981–M5985 of the lot's range M5981–M5990."""
 AWAY = "glorfindel/providers/azure/away.py"
 SWEEP = "glorfindel/providers/azure/sweep.py"
 _R = "tests/unit/test_invariant_regressions.py"
@@ -32,6 +33,12 @@ MUTANTS = [
      "            for b in self._placement_rule_bases(\"glorfindel-iso\", vm_name, t0[\"nic_short\"], t0[\"nic_id\"]):\n",
      "        for t0 in bare + unplaced:\n"
      "            for b in self._placement_rule_bases(\"glorfindel-iso\", vm_name, t0[\"nic_short\"], t0[\"nic_id\"]):\n"),
+    ("M5985", "the reset's search of a block by its older names (SEC-H) skips the NICs whose original is unreadable: "
+     "a pair under such a name, never taken off on its name alone, left unsaid (I3 said, INV14)", AWAY,
+     "                        t0 = next((t for t in bare + unplaced if name.lower() in {\n"
+     "                            n for b in self._older_rule_bases(prefix, vm_name, t[\"nic_short\"],\n",
+     "                        t0 = next((t for t in bare if name.lower() in {\n"
+     "                            n for b in self._older_rule_bases(prefix, vm_name, t[\"nic_short\"],\n"),
 ]
 
 TESTS = {
@@ -39,4 +46,5 @@ TESTS = {
     "M5982": f"{_R}::test_inv14_the_reset_looks_for_the_block_of_a_card_whose_original_is_unknown",
     "M5983": f"{_Q}::test_an_unreadable_listing_says_the_block_unlooked_for",
     "M5984": f"{_Q}::test_an_unreadable_original_keeps_the_nic_in_quarantine",
+    "M5985": f"{_Q}::test_a_block_under_an_older_name_of_a_nic_whose_original_is_unknown_is_left_and_said",
 }

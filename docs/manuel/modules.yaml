@@ -6746,7 +6746,7 @@ briques:
   - id: g-reset-original-inconnu-empreinte
     composant: glorfindel
     poste: g-verifier
-    nom: "The reset of a VM whose NIC it leaves in quarantine, its original NSG unreadable and its block placed by no entry, looks for that NIC's blocks by its hash on every NSG of the subscription, as a bare NIC's, never its isolation rules: its pair left on the VM's other NIC's NSG is taken off, or kept and said, never kept unsaid; an unreadable listing said; the sequence frozen, red on v0.7.0, v0.8.0 and v0.8.5 (the gap dates from D80, v0.4.10); mutants M5981-M5984 caught"
+    nom: "The reset of a VM whose NIC it leaves in quarantine, its original NSG unreadable and its block placed by no entry, looks for that NIC's blocks by its hash on every NSG of the subscription, as a bare NIC's, never its isolation rules: its pair left on the VM's other NIC's NSG is taken off, or kept and said, never kept unsaid; a pair under an older name left and said; an unreadable listing said; the sequence frozen, red on v0.7.0, v0.8.0 and v0.8.5 (the gap is older than D80, v0.4.10, which searched bare NICs only); mutants M5981-M5985 caught"
     etat: main
     release: "0.7"
     lots: [INV14]
