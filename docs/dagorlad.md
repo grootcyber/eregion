@@ -47,8 +47,11 @@ Glorfindel voit », plus bas).
     time counted », `docs/analysis.md`, « D'où vient chaque entrée »). Une médiane n'est dite que
     si elle existe : tous les T0 refusés, la tuile dit « no time counted », jamais « detect 0s ». Un
     run contenu seul sans temps est compté (« 1 contained alone without a time ») ; « nothing
-    contained alone » ne se lit que si aucun ne l'a été, et « T0 not believed » n'en est la raison
-    que si tous les T0 sont refusés (DAG1). L'accueil, lui, compte le trafic réel (OV1) ;
+    contained alone » ne se lit que si aucun ne l'a été. Sur cette tuile, « T0 not believed » n'en est
+    la raison que si les T0 de tous les runs détectés sont refusés. La ligne RESPONSE d'une campagne,
+    qui lit ses incidents, le dit quand tous ceux contenus seuls sans temps ont un T0 refusé, et
+    sinon « each incident says why » ; la tuile REAL de l'accueil ne le dit jamais, son T0 étant
+    l'heure de la détection (DAG1). L'accueil, lui, compte le trafic réel (OV1) ;
   - les fenêtres d'exercice, et pour chacune ce que Glorfindel a fait pendant. « read the return
     channel » montre les détections que la watch a déposées pour ce run. Chacune est marquée `SIGNED`
     par la clé épinglée sur la console (`EREGION_WATCH_KEY`), ou `REFUSED` avec la raison, comme le
