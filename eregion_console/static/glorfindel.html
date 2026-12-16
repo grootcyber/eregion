@@ -296,6 +296,13 @@
   .jw-new { color: var(--yellow); border: 1px solid var(--yellow); border-radius: 4px; padding: 0 4px; }
   .jw-crit { color: var(--red); }
   .jw-text { font-family: var(--font); color: var(--dim); overflow-wrap: anywhere; }
+  /* UND2: a duplicate judged alone (judge_undecided.js) — its source and the decision of before under its head, the
+     JUG8 lines' look; unfolded, each address on its line in Happened, the graver first. */
+  .und-line .jc-more { font-size: inherit; padding: 0; }
+  .und-rows { margin: 2px 0 6px; }
+  .und-row { overflow-wrap: anywhere; padding-left: 10px; text-indent: -10px; }
+  .und-row * { text-indent: 0; }
+  .und-row .jw-name { max-width: min(28ch, 60%); }
 
   /* ── Incidents column (RIGHT, flex:1) ── */
   #incidents-col {
@@ -1163,6 +1170,7 @@
 <script src="/static/dossier_card.js"></script>
 <script src="/static/vm_card.js"></script>
 <script src="/static/judge_who.js"></script>
+<script src="/static/judge_undecided.js"></script>
 <script src="/static/judge_card.js"></script>
 <script src="/static/judge_group.js"></script>
 <script src="/static/guardrails.js"></script>

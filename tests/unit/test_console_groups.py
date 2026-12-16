@@ -189,6 +189,7 @@ def test_the_page_loads_the_logic_before_it_and_the_selector_acts():
             '<script src="/static/dossier_card.js"></script>\n'      # DOS6: the dossier of an isolation, before it
             '<script src="/static/vm_card.js"></script>\n'           # SKY10: a VM's tile unfolded, before the page
             '<script src="/static/judge_who.js"></script>\n'         # JUG8: a card's source, before the card
+            '<script src="/static/judge_undecided.js"></script>\n'   # UND2: a duplicate's source, before the card
             '<script src="/static/judge_card.js"></script>\n'        # JUG6: a card to judge, drawn one way
             '<script src="/static/judge_group.js"></script>\n'       # JUG7: its repeated cards on one line
             '<script src="/static/guardrails.js"></script>\n'        # GRD1: the section Guardrails

@@ -14,15 +14,15 @@ _D = "tests/unit/test_dossier_console.py::"
 MUTANTS = [
     ("M2252", "HAPPENED above Glorfindel again (JUG10)", JC_JS,
      "    : `<dt>Glorfindel</dt><dd>${_jcGlorfindel(c, oor)}</dd>`\n"
-     "      + `<dt>Happened</dt><dd>${_targetNote(c, vmName)}${_jcHappened(c)}${since}${enquiry}</dd>`;\n",
-     "    : `<dt>Happened</dt><dd>${_targetNote(c, vmName)}${_jcHappened(c)}${since}${enquiry}</dd>`\n"
+     "      + `<dt>Happened</dt><dd>${_targetNote(c, vmName)}${addrs}${_jcHappened(c)}${since}${enquiry}</dd>`;\n",
+     "    : `<dt>Happened</dt><dd>${_targetNote(c, vmName)}${addrs}${_jcHappened(c)}${since}${enquiry}</dd>`\n"
      "      + `<dt>Glorfindel</dt><dd>${_jcGlorfindel(c, oor)}</dd>`;\n"),
     ("M2253", "the dossier unfolded in the card, three screens (JUG10)", JC_JS,
      "  const dossier = typeof _dossierNote === 'function' ? _dossierNote(c, true) : '';\n",
      "  const dossier = typeof _dossierNote === 'function' ? _dossierNote(c) : '';\n"),
     ("M2254", "« ▾ less » at the bottom only (JUG10)", JC_JS,
-     "${who ? _whoLine(c) : (o.line ? _jcTarget(c) : '')}${open ? more : ''}${untimed}",
-     "${who ? _whoLine(c) : (o.line ? _jcTarget(c) : '')}${untimed}"),
+     "${who ? _whoLine(c) : (o.line ? _jcTarget(c) : '')}${und}${open ? more : ''}${untimed}",
+     "${who ? _whoLine(c) : (o.line ? _jcTarget(c) : '')}${und}${untimed}"),
     ("M2255", "a line of To judge unfolds a card the operator folded (JUG10)", JC_JS,
      "  if (!_jcFolded.has(`w|${id}`)) _jcOpen.add(`w|${id}`);\n",
      "  _jcOpen.add(`w|${id}`);\n"),

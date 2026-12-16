@@ -95,6 +95,8 @@ tourne.
 | « C'est toi » sur une carte (JUG8 et WHO1, #1977, 11/12, sur maquette) | **par l'object id** : la watch compare l'oid de la ligne d'Azure à celui de l'opérateur (WHO1, `known`), jamais le nom ; la carte dit « operator account » en bleu, jamais en vert : un fait, pas un verdict | le nom seul, sans comparaison |
 | Une adresse nouvelle (JUG8, #1977, 11/12, sur maquette) | **dans JUG8** : « new address » en ambre quand l'adresse ne paraît sur aucune carte de cet appelant des 30 jours d'avant ; le contrepoids du badge (un jeton volé ressemble à son propriétaire) | dans un lot suivant (le badge seul en attendant) |
 | La ligne d'un groupe de To judge (JUG8, #1977, 11/12, sur maquette) | **elle dit l'auteur** : les auteurs et leur nombre, les adresses, « ⚠ N new address » en ambre, DETECT ONLY et la plage d'heures de ses cartes ; affichage seul, le groupe reste par règle, chaque carte garde son verdict | inchangée (déplier le groupe pour voir l'auteur) |
+| Un doublon jugé seul (UND2, #2044, 16/12, sur maquette) | **deux lignes sous la tête**, carte repliée ou dépliée : source (l'adresse, ses échecs, la connexion que la corrélation a vue) et decided (quand, pour quelle adresse, son action, faite ou non, « ▸ its card », son verdict) ; « another address » en ambre quand la décision portait sur une autre | carte dépliée seulement (la source en tête de Happened, la décision dans la ligne Glorfindel : ouvrir chaque carte pour juger) |
+| Plusieurs adresses sur un doublon (UND2, #2044, 16/12, sur maquette) | **une ligne qui résume** : combien, leurs échecs, les connexions vues (en rouge, nommées), pas vérifiées (en ambre, nommées), aucune (en gris, comptées) ; le détail, une adresse par ligne, la plus grave d'abord, dans Happened, carte dépliée | une ligne par adresse (au plus 3), la plus grave d'abord |
 | Les cartes répétées de To judge (JUG7, #1817, 07/12, sur maquette) | **par règle** : les cartes d'une même action, d'un même type d'escalade et d'une même règle tiennent sur une ligne, le réel et les exercices à part | par règle et par adresse (deux fois plus de lignes, des groupes de deux) ; rien (avant : huit blocages d'un même brute force, huit lignes) |
 | Le seuil d'un groupe (JUG7, 07/12, sur maquette) | **dès 2 cartes** ; une carte seule ne change pas | dès 3 cartes |
 | Un groupe à l'ouverture (JUG7, 07/12, sur maquette) | **replié, le dépli gardé** aux rafraîchissements, en mémoire de la page | déplié ; replié à chaque rafraîchissement |
@@ -2411,6 +2413,33 @@ décisions) :
   sans `who` (une carte d'avant WHO1, une autre famille) est dessinée comme avant, à l'octet ; tout ce qui vient
   d'Azure passe par `_attr`. Tests `tests/unit/test_who_view.py`, `tests/unit/test_console_judge_who.py` ; mutants
   M6202–M6207 et M7957, `scripts/mutants/JUG8.py`.
+- **Un doublon jugé seul** (UND2, #2044 ; Jonathan, le 16/12, sur la maquette « Un doublon jugé seul », deux
+  questions). Une carte « Detection not decided by the model » ne disait ni l'adresse, ni si elle s'était connectée,
+  ni ce qui avait été décidé avant. La watch écrit désormais ces faits sur la carte (UND1, `glorfindel/card_rows.py`) :
+  `rows`, une entrée par adresse, la plus récente en tête, dix au plus, chacune avec ses échecs, sa VM et la connexion
+  que la corrélation a vue ; `rows_omitted`, ce que la borne a laissé de côté (peut surcompter, jamais sous-compter) ;
+  `rows_since`, l'heure où la watch a commencé à les tenir ; `dedup_of`, la décision dont la fenêtre de dédoublonnage a
+  tenu le dernier doublon. La console les dit en **deux lignes sous la tête**, carte repliée ou dépliée : **source** —
+  l'adresse, « N failed attempts », la connexion (« logged in: compte, méthode, heure » en rouge avec le badge
+  « account maybe compromised », « login not checked » en ambre quand la watch n'a pas pu ou pas lu, « no login from it
+  seen (checked) » en gris) ; plusieurs adresses, **une ligne qui résume** (Q2 : B) : leur nombre, leurs échecs, les
+  connexions vues et pas vérifiées avec leurs adresses (deux nommées, toutes dans le title), celles sans connexion
+  comptées ; carte dépliée, une adresse par ligne en tête de Happened, la plus grave d'abord. **decided** — quand
+  (« 93 s before » la dernière détection quand c'était un doublon, sinon l'heure), pour quelle adresse (« for this
+  address » quand c'est la seule), son action et si elle a été faite, « ▸ its card » (la fenêtre de sa VM, sur elle)
+  et son verdict ; « another address » en ambre quand la décision portait sur une autre adresse, « N other
+  addresses » quand elle n'en couvrait qu'une. La carte décidée se trouve par son id ou son signal parmi celles de la
+  page, sinon par le serveur dans le magasin (`eregion_console/undecided_view.py`, le champ `dedup_card` de
+  `/api/to-judge` et de `/api/state`, le magasin lu seulement quand une carte porte `dedup_of`) ; nulle part — une
+  décision sans action n'en écrit pas, une carte repliée sur une plus ancienne garde son signal, un magasin purgé —
+  « its card: not found », en gris, jamais un lien. **Ce qui n'est jamais un nombre faux** : une heure de décision qui
+  ne tombe pas dans la journée qui précède la dernière détection (une autre horloge, un champ forgé) dit « at a time
+  not placed » ; une watch qui a redémarré pendant la vie de la carte (`rows_since` après `first_seen`) dit « since
+  HH:MM:SS UTC », jamais un total. Des faits, jamais un verdict : ni « noise » ni « threat ». Une carte d'avant UND1
+  (sans `rows`) est dessinée comme avant, à l'octet ; tout ce qui vient du magasin passe par `_attr`
+  (`eregion_console/static/judge_undecided.js`). Dans la liste étroite du ciel, la ligne source reste, comme la cible.
+  Tests `tests/unit/test_console_judge_undecided.py`, `tests/unit/test_undecided_view.py` ; mutants M2378–M2381 et
+  M2395, `scripts/mutants/UND2.py`.
 - **Le Skip** : vue, jamais jugée — acquittée, hors de To judge, jamais un verdict (`escalations.skip`, la route
   `POST /api/escalations/{id}/skip` dans `eregion_console/judging.py`, hors d'`api.py`, qui en descend de 29 lignes). Le
   rapport la compte non jugée et dit combien (`skipped`) ; la mémoire n'en lit rien. Dans Discord, **↷ Skip**

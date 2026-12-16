@@ -5541,6 +5541,16 @@ briques:
     issue: 1977
     doc: docs/design/console.md
 
+  - id: k-judge-duplicate
+    composant: console
+    poste: k-juger
+    nom: "A duplicate judged without opening it: under the head of a card not decided by the model, source (its address, its failed attempts, the login the correlation saw: red when seen, amber when not checked, grey when none) and decided (when, for which address, its action, done or not, its card and its verdict, another address in amber); several addresses summed up in one line, each on its line unfolded, the graver first; its card found on the page or in the store, else not found, never a link; a time outside the day before the latest detection not placed, a watch restarted since, never a total; a card from before UND1 unchanged; mutants M2378-M2381 and M2395 caught"
+    etat: main
+    release: "0.7"
+    lots: [UND2]
+    issue: 2044
+    doc: docs/design/console.md
+
   - id: k-dossier-card
     composant: console
     poste: k-juger
