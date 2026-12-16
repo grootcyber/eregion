@@ -259,6 +259,48 @@ def test_stop_all_gives_the_kill_what_it_stops_and_what_stays_in_flight(client):
     assert len(s["in_flight"]) == 3 and "revokes nothing" in s["never"]
 
 
+
+_SUB = "/subscriptions/00000000-0000-0000-0000-00000000abcd"
+
+
+def test_stop_all_names_a_run_confined_to_its_dedicated_subscription_never_its_id(client):
+    """STP1 (#2053): a run confined to its dedicated subscription (STS1) said by its id — a GUID — in the
+    list of what the kill stops, open or in its grace. Named « dedicated subscription » by the window's
+    confinement; a run without one keeps its VM's name, to the byte. M3124."""
+    from datetime import datetime, timedelta, timezone
+    now = datetime.now(timezone.utc)
+    iso = lambda d: (now + d).isoformat()  # noqa: E731
+    _window("sub-1", start=iso(timedelta(minutes=-5)), expires=iso(timedelta(hours=1)), targets=(_SUB,),
+            confinement="stratus-subscription")
+    _window("vm-1", start=iso(timedelta(minutes=-4)), expires=iso(timedelta(hours=1)))
+    _window("sub-2", start=iso(timedelta(minutes=-30)), end=iso(timedelta(minutes=-5)),
+            expires=iso(timedelta(hours=1)), targets=(_SUB + "/",), confinement="stratus-subscription")
+    s = client.get("/api/dagorlad/stop").json()
+    assert sorted((w["run_id"], w["targets"]) for w in s["stops"]) == [
+        ("sub-1", ["dedicated subscription"]), ("vm-1", ["vm-celebrimbor-gondolin"])]
+    assert [(w["run_id"], w["targets"]) for w in s["grace"]] == [("sub-2", ["dedicated subscription"])]
+    assert "abcd" not in json.dumps(s)
+
+
+@pytest.mark.parametrize("window, target, said", [
+    # the confinement decides, never the target's shape alone: no confinement, the id as before (M6254)
+    ({}, _SUB, "00000000-0000-0000-0000-00000000abcd"),
+    # a confinement that is not one of exercise.CONFINEMENTS, or not a string: none (M3125)
+    ({"confinement": "another-frame"}, _SUB, "00000000-0000-0000-0000-00000000abcd"),
+    ({"confinement": ["stratus-subscription"]}, _SUB, "00000000-0000-0000-0000-00000000abcd"),
+    # confined, a target that is not the subscription's scope keeps its name: a VM never said a subscription (M6255)
+    ({"confinement": "stratus-subscription"}, GONDOLIN, "vm-celebrimbor-gondolin"),
+    ({"confinement": "stratus-subscription"}, _SUB + "/resourcegroups/rg-x", "rg-x"),
+    # confined and the scope, its case aside (M3124)
+    ({"confinement": "stratus-subscription"}, _SUB.upper().replace("/SUBSCRIPTIONS/", "/Subscriptions/"),
+     "dedicated subscription"),
+])
+def test_stop_all_names_the_subscription_by_the_confinement_and_the_scope_together(window, target, said):
+    """STP1: both, never one of them — the window's confinement read by ``confinement_of`` and the
+    target exactly ``/subscriptions/<id>``. M6254, M6255, M3124, M3125."""
+    from eregion_console import board
+    assert board.stop_target(window, target) == said
+
 def test_stop_all_is_a_read_the_console_revokes_nothing():
     [route] = [r for r in api.app.routes if getattr(r, "path", "") == "/api/dagorlad/stop"]
     assert route.methods == {"GET"}

@@ -3642,7 +3642,14 @@ Dagorlad » ; le pas à pas, dans [`docs/operations.md`](../operations.md).
   demande, sous `orodruin/` dans le canal des fenêtres. La watch d'Imladris les tire dans `runs/orodruin/`,
   chaque blob relu contre sa forme. La console les montre ; sans eux, « Orodruin: unknown here ».
 - **« Stop all »** donne `make orodruin-kill`, les fenêtres ouvertes qu'il fermera et leurs cibles,
-  ce qui marque encore (la grâce) et ce qui reste en vol (M-1). La console ne révoque rien.
+  ce qui marque encore (la grâce) et ce qui reste en vol (M-1). La console ne révoque rien. **Depuis STP1**
+  (#2053) : un run confiné à son abonnement dédié (STS1, `confinement` = `stratus-subscription`, sa cible
+  `/subscriptions/<id>`) dit « dedicated subscription », jamais l'identifiant (`board.stop_target`). Les deux
+  ensemble décident : le confinement de la fenêtre, lu par `confinement_of` (inconnu ou pas une chaîne : aucun),
+  et la cible exactement la portée d'un abonnement, la casse à part. La forme seule ne suffit jamais ; dans une
+  telle fenêtre, une cible qui n'est pas cette portée garde son nom : une VM n'est jamais dite abonnement. Un
+  run sans confinement garde son nom de VM, à l'octet ; la ligne de grâce suit la même règle. Tests
+  `tests/unit/test_console_dagorlad_request.py` ; mutants M6254, M6255, M3124, M3125, `scripts/mutants/STP1.py`.
 - **Le modèle de menace** : la frontière de la console et celle d'Orodruin
   ([`modele-de-menace.md`](modele-de-menace.md), pages 1 et 5).
 - **Mutants M2010–M2039**, tous attrapés. Tests :

@@ -364,7 +364,8 @@ Le bouton **« Stop all »** ne coupe rien lui-même : la console ne peut pas r�
 ne doit pas le pouvoir. Il donne :
 - la commande, `make orodruin-kill`, l'arrêt d'urgence d'Orodruin. Elle révoque son identité, annule le
   chaos, arrête sa VM et ferme les fenêtres ;
-- ce qu'elle arrêtera : les fenêtres ouvertes, et leurs cibles ;
+- ce qu'elle arrêtera : les fenêtres ouvertes, et leurs cibles. Une cible se dit par son nom de VM ; un run
+  confiné à son abonnement dédié dit « dedicated subscription », jamais l'identifiant de l'abonnement (STP1) ;
 - ce qui marque encore (la grâce), et ce qui reste en vol.
 
 Pendant une demande, c'est le seul geste : les fils sont verrouillés, et la console n'a pas de canal
