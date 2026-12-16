@@ -75,8 +75,12 @@ function _jcGlorfindel(c, oor) {
   }
   return 'Did nothing: this card only detects — no action taken, none proposed.' + ceiling;
 }
+// JUG9 (Jonathan 16/12, « NSG changed outside Glorfindel »: HAPPENED said the same words twice, white then grey): a
+// card of the control plane or of an identity writes its reason as its explanation followed by its severity
+// (glorfindel/agent.py); the grey line goes when the reason already holds it, not only when it is the same text.
 function _jcKnown(c, vmName, oor) {
-  const explanation = c.explanation && c.explanation !== c.reason ? `<div class="jc-dim">${_attr(c.explanation)}</div>` : '';
+  const explanation = c.explanation && !String(c.reason || '').includes(c.explanation)
+    ? `<div class="jc-dim">${_attr(c.explanation)}</div>` : '';
   const enquiry = typeof _enquiryNote === 'function' ? _enquiryNote(c) : '';
   const check = `${c.identity_plan ? _identityPlan(c) : _cardSteps(c)}${_cardQuery(c)}`;
   const helps = _jcHelps(c);

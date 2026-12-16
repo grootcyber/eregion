@@ -2303,7 +2303,10 @@ décisions) :
 - **La même carte partout** (`eregion_console/static/judge_card.js`) : dans la fenêtre et dans To judge. Sa tête (le titre,
   l'IP visée, la confiance, l'heure ; dans la fenêtre, l'id, la technique, la sévérité ; dans la liste, sa cible dessous) ;
   repliée, l'essentiel de sa raison et « ▸ more » ; dépliée, **ce qu'on sait, rangé** : Happened (sa raison, l'explication du
-  modèle, l'enquête), Glorfindel (ce qu'il a fait seul et sa vérification ; l'action qu'il recommande et pourquoi elle
+  modèle, l'enquête ; depuis JUG9, #2026, l'explication seulement quand la raison ne la contient pas déjà : une carte du
+  plan de contrôle ou d'identité écrit sa raison comme son explication suivie de sa sévérité, et la ligne grise répétait
+  ses mots — Jonathan, le 16/12, sur « NSG changed outside Glorfindel » ; de même dans la fenêtre details, `_cardBody` ;
+  tests `tests/unit/test_console_judge_card.py`, mutants M7953–M7955, `scripts/mutants/JUG9.py`), Glorfindel (ce qu'il a fait seul et sa vérification ; l'action qu'il recommande et pourquoi elle
   attend ; ou « Did nothing: this card only detects »), To check (ses étapes, ou le plan d'une carte d'identité ; sa
   requête), Helps (l'exercice et son run, la même IP revue, le nombre de fois, **le bilan de sa règle** : « this rule so
   far: 5 right · 1 wrong · 0 unsure », tel que `glorfindel report` le compte, exercices à part, `rule_record` de

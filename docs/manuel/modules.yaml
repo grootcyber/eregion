@@ -5422,6 +5422,16 @@ briques:
     issue: 1304
     doc: docs/observation.md
 
+  - id: k-judge-happened-once
+    composant: console
+    poste: k-juger
+    nom: "HAPPENED says a detection's words once: the explanation the reason already holds (a card of the control plane or of an identity, its reason its explanation and its severity) no longer repeated in grey, in the card and in a tile's details; the model's explanation, which the reason does not hold, kept; mutants M7953-M7955 caught"
+    etat: main
+    release: "0.7"
+    lots: [JUG9]
+    issue: 2026
+    doc: docs/design/console.md
+
   - id: k-dossier-card
     composant: console
     poste: k-juger
