@@ -13,9 +13,9 @@ ZLIB1 (#962): the first of the exceptions to « no apt-get upgrade », written a
 a package at its exact fixed version, until a digest of the base carries it. LIBC1 (#1098) was the second.
 Both left with the bump to Debian 13.8, whose base carries their fixes.
 
-OSSL1 (#1784) and LIBC2 (#1918): the two exceptions written today — openssl, libssl3t64 and
-openssl-provider-legacy, then libc6 and libc-bin, each at its exact fixed version, from trixie-security, in
-one layer right after the FROM; the header names them. Read from the files, never built here; the versions
+OSSL1 (#1784), LIBC2 (#1918) and SHD1 (#2019): the three exceptions written today — openssl, libssl3t64 and
+openssl-provider-legacy, then libc6 and libc-bin, then passwd and login.defs, each at its exact fixed version,
+from trixie-security, in one layer right after the FROM; the header names them. Read from the files, never built here; the versions
 in a built image are read only when the operator names the images (EREGION_EXCEPTION_IMAGES), skipped
 otherwise.
 """
@@ -236,14 +236,17 @@ def test_no_dockerfile_upgrades_its_packages_at_build():
 
 # ── The written exceptions: one layer, each package at its exact version, each exception dated ─────────
 # ZLIB1 (#962) set the rules; LIBC1 (#1098) followed; both left with the bump to Debian 13.8 (OSSL1, #1784),
-# whose base carries their fixes. The exceptions written today: OSSL1's, then LIBC2's (#1918), in one layer.
+# whose base carries their fixes. The exceptions written today: OSSL1's, then LIBC2's (#1918), then SHD1's (#2019),
+# in one layer.
 
 OSSL = "3.5.10-1~deb13u1"
 LIBC = "2.41-12+deb13u6"
-EXCEPTIONS = ("OSSL1", "LIBC2")  # the exceptions written in both Dockerfiles, in the order they were decided
-ISSUES = {"OSSL1": 1784, "LIBC2": 1918}
+SHADOW = "1:4.17.5-0+deb13u1"    # the epoch « 1: » included: shadow's version, as dpkg says it
+EXCEPTIONS = ("OSSL1", "LIBC2", "SHD1")  # the exceptions written in both Dockerfiles, in the order they were decided
+ISSUES = {"OSSL1": 1784, "LIBC2": 1918, "SHD1": 2019}
 PINS = {"OSSL1": {"openssl": OSSL, "libssl3t64": OSSL, "openssl-provider-legacy": OSSL},
-        "LIBC2": {"libc6": LIBC, "libc-bin": LIBC}}
+        "LIBC2": {"libc6": LIBC, "libc-bin": LIBC},
+        "SHD1": {"passwd": SHADOW, "login.defs": SHADOW}}
 EXCEPTION_PINS = " ".join(f"{package}={version}" for lot in EXCEPTIONS for package, version in PINS[lot].items())
 EXCEPTION_RUN = ("RUN apt-get update && \\\n"
                  f"    apt-get install -y --no-install-recommends {EXCEPTION_PINS} && \\\n"
@@ -312,7 +315,7 @@ def test_both_dockerfiles_carry_the_same_exception_byte_for_byte_with_the_exact_
         assert text.count(EXCEPTION_RUN) == 1, name
         for lot in EXCEPTIONS:
             assert text.count(f"# {lot} (#{ISSUES[lot]})") == 1, (name, lot)
-        assert [i for i in _instructions(text) if re.search(r"openssl|libssl|libc", i)] == [EXCEPTION_INSTRUCTION], name
+        assert [i for i in _instructions(text) if re.search(r"openssl|libssl|libc|passwd|login", i)] == [EXCEPTION_INSTRUCTION], name
     assert _exception(texts["glorfindel"]) == _exception(texts["annatar"])
 
 
@@ -384,6 +387,14 @@ _SAID = {
               "the layer itself leaves with the last of its exceptions",
               "apt-get no longer finds it and the build breaks loudly — on purpose",
               "never another version slipped in unseen"),
+    "SHD1": ("CVE-2026-150246", "the base's 1:4.17.4-2", "fixed it in 1:4.17.5-0+deb13u1", "the epoch 1: included",
+             "trixie-security", "Jonathan's decision of 16/12", "never an apt-get upgrade, never a free version",
+             "they bring no other package", "login, from another source package, stays the base's",
+             "Remove passwd and login.defs from the layer as soon as the base digest carries them at "
+             "1:4.17.5-0+deb13u1 or newer", "in the very PR of Dependabot's bump that brings it",
+             "the layer itself leaves with the last of its exceptions",
+             "apt-get no longer finds it and the build breaks loudly — on purpose",
+             "never another version slipped in unseen"),
 }
 
 
@@ -399,7 +410,7 @@ def test_the_exception_says_its_reason_its_date_and_when_to_remove_it(lot):
 
 def test_the_header_says_the_exception_once():
     """« no apt-get upgrade here » stays the rule, and names its exceptions written below, in both Dockerfiles
-    (the list of every exception: OSSL1 and LIBC2; one alone would be said « the one exception »)."""
+    (the list of every exception: OSSL1, LIBC2 and SHD1; one alone would be said « the one exception »)."""
     count = {1: "the one exception", 2: "the two exceptions", 3: "the three exceptions"}[len(EXCEPTIONS)]
     for name in IMAGES:
         header = _dockerfile(name).split("\nFROM ", 1)[0]
@@ -416,7 +427,9 @@ def test_the_operations_doc_says_the_exception_and_its_removal():
                  "Les couches de ZLIB1 et de LIBC1 sont parties avec cette montée",
                  "LIBC2", "#1918", "CVE-2026-84243", "CVE-2026-136270", "`2.41-12+deb13u6`", "`2.41-12+deb13u5`",
                  "retirer `libc6` et `libc-bin` de la couche dans la même PR",
-                 "la couche part avec sa dernière exception", "`EREGION_EXCEPTION_IMAGES"):
+                 "la couche part avec sa dernière exception", "`EREGION_EXCEPTION_IMAGES",
+                 "SHD1", "#2019", "CVE-2026-150246", "`1:4.17.5-0+deb13u1`", "`1:4.17.4-2`",
+                 "retirer `passwd` et `login.defs` de la couche dans la même PR"):
         assert said in doc, said
 
 
