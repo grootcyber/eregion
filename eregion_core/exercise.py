@@ -141,6 +141,22 @@ SEEN_ENV = "EREGION_EXERCISE_SEEN"
 _CLOSURE = {"end", "closed_by", CHANNEL_CREATED}
 _seen_lock = threading.Lock()
 
+# STS1 (docs/design/stratus-cible.md § 2): the frame a run was confined to, when it is not a list of
+# enrolled VMs — written by the injector, never by the request. Not the bench's perimeter the reader
+# checks (``zone_allows``, ``TagEnrollment.perimeter``): a confinement says where the run was bound.
+# ``stratus-subscription``: the window's one target is ``/subscriptions/<id>``, the dedicated
+# Stratus subscription; the watch takes that id from its own configuration, never from the window.
+CONFINEMENT = "confinement"
+STRATUS_SUBSCRIPTION = "stratus-subscription"
+CONFINEMENTS = (STRATUS_SUBSCRIPTION,)
+
+
+def confinement_of(window) -> str:
+    """The window's confinement (one of ``CONFINEMENTS``), or "" — absent, unknown or not a string."""
+    value = window.get(CONFINEMENT) if isinstance(window, dict) else None
+    return value if isinstance(value, str) and value in CONFINEMENTS else ""
+
+
 EXERCISE, REAL, UNKNOWN = "exercise", "real", "unknown"
 
 
@@ -208,14 +224,18 @@ def wire_window_s(env=None) -> float:
 def open_window(run_id: str, *, injector: str, kind: str, experiment: str,
                 targets: list[str], max_duration_s: float = MAX_DURATION_S,
                 now: datetime | None = None, directory: Path | None = None,
-                destructive: bool | None = None, request: str = "", as_real: bool = False) -> dict:
+                destructive: bool | None = None, request: str = "", as_real: bool = False,
+                confinement: str = "") -> dict:
     """Declare that ``run_id`` exercises ``targets`` from now, for at most ``max_duration_s``.
     ``destructive``: what the catalog says of the experiment (SEC5, V-20) — unknown is
     destructive, and marks nothing in production. ``request``: the id of the Dagorlad request
     this run is a wire of (DG-b) — what links the wire to its run; nothing of what the request
     expects. ``as_real``: the wire was ticked « as a real incident » (LEV6, levee-probation.md
     §5.3) — written ``true`` beside the request's id, and only with one: the watch then never lifts
-    by case 4. Like every other field, frozen at the window's first read (SEC14)."""
+    by case 4. ``confinement`` (STS1): one of ``CONFINEMENTS``, written only when given — an unknown
+    one raises ``ValueError``. Like every other field, frozen at the window's first read (SEC14)."""
+    if confinement and confinement not in CONFINEMENTS:
+        raise ValueError(f"unknown confinement {confinement!r} — one of {', '.join(CONFINEMENTS)}")
     start = now or _now()
     window = {
         "run_id": run_id,
@@ -232,6 +252,8 @@ def open_window(run_id: str, *, injector: str, kind: str, experiment: str,
         window["request"] = request
         if as_real is True:
             window["as_real"] = True
+    if confinement:
+        window[CONFINEMENT] = confinement
     _write((directory or exercises_dir(runs_layout.dir_of(injector))) / f"{run_id}.json", window)
     _publish(window)
     return window

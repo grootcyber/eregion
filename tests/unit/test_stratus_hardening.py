@@ -6,7 +6,8 @@
   and the dry run says so;
 - the resource group path is built from a GUID subscription and a valid group name only
   (``eregion_core.inscription.group_path``), before any read;
-- the target's subscription is the one the subprocess acts on, else refused before the read;
+- the target is the subscription the subprocess acts on (STS1: the dedicated one, the whole of it,
+  no tag read); a scenario naming another, or a resource group, is refused before any phase;
 - neither the campaign synthesizer nor the scheduled drill takes a Stratus technique.
 
 The Makefile side (the detonator gets a filtered file, never all of orodruin.env) is in
@@ -41,6 +42,8 @@ from .test_annatar_stratus import (
     _session,
     _stratus_dir,
 )
+
+OTHER_SUB = "55555555-5555-5555-5555-555555555555"
 
 # What an Orodruin's environment carries and the subprocess must never see.
 _NEVER = {"ANTHROPIC_API_KEY": "sk-model", "OPENAI_API_KEY": "sk-other",
@@ -107,8 +110,10 @@ def test_the_dry_run_warns_on_a_planned_entry(tmp_path, monkeypatch, capsys):
 
 
 def test_the_dry_run_warns_on_a_subscription_mismatch(monkeypatch, capsys):
-    monkeypatch.setenv("EREGION_STRATUS_SUBSCRIPTION", "44444444-4444-4444-4444-444444444444")
-    Engine(dry_run=True)._dry_run_display(_scenario())
+    _on_dedicated(monkeypatch)
+    monkeypatch.setenv("EREGION_STRATUS_SUBSCRIPTION", OTHER_SUB)
+    Engine(dry_run=True)._dry_run_display(
+        _scenario(target={"type": "azure_control_plane", "subscription_id": DEDICATED_SUB}))
     out = capsys.readouterr().out
     assert "status  : implemented" in out and "subscription refused:" in out
 
@@ -140,18 +145,6 @@ def test_group_path_refuses_a_subscription_that_is_not_a_guid(sub):
         group_path(sub, "rg-celebrimbor")
 
 
-def test_the_executor_refuses_a_bad_group_before_any_read(tmp_path):
-    reads: list = []
-    ex = _executor(tmp_path, dry_run=True)
-    ex._arm_get = lambda path, api: reads.append(path) or {}
-    with pytest.raises(ValueError, match="resource group name"):
-        ex.resource_group_tags(DEDICATED_SUB, "rg/../other")
-    assert reads == []
-    ex.resource_group_tags(DEDICATED_SUB, "rg-celebrimbor")
-    assert reads == [f"/subscriptions/{DEDICATED_SUB}/resourceGroups/rg-celebrimbor"]
-    ex.close()
-
-
 def test_the_exercise_runner_refuses_a_bad_group_before_any_read(monkeypatch):
     reads: list = []
     monkeypatch.setattr(er, "_arm_get", lambda path, api: reads.append(path) or {})
@@ -165,32 +158,26 @@ def test_the_exercise_runner_refuses_a_bad_group_before_any_read(monkeypatch):
 
 
 def test_the_engine_refuses_a_bad_group_name(tmp_path, monkeypatch):
+    """STS1: a control-plane scenario names no group at all — a bad one is refused with the rest."""
     monkeypatch.chdir(tmp_path)
     _on_dedicated(monkeypatch)
     fake, r, calls = _fake_executor(tmp_path)
     sc = _scenario(target={"type": "azure_subscription", "resource_group": "rg/../other",
                            "subscription_id": DEDICATED_SUB})
     out = Engine()._run_stratus(sc, "20260101T000040Z", _session(tmp_path), r, executor=fake)
-    assert out.refused and "resource group name" in out.error and calls == []
+    assert out.refused and "names no resource group" in out.error and calls == []
 
 
 # ── 6. The target's subscription is the one the subprocess acts on ─────────────────────
 
-def _no_read(fake):
-    def refuse(*a, **k):
-        raise AssertionError("the enrollment read ran despite the subscription mismatch")
-    fake.resource_group_tags = refuse
-
-
 def test_the_engine_refuses_a_target_outside_the_dedicated_subscription(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     _on_dedicated(monkeypatch)
-    monkeypatch.setenv("EREGION_STRATUS_SUBSCRIPTION", "44444444-4444-4444-4444-444444444444")
+    monkeypatch.setenv("EREGION_STRATUS_SUBSCRIPTION", OTHER_SUB)
     fake, r, calls = _fake_executor(tmp_path)
-    _no_read(fake)
-    out = Engine()._run_stratus(_scenario(), "20260101T000041Z", _session(tmp_path), r,
-                                executor=fake)
-    assert out.refused and "is not the one the Stratus subprocess acts on" in out.error
+    sc = _scenario(target={"type": "azure_control_plane", "subscription_id": DEDICATED_SUB})
+    out = Engine()._run_stratus(sc, "20260101T000041Z", _session(tmp_path), r, executor=fake)
+    assert out.refused and "not the dedicated Stratus subscription" in out.error
     assert calls == []
 
 
@@ -199,7 +186,6 @@ def test_the_engine_refuses_without_a_dedicated_subscription(tmp_path, monkeypat
     _on_dedicated(monkeypatch)
     monkeypatch.delenv("EREGION_STRATUS_SUBSCRIPTION")
     fake, r, calls = _fake_executor(tmp_path)
-    _no_read(fake)
     out = Engine()._run_stratus(_scenario(), "20260101T000042Z", _session(tmp_path), r,
                                 executor=fake)
     assert out.refused and "EREGION_STRATUS_SUBSCRIPTION is not set" in out.error

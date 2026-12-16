@@ -438,3 +438,82 @@ def test_the_run_report_schema_and_its_runtime_check_agree(report, ok):
                          / "run_report.schema.json").read_text())
     assert (not list(jsonschema.Draft7Validator(schema).iter_errors(report))) is ok
     assert (not run_report_refusal(report, "R1")) is ok
+
+
+# ── STS1 (#1993): a window confined to the dedicated Stratus subscription ─────────────────
+
+STRATUS_SUB = "33333333-3333-3333-3333-333333333333"
+WATCH_SUB = "44444444-4444-4444-4444-444444444444"     # the subscription the watch reads
+SUB_SCOPE = f"/subscriptions/{STRATUS_SUB}"
+VM_IN_STRATUS = (f"{SUB_SCOPE}/resourceGroups/stratus-red-team-abc1/providers/"
+                 "Microsoft.Compute/virtualMachines/vm-x")
+
+
+def _stratus_window():
+    return open_window("sts1-run", injector="annatar", kind="technique", experiment="T1098 fic",
+                       targets=[SUB_SCOPE.upper()], destructive=False,
+                       confinement=exercise.STRATUS_SUBSCRIPTION,
+                       now=NOW - timedelta(minutes=1))
+
+
+def test_a_stratus_window_targets_its_subscription_and_says_its_confinement():
+    """The contract WSUB1 reads: ``confinement: stratus-subscription``, one target, the dedicated
+    subscription's ARM path in lower case — believed as written, the field frozen with the rest."""
+    w = _stratus_window()
+    assert w["targets"] == [SUB_SCOPE] and w["confinement"] == "stratus-subscription"
+    assert window_refusal(w) == ""
+    [read] = [x for x in load_windows() if x["run_id"] == "sts1-run"]
+    assert exercise.confinement_of(read) == "stratus-subscription"
+
+
+def test_no_other_window_carries_a_confinement_and_an_unknown_one_is_refused():
+    w = open_window("plain", injector="annatar", kind="technique", experiment="T1486", targets=[VM])
+    assert "confinement" not in w and exercise.confinement_of(w) == ""
+    with pytest.raises(ValueError, match="unknown confinement"):
+        open_window("bad", injector="annatar", kind="technique", experiment="x", targets=[VM],
+                    confinement="subscription")
+    assert not (exercise.exercises_dir() / "bad.json").exists()
+    for value in ("", "subscription", "Stratus-Subscription", ["stratus-subscription"], None, 1):
+        assert exercise.confinement_of({"confinement": value}) == ""
+    assert exercise.confinement_of(None) == ""
+
+
+class _EverythingEnrolled:
+    """The worst reader for the guard: every id enrolled in zone bench — only the bench's
+    perimeter (``TagEnrollment.perimeter``) left to refuse."""
+
+    def __init__(self):
+        from eregion_core.inscription import TagEnrollment
+        self._perimeter = TagEnrollment(bench="celebrimbor", credential=CRED, get=None)
+
+    def __call__(self, resource_id):
+        return True
+
+    def zone(self, resource_id):
+        return "bench"
+
+    def perimeter(self, resource_id):
+        return self._perimeter.perimeter(resource_id)
+
+
+def test_the_current_reader_marks_no_vm_on_a_stratus_window(monkeypatch):
+    """STS1: until WSUB1, the watch believes such a window and marks nothing with it — a VM of
+    the dedicated subscription is not its target (an exact match), and the subscription itself is
+    no VM: the reader's tag check reads nothing for it (not enrolled), and the bench's perimeter
+    refuses it anyway. Every cycle there stays labelled real."""
+    monkeypatch.setenv("AZURE_SUBSCRIPTION_ID", WATCH_SUB)
+    monkeypatch.setenv("EREGION_BENCH", "celebrimbor")
+    _stratus_window()
+    windows = load_windows()
+    from eregion_core.inscription import TagEnrollment
+    get, calls = _arm({ARM_RG: ENROLLED})
+    tag_check = TagEnrollment(bench="celebrimbor", credential=CRED, get=get)
+    for check in (tag_check, _EverythingEnrolled(), None):     # None: the test default, all True
+        for rid in (VM_IN_STRATUS, SUB_SCOPE):
+            if check is None and rid == SUB_SCOPE:
+                continue          # no perimeter at all: not a reader the watch runs (H-1)
+            assert source_of(rid, NOW, windows=windows, enrolled=check) == ("real", ""), (check, rid)
+            assert source_of(rid, None, run_id="sts1-run", windows=windows,
+                             enrolled=check) == ("real", "")
+            assert covering_runs(rid, NOW, windows, enrolled=check) == []
+    assert calls == []            # the subscription's id reached no tag read

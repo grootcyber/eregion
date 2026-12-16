@@ -312,6 +312,65 @@ def group_path(subscription_id: str, resource_group: str) -> str:
     return f"/subscriptions/{sub}/resourceGroups/{rg}"
 
 
+@dataclass(frozen=True)
+class StratusScope:
+    """Where a Stratus control-plane run may act (STS1, docs/design/stratus-cible.md § 2): the whole
+    dedicated subscription ``EREGION_STRATUS_SUBSCRIPTION`` names, and nothing else. Nothing in it is
+    enrolled by tag: the subscription is the enrollment, so the zone is ``bench``, never read.
+
+    Built only from ``EREGION_STRATUS_SUBSCRIPTION`` — never from ``AZURE_SUBSCRIPTION_ID``, never
+    from a scenario. A subscription that is unset, not a GUID or protected (Orodruin's own, the
+    operator's list: ``protected_subscriptions``) leaves a scope that refuses everything, with the
+    reason. It has no ``sandbox``: it never stands for the bench's ``Scope`` — the VM path, the
+    directory path and Gothmog keep ``Scope.for_bench()``."""
+
+    subscription_id: str = ""
+    refusal: str = ""
+
+    @classmethod
+    def for_stratus(cls, env=None) -> "StratusScope":
+        # Lazy: eregion_core.orodruin imports this module.
+        from eregion_core.orodruin import STRATUS_SUB_ENV, protected_subscriptions, stratus_subscription
+        sub = stratus_subscription(env).lower()
+        if not sub:
+            return cls("", f"{STRATUS_SUB_ENV} is not set — a Stratus run acts only in its dedicated "
+                           "subscription, never in the one AZURE_SUBSCRIPTION_ID names")
+        if not _GUID.fullmatch(sub):
+            return cls("", f"{STRATUS_SUB_ENV} {literal(sub)!r} is not a subscription GUID")
+        if sub in protected_subscriptions(env):
+            return cls("", f"{STRATUS_SUB_ENV} names a protected subscription (Orodruin's own or "
+                           "EREGION_PROTECTED_SUBSCRIPTIONS) — never a Stratus target")
+        return cls(sub, "")
+
+    @property
+    def target(self) -> str:
+        """The run's target: the dedicated subscription's ARM path (lower case), or ""."""
+        return f"/subscriptions/{self.subscription_id}" if self.subscription_id else ""
+
+    def check(self, resource_id: str) -> GuardResult:
+        """Is ``resource_id`` the dedicated subscription or a resource under it? Nothing else is."""
+        if self.refusal or not _GUID.fullmatch(self.subscription_id or ""):
+            return GuardResult(False, self.refusal or "the Stratus scope names no subscription")
+        rid = resource_id.lower() if isinstance(resource_id, str) else ""
+        if not rid:
+            return GuardResult(False, "empty resource_id")
+        if "?" in rid or "#" in rid or any(s in ("", ".", "..") for s in rid.split("/")[1:]):
+            return GuardResult(False, f"{literal(resource_id)!r} is not a plain resource path")
+        if rid != self.target and not rid.startswith(self.target + "/"):
+            return GuardResult(False, f"{literal(resource_id)!r} is outside the dedicated Stratus subscription")
+        return GuardResult(True, zone="bench")
+
+    def check_target(self, resource_id: str, *, kind: str, destructive: bool | None) -> GuardResult:
+        """Everything, at execution time: inside the dedicated subscription, a technique, zone bench."""
+        if kind != "technique":
+            return GuardResult(False, f"a {literal(kind)!r} never runs in the Stratus subscription: "
+                                      "techniques only, faults go through Gothmog on the bench")
+        inside = self.check(resource_id)
+        if not inside.allowed:
+            return inside
+        return check_zone("bench", kind=kind, destructive=destructive)
+
+
 # ── The reader's side (H-1): is this VM enrolled, read by the watch itself ─────────────
 
 ARM = "https://management.azure.com"

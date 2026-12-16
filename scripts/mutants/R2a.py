@@ -76,18 +76,13 @@ MUTANTS = [
      'KNOWN_ENGINES = frozenset({"local-script", "atomic", "stratus"})',
      'KNOWN_ENGINES = frozenset({"local-script", "atomic"})'),
     # ── Review (Opus 5.5): control-plane guard, bench-only zone, warmup cleanup, binary check ─
-    ("M4335", "the control-plane enrollment guard is disabled (unenrolled group runs)", RUN,
+    ("M4335", "the control-plane guard is disabled (since STS1: the Stratus scope's — a fault runs)", RUN,
      '        if not guard.allowed:\n'
      '            console.print(f"[red]Control-plane safety check failed:[/red] {outside(guard.reason)}")',
      '        if False:\n'
      '            console.print(f"[red]Control-plane safety check failed:[/red] {outside(guard.reason)}")'),
-    ("M4336", "a Stratus technique runs outside zone bench (twin/production let through)", RUN,
-     '        if guard.zone != "bench":', '        if guard.zone != "bench" and False:'),
-    ("M4337", "the group's enrollment is not required as the target (always-refuse bug back)", RUN,
-     "        guard = check_target(rg_scope, rg_tags, rg_tags, kind=\"technique\","
-     " destructive=destructive)",
-     "        guard = check_target(rg_scope, rg_tags, {}, kind=\"technique\","
-     " destructive=destructive)"),
+    # M4336, M4337 retired by STS1 (#1993): no group is enrolled by its tags any more — the dedicated
+    # Stratus subscription is the perimeter and StratusScope imposes zone bench (M6246–M6253).
     ("M4338", "cleanup is skipped (prerequisites left behind after warmup)", RUN,
      '                        executor.cleanup()\n'
      '                        checks["cleanup"] = "PASS"',
@@ -97,9 +92,9 @@ MUTANTS = [
     ("M4340", "warmup is marked attempted only after it returns (a failed warmup not cleaned)",
      RUN,
      "            attempted = True   # before the call: a warmup that fails half-way is still"
-     " cleaned\n            executor.warmup()",
-     "            executor.warmup()\n            attempted = True   # before the call: a warmup"
-     " that fails half-way is still cleaned"),
+     " cleaned\n            group = _warmup_group(executor.warmup(), subscription)",
+     "            group = _warmup_group(executor.warmup(), subscription)\n            attempted = True"
+     "   # before the call: a warmup that fails half-way is still cleaned"),
     ("M4341", "a failed warmup is not labelled ERROR in the report", RUN,
      '            if checks.get("warmup") != "PASS":\n                checks["warmup"] = "ERROR"',
      '            if checks.get("warmup") != "PASS" and False:\n'
@@ -133,13 +128,7 @@ MUTANTS = [
      ' not run',
      '        if checks.get("initial_state_after") == "ERROR" and False:   # the after-probe'
      ' itself could not run'),
-    ("M4349", "a target enrolled only by the legacy annatar-test tag runs Stratus", RUN,
-     "        if guard.legacy:\n"
-     "            # Stratus is a new engine (R2): the migration tag 'annatar-test=true' alone,"
-     " from",
-     "        if guard.legacy and False:\n"
-     "            # Stratus is a new engine (R2): the migration tag 'annatar-test=true' alone,"
-     " from"),
+    # M4349 retired by STS1 (#1993): no tag is read on the control plane, the legacy one included.
     # ── Review round 3 (Opus 5.5): an interruption never reports PASS ───────────────────
     ("M4350", "a report PASSes without a detonation (a BaseException/interrupt mid-run)", RUN,
      '        overall = ("PASS" if detonated and checks\n'
@@ -188,21 +177,18 @@ TESTS = {
     "M4332": f"{_T}::test_run_stratus_cycle_runs_all_phases_and_emits_attack_started",
     "M4333": f"{_T}::test_run_stratus_cycle_does_not_detonate_on_a_dirty_initial_state",
     "M4334": f"{_T}::test_known_engines_has_stratus",
-    "M4335": f"{_T}::test_run_stratus_refuses_an_unenrolled_group",
-    "M4336": f"{_T}::test_run_stratus_refuses_a_non_bench_zone",
-    "M4337": f"{_T}::test_run_stratus_runs_the_cycle_on_an_enrolled_group",
+    "M4335": f"{_T}::test_run_stratus_refuses_a_fault_by_its_scope",   # STS1: the scope's guard
     "M4338": f"{_T}::test_run_stratus_cycle_cleans_up_when_warmup_fails",
     "M4339": f"{_T}::test_run_stratus_cycle_cleans_up_when_warmup_fails",
     "M4340": f"{_T}::test_run_stratus_cycle_cleans_up_when_warmup_fails",
     "M4341": f"{_T}::test_run_stratus_cycle_cleans_up_when_warmup_fails",
     "M4342": f"{_T}::test_executor_reverifies_binary_before_each_phase",
     "M4343": f"{_T}::test_executor_reverifies_binary_before_each_phase",
-    "M4344": f"{_T}::test_run_stratus_runs_the_cycle_on_an_enrolled_group",
+    "M4344": f"{_T}::test_run_stratus_runs_in_the_dedicated_subscription_without_any_tag",
     "M4345": f"{_T}::test_run_stratus_cycle_before_probe_error_is_not_a_pass",
     "M4346": f"{_T}::test_run_stratus_cycle_watch_lost_after_warmup_is_not_a_pass",
     "M4347": f"{_T}::test_run_stratus_cycle_cleans_up_even_when_detonate_fails",
     "M4348": f"{_T}::test_run_stratus_cycle_after_probe_error_surfaces_an_error",
-    "M4349": f"{_T}::test_run_stratus_refuses_a_legacy_enrolled_group",
     "M4350": f"{_T}::test_stratus_report_never_passes_without_detonation",
     "M4351": f"{_T}::test_run_stratus_cycle_error_after_detonation_is_not_before_probe",
     "M4352": f"{_T}::test_run_stratus_cycle_interrupt_in_any_phase_cleans_up_and_reports",

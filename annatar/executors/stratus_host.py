@@ -19,7 +19,6 @@ from annatar.console import console, outside
 from annatar.engines.stratus import (STRATUS_SUBSCRIPTION_ENV, ResolvedTechnique, airgap_env,
                                       assert_directory_tenant, is_directory_technique,
                                       stratus_dir_env, stratus_run_env)
-from eregion_core.inscription import group_path
 
 
 GRAPH = "https://graph.microsoft.com"
@@ -88,10 +87,6 @@ def staged_layout(env=None) -> StagedLayout:
     )
 
 
-ARM = "https://management.azure.com"
-_RG_API = "2021-04-01"
-
-
 def _default_graph_get(path: str) -> dict:
     """A read-only GET of Microsoft Graph with this host's identity (Orodruin's, read-only in
     Graph by its contract). Not used in the tests, which inject ``get``."""
@@ -105,26 +100,12 @@ def _default_graph_get(path: str) -> dict:
     return r.json()
 
 
-def _default_arm_get(path: str, api: str) -> dict:
-    """A read of Azure Resource Manager with this host's identity. Not used in the tests, which
-    inject ``arm_get``."""
-    import requests
-
-    from azure.identity import DefaultAzureCredential
-    token = DefaultAzureCredential().get_token(f"{ARM}/.default").token
-    r = requests.get(f"{ARM}{path}", headers={"Authorization": f"Bearer {token}"},
-                     params={"api-version": api}, timeout=15)
-    if not r.ok:
-        raise RuntimeError(f"HTTP {r.status_code} reading {path.rsplit('/', 1)[-1]}")
-    return r.json()
-
-
 class StratusExecutor:
     """Runs a resolved Stratus technique's phases from an armed Orodruin. One instance per run."""
 
     def __init__(self, resolved: ResolvedTechnique, session, *, target: str,
                  dry_run: bool = False, layout: StagedLayout | None = None,
-                 run=None, get=None, arm_get=None, detonate=None):
+                 run=None, get=None, detonate=None):
         self.resolved = resolved
         self._session = session
         self.target = target          # the control-plane scope this run touches (journaled)
@@ -132,22 +113,11 @@ class StratusExecutor:
         self.layout = layout or staged_layout()
         self._run = run or subprocess.run
         self._get = get or _default_graph_get
-        self._arm_get = arm_get or _default_arm_get
         # R2c pièce 4 (sidecar): when set, the raw Stratus subprocess of each phase is delegated
         # to the detonator in the sandbox (IMDS blocked); the journaling and the probes stay here,
         # on the bridge, under Orodruin's identity. ``detonate(name) -> (stdout, stderr, rc)``.
         self._detonate = detonate
         self._run_home_path: str | None = None   # a writable HOME built per run (R2BS)
-
-    def resource_group_tags(self, subscription_id: str, resource_group: str) -> dict:
-        """The bench group's tags, read through ARM — the control-plane enrollment guard
-        (eregion_core/inscription.py). The reader (``arm_get``) is injected in the tests; a
-        read that fails raises, so the run refuses before anything is provisioned. V31: the path
-        is built by ``group_path`` — a GUID subscription and a valid group name, else it raises
-        before any read."""
-        path = group_path(subscription_id, resource_group)
-        body = self._arm_get(path, _RG_API)
-        return (body.get("tags") if isinstance(body, dict) else {}) or {}
 
     def _staged_terraform(self) -> str:
         """The pinned Terraform binary staged read-only in the image (make stratus-build, R2BS)."""

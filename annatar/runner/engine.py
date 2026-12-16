@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import re
 import threading
 import time
 from dataclasses import dataclass
@@ -12,10 +13,10 @@ from annatar.console import console, outside
 from annatar.runner.detection import detection_latency
 from annatar.runner.parser import ScenarioParser
 from annatar.runner.report import RUNS_DIR, RunReport
-from eregion_core.inscription import check_target, group_path
+from eregion_core.inscription import StratusScope, check_target, group_path
 from annatar.signals.emitter import SignalEmitter
 from eregion_core import run_report, watch_channel, watch_gate
-from eregion_core.exercise import close_window, open_window, wire_window_s
+from eregion_core.exercise import CONFINEMENT, STRATUS_SUBSCRIPTION, close_window, open_window, wire_window_s
 from eregion_core.exercise_channel import carry_run
 from eregion_core.orodruin import arm
 
@@ -84,20 +85,52 @@ def _no_stratus_detonator(run_id: str) -> "RunOutcome":
     return RunOutcome(run_id, "unknown", error=f"safety: {why}", refused=True)
 
 
-def _stratus_subscription_mismatch(target_subscription: str) -> str:
-    """V31 (#889): why the scenario's target is not in the subscription the Stratus subprocess acts
-    on, or "". The subprocess authenticates on EREGION_STRATUS_SUBSCRIPTION (stratus_run_env); the
-    enrollment guard reads the target's group. The two must name the same subscription, else the
-    guard vouches for a group the binary never touches — refused, unset included (fail closed)."""
-    from eregion_core.orodruin import STRATUS_SUB_ENV, stratus_subscription
-    dedicated = stratus_subscription()
-    if not dedicated:
-        return (f"{STRATUS_SUB_ENV} is not set — the Stratus subprocess has no subscription to act "
-                "on, so the target's enrollment cannot be read where it acts")
-    if dedicated.lower() != (target_subscription or "").strip().lower():
-        return (f"the target's subscription {target_subscription!r} is not the one the Stratus "
-                f"subprocess acts on ({STRATUS_SUB_ENV}={dedicated!r}) — the enrollment guard "
-                "would read a group the run never touches")
+def _stratus_scope(scenario) -> tuple[StratusScope, str]:
+    """STS1 (#1993): the scope of a Stratus control-plane run — the dedicated subscription
+    ``EREGION_STRATUS_SUBSCRIPTION`` names, the one the subprocess acts in (``stratus_run_env``) —
+    and why the scenario does not fit it, or "". Never ``AZURE_SUBSCRIPTION_ID``: a scenario that
+    names another subscription is refused, and so is one that names a resource group — the run's
+    target is the subscription, the group is the one Stratus' warmup creates in it."""
+    scope = StratusScope.for_stratus()
+    if scope.refusal:
+        return scope, scope.refusal
+    target = scenario.target if isinstance(scenario.target, dict) else {}
+    named = target.get("subscription_id")
+    if named and str(named).strip().lower() != scope.subscription_id:
+        return scope, (f"the scenario names the subscription {named!r}, not the dedicated Stratus "
+                       "subscription (EREGION_STRATUS_SUBSCRIPTION) the run acts in")
+    if target.get("resource_group"):
+        return scope, ("a Stratus control-plane scenario names no resource group: the run's target "
+                       "is the dedicated subscription, the group is the one Stratus' warmup creates")
+    return scope, ""
+
+
+_GROUP_IN_OUTPUT = re.compile(r"/subscriptions/([0-9a-fA-F-]{36})/resourceGroups/([A-Za-z0-9._()-]{1,90})",
+                              re.IGNORECASE)
+
+
+def _warmup_group(stdout, subscription: str) -> str:
+    """The resource group the warmup created, when its output names one in the dedicated
+    subscription by its ARM path (a valid name, ``group_path``) — else "": unknown, never guessed.
+
+    The capture can take the punctuation that follows the name: a final ``.`` (a group name never
+    ends with one) is a sentence's, so it goes; a final ``)`` goes when it closes a ``(`` right
+    before the path. A name that still holds more ``)`` than ``(`` is not read at all: whose
+    parenthesis it is, is never guessed (Stratus' own groups hold none)."""
+    text = stdout if isinstance(stdout, str) else ""
+    for m in _GROUP_IN_OUTPUT.finditer(text):
+        if not subscription or m.group(1).lower() != subscription:
+            continue
+        name = m.group(2).rstrip(".")
+        if (name.endswith(")") and name.count(")") > name.count("(")
+                and m.start() > 0 and text[m.start() - 1] == "("):
+            name = name[:-1]
+        if name.count(")") > name.count("("):
+            continue
+        try:
+            return group_path(subscription, name).rsplit("/", 1)[1]
+        except ValueError:
+            continue
     return ""
 
 
@@ -779,37 +812,25 @@ class Engine:
         return RunOutcome(run_id, self._detection_result, self._detection_latency_s)
 
     def _run_stratus(self, scenario, run_id: str, session, resolved, executor=None) -> RunOutcome:
-        """Run a Stratus Red Team technique on the enrolled control plane (R2). The bench group
-        is guarded: inside the bench, enrolled (``eregion-target``/``eregion-zone``) and in zone
-        ``bench`` only — a Stratus technique can create real cloud resources, so it never runs in
-        twin or production. ``executor`` is injected by the tests (a fake Stratus); otherwise a
-        real one is built, and the cycle runs inside an exercise window.
-
-        Whether Stratus provisions inside this group or creates its own (then outside the
-        inscription and the exercise window) is a design question routed to R2b/ID1 (#281), not
-        settled here; the real bench measurement of control-plane detection is ID1 too."""
+        """Run a Stratus Red Team technique on the Azure control plane (R2), in the dedicated
+        Stratus subscription (STS1, #1993, docs/design/stratus-cible.md § 2): the whole subscription
+        ``EREGION_STRATUS_SUBSCRIPTION`` names is the perimeter — no tag is read, the zone is
+        ``bench``, a technique only (``StratusScope``). The subscription is the run's target, in the
+        journal, the exercise window (``confinement: stratus-subscription``) and the report; the
+        resource group is the one Stratus' warmup creates, said in the report when its output names
+        it. ``executor`` is injected by the tests (a fake Stratus); otherwise a real one is built,
+        and the cycle runs inside an exercise window."""
         from annatar.engines.stratus import is_directory_technique
         from annatar.executors.stratus_host import StratusExecutor
 
-        # TEN2 (#857): a DIRECTORY technique acts in the dedicated throwaway tenant, not a bench
-        # resource group — so the resource_group lock and the bench-zone enrollment below do not
-        # apply to it. Its own path enrolls conservatively and runs the same cycle.
+        # TEN2 (#857): a DIRECTORY technique acts in the dedicated throwaway tenant, not in the
+        # Stratus subscription — its own path enrolls conservatively and runs the same cycle.
         if is_directory_technique(resolved.technique_id):
             return self._run_stratus_directory(scenario, run_id, session, resolved, executor)
 
-        sub = scenario.target.get("subscription_id") or os.environ.get("AZURE_SUBSCRIPTION_ID")
-        rg = scenario.target.get("resource_group")
-        if not sub or not rg:
-            why = "stratus target needs a subscription_id and a resource_group (the bench group)"
-            console.print(f"[red]Safety check failed:[/red] {outside(why)}")
-            return RunOutcome(run_id, "unknown", error=f"safety: {why}", refused=True)
-        try:
-            # V31 (#889): a GUID subscription and a valid group name, before the path enters the
-            # journal, the window or the ARM read of the enrollment guard.
-            rg_scope = group_path(sub, rg)
-        except ValueError as e:
-            why = f"stratus target: {e}"
-            console.print(f"[red]Safety check failed:[/red] {outside(why)}")
+        scope, why = _stratus_scope(scenario)
+        if why:
+            console.print(f"[red]Control-plane safety check failed:[/red] {outside(why)}")
             return RunOutcome(run_id, "unknown", error=f"safety: {why}", refused=True)
 
         destructive, lie = scenario_destructive(scenario)
@@ -817,56 +838,27 @@ class Engine:
             console.print(f"[red]Safety check failed:[/red] {outside(lie)}")
             return RunOutcome(run_id, "unknown", error=f"safety: {lie}", refused=True)
 
-        if executor is None:
-            detonate = _stratus_detonate_from_env(os.environ)
-            if detonate is None and not self.dry_run:   # STG1: never a phase on the bridge
-                return _no_stratus_detonator(run_id)
-            executor = StratusExecutor(resolved, session, target=rg_scope, dry_run=self.dry_run,
-                                       detonate=detonate)
-
-        # V31 (#889): the guard reads what the binary acts on. The subprocess acts in the dedicated
-        # subscription (EREGION_STRATUS_SUBSCRIPTION, stratus_run_env); a target in another one
-        # would have the guard read a group the binary never touches — refused, before the read.
-        why = _stratus_subscription_mismatch(sub)
-        if why:
-            console.print(f"[red]Control-plane safety check failed:[/red] {outside(why)}")
-            return RunOutcome(run_id, "unknown", error=f"safety: {why}", refused=True)
-
-        # Control-plane enrollment guard: the bench group's tags, read through ARM. The group
-        # itself is the enrolled target here (there is no VM), so its tags stand for both the
-        # group and the target of check_target — enrollment() requires both enrolled, and the
-        # zone is the group's.
-        try:
-            rg_tags = executor.resource_group_tags(sub, rg)
-        except Exception as e:
-            why = f"the bench group's enrollment could not be read ({type(e).__name__}: {e})"
-            console.print(f"[red]Control-plane safety check failed:[/red] {outside(why)}")
-            return RunOutcome(run_id, "unknown", error=f"safety: {why}", refused=True)
-        guard = check_target(rg_scope, rg_tags, rg_tags, kind="technique", destructive=destructive)
+        kind = str(scenario.raw.get("kind") or "technique") if isinstance(scenario.raw, dict) else ""
+        guard = scope.check_target(scope.target, kind=kind, destructive=destructive)
         if not guard.allowed:
             console.print(f"[red]Control-plane safety check failed:[/red] {outside(guard.reason)}")
             return RunOutcome(run_id, "unknown",
                               error=f"safety: {guard.reason} (control plane)", refused=True)
-        if guard.zone != "bench":
-            why = (f"a Stratus control-plane technique runs only in zone 'bench', not "
-                   f"{guard.zone!r} — it can create real cloud resources")
-            console.print(f"[red]Control-plane safety check failed:[/red] {outside(why)}")
-            return RunOutcome(run_id, "unknown", error=f"safety: {why}", refused=True)
-        if guard.legacy:
-            # Stratus is a new engine (R2): the migration tag 'annatar-test=true' alone, from
-            # before zones, never enrols a control-plane target — it must carry the explicit
-            # 'eregion-target'/'eregion-zone' (unlike the VM path, which still accepts it).
-            why = ("Stratus runs only on a target enrolled with 'eregion-target' and "
-                   "'eregion-zone', not the legacy 'annatar-test' tag alone")
-            console.print(f"[red]Control-plane safety check failed:[/red] {outside(why)}")
-            return RunOutcome(run_id, "unknown", error=f"safety: {why}", refused=True)
+
+        if executor is None:
+            detonate = _stratus_detonate_from_env(os.environ)
+            if detonate is None and not self.dry_run:   # STG1: never a phase on the bridge
+                return _no_stratus_detonator(run_id)
+            executor = StratusExecutor(resolved, session, target=scope.target, dry_run=self.dry_run,
+                                       detonate=detonate)
 
         open_window(run_id, injector="annatar",
                     kind="technique", experiment=f"{scenario.mitre} {scenario.name}",
-                    targets=[rg_scope], destructive=destructive, request=self.request,
-                    **self._window_bound())
+                    targets=[scope.target], destructive=destructive, request=self.request,
+                    confinement=STRATUS_SUBSCRIPTION, **self._window_bound())
         try:
-            return self._run_stratus_cycle(scenario, executor, run_id, resolved)
+            return self._run_stratus_cycle(scenario, executor, run_id, resolved,
+                                           subscription=scope.subscription_id)
         finally:
             # The report (with carry_run) is written inside the cycle's innermost finally, so it
             # survives an interrupt mid-teardown; here only the exercise window is closed and the
@@ -917,7 +909,8 @@ class Engine:
             close_window(run_id, injector="annatar")
             getattr(executor, "close", lambda: None)()
 
-    def _run_stratus_cycle(self, scenario, executor, run_id: str, resolved) -> RunOutcome:
+    def _run_stratus_cycle(self, scenario, executor, run_id: str, resolved, *,
+                           subscription: str = "") -> RunOutcome:
         """The four phases of the Stratus cycle, from the armed contract: warmup (prerequisites),
         a read-only Graph probe of the initial state, detonate (then ``attack_started``), revert
         (best effort — not every technique supports it), cleanup (ALWAYS, even when detonate
@@ -938,6 +931,8 @@ class Engine:
             "stratus_binary_sha256": resolved.binary_digest,
             **run_report.identity("technique", "annatar", scenario.mitre, executor.target),
             **({"request": self.request} if self.request else {}),
+            # STS1: a run in the dedicated subscription says so, as its window does.
+            **({CONFINEMENT: STRATUS_SUBSCRIPTION} if subscription else {}),
         }
         metrics.update(watch_gate.without_metrics(self.without_glorfindel))
         T0 = time.time()
@@ -952,7 +947,9 @@ class Engine:
                 return self._lost(run_id, lost)
             console.print("[cyan]->[/cyan] Warmup (prerequisites)...")
             attempted = True   # before the call: a warmup that fails half-way is still cleaned
-            executor.warmup()
+            group = _warmup_group(executor.warmup(), subscription)
+            if group:
+                metrics["stratus_group"] = group   # STS1: the group the warmup created, when said
             checks["warmup"] = "PASS"
 
             # Initial state before detonate — read-only Graph probe (None when none declared).
@@ -1213,11 +1210,13 @@ class Engine:
                 console.print(f"  [red]status refused:[/red] {outside(info['refused'])}")
             console.print(f"  cycle   : {' -> '.join(info['phases'])} (each a journaled call)")
             if not is_directory_technique(info["technique_id"]):
-                sub = (scenario.target.get("subscription_id")
-                       or os.environ.get("AZURE_SUBSCRIPTION_ID") or "")
-                why = _stratus_subscription_mismatch(sub)
+                # STS1 (#1993): the guard a real run passes first — the dedicated subscription.
+                scope, why = _stratus_scope(scenario)
                 if why:
                     console.print(f"  [red]subscription refused:[/red] {outside(why)}")
+                else:
+                    console.print(f"  scope   : {outside(scope.target)} (the dedicated Stratus "
+                                  "subscription, zone bench, no tag read)")
             if info["graph_probe"]:
                 probe = info["graph_probe"]
                 console.print(f"  probe   : {probe.name} — GET {probe.read} "
