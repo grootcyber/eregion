@@ -294,3 +294,126 @@ def test_a_mates_pair_on_the_quarantine_another_nic_leaves_goes_when_the_mate_is
     assert out["status"] == "swept", out
     assert key(f.nics[key(two)]["nsg"]) == key(own[two])
     assert _ours(f, q) == []
+
+
+# ── INV14 (#2012): the block of a NIC the reset leaves in our quarantine, its original unreadable ─────────
+
+ATTACKER = "203.0.113.7"
+
+
+def _block(vm: str = "web", nic: str = "web-nic", nid: str = NIC) -> str:
+    """The NIC's first block name for ATTACKER (its hash: no other NIC's)."""
+    c = AzureConnector()
+    return c._placement_rule_bases(c._block_rule_prefix(ATTACKER), vm, nic, nid)[0]
+
+
+def _blocks(f, nsg: str) -> list[str]:
+    return sorted(n for n in f.nsgs[key(nsg)]["rules"] if n.startswith("glorfindel-block-"))
+
+
+def _blocked_then_unknown(monkeypatch, turned: bool = False):
+    """web on A (batch there too, at 10.0.0.5), blocked from ATTACKER: its pair on A; the block's entry lost.
+    Then web isolated in our quarantine, and its original forgotten — the state lost, our tag taken off: A is
+    named by nothing any more. `turned`: the pair's inbound deny turned by someone into an allow toward batch.
+    Returns the world, the connector, A, the quarantine NSG."""
+    from glorfindel.actions import _clear_block_state, _load_block_entries
+    monkeypatch.delenv("GLORFINDEL_QUARANTINE_NSG", raising=False)
+    f = FakeAzure()
+    a = f.add_nsg("rg-app1", "nsg-web")
+    subnet = f.add_subnet("rg-net", "vnet-hub", "app", None)
+    f.add_vm("rg-app1", "web", [{"rg": "rg-app1", "name": "web-nic", "ips": ["10.0.0.4"], "subnet": subnet,
+                                 "nsg": a}])
+    f.add_vm("rg-new", "batch", [{"rg": "rg-new", "name": "batch-nic", "ips": ["10.0.0.5"], "subnet": subnet,
+                                  "nsg": a}])
+    c = _connector(f)
+    assert c.block_suspicious_ip(ATTACKER, WEB, scope="vm", threat_port=22)["status"] == "blocked"
+    assert _blocks(f, a) == sorted([_block(), f"{_block()}-out"])
+    _clear_block_state(WEB, ATTACKER)
+    assert _load_block_entries(WEB) == []
+    assert c.isolate_vm(WEB)["status"] == "isolated"
+    q = f.nics[key(NIC)]["nsg"]
+    assert "quarantine" in q
+    _clear_isolation_state(WEB)
+    f.nsgs[key(q)]["tags"] = {k: v for k, v in f.nsgs[key(q)]["tags"].items() if not k.startswith("glorfindel-orig-")}
+    if turned:
+        _put(f, a, _block(), f.nsgs[key(a)]["rules"][_block()]["priority"], "Allow", "Inbound", "*", "10.0.0.5")
+    return f, c, a, q
+
+
+def test_the_reset_takes_off_the_block_of_a_nic_whose_original_is_unknown(monkeypatch):
+    """On `main` ea65959d4: `swept_partial` (the original unreadable), the block's pair left on A, named nowhere —
+    nothing traced it any more, and A put back on web's NIC by hand found it there. Looked for by its hash now, as
+    the unblock does (INV12): taken off, the aperçu naming it first. The NIC stays in our quarantine, the verdict
+    partial: its original is still unknown."""
+    f, c, a, q = _blocked_then_unknown(monkeypatch)
+    preview = c.sweep_vm_rules(WEB, dry_run=True)
+    assert {f"rg-app1/nsg-web/{_block()}", f"rg-app1/nsg-web/{_block()}-out"} <= set(preview["deleted"]), preview
+    assert _blocks(f, a) == sorted([_block(), f"{_block()}-out"])
+    out = c.sweep_vm_rules(WEB)
+    assert out["status"] == "swept_partial", out
+    assert any("web-nic" in s and "origine illisible" in s for s in out["failed"]), out
+    assert {f"rg-app1/nsg-web/{_block()}", f"rg-app1/nsg-web/{_block()}-out"} <= set(out["deleted"]), out
+    assert _blocks(f, a) == [] and key(f.nics[key(NIC)]["nsg"]) == key(q)
+    # A block's rule is no lift of the quarantine (LEV3): it stays out of `lifts`.
+    assert not any("glorfindel-block-" in s for s in out["lifts"]), out
+
+
+def test_a_turned_block_of_a_nic_whose_original_is_unknown_is_kept_and_said(monkeypatch):
+    """Its inbound deny turned into an allow toward batch: taken off, batch loses what it opens (I4B). Kept,
+    said « gardée » with A named — on `main`, kept without a word (I3 said); its `-out` deny goes."""
+    f, c, a, q = _blocked_then_unknown(monkeypatch, turned=True)
+    out = c.sweep_vm_rules(WEB)
+    assert out["status"] == "swept_partial", out
+    said = [s for s in out["failed"] if _block() in s]
+    assert len(said) == 1 and "gardée" in said[0] and "nsg-web" in said[0], out
+    assert _blocks(f, a) == [_block()]
+
+
+def test_a_homonyms_block_stays_beside_the_nic_whose_original_is_unknown(monkeypatch):
+    """A homonym of web (same VM and NIC names, another group) blocked on A too: its pair is not web's by its
+    mark — it stays as it was; web's goes."""
+    f, c, a, q = _blocked_then_unknown(monkeypatch)
+    subnet = f.nics[key(NIC)]["subnet"]
+    f.add_vm("rg-other", "web", [{"rg": "rg-other", "name": "web-nic", "ips": ["10.0.0.6"], "subnet": subnet,
+                                  "nsg": a}])
+    assert c.block_suspicious_ip(ATTACKER, TWIN, scope="vm", threat_port=22)["status"] == "blocked"
+    twin = _block("web", "web-nic", TWIN_NIC)
+    assert {twin, f"{twin}-out"} <= set(_blocks(f, a))
+    out = c.sweep_vm_rules(WEB)
+    assert out["status"] == "swept_partial", out
+    assert _blocks(f, a) == sorted([twin, f"{twin}-out"])
+
+
+def test_a_block_under_an_older_name_of_a_nic_whose_original_is_unknown_is_left_and_said(monkeypatch):
+    """Its pair written by an earlier version, under its name before SEC-H (6 or 8 hex: shared by NICs whose hash
+    met), its entry lost: nothing proves it is web's (older_taken), so it is never taken off on its name alone — left
+    on A and said, the command to take it off by hand with it. Without the search by older names for such a NIC,
+    it stayed unsaid (I3 said)."""
+    f, c, a, q = _blocked_then_unknown(monkeypatch)
+    older = c._older_rule_bases(c._block_rule_prefix(ATTACKER), "web", "web-nic", NIC)[0]
+    rules = f.nsgs[key(a)]["rules"]
+    for new, old in ((_block(), older), (f"{_block()}-out", f"{older}-out")):
+        f._put_rule(f.nsgs[key(a)], {**rules.pop(new), "name": old})
+    assert _blocks(f, a) == sorted([older, f"{older}-out"])
+    out = c.sweep_vm_rules(WEB)
+    assert out["status"] == "swept_partial", out
+    assert _blocks(f, a) == sorted([older, f"{older}-out"]), "an older name is never taken off on its name alone"
+    for name in (older, f"{older}-out"):
+        said = [s for s in out["failed"] if f"rg-app1/nsg-web/{name} laissée" in s]
+        assert len(said) == 1, out
+        assert f"az network nsg rule delete -g rg-app1 --nsg-name nsg-web -n {name}" in said[0], said
+    assert key(f.nics[key(NIC)]["nsg"]) == key(q)
+
+
+def test_an_unreadable_listing_says_the_block_unlooked_for(monkeypatch):
+    """The subscription's NSGs can't be listed: the block of the NIC whose original is unknown is looked for
+    nowhere — said, the NIC named, never swept; the pair untouched (A0)."""
+    f, c, a, q = _blocked_then_unknown(monkeypatch)
+
+    def refused():
+        raise RuntimeError("(AuthorizationFailed) the client does not have authorization")
+    monkeypatch.setattr(f.network.network_security_groups, "list_all", refused)
+    out = c.sweep_vm_rules(WEB)
+    assert out["status"] == "swept_partial", out
+    assert any(s.startswith("web-nic: original NSG unreadable, its block not looked for") for s in out["failed"]), out
+    assert _blocks(f, a) == sorted([_block(), f"{_block()}-out"])
