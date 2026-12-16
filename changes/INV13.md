@@ -7,8 +7,8 @@
   attacker, inbound and outbound: the invariant machine's I5, found by INV11's review on the same VM. The
   defect is old: the frozen sequences are red on v0.5.0 already. A pair written again in place now holds the
   NIC's addresses and every address of the VM its deny held already; an address no longer the VM's goes, as
-  before. The grouped pair (BLK2b, behind its switch, off) still writes its NIC side on the NIC's addresses
-  alone.
+  before. This lifts the known limit INV11 left (#2009). It stays for the grouped pair (BLK2b, behind its
+  switch, off), which still writes its NIC side on the NIC's addresses alone (INV13b, to come).
   - Tests: `tests/unit/test_invariant_regressions.py` (the block, threat port 22 or unknown, and the isolation,
     inbound and outbound, frozen; `_rewrite_holds` alone); mutants M5912–M5918 (`scripts/mutants/INV13.py`),
     M03 and M252 re-anchored.
