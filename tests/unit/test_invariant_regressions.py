@@ -3831,6 +3831,30 @@ def test_the_allows_a_rewrite_would_pass(ours, access, same, at, expected):
     assert _allows_passed_by_its_replacement([turned, other], turned, {mine: 102, theirs: 102}, ["10.0.0.8"]) == []
 
 
+@pytest.mark.parametrize("covers, held, expected", [
+    (["10.0.0.9"], ["10.0.0.6"], ["after"]),             # another NIC's address of the VM: no replacement there
+    (["10.0.0.9"], ["10.0.0.6", "10.0.0.9"], ["after"]),  # this NIC's and the other's: the other one still counts
+    (["10.0.0.9"], ["10.0.0.9"], []),                    # this NIC's alone: the replacement holds it, as before
+    (None, ["10.0.0.6"], []),                            # no `covers` (an unscoped pair): every address, as before
+    (["10.0.0.9"], ["10.0.0.5"], []),                    # no address of the VM: closes nothing of it, goes
+])
+def test_a_deny_holding_an_address_its_replacement_never_holds_counts_every_allow_after_it(covers, held, expected):
+    """INV11 (#2000): a deny of the other pair holding an address of the VM (`ips`) its replacement, scoped to the
+    NIC's own (`covers`), never holds is replaced by nothing for it — every allow after it in its direction counts,
+    past the replacement's number too; an allow before it, never."""
+    from types import SimpleNamespace
+
+    from glorfindel.providers.azure.nsg import _allows_passed_by_its_replacement
+
+    deny = SimpleNamespace(name="ours", access="Deny", direction="Inbound", priority=200,
+                           destination_address_prefixes=held)
+    rules = [deny, SimpleNamespace(name="before", access="Allow", direction="Inbound", priority=100),
+             SimpleNamespace(name="after", access="Allow", direction="Inbound", priority=1100),
+             SimpleNamespace(name="out", access="Allow", direction="Outbound", priority=1100)]
+    ips = ["10.0.0.6", "10.0.0.9"]
+    assert _allows_passed_by_its_replacement(rules, deny, {"inbound": 210, "outbound": 211}, ips, covers) == expected
+
+
 
 @pytest.mark.parametrize("held, expected", [
     ({"destination_address_prefixes": ["10.0.0.7", "10.0.0.8"]}, ["between"]),   # holds .8, the NIC's
@@ -12322,3 +12346,44 @@ def test_inv12_every_tag_holds_the_attacker_in_the_worst_world():
     assert worst["allow-internet"] == bare["nsgs"]["/sub"]["rules"]["allow-internet"]
     assert worst["glorfindel-block-x-out"] == bare["nsgs"]["/sub"]["rules"]["glorfindel-block-x-out"]
     assert "destination_address_prefixes" not in bare["nsgs"]["/sub"]["rules"]["allow-storage"]
+
+
+def _inv11_net() -> dict:
+    def r(name, prio, access, direction, src, dst, port):
+        return _rule(name, prio, {"access": access, "direction": direction, "source_address_prefix": src,
+                                  "destination_address_prefix": dst, "destination_port_range": port})
+    https = r("allow-https", 100, "Allow", "Inbound", "Internet", "*", "443")
+    return {"subnet_nsg": [r("allow-ssh", 100, "Allow", "Inbound", "*", "*", "22"),
+                           r("allow-https", 1100, "Allow", "Inbound", "Internet", "*", "443"),
+                           r("allow-lateral-out", 100, "Allow", "Outbound", "*", "VirtualNetwork", "*"),
+                           r("deny-lateral-in", 130, "Deny", "Inbound", "VirtualNetwork", "*", "*")],
+            "edge_nsg": None, "tier_rules": [],
+            "nics": {"web-nic": {"own": None, "rules": [], "policy": False},
+                     "db-nic-0": {"own": None, "rules": [], "policy": False},
+                     "db-nic-1": {"own": "dedicated", "rules": [https], "policy": False},
+                     "api-nic": {"own": None, "rules": [], "policy": False}},
+            "windows": None, "config": dict(_B4C_QOFF), "legacy": ("web-nic", False), "data_subnet": None,
+            "data_primary": False, "data_shared": False, "tag_allow": None}
+
+
+_INV11 = (
+    ("promoted_beside_a_turned_block", DB, DB, None, 22,
+     (_B4C_NSG.format("rg-net", "nsg-subnet"),
+      "glorfindel-block-192-31-196-7-db--01-e32fe72f7817b0335a307de03b7b14fc-out"), True, 0, 4),
+    ("customer_changes_ip", _B4C_NIC.format("rg-app1", "db-nic-1"), 0, 4),
+    ("block", DB, DB, None, 22),
+)
+
+
+def test_inv11_a_block_written_again_keeps_the_deny_that_holds_the_vms_other_nic(monkeypatch):
+    """INV11, I5 (#2000; the nights from 11/12, seeds 442280298, 64910559, 248139154 …, at
+    `address_reused_under_a_turned_rule`): Db--01 blocked — db-nic-0's pair on nsg-subnet (its card has no NSG),
+    scoped to its address, db-nic-1's on its own NSG behind its `allow-https` at 100 —, the `-out` of db-nic-0's
+    pair turned into an allow, then db-nic-1 given db-nic-0's old address (10.0.0.6). Blocked again, db-nic-0's
+    pair is written under the second name, scoped to its new address alone, and the base pair's inbound deny —
+    the one that still held 10.0.0.6, db-nic-1's address now — dropped: the subnet's `allow-https` at 1100 and the
+    card's at 100 opened 443 of the VM the block blocks. I4D only weighed the allows between the deny and its
+    replacement; a deny holding an address its replacement never holds has no replacement there, every allow
+    after it counts (nsg.py, `_allows_passed_by_its_replacement(covers=…)`): kept, said (`before_allow`). Red on
+    `origin/main` 2d9a6a7f1 and on v0.7.0, v0.8.0, v0.8.3–v0.8.5. Red under M5842."""
+    _replay(monkeypatch, _inv11_net(), *_INV11)
