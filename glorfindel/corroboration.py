@@ -150,9 +150,10 @@ def verdict(status: str, *, required: bool, resource_id: str, ip: str = "", sour
 
 class Carried(dict):
     """A signal carrying its verdict beside it: an attribute, never a key — `json.dumps` writes the keys
-    only, and a copy (`{**signal}`) loses it (fail closed: no verdict, `uncorroborated`)."""
+    only, and a copy (`{**signal}`) loses it (fail closed: no verdict, `uncorroborated`). UND1: the logins the
+    correlation read for its rows too (`login_checks`, glorfindel/card_rows.py), for its card alone."""
 
-    __slots__ = ("corroboration",)
+    __slots__ = ("corroboration", "login_checks")
 
 
 def carry(signal: dict, v: dict | None) -> dict:

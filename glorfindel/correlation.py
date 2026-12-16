@@ -317,15 +317,17 @@ class Pass:
 
 
 def settle(ttp: str, routed: dict, judged: dict, run_query, seen: set, identity, window_s: float,
-           now: datetime | None = None) -> dict:
+           now: datetime | None = None, checked: set | None = None) -> dict:
     """COR1, both uses, for one poll of one rule — outside the poller's lock. `judged`: ADM1's
     entries (id(row) → entry); a root shell pending (`origins`) leaves it set aside or a card,
-    never pending. `seen`: the identities already dispatched. Returns the pass's counts."""
+    never pending. `seen`: the identities already dispatched. `checked` (UND1): filled with the
+    id of each brute-force row whose VM's logins were read, none from its address — never a key
+    of the row (the model reads them). Returns the pass's counts."""
     p = Pass(run_query, now)
     try:
         settle_origins(p, routed, judged, seen, identity)
         if ttp == BRUTE_FORCE_TTP:
-            tag_compromise(p, routed, seen, identity, window_s)
+            tag_compromise(p, routed, seen, identity, window_s, checked)
     except Exception as exc:
         # A fault here never stops the rule's poll, and never sets aside what it did not settle.
         pending = [k for k, e in judged.items() if "origins" in e]
@@ -506,7 +508,7 @@ def _unknown(p: Pass, judged: dict, row: dict, why: str, kind: str = "unknown") 
     p.counts[kind] += 1
 
 
-def tag_compromise(p: Pass, routed: dict, seen: set, identity, window_s: float) -> None:
+def tag_compromise(p: Pass, routed: dict, seen: set, identity, window_s: float, checked: set | None = None) -> None:
     """A brute-force row whose address logged in on the same VM, in the window: marked
     `Correlation` (a text, so part of the row's identity — one card per address and VM, deduped
     like the brute force) with the logins it saw. A row already carded so keeps the mark, with
@@ -545,6 +547,8 @@ def tag_compromise(p: Pass, routed: dict, seen: set, identity, window_s: float) 
                 row["Correlation"] = COMPROMISED
                 row["SuccessfulLogins"] = logins[-LOGINS_KEPT:]
                 p.counts["compromised"] += 1
+            elif checked is not None:
+                checked.add(id(row))        # UND1: read, none from its address — beside the row, never in it
 
 
 def _unchecked(p: Pass, row: dict, why: str) -> None:

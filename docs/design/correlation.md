@@ -159,6 +159,19 @@ une action autonome, une carte `compromise_unchecked` (une par adresse) ; sinon,
 commence par « Connexion après brute force non vérifiée ». Les comptes portés par la carte sont bornés
 à 64 caractères.
 
+**Ce que la carte sans décision en dit (UND1, #2040).** Une détection qui n'a pas de décision du modèle
+(dédoublonnée, même passe, plafond, file pleine) a sa carte `undecided_detection` ; chaque entrée de ses
+`rows` dit `login`, en clair : `seen` (`Correlation: ssh-login-after-brute-force`, les connexions dans
+`logins`), `unchecked` (`LoginCheck: {status: unchecked}`), `none_seen` ou `not_checked`. Les deux
+derniers ne se lisent pas sur la ligne : ce qui les sépare, c'est que `settle` a lu les connexions de la
+VM et n'en a trouvé aucune de l'adresse. `tag_compromise` le note dans un ensemble à part (`checked`, l'id
+des lignes lues), jamais dans la ligne — une clé ajoutée irait au modèle, et `none_seen` n'en est pas
+une preuve à lui montrer. Le RulePoller porte le résultat à côté du signal (`card_rows.carry`, un attribut
+de `corroboration.Carried`) ; une copie du signal le perd et retombe sur `not_checked`, le côté sûr : une
+ligne d'une autre règle, une erreur dans `settle`, une ligne qui n'est pas passée par le RulePoller ne
+disent jamais « aucune connexion ». Détail des champs : `docs/glorfindel.md`, « Ce que la carte sans
+décision porte ».
+
 ## Troisième usage : le brute force réussi puis root, un plancher de la décision (B3a)
 
 Décision de Jonathan (06/11), issue #609 : quand la corrélation a confirmé, **sur une même VM**, un

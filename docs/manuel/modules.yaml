@@ -1025,6 +1025,16 @@ briques:
     issue: 1060
     doc: docs/glorfindel.md
 
+  - id: g-carte-non-decidee-champs
+    composant: glorfindel
+    poste: g-porte
+    nom: "The card of a detection the model did not decide carries fields, for display only: rows, one per source address, its latest detection (attempts, VM, and the login the correlation saw, written plain: seen, none_seen, unchecked, not_checked), at most ten and what the bound leaves out counted, since rows_since (the watch's restart starts them again), the card's alone (a card opened after one judged starts from its own detection; one thread at once writes a key's card); dedup_of, the decision a duplicate follows, its address maybe another one, its hour the wall clock's; TO JUDGE gives them; its line names the VM; nothing of it reaches the model; mutants M2370-M2377, M2390-M2394, M2396-M2398 caught"
+    etat: main
+    release: "0.7"
+    lots: [UND1]
+    issue: 2040
+    doc: docs/glorfindel.md
+
   - id: g-budget-bornes-demarrage
     composant: glorfindel
     poste: g-decider
