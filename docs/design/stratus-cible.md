@@ -62,8 +62,8 @@ de MSI1). Désormais :
   l'appellent, la base (`orodruin-check`, Gothmog, un run sur une VM, le drill) ne lit ni l'une ni
   l'autre, variable posée ou non ;
 - **aucune phase en local** : sans détonateur (`EREGION_STRATUS_IPC`), le moteur refuse le run avant
-  tout appel au cloud (`_run_stratus`, `_run_stratus_directory`), et l'exécuteur refuse la phase
-  avant de la journaliser (filet) ;
+  toute phase (seules les lectures du contrat, à l'armement, ont eu lieu ; `_run_stratus`,
+  `_run_stratus_directory`), et l'exécuteur refuse la phase avant de la journaliser (filet) ;
 - le détonateur ne se replie plus sur l'identité de l'hôte (`azure_provider_env`) : une technique
   du plan de contrôle sans identité dédiée refuse ; une technique d'annuaire garde la sienne
   (`stratus_dir_env`).
@@ -71,6 +71,48 @@ de MSI1). Désormais :
 Le seul chemin d'une technique du plan de contrôle est donc `make orodruin-stratus`, avec
 `EREGION_STRATUS_SUBSCRIPTION` et `EREGION_STRATUS_CLIENT_ID` dans `orodruin.env`
 (`infra/orodruin/orodruin.env.example`).
+
+### Ce que le sous-processus reçoit, ce qui tourne, où il agit (V31, #889)
+
+L'exécuteur du plan de contrôle, durci :
+
+- **Une liste fermée de noms.** Le sous-processus de Stratus n'hérite plus de l'environnement du
+  processus : seulement `PATH`, la locale (`LANG`, `LC_ALL`, `LC_CTYPE`), `TZ`, le magasin de
+  certificats (`SSL_CERT_FILE`, `SSL_CERT_DIR`) et `TMPDIR`
+  (`annatar/executors/stratus_host.py::INHERITED_ENV`), puis les réglages hors ligne (`airgap_env`)
+  et l'identité du run : la fédérée sur l'abonnement dédié (plan de contrôle) ou l'application
+  native du tenant dédié (annuaire). Les deux chemins partagent la même liste ; la liste de noms à
+  retirer de TEN2 a disparu avec elle.
+- **Le détonateur ne reçoit plus tout `orodruin.env`.** `make orodruin-stratus` et
+  `make orodruin-stratus-dir` en tirent, à chaque run, un fichier filtré
+  (`~/.eregion-detonator/detonator.env`, répertoire en 700, fichier en 600, hors de `~/runs` que
+  les autres conteneurs montent en écriture) : le tenant, l'abonnement et le client id de Stratus,
+  ou l'application du tenant dédié, plus l'emplacement des fichiers mis en place. Jamais la clé du
+  modèle, les canaux, la clé de la watch ni l'abonnement du banc. Le fichier est supprimé dès que
+  `docker run` l'a lu (le détonateur part en `-d`), en succès comme en échec : sur le chemin
+  d'annuaire, il porte le secret de l'application du tenant dédié, s'il est posé. Le filtre ne garde
+  qu'une ligne `NOM=valeur` écrite dès la première colonne : une ligne indentée, ou un nom sans `=`,
+  que docker accepterait, est écartée, et le run échoue alors fermé, faute du réglage, sans le dire.
+- **Ce que ça ne fait pas.** Un nom non transmis n'est pas un nom illisible : le moteur, sur le
+  bridge, garde tout `orodruin.env`, et un processus du même utilisateur dans un même conteneur
+  pourrait lire l'environnement d'un autre (`/proc/<pid>/environ`). La séparation tient parce que
+  le code tiers tourne dans un autre conteneur, le détonateur, qui ne reçoit que le fichier filtré.
+- **Seule une entrée prête tourne.** `allowed_techniques` ne garde que les entrées `implemented` ou
+  `proven` (`eregion_core.experiment.is_ready`) ; `resolve` refuse une entrée `planned` avec la
+  raison, avant le binaire ; le dry-run montre le statut et le refus.
+- **Le chemin du groupe.** `group_path` (`eregion_core/inscription.py`) ne bâtit le chemin ARM que
+  d'un abonnement GUID et d'un nom de groupe valide (1 à 90 caractères ASCII parmi lettres,
+  chiffres, `.`, `_`, `-`, `(`, `)`, sans `.` final), sinon il refuse avant toute lecture ; le
+  moteur, l'exécuteur et `exercise_runner.read_target` passent par lui.
+- **Où le sous-processus agit.** Le moteur refuse une cible dont l'abonnement n'est pas
+  `EREGION_STRATUS_SUBSCRIPTION` (ou si la variable manque), avant la lecture des étiquettes : la
+  garde d'inscription lirait sinon un groupe que le binaire ne touche jamais. Le périmètre
+  (`Scope.for_bench`) reste celui d'`AZURE_SUBSCRIPTION_ID`, que l'armement protège ; tant que le
+  `Scope` propre à Stratus du § 2 n'est pas codé, un run du plan de contrôle est donc refusé
+  (fail closed).
+- **Ni le synthétiseur ni le drill.** Le synthétiseur de campagne refuse le moteur `stratus`, même
+  `implemented` ; `drill.eligible` aussi : une technique Stratus ne tourne que par
+  `make orodruin-stratus`.
 
 ### Le kill coupe l'identité Stratus seule (constat 2, N3)
 
@@ -87,7 +129,7 @@ Le seul chemin d'une technique du plan de contrôle est donc `make orodruin-stra
 
 ### L'abonnement vient de la config, jamais du banc (constat 7)
 
-`stratus_host.py:_env` passe tout `os.environ` au sous-processus, donc `AZURE_SUBSCRIPTION_ID` = le banc ; `_run_stratus` retombe aussi dessus (`engine.py`). R2b doit :
+`stratus_host.py:_env` passe tout `os.environ` au sous-processus, donc `AZURE_SUBSCRIPTION_ID` = le banc ; `_run_stratus` retombe aussi dessus (`engine.py`). (V31 : plus maintenant, une liste fermée de noms, § 1.) R2b doit :
 
 - l'abonnement de Stratus vient **seulement** de `EREGION_STRATUS_SUBSCRIPTION` ;
 - l'environnement du sous-processus **remplace** `AZURE_SUBSCRIPTION_ID` et `ARM_SUBSCRIPTION_ID` par l'abonnement dédié (noms exacts à mesurer ; un 403 attendu si on vise l'abonnement du banc) ;
@@ -156,7 +198,7 @@ L'ingestion d'`AzureActivity` est **gratuite** (pas « marginale »).
 
 ## 5. La technique FIC sort du périmètre de R2b
 
-`azure.persistence.backdoor-managed-identity-fic` **ne touche aucune application** (ma sonde de R2a était fausse) : elle demande des écritures d'annuaire privilégiées et des attributions de rôles, que le contrat refuse à raison. Elle **reste `planned`**, **hors R2b**. À corriger au code : **retirer/corriger sa `graph_probe`** du catalogue (ajoutée à tort en R2a). Aucun droit Graph d'écriture n'entre dans R2b ; les techniques Entra reviendront dans un lot dédié.
+`azure.persistence.backdoor-managed-identity-fic` **ne touche aucune application** (ma sonde de R2a était fausse) : elle demande des écritures d'annuaire privilégiées et des attributions de rôles, que le contrat refuse à raison. Elle **reste `planned`**, **hors R2b** (V31, 11/12 : `implemented`, comme toutes les entrées Stratus). À corriger au code : **retirer/corriger sa `graph_probe`** du catalogue (ajoutée à tort en R2a). Aucun droit Graph d'écriture n'entre dans R2b ; les techniques Entra reviendront dans un lot dédié.
 
 ---
 
@@ -181,7 +223,7 @@ Ces gestes iront dans `docs/operations.md` au code (avec la date), pas dans cett
 
 - **Le run réel au banc** et la mesure de détection (`azure_activity`, AL1) : **ID1 (#281)**.
 - **Appliquer** le rôle / la policy / le diag setting / le budget : gestes de Jonathan, jamais une session.
-- Les techniques **Entra** (dont la FIC) : hors périmètre, `planned`.
+- Les techniques **Entra** (dont la FIC) : hors périmètre de R2b, `planned` alors (V31, décision du 11/12 : toutes les entrées Stratus passent `implemented`, `proven` seulement avec une preuve datée au banc).
 - Les règles AL1 pour Run Command et le lien Bastion : à écrire (ID1).
 
 ## À mesurer au banc avant le code
