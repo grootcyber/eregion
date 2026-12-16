@@ -446,6 +446,14 @@ flowchart TB
 - **Ce que figent aussi les tests** : le message et le cycle de la mémoire, inchangés à l'octet par la
   ligne du cycle de DOS2 (`tests/unit/test_cycle_line.py:334`, `:350`) ; le prompt d'avant la puce de
   la clé de routage, pour le harnais des propositions (`tests/unit/test_detection_authoring.py:175`).
+- **Les trois autres outils, figés eux aussi** (SEC-N, #1994) : celui de la proposition de règle
+  (`RULE_PROPOSAL_TOOL`, `tests/unit/test_rule_proposal_tool_frozen.py`), ceux du tri et du rapport de
+  campagne (`_TRIAGE_TOOL`, `_REPORT_TOOL`, `tests/unit/test_analysis_tools_frozen.py`), chacun par son
+  sha256, pris sur `origin/main`, sur le JSON dans l'ordre où le dict est écrit (l'ordre que lit le
+  modèle) ; chaque appel envoie son outil seul et le force. Ce sont des constantes : leur rendu ne
+  dépend d'aucune entrée. Un changement de leur texte, d'un champ, d'une énumération ou de ce qui est
+  requis fait échouer la suite ; il se fait exprès, l'empreinte changée dans la même PR (mutants
+  M5329–M5330).
 - **Ce qui n'en demande pas** : une garde, un plafond ou un mode qui change, quand ce que lit le modèle
   ne change pas. Ils se prouvent en tests et en mutants ([`design/preuves.md`](design/preuves.md)).
 - **La langue des raisons** (ENG1e, #1336) : les textes d'`agent.py` que le modèle ne relit jamais sont
