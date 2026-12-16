@@ -87,8 +87,8 @@ MUTANTS = [
      "padding:1px 0 1px 8px\">• ${w}</div>`"),
     ("M4929", "TO JUDGE carries neither the card's steps nor what the action did: an acknowledged card "
      "opens empty (JUG1)", ESC,
-     '            "suggested_steps", "executed", "run_id", "signal_id")}\n',
-     '            "run_id", "signal_id")}\n'),
+     '            "suggested_steps", "executed", "run_id", "signal_id",\n',
+     '            "run_id", "signal_id",\n'),
 ]
 # The review (round 1) and Jonathan's answer on the ping (12/11): M4940–M4946.
 MUTANTS += [

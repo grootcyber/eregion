@@ -5541,6 +5541,16 @@ briques:
     issue: 2032
     doc: docs/design/console.md
 
+  - id: k-dossier-since-to-judge
+    composant: console
+    poste: k-juger
+    nom: "The block since the decision in TO JUDGE too: the list's cards carry the enquiry as the watch wrote it, the verdicts given on its hypotheses, the card's time and its last decision's, so a card shows the block and the enquiry in the list as in its VM's window; a card of before stays in its place, without the block; mutants M4546-M4553 caught"
+    etat: main
+    release: "0.7"
+    lots: [DOS12]
+    issue: 2036
+    doc: docs/design/console.md
+
   - id: k-judge-source-first
     composant: console
     poste: k-juger
