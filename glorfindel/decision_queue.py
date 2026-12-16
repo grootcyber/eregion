@@ -1029,7 +1029,9 @@ def record_undecided(data: dict, kind: str, why: str, *, dry_run: bool = False,
     card's `rows`, one entry per address, its latest detection as `card_rows.view` says it (its source,
     attempts, VM, and the login the correlation saw, `login` written plain), at most `card_rows.ROWS_MAX`, the
     newest first, and `rows_omitted`, what the bound left out (`card_rows.Kept`); and `dedup_of`, the decision
-    whose window held a duplicate (`DecisionGate.followed`), when there is one. `CARD_ROWS` bounds the text."""
+    whose window held a duplicate (`DecisionGate.followed`), when there is one. `CARD_ROWS` bounds the text.
+    The entries are one card's (`Kept.card`): a card written that is another — opened after one judged, or of
+    another attribution — takes this detection's alone, and holds them from now on (r2)."""
     ctx = _context(data)
     rule = str(ctx.get("rule_name") or "")
     raw = data.get("raw_signal") if isinstance(data.get("raw_signal"), dict) else {}
@@ -1040,14 +1042,19 @@ def record_undecided(data: dict, kind: str, why: str, *, dry_run: bool = False,
     from glorfindel.agent import _card_attribution, _card_target, _cycle_source
     source, exercise_run = _cycle_source(data)
     key = (str(data.get("resource_id") or "").lower(), rule, source)
+    fresh = card_rows.Kept()            # UND1 (r2): this detection alone — a card it opens holds no other's
+    fresh.add(entries, unread)
     with _SEEN_LOCK:
-        latest, counts, kept = _SEEN.setdefault(key, (deque(maxlen=CARD_ROWS + 1), {}, card_rows.Kept()))
+        seen = _SEEN.get(key)
+        if seen is None:
+            seen = _SEEN[key] = (deque(maxlen=CARD_ROWS + 1), {}, card_rows.Kept())
+        latest, counts, kept = seen
         for label in reversed(labels or [""]):
             latest.appendleft(f"[{_KIND_WORD.get(kind, kind)}] {label}".strip())
         kept.add(entries, unread)
         counts[kind] = counts.get(kind, 0) + n
         named = list(latest)
-        shown, omitted, since = kept.rows(), kept.omitted, kept.since
+        held, card = kept.said(), kept.card
         said = ", ".join(f"{n} {_KIND_WORD.get(k, k)}" for k, n in sorted(counts.items()))
     if dry_run:
         return ""
@@ -1056,7 +1063,8 @@ def record_undecided(data: dict, kind: str, why: str, *, dry_run: bool = False,
         f"Rule {rule or '(no rule)'}, technique {data.get('ttp') or '?'}. Since the watch started: {said}. "
         "Most recent: " + " · ".join(named))
     from glorfindel import escalations
-    return escalations.record(
+    shown, omitted, since = held
+    card_id = escalations.record(
         signal_id=str(data.get("signal_id") or ""),
         resource_id=str(data.get("resource_id") or ""),
         action="",
@@ -1075,7 +1083,18 @@ def record_undecided(data: dict, kind: str, why: str, *, dry_run: bool = False,
         attribution=_card_attribution(data),        # SLF1: a detection attributed to no VM says so
         # UND1: for the console, display only
         rows=shown, rows_omitted=omitted, rows_since=since, dedup_of=dedup_of,
+        rows_card=card, rows_fresh=fresh.said(),
     )
+    with _SEEN_LOCK:
+        # UND1 (r2): the entries go on with the card written. Their first card: theirs. Another than theirs (the
+        # one before judged, a new one opened, another attribution's): it took this detection's alone
+        # (`rows_fresh`), and holds it from now on — never the other card's entries.
+        if card_id and _SEEN.get(key) is seen and not kept.card:
+            kept.card = card_id
+        elif card_id and _SEEN.get(key) is seen and card_id != kept.card:
+            fresh.card = card_id
+            _SEEN[key] = (latest, counts, fresh)
+    return card_id
 
 
 

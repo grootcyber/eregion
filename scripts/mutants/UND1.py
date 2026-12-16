@@ -8,7 +8,9 @@ a second entry (M2375); what the bound leaves out never counted (M2376); the lab
 After the review (r1): the decision's hour read from the window's monotonic count, a date of 1970 (M2390); TO JUDGE
 without the fields (M2391); a card folded after the watch's restart that never says since when its rows count
 (M2392); a fault in saying the decision that keeps the window shut (M2393).
-M2370–M2377, M2390–M2393, measured by tests/unit/test_undecided_card.py."""
+After the review (r2): the entries of a card judged kept for the card opened after it (M2394); a card written that
+is another than the entries' — new, or another attribution's — takes them all the same (M2396).
+M2370–M2377, M2390–M2394, M2396, measured by tests/unit/test_undecided_card.py."""
 CR = "glorfindel/card_rows.py"
 DQ = "glorfindel/decision_queue.py"
 COR = "glorfindel/correlation.py"
@@ -48,11 +50,17 @@ MUTANTS = [
      '            "rows", "rows_omitted", "rows_since", "dedup_of",\n',
      "            # (none)\n"),
     ("M2392", "a card folded after the watch's restart never says since when its rows count (UND1, r1)", ESC,
-     "                    e[\"rows_since\"] = rows_since                # UND1: since the watch holds them\n",
+     "                    e[\"rows_since\"] = since                     # UND1: since the watch holds them\n",
      "                    pass\n"),
     ("M2393", "a fault in saying the decision keeps the dedup's window shut (UND1, r1)", DQ,
      '            log.debug("UND1: the decision of a window not said", exc_info=True)\n',
      "            raise\n"),
+    ("M2394", "the entries of a card judged go on to the card opened after it (UND1, r2)", DQ,
+     "            _SEEN[key] = (latest, counts, fresh)\n",
+     "            pass\n"),
+    ("M2396", "a card written that is another than its entries' takes them all the same (UND1, r2)", ESC,
+     "    if rows_fresh is not None and rows_card and card_id != rows_card:\n",
+     "    if False:\n"),
 ]
 TESTS = {
     "M2370": _U + "test_logins_read_none_from_the_address_is_none_seen",
@@ -67,4 +75,6 @@ TESTS = {
     "M2391": _U + "test_to_judge_gives_rows_rows_omitted_rows_since_and_dedup_of",
     "M2392": _U + "test_after_a_restart_the_card_says_since_when_its_rows_count",
     "M2393": _U + "test_a_fault_in_saying_the_decision_never_touches_the_window",
+    "M2394": _U + "test_a_card_opened_after_one_judged_holds_its_own_entries_alone",
+    "M2396": _U + "test_two_cards_of_another_attribution_never_take_each_other_s_entries",
 }

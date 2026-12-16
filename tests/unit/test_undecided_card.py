@@ -12,6 +12,8 @@ follows — display only, for the console (UND2) and `glorfindel pending`.
 5. `row_label`: the VM's name, never the `_ResourceId` cut short, and `FailedAttempts=`.
 6. A card written before UND1, without these fields, reads and folds; TO JUDGE gives them, None on it.
 7. `rows_since`: the watch's restart starts the entries again, and the card says since when.
+8. A new card of the same VM, rule and source — opened after one judged, or of another attribution — holds its
+   own entries alone, never the other card's (r2): `rows_since` no later than `first_seen`, the whole card.
 
 Addresses of the documentation ranges only, made-up VMs. No Azure, no model.
 """
@@ -309,6 +311,55 @@ def test_after_a_restart_the_card_says_since_when_its_rows_count():
     assert card["rows_omitted"] == 0                    # the three before: neither in rows nor counted…
     assert _iso(card["rows_since"]) > _iso(card["first_seen"])        # …and the card says so
     assert _iso(card["rows_since"]) > _iso(before["rows_since"])
+
+
+# ── 8. A new card of the same VM, rule and source: its own entries, never the other card's (r2) ─────
+
+def _by_id(card_id: str) -> dict:
+    [card] = [c for c in _undecided() if c["id"] == card_id]
+    return card
+
+
+def _covers_the_card_alone(card: dict, sources: list[str]) -> None:
+    assert [r["source"] for r in card["rows"]] == sources and card["rows_omitted"] == 0
+    assert _iso(card["rows_since"]) <= _iso(card["first_seen"])     # rows and rows_omitted: the whole card
+
+
+def test_a_card_opened_after_one_judged_holds_its_own_entries_alone():
+    login = _det(row={"Computer": "vm-example-01", "SourceIP": "203.0.113.1", "FailedAttempts": 40,
+                      "Correlation": card_rows.COMPROMISED,
+                      "SuccessfulLogins": [{"account": "ops", "method": "password", "at": "2026-11-06T10:01:00Z"}]})
+    first = dq.record_undecided(login, "ceiling", "x")
+    assert dq.record_undecided(_ssh(2), "dedup", "x") == first
+    judged = _by_id(first)
+    assert {r["source"] for r in judged["rows"]} == {"203.0.113.1", "203.0.113.2"}
+    assert any(r["login"] == "seen" for r in judged["rows"])
+    escalations.resolve(first, "judged")                     # Jonathan judges it; the brute force goes on
+    second = dq.record_undecided(_ssh(3), "dedup", "x")
+    assert second and second != first
+    card = _by_id(second)
+    _covers_the_card_alone(card, ["203.0.113.3"])
+    assert card["rows"][0]["attempts"] == 10 and card["rows"][0]["login"] == "not_checked"
+    assert not any(r["login"] == "seen" or r["logins"] for r in card["rows"])
+    assert dq.record_undecided(_ssh(4), "dedup", "x") == second       # it goes on with its own, from its first
+    _covers_the_card_alone(_by_id(second), ["203.0.113.4", "203.0.113.3"])
+    assert {r["source"] for r in _by_id(first)["rows"]} == {"203.0.113.1", "203.0.113.2"}    # the judged: as it was
+
+
+def test_two_cards_of_another_attribution_never_take_each_other_s_entries():
+    loose = {"attribution": "unattributed", "candidates": [_vm("vm-example-02")]}
+    named = dq.record_undecided(_ssh(1), "dedup", "x")
+    unnamed = dq.record_undecided(_ssh(2, **loose), "dedup", "x")     # SLF1: on its anchor, a card of its own
+    assert unnamed != named
+    _covers_the_card_alone(_by_id(unnamed), ["203.0.113.2"])
+    assert dq.record_undecided(_ssh(3), "dedup", "x") == named
+    card = _by_id(named)
+    assert [r["source"] for r in card["rows"]] == ["203.0.113.3"] and card["rows_omitted"] == 0
+    assert _iso(card["rows_since"]) > _iso(card["first_seen"])      # the first not held: said « since … »
+    assert dq.record_undecided(_ssh(4, **loose), "dedup", "x") == unnamed
+    card = _by_id(unnamed)
+    assert [r["source"] for r in card["rows"]] == ["203.0.113.4"] and _iso(card["rows_since"]) > _iso(card["first_seen"])
+    assert "203.0.113.3" not in {r["source"] for r in card["rows"]}
 
 
 # ── 6. TO JUDGE gives the fields, None on a card of before ─────────────────────────────────────────

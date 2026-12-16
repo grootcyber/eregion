@@ -13,7 +13,10 @@ counted without carrying them (`OmittedCount` past its `OmittedRows`: their addr
 So a console that adds up `rows` never claims the total: `rows_omitted` says what is left out — since
 `rows_since`, the hour the watch began to hold the card's entries (`Kept`, in memory: they start again at the
 watch's restart). A card whose `first_seen` comes before `rows_since` saw detections before it that neither
-`rows` nor `rows_omitted` counts: the console says « since … » and never a total. A row without
+`rows` nor `rows_omitted` counts: the console says « since … » and never a total. When `rows_since` is before
+`first_seen` or the same, `rows` and `rows_omitted` cover the whole card, and the card alone: a `Kept` holds
+one card's entries (`Kept.card`), and a new card of the same VM, rule and source — opened after the one before
+was judged, or of another attribution (SLF1) — starts from its own detection, never from the other's. A row without
 an address (another rule's: a command, a message) is an entry of its own, by its content. `CARD_ROWS` (20)
 bounds something else: the lines the card's text names (`reason`, « Most recent »), `glorfindel pending`'s.
 
@@ -176,11 +179,15 @@ def views(row, said: list | None, kind: str) -> tuple[list[tuple[str, dict]], in
 
 
 class Kept:
-    """A card's `rows` and `rows_omitted`, held by the watch (`decision_queue._SEEN`) — reset at its restart;
-    `since`, when this began (ISO, UTC: `rows_since`), before the card's first write of this run."""
+    """One card's `rows` and `rows_omitted`, held by the watch (`decision_queue._SEEN`) — reset at its restart;
+    `since`, when this began (ISO, UTC: `rows_since`), before the card's first write of this run; `card`, the
+    id of the card they are (r2): "" until the card is written. Another card — the one before judged, a new
+    one opened (`escalations.record`), or one of another attribution — never takes them: it takes a `Kept` of
+    its own detection (`decision_queue.record_undecided`)."""
 
     def __init__(self) -> None:
         self.since = datetime.now(timezone.utc).isoformat()
+        self.card = ""
         self._rows: OrderedDict[str, dict] = OrderedDict()       # the newest first
         self._omitted: set[str] = set()
         self._beyond = 0
@@ -206,3 +213,7 @@ class Kept:
     @property
     def omitted(self) -> int:
         return len(self._omitted) + self._beyond
+
+    def said(self) -> tuple[list[dict], int, str]:
+        """(`rows`, `rows_omitted`, `rows_since`), as the card writes them."""
+        return self.rows(), self.omitted, self.since
