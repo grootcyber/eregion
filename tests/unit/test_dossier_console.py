@@ -387,6 +387,9 @@ def test_the_judge_card_folded_shows_the_line_unfolded_the_detail_and_without_on
                " emit(JSON.stringify({ folded, open, none }));", _JC_HELPERS)
     assert "dossier-line" in got["folded"] and "<dt>Dossier</dt>" not in got["folded"]
     assert "<dt>Dossier</dt>" in got["open"] and "[unreadable]" in got["open"]
+    # M2253 (JUG10: unfolded in the card, about three screens): folded, its line in its summary, its unfolding kept.
+    assert '<details class="esc-context dossier" data-on-click="stop">' in got["open"]
+    assert 'data-on-click="dossierFold" data-click-args="[&quot;c1&quot;]"' in got["open"]
     assert "dossier" not in got["none"]
 
 
