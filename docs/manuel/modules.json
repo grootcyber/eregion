@@ -2878,8 +2878,9 @@
    "composant": "glorfindel",
    "poste": "g-verifier",
    "nom": "A NIC's block rewritten under its other pair of names no longer takes off the old deny that still holds another NIC of the VM, given the old address (the nights' I5 from 11/12, red on v0.7.0 already); the pair rewritten in place on the NIC's addresses alone, a limit INV11 left, lifted by INV13 (#2009) for the block and the isolation, still a limit for the grouped pair (INV13b, to come); the sequence frozen, mutants M5842-M5843 caught",
-   "etat": "main",
+   "etat": "livree",
    "release": "0.7",
+   "version": "0.8.7",
    "lots": [
     "INV11"
    ],
@@ -2891,8 +2892,9 @@
    "composant": "glorfindel",
    "poste": "g-verifier",
    "nom": "A block or an isolation written again in place keeps every address of the VM its deny held: another NIC given the NIC's old address stays behind it, never opened by the rewrite (I5, red on v0.5.0 already); the sequences frozen, mutants M5912-M5918 caught",
-   "etat": "main",
+   "etat": "livree",
    "release": "0.x",
+   "version": "0.8.7",
    "lots": [
     "INV13"
    ],
@@ -4773,8 +4775,9 @@
    "composant": "socle",
    "poste": "s-signer",
    "nom": "Both images install the two packages of shadow (passwd and its login defaults) at their exact fixed version 1:4.17.5-0+deb13u1, the epoch included (a High CVE in the base's 1:4.17.4-2, no base digest carrying the fix), in the one exception layer beside OpenSSL's and the libc's: the third exception written and dated, each with its own way out, the header naming the three, the release gate unchanged; mutants M7683-M7689 caught",
-   "etat": "main",
+   "etat": "livree",
    "release": "0.7",
+   "version": "0.8.7",
    "lots": [
     "SHD1"
    ],
@@ -5679,8 +5682,9 @@
    "composant": "orodruin",
    "poste": "o-armer",
    "nom": "An arming for Stratus announces only guarantees it read: without the dedicated subscription, its guarantee is said missing and the run stays passive; no Stratus phase runs outside the sandbox nor under the host's identity; mutants M2280-M2285 caught",
-   "etat": "main",
+   "etat": "livree",
    "release": "0.7",
+   "version": "0.8.7",
    "lots": [
     "STG1"
    ],
@@ -8717,8 +8721,9 @@
    "composant": "glorfindel",
    "poste": "g-verifier",
    "nom": "The unblock of a VM whose NIC sits in quarantine, its original NSG unknown and its block placed by no entry, looks for that NIC's block by its hash on every NSG of the subscription, as a bare NIC's: its pair left on the VM's other NIC's NSG is taken off, or kept and said, never kept unsaid; the invariants' oracle of I3 also allows a verified check under an unknown precedence where each NIC is cut off with every service tag holding the attacker; the two counter-examples of the mutant tranches' unmutated machine (14/12, 15/12) shrunk and frozen, red from v0.7.6, their examples passing; mutants M5850-M5853 caught",
-   "etat": "main",
+   "etat": "livree",
    "release": "0.7",
+   "version": "0.8.7",
    "lots": [
     "INV12"
    ],
