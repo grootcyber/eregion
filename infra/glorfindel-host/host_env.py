@@ -80,6 +80,13 @@ Copied like REC1's GLORFINDEL_RESTORE_PRINCIPALS: object ids separated by commas
 id is **refused**, by the writing, by `--check` and by `--add`, the variable named, never the value
 (`injector_problem`). Empty: nothing written, no exercise ever proven (the watch says it at its start).
 
+Orodruin's identity on a card of the control plane (WHO2, #2021), EREGION_INJECTOR_OBJECT_ID: the same object
+id again, which the watch reads (glorfindel/injector_identity.py) to name Orodruin on a card and to keep an
+exercise one only when Orodruin made the operation. Object ids, commas or spaces, as the watch reads them
+(eregion_core.never_target.ids); one entry that is no object id is **refused**, by the writing, by `--check`
+and by `--add`, the variable named, never the value (`injector_object_problem`). Empty: nothing written, every
+card of the control plane in an exercise window real (detection only, the card says why).
+
 `--add NAME host.env` (`make imladris-env-injector`): on an Imladris in place, the one line of NAME (ADDABLE)
 written from the operator's environment into the existing host.env — its line replaced, or appended — every
 other line kept to the byte (the console's token, the queue's keys, identity's lines, all written by hand).
@@ -173,14 +180,19 @@ COPIED = ("AZURE_SUBSCRIPTION_ID", "AZURE_WORKSPACE_ID",
           # INJ1: Orodruin's identity, whose gestures inside an exercise window prove, to LEV3, that a
           # restore follows an exercise (glorfindel/response/lift.py) — ids, no secret.
           "GLORFINDEL_INJECTOR_PRINCIPALS",
+          # WHO2: Orodruin's identity again, whose operations on the control plane the watch names, and alone
+          # keeps as an exercise inside a window (glorfindel/injector_identity.py) — ids, no secret.
+          "EREGION_INJECTOR_OBJECT_ID",
           # NT1: who is never a target, read by the watch (eregion_core/never_target.py).
           *NEVER_TARGET)
 CANARY = "EREGION_RULE_CANARY_APPID"
 MSI_ACTOR = "EREGION_ENTRA_MSI_ACTOR_ID"
 ORODRUIN = "EREGION_ORODRUIN_PRINCIPAL_ID"
 INJECTOR = "GLORFINDEL_INJECTOR_PRINCIPALS"
-# INJ1: what `--add` may write into an existing host.env, one line, from the operator's environment.
-ADDABLE = (INJECTOR,)
+INJECTOR_OBJECT = "EREGION_INJECTOR_OBJECT_ID"
+# INJ1: what `--add` may write into an existing host.env, one line, from the operator's environment (WHO2: and
+# the injector's identity on a card of the control plane).
+ADDABLE = (INJECTOR, INJECTOR_OBJECT)
 # The model's key is required by its provider (model_missing), never here.
 REQUIRED = ("AZURE_SUBSCRIPTION_ID",)
 MODEL = "GLORFINDEL_LLM_MODEL"
@@ -522,6 +534,17 @@ def injector_problem(value: str) -> str:
             "d'Orodruin pour la levée (INJ1)”).")
 
 
+def injector_object_problem(value: str) -> str:
+    """WHO2: Orodruin's identity on a card, as the watch reads it (injector_identity.from_env: `ids`, commas or
+    spaces) — a refusal when one entry is no object id; "" otherwise (empty: every card of the control plane
+    in an exercise window real, the card says why). Never the value."""
+    if not ids(value)[1]:
+        return ""
+    return (f"{INJECTOR_OBJECT} is no list of object ids (GUIDs): the watch would know no injector, every card "
+            "of the control plane in an exercise window real. Its value is not printed — set it again from the "
+            "value make orodruin-principal prints (docs/operations.md, “L'injecteur sur une carte (WHO2)”).")
+
+
 def never_target_read(env: dict) -> dict:
     """The list's variables as the watch receives them (model_value: a pair of quotes removed, a
     comment alone empty) — `terraform output` without `-raw` gives a quoted value."""
@@ -723,6 +746,8 @@ def check(dst: str) -> int:
         raise SystemExit(f"{dst}: {problem}")
     if problem := injector_problem(model_value(env.get(INJECTOR, ""))):  # INJ1: refused
         raise SystemExit(f"{dst}: {problem}")
+    if problem := injector_object_problem(model_value(env.get(INJECTOR_OBJECT, ""))):  # WHO2: refused
+        raise SystemExit(f"{dst}: {problem}")
     if canary := canary_warning(model_value(env.get(CANARY, ""))):      # CAN2: said, never refused
         print(f"{dst}: {canary}", file=sys.stderr)
     if name == LEGACY_TOKEN:
@@ -746,6 +771,8 @@ def main(dst: str) -> int:
     if problem := orodruin_problem(env.get(ORODRUIN, "")):              # SLF2: refused, nothing written
         raise SystemExit(problem)
     if problem := injector_problem(env.get(INJECTOR, "")):              # INJ1: refused, nothing written
+        raise SystemExit(problem)
+    if problem := injector_object_problem(env.get(INJECTOR_OBJECT, "")):  # WHO2: refused, nothing written
         raise SystemExit(problem)
     if env.get("DISCORD_BOT_TOKEN") and not (env.get("DISCORD_ALLOWED_USERS") or env.get("DISCORD_ALLOWED_ROLES")):
         print("⚠ DISCORD_ALLOWED_USERS / DISCORD_ALLOWED_ROLES are empty: the bot rejects all button clicks (fail closed). Add your Discord ID to host.env.", file=sys.stderr)
@@ -832,7 +859,7 @@ def add(name: str, dst: str, environ=None) -> int:
         raise SystemExit(f"{name} is empty in your environment (load .envrc; make orodruin-principal prints its "
                          "line) — nothing written")
     unsafe({name: value})
-    if problem := injector_problem(value):
+    if problem := (injector_problem if name == INJECTOR else injector_object_problem)(value):
         raise SystemExit(problem)
     lines = path.read_bytes().decode("utf-8").splitlines(keepends=True)   # CRLF kept: no newline translation
     new = f"{name}={value}\n"

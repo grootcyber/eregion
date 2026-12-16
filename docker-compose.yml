@@ -254,6 +254,11 @@ services:
       # sur la VM dans une fenêtre d'exercice prouvent qu'un restore suit un exercice. Des object ids, aucun
       # secret ; vide, aucun exercice n'est prouvé (la watch le dit à son démarrage) ; mal formée, --check refuse.
       GLORFINDEL_INJECTOR_PRINCIPALS: ${GLORFINDEL_INJECTOR_PRINCIPALS:-}
+      # WHO2 (#2021) : l'identité d'Orodruin sur une carte du plan de contrôle (glorfindel/injector_identity.py)
+      # — la carte la nomme, et une opération dans une fenêtre d'exercice n'en est un que si Orodruin l'a faite.
+      # Des object ids, aucun secret ; vide ou mal formée, aucun injecteur connu : la carte est réelle et dit
+      # pourquoi ; mal formée, --check refuse.
+      EREGION_INJECTOR_OBJECT_ID: ${EREGION_INJECTOR_OBJECT_ID:-}
       # JUG2 (#765) : le rôle que le bot pingue, aussi pour la watch — le bot muet (son battement,
       # runs/bot/state/bot_heartbeat.json depuis FS1i, absent ou vieux), son webhook annonce une action prise
       # seule dans le salon et pingue ce rôle, seul permis. Un id, aucun secret.
