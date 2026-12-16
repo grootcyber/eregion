@@ -13,11 +13,12 @@ card's field `who`, written by the watch for the console (JUG8), which never rea
     at        the time of the row (`TimeGenerated`), ISO 8601, or "" — also when its text does not begin
               with a date (CPT1c: « Exceptions »)
     status    the status read (`ActivityStatusValue`), or ""
-    marks     among MARKS, in that order: the marks the decision computes already, and WHO2's
-              NOT_BY_INJECTOR (`with_window`)
+    marks     among MARKS, in that order: the marks the decision computes already, WHO2's
+              NOT_BY_INJECTOR and WSUB1's NOT_STRATUS (`with_window`)
     known     "glorfindel", "operator", "injector" or "": KNOWN_GLORFINDEL, KNOWN_OPERATOR, KNOWN_INJECTOR
     window    WHO2, only with the mark NOT_BY_INJECTOR: {"run", "why", "said"} — an exercise window covered
-              the VM, and why the card is real all the same (WINDOW_WHY)
+              the VM, and why the card is real all the same (WINDOW_WHY); WSUB1, only with the mark
+              NOT_STRATUS: the same, for a window of the Stratus engine on its dedicated subscription
 
 `known`: "glorfindel" when the row is marked as made under one of Glorfindel's identities (AL1's mark,
 `GlorfindelIdentity`: its configured ids, its token's, its services' principals) or when one of the
@@ -34,6 +35,10 @@ WHO2: the card's phrase names a known caller (`named`): « Orodruin (injector ho
 (its own identity, <id>) », « an operator (EREGION_OPERATOR_OBJECT_ID, <id>) » — the id still readable.
 And the source of a cycle of the control plane (`source`): an exercise only when its window covers the VM
 **and** an injector made the operation (`refusal` empty); else real, and its card says why (`with_window`).
+WSUB1 (#2052): the injector whose operation it must be is the window's — a VM window Orodruin's, a window on
+the dedicated subscription the Stratus engine's (glorfindel/engine_exercise.py, `Source.injector`): another
+injector's operation is real there (NOT_INJECTOR, NOT_ENGINE). « Stratus engine (dedicated-subscription
+injector, <id>) » names the engine on the card.
 
 Display only, but for `source` (WHO2): no mode, no guard, no action reads it; never part of a dedup (the RulePoller's identity of
 an operation, the store's); nothing of it reaches the model. One exception, outside the watch: the T0's guard
@@ -52,10 +57,16 @@ READ_IN_CALLER = "caller"
 READ_IN_CLAIMS = "claims"
 # WHO2: a window covered the VM, and the injector did not make the operation (`with_window`).
 NOT_BY_INJECTOR = "not_by_injector"
-MARKS = ("glorfindel_managed", "glorfindel_identity", "several_callers", "incomplete", NOT_BY_INJECTOR)
+# WSUB1: a window of the Stratus engine named the row's subscription, and the row is real all the same.
+NOT_STRATUS = "not_stratus_exercise"
+MARKS = ("glorfindel_managed", "glorfindel_identity", "several_callers", "incomplete", NOT_BY_INJECTOR,
+         NOT_STRATUS)
 EXERCISE, REAL = "exercise", "real"
 # WHO2: why a card of the control plane in an exercise window is real — its `window.why`, what it says.
 NOT_INJECTOR, NO_CALLER, SEVERAL = "not_injector", "no_caller", "several_callers"
+# WSUB1: in the Stratus engine's window, an operation of another caller.
+NOT_ENGINE = "not_engine"
+_ENGINE_WINDOW = "a window of the Stratus engine names this subscription, but"
 WINDOW_WHY = {
     NOT_INJECTOR: "in an exercise window, not by the injector: real",
     NO_CALLER: "in an exercise window, but the row names no caller: real",
@@ -64,6 +75,26 @@ WINDOW_WHY = {
                        "as the injector, real"),
     "injector_unreadable": ("in an exercise window, but EREGION_INJECTOR_OBJECT_ID holds what is no object id: "
                             "no caller is known as the injector, real"),
+    # WSUB1 (#2052): a window of the Stratus engine on its dedicated subscription (glorfindel/engine_exercise.py).
+    NOT_ENGINE: "in the Stratus engine's window on its subscription, not by the engine: real",
+    "engine_unset": ("in the Stratus engine's window on its subscription, but neither EREGION_STRATUS_OBJECT_ID "
+                     "nor EREGION_STRATUS_CLIENT_ID is set: no caller is known as the engine, real"),
+    "engine_unreadable": ("in the Stratus engine's window on its subscription, but EREGION_STRATUS_OBJECT_ID or "
+                          "EREGION_STRATUS_CLIENT_ID holds what is no object id: no caller is known as the engine, "
+                          "real"),
+    "stratus_subscription_unset": f"{_ENGINE_WINDOW} EREGION_STRATUS_SUBSCRIPTION is not set: real",
+    "stratus_subscription_unreadable": f"{_ENGINE_WINDOW} EREGION_STRATUS_SUBSCRIPTION is no subscription id: real",
+    "protected_subscriptions_unreadable": (f"{_ENGINE_WINDOW} AZURE_SUBSCRIPTION_ID or "
+                                           "EREGION_PROTECTED_SUBSCRIPTIONS cannot be read: the forbidden "
+                                           "subscriptions are not known, real"),
+    "stratus_subscription_forbidden": (f"{_ENGINE_WINDOW} EREGION_STRATUS_SUBSCRIPTION is the bench's or a "
+                                       "protected subscription: refused, real"),
+    "not_the_dedicated_subscription": (f"{_ENGINE_WINDOW} it is not EREGION_STRATUS_SUBSCRIPTION, the dedicated "
+                                       "one: real"),
+    "window_not_stratus": ("a window names this subscription, but it is not the Stratus engine's (no confinement "
+                           "stratus-subscription, another target, or no technique): real"),
+    "window_refused_by_reader": (f"{_ENGINE_WINDOW} the reader refused it (windows chained past their bound): "
+                                 "real"),
 }
 # How the phrase names a known caller: « <name> (<role>, <id>) » — an injector's, from its own line.
 _KNOWN_SAID = {KNOWN_GLORFINDEL: ("Glorfindel", "its own identity"),
@@ -138,38 +169,54 @@ def named(norm: dict, row: dict, *, several: bool = False) -> str:
     return f"{label[0]} ({label[1]}, {said(caller)})" if label else said(caller)
 
 
-def refusal(who: dict) -> str:
-    """WHO2 (#2021): "" when an injector made the operation `who` describes (`known` is KNOWN_INJECTOR, one
-    caller named); else why not, a key of WINDOW_WHY. The unknown is real (A0): no caller named, several,
-    the injectors' list unset or unreadable."""
+def refusal(who: dict, injector: str = "") -> str:
+    """WHO2 (#2021): "" when the injector `injector` (the window's: Orodruin by default) made the operation
+    `who` describes (`known` is KNOWN_INJECTOR, one caller named, its id on that injector's line); else why
+    not, a key of WINDOW_WHY. The unknown is real (A0): no caller named, several, the injector's line unset or
+    unreadable; another injector's operation (WSUB1): NOT_INJECTOR, NOT_ENGINE in the engine's window."""
     from glorfindel import injector_identity
+    injector = injector or injector_identity.ORODRUIN
     if SEVERAL in (who.get("marks") or ()):
         return SEVERAL
     if not (who.get("name") or who.get("oid") or who.get("app")):
         return NO_CALLER
-    unread = injector_identity.from_env().refusal
+    read = injector_identity.from_env()
+    unread = read.refusal_of(injector)
     if unread:
         return unread
-    return "" if who.get("known") == KNOWN_INJECTOR else NOT_INJECTOR
+    made = read.of(who.get("oid") or "", who.get("app") or "")
+    if who.get("known") == KNOWN_INJECTOR and made is not None and made[0] == injector:
+        return ""
+    return NOT_ENGINE if injector == injector_identity.ENGINE else NOT_INJECTOR
+
+
+def _injector_of(window) -> str:
+    """The injector whose operation the window's mark needs (engine_exercise.Source; a plain tuple: Orodruin's)."""
+    return str(getattr(window, "injector", "") or "")
 
 
 def source(window: tuple[str, str], who: dict) -> tuple[str, str]:
     """WHO2 (#2021): the source of a cycle of the control plane — `window`, the source its window alone gives
-    (B2), kept as `exercise` only if an injector made the operation; else `real`. Never an exercise the
-    window did not give: it only tightens."""
-    if window[0] == EXERCISE and not refusal(who):
+    (B2, WSUB1), kept as `exercise` only if its injector made the operation; else `real`. Never an exercise
+    the window did not give: it only tightens."""
+    if window[0] == EXERCISE and not refusal(who, _injector_of(window)):
         return window
     return (REAL, "") if window[0] == EXERCISE else window
 
 
 def with_window(who: dict, window: tuple[str, str]) -> dict:
     """WHO2 (#2021): the card's `who`, and when the window alone gave `exercise` but `source` says real, the
-    mark NOT_BY_INJECTOR and `window` {run, why, said} — the card says why it is no exercise."""
-    why = refusal(who) if window[0] == EXERCISE else ""
-    if not why:
+    mark NOT_BY_INJECTOR and `window` {run, why, said} — the card says why it is no exercise. WSUB1: on the
+    engine's window, the mark NOT_STRATUS, and also when the window itself was refused (`window.why`)."""
+    from glorfindel import injector_identity
+    injector = _injector_of(window)
+    why = refusal(who, injector) if window[0] == EXERCISE else str(getattr(window, "why", "") or "")
+    if why not in WINDOW_WHY:
         return who
-    marks = [m for m in MARKS if m in who["marks"] or m == NOT_BY_INJECTOR]
-    return {**who, "marks": marks, "window": {"run": window[1], "why": why, "said": WINDOW_WHY[why]}}
+    mark = NOT_STRATUS if injector == injector_identity.ENGINE else NOT_BY_INJECTOR
+    marks = [m for m in MARKS if m in who["marks"] or m == mark]
+    run = window[1] or str(getattr(window, "run", "") or "")
+    return {**who, "marks": marks, "window": {"run": run, "why": why, "said": WINDOW_WHY[why]}}
 
 
 def _at(value) -> str:

@@ -106,14 +106,14 @@ def test_the_variable_unset_or_unreadable_names_no_injector(env, raw, refusal):
     the safe side (A0): no caller is the injector."""
     env.setenv("EREGION_INJECTOR_OBJECT_ID", raw)
     read = injector_identity.from_env()
-    assert read.refusal == refusal and read.of(INJ) is None
+    assert read.refusal_of("Orodruin") == refusal and read.of(INJ) is None
     assert caller_who.known((INJ,), False, oid=INJ) == ""
 
 
 def test_a_list_names_each_injector_commas_or_spaces(env):
     env.setenv("EREGION_INJECTOR_OBJECT_ID", f"{OTHER}, {INJ.upper()}\t{INJ_APP}")
     read = injector_identity.from_env()
-    assert read.refusal == "" and read.of(INJ) == read.of(OTHER) == ("Orodruin", "injector host")
+    assert read.refusal_of("Orodruin") == "" and read.of(INJ) == read.of(OTHER) == ("Orodruin", "injector host")
     assert read.of("", INJ_APP) == ("Orodruin", "injector host") and read.of("", "") is None
 
 
