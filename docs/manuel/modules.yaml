@@ -6734,6 +6734,16 @@ briques:
     issue: 1861
     doc: docs/design/preuves.md
 
+  - id: g-deblocage-original-inconnu-empreinte
+    composant: glorfindel
+    poste: g-verifier
+    nom: "The unblock of a VM whose NIC sits in quarantine, its original NSG unknown and its block placed by no entry, looks for that NIC's block by its hash on every NSG of the subscription, as a bare NIC's: its pair left on the VM's other NIC's NSG is taken off, or kept and said, never kept unsaid; the invariants' oracle of I3 also allows a verified check under an unknown precedence where each NIC is cut off with every service tag holding the attacker; the two counter-examples of the mutant tranches' unmutated machine (14/12, 15/12) shrunk and frozen, red from v0.7.6, their examples passing; mutants M5850-M5853 caught"
+    etat: main
+    release: "0.7"
+    lots: [INV12]
+    issue: 2007
+    doc: docs/design/preuves.md
+
   - id: s-mutants-restore-iso3
     composant: socle
     poste: s-prouver

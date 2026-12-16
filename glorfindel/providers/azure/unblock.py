@@ -312,6 +312,10 @@ class UnblockMixin:
                 failed.append(f'{t0["nic_short"]} : NSG d\'origine inconnu, déblocage non vérifié '
                               f"({_first_line(exc)[:_ERR_MAX]})")
                 original = None
+                # INV12 (#2007): its block lies on the NSG it carried, unknown — another NIC's of the VM even, read
+                # here for that NIC's names alone: the rule stayed there unsaid. Looked for by its hash, as a bare one.
+                if t0["nic_id"].rstrip("/").lower() not in known:
+                    unplaced.append({**t0, "resource_id": resource_id})
             else:
                 if original is None and not t0.get("own_nsg_id") and t0["nic_id"].rstrip("/").lower() not in known:
                     unplaced.append({**t0, "resource_id": resource_id})
