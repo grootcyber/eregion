@@ -3702,6 +3702,16 @@ briques:
     issue: 1918
     doc: docs/operations.md
 
+  - id: s-shd1-exacte
+    composant: socle
+    poste: s-signer
+    nom: "Both images install the two packages of shadow (passwd and its login defaults) at their exact fixed version 1:4.17.5-0+deb13u1, the epoch included (a High CVE in the base's 1:4.17.4-2, no base digest carrying the fix), in the one exception layer beside OpenSSL's and the libc's: the third exception written and dated, each with its own way out, the header naming the three, the release gate unchanged; mutants M7683-M7689 caught"
+    etat: main
+    release: "0.7"
+    lots: [SHD1]
+    issue: 2019
+    doc: docs/operations.md
+
   - id: s-sec-e
     composant: socle
     poste: s-signer

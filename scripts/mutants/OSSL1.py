@@ -1,8 +1,9 @@
 """OSSL1 (#1784): openssl, libssl3t64 and openssl-provider-legacy installed at their exact fixed version in both
 images, the first written and dated exception to « no apt-get upgrade » since the base moved to Debian 13.8 (whose
 fixes made ZLIB1's and LIBC1's layers leave). Since LIBC2 (#1918), its packages share the one exception layer with
-libc6 and libc-bin. M1853–M1857: the layer dropped from one Dockerfile, a package left to apt-get's choice, another
-exact version, the way out (when to remove them) lost, LIBC1's layer kept beside it."""
+libc6 and libc-bin, and since SHD1 (#2019) with passwd and login.defs. M1853–M1857: the layer dropped from one
+Dockerfile, a package left to apt-get's choice, another exact version, the way out (when to remove them) lost,
+LIBC1's layer kept beside it."""
 GLOR = "glorfindel/Dockerfile"
 ANNA = "annatar/Dockerfile"
 _I = "tests/unit/test_image_cves.py::"
@@ -10,8 +11,9 @@ _I = "tests/unit/test_image_cves.py::"
 _V = "3.5.10-1~deb13u1"
 _PINS = f"openssl={_V} libssl3t64={_V} openssl-provider-legacy={_V}"
 _LIBC2 = "libc6=2.41-12+deb13u6 libc-bin=2.41-12+deb13u6"
+_SHD1 = "passwd=1:4.17.5-0+deb13u1 login.defs=1:4.17.5-0+deb13u1"
 _RUN = ("RUN apt-get update && \\\n"
-        f"    apt-get install -y --no-install-recommends {_PINS} {_LIBC2} && \\\n"
+        f"    apt-get install -y --no-install-recommends {_PINS} {_LIBC2} {_SHD1} && \\\n"
         "    rm -rf /var/lib/apt/lists/*\n")
 _REMOVE = ("# Remove these three packages from the layer as soon as the base digest carries openssl, libssl3t64 and\n"
            "# openssl-provider-legacy 3.5.10-1~deb13u1 or newer: in the very PR of Dependabot's bump that brings it\n")
