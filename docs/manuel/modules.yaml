@@ -5397,6 +5397,16 @@ briques:
     issue: 2028
     doc: docs/design/console.md
 
+  - id: k-dossier-read-said
+    composant: console
+    poste: k-juger
+    nom: "What the dossier read, said on the card: each family's lead fact first, read or empty, its first sentence, then what the family lacks counted and named; under Happened, a block since the decision faces each read the enquiry left open with what the dossier read of the same source since, or not read by the dossier, the watch's words never rewritten; mutants M1471-M1478 caught"
+    etat: main
+    release: "0.7"
+    lots: [DOS11]
+    issue: 2030
+    doc: docs/design/console.md
+
   - id: k-dossier-card
     composant: console
     poste: k-juger

@@ -14,8 +14,8 @@ _D = "tests/unit/test_dossier_console.py::"
 MUTANTS = [
     ("M2252", "HAPPENED above Glorfindel again (JUG10)", JC_JS,
      "    + `<dt>Glorfindel</dt><dd>${_jcGlorfindel(c, oor)}</dd>`\n"
-     "    + `<dt>Happened</dt><dd>${_targetNote(c, vmName)}${_jcHappened(c)}${enquiry}</dd>`\n",
-     "    + `<dt>Happened</dt><dd>${_targetNote(c, vmName)}${_jcHappened(c)}${enquiry}</dd>`\n"
+     "    + `<dt>Happened</dt><dd>${_targetNote(c, vmName)}${_jcHappened(c)}${since}${enquiry}</dd>`\n",
+     "    + `<dt>Happened</dt><dd>${_targetNote(c, vmName)}${_jcHappened(c)}${since}${enquiry}</dd>`\n"
      "    + `<dt>Glorfindel</dt><dd>${_jcGlorfindel(c, oor)}</dd>`\n"),
     ("M2253", "the dossier unfolded in the card, three screens (JUG10)", JC_JS,
      "  const dossier = typeof _dossierNote === 'function' ? _dossierNote(c, true) : '';\n",

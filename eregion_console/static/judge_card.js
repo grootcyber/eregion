@@ -129,9 +129,11 @@ function _jcKnown(c, vmName, oor) {
   // DOS6: the dossier of its isolation (dossier_card.js), its line and each fact, when the cycle has one — folded, its
   // line in its summary, its unfolding kept (JUG10: unfolded here, it took about three screens).
   const dossier = typeof _dossierNote === 'function' ? _dossierNote(c, true) : '';
+  // DOS11: under the watch's notes, what the dossier read since the decision of each read they left open.
+  const since = typeof _dossierSince === 'function' ? _dossierSince(c) : '';
   return '<dl class="jc-kv">'
     + `<dt>Glorfindel</dt><dd>${_jcGlorfindel(c, oor)}</dd>`
-    + `<dt>Happened</dt><dd>${_targetNote(c, vmName)}${_jcHappened(c)}${enquiry}</dd>`
+    + `<dt>Happened</dt><dd>${_targetNote(c, vmName)}${_jcHappened(c)}${since}${enquiry}</dd>`
     + (check.trim() ? `<dt>To check</dt><dd>${check}</dd>` : '')
     + (helps ? `<dt>Helps</dt><dd>${helps}</dd>` : '')
     + (dossier ? `<dt>Dossier</dt><dd>${dossier}</dd>` : '')

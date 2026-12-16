@@ -77,12 +77,17 @@ def test_the_line_at_a_glance_one_segment_per_family_each_with_its_state():
     v = dv.view(_bree(), "bree.json", NOW)
     assert v["status"] == "composed"
     assert [(s["label"], s["state"], s["said"]) for s in v["glance"]] == [
-        ("Platform", "illisible", "unreadable (1 of 3)"),       # an unreadable fact speaks for its family
+        # DOS11: its lead read speaks first, its first sentence; what the family lacks follows, named (below)
+        ("Platform", "illisible", "sauvegarde démarrée 2 min 37 s avant le signal"),
         ("Host", "lu", "host 9.4 MB/s at 02:35, the guest 11.1 at 02:34 (same size)"),
         ("Recurrence", "lu", "0 over 10 days"),
         ("Logins", "lu", "Accepted: 0 over 24 h"),
         ("After the action", "en_attente", "waiting, 3 min"),     # still waiting, and since when
         ("Decision", "lu", "isolate_vm at 0.92 by the model")]
+    assert [(s["lead"], s["missing"]) for s in v["glance"]] == [
+        ("lu", "1 of 3 unreadable (extensions_view)"), ("lu", ""), ("lu", ""), ("lu", ""),
+        ("", ""),                               # its lead (drain) still waiting: the family says it, as before
+        ("lu", "")]
     assert v["reads"]["said"] == "reads of Azure made (7 ARM call(s), 5 KQL query(ies))"
     assert v["counts"] == {"lu": 5, "vide": 1, "sans_objet": 1, "illisible": 1, "en_attente": 1}
 
@@ -95,7 +100,8 @@ def test_each_state_said_as_it_is_never_an_unreadable_as_empty():
                    "recurrence": ("lu", "read"), "ssh_accepted": ("lu", "read"), "ssh_failed": ("vide", "empty"),
                    "drain": ("en_attente", "waiting"), "decision": ("lu", "read")}
     [only] = dv.view(_bree(faits=[_f("F1a", "backup_job", "illisible", "x", pourquoi="")]), now=NOW)["glance"]
-    assert only == {"family": "F1", "label": "Platform", "state": "illisible", "said": "unreadable"}
+    assert only == {"family": "F1", "label": "Platform", "state": "illisible", "said": "unreadable", "lead": "",
+                    "missing": ""}
 
 
 def test_an_unknown_state_an_entry_of_another_shape_a_silent_unreadable_are_unreadable():
@@ -260,6 +266,126 @@ def test_with_dossiers_a_card_without_one_carries_none_and_a_failure_is_said(mon
     assert c["dossier"]["status"] == "unreadable"
 
 
+# ── DOS11: the lead fact speaks first, then what the family lacks; since the decision ────────────────────
+
+NO_JOB = "no job of the vault from T − 30 min to T + 10 min. The write is not a backup of the vault."
+
+
+def _f1(*facts) -> list[dict]:
+    return dv.view(_bree(faits=list(facts)), now=NOW)["glance"]
+
+
+def test_a_lead_empty_speaks_its_fact_first_sentence_then_what_lacks_named():
+    """M1471: an empty lead excluded — « no job of the vault » hidden by one unreadable (Jonathan 16/12, ephemeral-b).
+    M1473: the lead said whole, never its first sentence."""
+    [s] = _f1(_f("F1a", "backup_job", "vide", NO_JOB), _f("F1c", "reboot", "lu", "no reboot"),
+              _f("F1e", "guest_context", "illisible", "Syslog: not read", pourquoi="403"))
+    assert s == {"family": "F1", "label": "Platform", "state": "illisible", "lead": "vide",
+                 "said": "no job of the vault from T − 30 min to T + 10 min",
+                 "missing": "1 of 3 unreadable (guest_context)"}
+    assert dv._sentence("0.92 by the model. Then") == "0.92 by the model"        # a number's dot never cuts
+    assert dv._sentence("") == "" and dv._sentence(None) == ""
+
+
+def test_a_lead_missing_says_its_family_state_no_fact_further_on_speaks_in_its_place():
+    """M1472: the first fact read further on speaks for a lead that is missing."""
+    [s] = _f1(_f("F1a", "backup_job", "illisible", "x", pourquoi="403"), _f("F1c", "reboot", "lu", "no reboot"))
+    assert (s["said"], s["lead"], s["missing"]) == ("unreadable (1 of 2)", "", "")
+    [w] = _f1(_f("F1a", "backup_job", "en_attente", "x"), _f("F1c", "reboot", "lu", "no reboot"))
+    assert (w["state"], w["said"], w["lead"]) == ("en_attente", "waiting, 3 min", "")
+    # Not applicable never speaks nor lacks: the next in the declared order does.
+    [n] = _f1(_f("F1a", "backup_job", "sans_objet", "x"), _f("F1c", "reboot", "vide", "no reboot over 24 h"))
+    assert (n["said"], n["lead"], n["missing"]) == ("no reboot over 24 h", "vide", "")
+    # The declared order, never the dossier's: reboot written first, backup_job still speaks.
+    [o] = _f1(_f("F1c", "reboot", "lu", "no reboot"), _f("F1a", "backup_job", "lu", "a job at T − 2 min"))
+    assert o["said"] == "a job at T − 2 min"
+    # A lead with nothing to say says its state's word, never blank.
+    [b] = _f1(_f("F1a", "backup_job", "vide", ""))
+    assert (b["said"], b["lead"]) == ("empty", "vide")
+
+
+def test_what_the_family_lacks_counted_by_state_named_when_one_or_two():
+    """M1474: what the family lacks dropped after its lead."""
+    held = "not composed: the dossier's Log Analytics budget of the minute is held (20 of 20 queries)"
+    [s] = _f1(_f("F1a", "backup_job", "lu", "a job"), *[_f("F1b", f"x{i}", "illisible", "x") for i in range(3)],
+              _f("F1c", "health_events", "illisible", "x", pourquoi=held), _f("F1d", "availability", "en_attente", "x"))
+    assert s["missing"] == ("3 of 6 unreadable, 1 not composed: ceiling reached (health_events), "
+                            "1 waiting 3 min (availability)")
+    [two] = _f1(_f("F1a", "backup_job", "lu", "a job"), _f("F1b", "a", "illisible", "x"), _f("F1b", "b", "illisible", "x"))
+    assert two["missing"] == "2 of 3 unreadable (a, b)"
+    [long] = _f1(_f("F1a", "backup_job", "lu", "a job"), _f("F1b", "a" * 60, "illisible", "x"),
+                 _f("F1b", "b" * 60, "illisible", "x"))
+    assert len(long["missing"]) == dv.MISSING_MAX and long["missing"].endswith("…")
+
+
+ENQ = {"trous": ["vault_jobs", "vault_activity", "perf_minute_series", "successful_auth_from_ip"],
+       "lectures": [{"id": "vault_jobs", "etat": "en_attente"}, {"id": "vault_activity", "etat": "en_attente"},
+                    {"id": "perf_minute_series", "etat": "echec"}, {"id": "successful_auth_from_ip", "etat": "refusee"}]}
+
+
+def _settled(minutes: int, **over) -> dict:
+    facts = [_f("F1a", "backup_job", "vide", NO_JOB), _f("F2", "guest_series", "en_attente", "x"),
+             _f("F4a", "ssh_accepted", "illisible", "x", pourquoi="403")]
+    return dv.view(_bree(faits=over.pop("faits", facts), regle_a=(T + timedelta(minutes=minutes)).isoformat(),
+                         **over), now=NOW)
+
+
+def test_since_the_decision_each_gap_faces_the_dossiers_fact_of_the_same_source():
+    """M1476: a fact still missing said as the dossier's answer. M1477: the vault's activity paired with its jobs."""
+    card = {"timestamp": (T + timedelta(seconds=40)).isoformat(), "enquete": ENQ}
+    got = dv.since(card, _settled(16))
+    assert got["head"] == "since the decision · the dossier, settled 15 min later"
+    assert got["rows"] == [
+        {"id": "vault_jobs", "was": "pending at the decision", "state": "vide",
+         "said": "no job of the vault from T − 30 min to T + 10 min"},
+        {"id": "vault_activity", "was": "pending at the decision", "state": "", "said": "not read by the dossier"},
+        {"id": "perf_minute_series", "was": "failed at the decision", "state": "en_attente",
+         "said": "dossier: still waiting"},
+        {"id": "successful_auth_from_ip", "was": "refused at the decision", "state": "illisible",
+         "said": "dossier: unreadable"}]
+    # Each pair checked one by one: a window of the dossier narrower than the enquiry's is never its answer.
+    assert dv.SINCE == {"vault_jobs": "backup_job", "perf_minute_series": "guest_series",
+                        "successful_auth_from_ip": "ssh_accepted"}
+
+
+def test_since_said_when_the_dossier_settled_against_the_cards_time_never_since_when_before():
+    card = {"timestamp": (T + timedelta(minutes=20)).isoformat(), "enquete": ENQ}
+    assert dv.since(card, _settled(5))["head"] == "beside the decision · the dossier, settled 15 min before"
+    assert dv.since(card, _settled(20))["head"] == "since the decision · the dossier, settled 0 min later"
+    unsettled = dv.view(_bree(), now=NOW)
+    assert dv.since(card, unsettled)["head"] == "since the decision · the dossier, not settled yet"
+    untimed = dv.since({"enquete": ENQ}, _settled(16))
+    assert untimed["head"] == f"since the decision · the dossier, settled {(T + timedelta(minutes=16)).isoformat()}"
+
+
+def test_since_no_block_without_a_gap_a_dossier_composed_or_an_enquiry_of_its_shape():
+    d = _settled(16)
+    for card in ({}, {"enquete": "x"}, {"enquete": {"trous": []}}, {"enquete": {"trous": "vault_jobs"}},
+                 {"enquete": {}}):
+        assert dv.since(card, d) is None, card
+    for doc in (None, "x", {}, {"status": "unreadable", "facts": []}):
+        assert dv.since({"enquete": ENQ}, doc) is None, doc
+    # A read's state the console does not name, or none: said as it was, never dropped; at most SINCE_MAX rows.
+    odd = dv.since({"enquete": {"trous": ["vault_jobs", "x", *map(str, range(20))],
+                                "lectures": [{"id": "vault_jobs", "etat": "non_permise"}, "a line", 4]}}, d)
+    assert [r["was"] for r in odd["rows"][:2]] == ["non_permise at the decision", "? at the decision"]
+    assert len(odd["rows"]) == dv.SINCE_MAX
+
+
+def test_with_dossiers_carries_since_the_decision_and_a_failure_draws_no_block(monkeypatch):
+    _write(_bree(regle_a=(T + timedelta(minutes=16)).isoformat(),
+                 faits=[_f("F1a", "backup_job", "vide", NO_JOB)]))
+    cards = [{"id": "a", "resource_id": VM, "signal_id": SIGNAL, "enquete": ENQ,
+              "timestamp": (T + timedelta(seconds=40)).isoformat()},
+             {"id": "b", "resource_id": VM, "signal_id": SIGNAL}]
+    a, b = dv.with_dossiers(cards, {})
+    assert a["since_decision"]["rows"][0]["said"] == "no job of the vault from T − 30 min to T + 10 min"
+    assert b["since_decision"] is None and "since_decision" not in cards[0]
+    monkeypatch.setattr(dv, "since", lambda *a, **k: 1 / 0)
+    [c] = dv.with_dossiers(cards[:1], {})
+    assert c["since_decision"] is None and c["dossier"]["status"] == "composed"
+
+
 # ── /api/state and /api/to-judge ──────────────────────────────────────────────────────────────────────
 
 def test_the_state_carries_the_dossier_on_the_isolation_and_its_cards_as_data():
@@ -317,7 +443,8 @@ def test_the_line_and_the_detail_drawn_each_state_in_its_word():
     d = json.dumps({"dossier": dv.view(_bree(), "bree.json", NOW)})
     got = _run(f"const e = {d}; emit(JSON.stringify({{ note: _dossierNote(e), line: _dossierLine(e), "
                "chip: _dossierChip(e), text: _dossierText(e.dossier) }));")
-    assert got["text"].startswith("Platform: unreadable (1 of 3) · Host: host 9.4 MB/s")
+    assert got["text"].startswith("Platform: sauvegarde démarrée 2 min 37 s avant le signal · 1 of 3 unreadable "
+                                  "(extensions_view) · Host: host 9.4 MB/s")
     assert "After the action: waiting, 3 min" in got["text"]
     for word in ("[read]", "[unreadable]", "[empty]", "[not applicable]", "[waiting]"):
         assert word in got["note"], word
@@ -340,6 +467,66 @@ def test_a_card_without_a_dossier_never_breaks():
                "_dossierChip(undefined), _dossierBadge(undefined), _dossierNote({ dossier: {} }, true)]));")
     assert got[:8] == ["", "", "", "", "", "", "", ""]
     assert "unreadable" in got[8]                         # a dossier with nothing in it says so, never blank
+
+
+def test_the_line_drawn_a_lead_in_its_color_what_lacks_after_it_in_its_states():
+    """M1475: what the family lacks never drawn on the line."""
+    d = json.dumps({"dossier": dv.view(_bree(faits=[
+        _f("F1a", "backup_job", "vide", NO_JOB), _f("F1e", "guest_context", "illisible", "x", pourquoi="403"),
+        _f("F2", "host_vs_guest", "lu", "host 9.4 MB/s")]), "x.json", NOW)})
+    got = _run(f"const e = {d}; emit(JSON.stringify({{ glance: _dossierGlance(e.dossier), "
+               "text: _dossierText(e.dossier) }));")
+    assert got["text"] == ("Platform: no job of the vault from T − 30 min to T + 10 min · 1 of 2 unreadable "
+                           "(guest_context) · Host: host 9.4 MB/s")
+    assert ('<span style="color:var(--text)">Platform: no job of the vault from T − 30 min to T + 10 min</span>'
+            '<span style="color:var(--yellow)"> · 1 of 2 unreadable (guest_context)</span>') in got["glance"]
+    assert '<span style="color:var(--green)">Host: host 9.4 MB/s</span>' in got["glance"]
+    # A lead the page does not know: drawn in its family's state, as before — never green.
+    odd = json.dumps({"glance": [{"label": "Platform", "state": "illisible", "said": "s", "lead": "peut_etre",
+                                  "missing": "m"}]})
+    assert _run(f"emit(JSON.stringify(_dossierGlance({odd})));") == '<span style="color:var(--yellow)">Platform: s</span>'
+
+
+def test_the_line_writes_a_name_of_what_lacks_through_its_escape():
+    d = json.dumps({"dossier": dv.view(_bree(faits=[_f("F1a", "backup_job", "lu", "a job"),
+                                                    _f("F1b", EVIL, "illisible", "x")]), "x.json", NOW)})
+    got = _run(f"const e = {d}; emit(JSON.stringify([_dossierGlance(e.dossier), _dossierLine(e), _dossierChip(e)]));")
+    for html in got:
+        assert "<img" not in html, html[:300]
+    assert "&lt;img" in got[0]
+
+
+_SINCE = {"head": "since the decision · the dossier, settled 15 min later", "rows": [
+    {"id": "vault_jobs", "was": "pending at the decision", "state": "vide", "said": "no job of the vault"},
+    {"id": "vault_activity", "was": "pending at the decision", "state": "", "said": "not read by the dossier"},
+    {"id": "perf_minute_series", "was": "failed at the decision", "state": "en_attente",
+     "said": "dossier: still waiting"},
+    {"id": "x", "was": "w", "state": "illisible", "said": "dossier: unreadable"}]}
+
+
+def test_since_the_decision_drawn_one_row_per_gap_each_in_its_state():
+    got = _run(f"emit(JSON.stringify(_dossierSince({{ since_decision: {json.dumps(_SINCE)} }})));")
+    assert got.startswith('<div class="dossier-since"><div class="dossier-since-h">since the decision · the dossier, '
+                          'settled 15 min later</div>')
+    assert ('<div class="dossier-since-r"><span class="dossier-since-id">vault_jobs</span><span><span '
+            'style="color:var(--dim)">pending at the decision →</span> <span style="color:var(--text)">no job of the '
+            'vault</span></span></div>') in got
+    assert '<span style="color:var(--dim)">not read by the dossier</span>' in got
+    assert '<span style="color:var(--cyan)">dossier: still waiting</span>' in got
+    assert '<span style="color:var(--yellow)">dossier: unreadable</span>' in got
+    assert got.count('class="dossier-since-r"') == 4
+
+
+def test_since_the_decision_writes_everything_through_its_escape_and_never_breaks():
+    """M1478: the dossier's sentence written raw in the block."""
+    evil = {"head": EVIL, "rows": [{"id": EVIL, "was": EVIL, "state": EVIL, "said": EVIL}]}
+    got = _run(f"emit(JSON.stringify(_dossierSince({{ since_decision: {json.dumps(evil)} }})));")
+    assert "<img" not in got and got.count("&lt;img") == 4
+    odd = _run("emit(JSON.stringify([_dossierSince(null), _dossierSince({}), _dossierSince({ since_decision: 'x' }), "
+               "_dossierSince({ since_decision: { rows: 'x' } }), _dossierSince({ since_decision: { rows: [null, 1] } }),"
+               " _dossierSince({ since_decision: { rows: [{}] } })]));")
+    assert odd[:5] == ["", "", "", "", ""]
+    assert "since the decision" in odd[5] and ">?</span>" in odd[5]          # a row of nothing: said, never blank
 
 
 _DETAIL = js_engine.take(_GF, "_cardDetail", "_cardBody", "_cardQuery", "_cardSteps", "_looseSteps", "_ceilingOf",
@@ -391,6 +578,16 @@ def test_the_judge_card_folded_shows_the_line_unfolded_the_detail_and_without_on
     assert '<details class="esc-context dossier" data-on-click="stop">' in got["open"]
     assert 'data-on-click="dossierFold" data-click-args="[&quot;c1&quot;]"' in got["open"]
     assert "dossier" not in got["none"]
+
+
+def test_the_judge_card_says_since_the_decision_under_the_watchs_notes_unfolded_only():
+    d = json.dumps({"id": "c1", "escalation_type": "mode_hold", "action": "snapshot", "reason": "Plafond. — Note.",
+                    "since_decision": _SINCE})
+    got = _run(f"const c = {d}; const folded = _jcHtml(c, 'w', {{}}); _jcOpen.add('w|c1');"
+               " emit(JSON.stringify({ folded, open: _jcHtml(c, 'w', {}) }));", _JC_HELPERS)
+    assert 'class="dossier-since"' not in got["folded"]
+    happened = got["open"].split("<dt>Happened</dt>", 1)[1].split("</dd>", 1)[0]
+    assert happened.index("Plafond") < happened.index('class="dossier-since"')     # the watch's words first, kept
 
 
 def test_the_page_loads_the_dossier_before_the_cards_and_draws_it_on_each_isolated_badge():
