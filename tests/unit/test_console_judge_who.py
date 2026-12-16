@@ -75,6 +75,8 @@ emit(JSON.stringify({ h, order: [idx(h, 'judge-head'), idx(h, 'DETECT ONLY'), id
     assert "jc-gist" not in h and "Severity: high" not in h                         # the phrase: unfolded, « Line »
     assert "▸ more<span class=\"jw-dim\"> — the Activity Log line, what to check</span>" in h
     assert "Was this a real threat, worth a card?" in h and h.count("judgeIn") == 3   # its question, its answers
+    # Two lines at most: at one, a long name pushed « new address » out of a half screen's To judge (seen on a render).
+    assert re.search(r"\.jw-line \{[^}]*-webkit-line-clamp: 2;", HTML)
 
 
 def test_unfolded_what_does_and_the_activity_log_line_helps_says_the_address():

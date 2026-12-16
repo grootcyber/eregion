@@ -279,7 +279,9 @@
      the operator's account (a fact, never green), red for Glorfindel's own, amber for what to look at. */
   .chip-detect { font-size: 8px; font-weight: 700; letter-spacing: .5px; padding: 1px 5px; border-radius: 3px; flex-shrink: 0;
                  color: var(--dim); border: 1px solid var(--border); margin-left: 6px; vertical-align: middle; }
-  .jw-line { -webkit-line-clamp: 1; color: var(--text); }
+  /* Two lines at most: at one, a long name pushed « new address » out of a narrow To judge (a half screen). */
+  .jw-line { -webkit-line-clamp: 2; color: var(--text); padding-left: 38px; text-indent: -38px; }
+  .jw-line * { text-indent: 0; }
   .jw-lab { display: inline-block; min-width: 34px; color: var(--dim); font-size: 8px; letter-spacing: 1px; text-transform: uppercase; margin-right: 4px; }
   .jw-badge { display: inline-block; font-size: 9px; font-weight: 700; border-radius: 8px; padding: 0 6px; margin-right: 5px; border: 1px solid currentColor; }
   .jw-me { color: var(--blue); background: color-mix(in srgb, var(--blue) 12%, transparent); }
