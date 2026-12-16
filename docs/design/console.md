@@ -2377,6 +2377,14 @@ décisions) :
   bouge aussi par `refresh()`, `note_identity_check` et `door_read` ; l'en-tête peut alors se dire contre une heure
   plus tardive que la décision. Tests `tests/unit/test_observation.py`, `tests/unit/test_dossier_console.py`,
   `tests/unit/test_enquiry_learning.py` ; mutants M4546–M4553, `scripts/mutants/DOS12.py`.
+- **L'enquête garde son dépli** (DPL1, #2046 ; relevé par la relecture r1 de DOS12). Le `<details>` de l'enquête
+  (`_enquiryNote`) était redessiné fermé à chaque `refreshObservation` (toutes les 30 s, et après chaque verdict, dont
+  un verdict donné sur une hypothèse dans l'enquête elle-même) : une enquête qu'on lisait se refermait sous les yeux.
+  Son état ouvert est gardé par l'id de la carte, comme celui du dossier (`_enquiryOpen`, comme `_dossierOpen`) ; seul
+  un clic sur son résumé le change (`enquiryFold`, dans la table `ACTIONS` de `glorfindel.js`). TO JUDGE et la
+  fenêtre « details » dessinent l'enquête par la même fonction, par l'id de la même carte : dépliée dans l'une, elle
+  l'est dans l'autre. Une enquête jamais ouverte reste repliée ; une carte sans id n'est jamais gardée ouverte. Tests
+  `tests/unit/test_enquiry_learning.py` ; mutants M4554–M4557, `scripts/mutants/DPL1.py`.
 - **« ▸ all » seulement là où une note est coupée** (JUG11, #2032 ; les relectures de JUG9 et de JUG10). Deux lignes
   dépendent de la largeur de la fenêtre (un 34 pouces, une moitié d'écran) : la page mesure les notes de la watch une
   fois dessinées, une fois par image pour toutes les cartes dessinées ensemble, et de nouveau à chaque redimensionnement
