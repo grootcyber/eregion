@@ -7303,6 +7303,16 @@ briques:
     issue: 1859
     doc: docs/design/contrats-publics.md
 
+  - id: s-doc-suites-1612
+    composant: socle
+    poste: s-documenter
+    nom: "The docs take up the reviews' notes of INV11 to INV13: the grouped-block note's §5 and the design notes' NSG references recalibrated on main, function name first; the in-place rewrite named where the I4D guard does not look, for a block and an isolation; what the address kept cuts said (R-A08); the cost of the expiry lift's fallback said (a NIC with an unknown original held before any unblock); the I3 oracle's tag denies read as the fake holds them; no behaviour changes"
+    etat: main
+    release: "0.x"
+    lots: [DOC24]
+    issue: 2013
+    doc: docs/design/blocage-groupe.md
+
   - id: s-manuel-flux
     composant: socle
     poste: s-documenter
