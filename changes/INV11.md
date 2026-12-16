@@ -7,9 +7,10 @@
   defect is older: the frozen sequence is red on v0.7.0 already. A deny of the other pair holding an address
   of the VM its replacement never holds now counts every allow after it, past the replacement's number: kept
   and said (`before_allow`). The isolation and the grouped block still call that guard without the addresses
-  their replacement holds. No general guarantee: a known limit stays, the NIC's own pair rewritten in place
-  on its current addresses alone (one PUT, no rule turned), which takes the other NIC's deny off without
-  passing through the guard — block, both NICs' addresses changed, block again (or the same with two
-  isolations) still opens that NIC's 443; followed in #2009 (INV13).
+  their replacement holds. The limit INV11 left, the NIC's own pair rewritten in place on its current
+  addresses alone (one PUT, no rule turned), which took the other NIC's deny off without passing through the
+  guard — block, both NICs' addresses changed, block again (or the same with two isolations) opened that
+  NIC's 443 —, is lifted by INV13 (#2009) for the block and the isolation; it stays for the grouped pair
+  (BLK2b, behind its switch), followed in INV13b.
   - Tests: `tests/unit/test_invariant_regressions.py` (the sequence frozen, the guard alone); mutants
     M5842–M5843 (`scripts/mutants/INV11.py`), M2073 re-anchored.

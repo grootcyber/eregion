@@ -172,8 +172,8 @@ MUTANTS = [
      "        return len(nics) > 1 or len(subnets) > 0",
      "        return False"),
     ("M03", "deny scoped to the NIC's first IP only", ISO,
-     'priority["inbound"], src="*", dsts=ips)',
-     'priority["inbound"], src="*", dsts=ips[:1])'),
+     'priority["inbound"], src="*", dsts=plan["holds"]["inbound"])',          # INV13: re-anchored
+     'priority["inbound"], src="*", dsts=plan["holds"]["inbound"][:1])'),
     ("M04", "outbound allows ignored by the precedence check", NSG,
      '        elif direction == "outbound":\n            far, near, attacker, card = outbound_dst, outbound_src, "destination", "source"',
      '        elif direction == "outbound":\n            continue'),

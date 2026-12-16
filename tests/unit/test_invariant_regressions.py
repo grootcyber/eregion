@@ -12417,3 +12417,63 @@ def test_inv11_a_block_written_again_keeps_the_deny_that_holds_the_vms_other_nic
     after it counts (nsg.py, `_allows_passed_by_its_replacement(covers=…)`): kept, said (`before_allow`). Red on
     `origin/main` 2d9a6a7f1 and on v0.7.0, v0.8.0, v0.8.3–v0.8.5. Red under M5842."""
     _replay(monkeypatch, _inv11_net(), *_INV11)
+
+
+def _inv13(act: tuple, frm: int) -> tuple:
+    """INV13's four steps on `_inv11_net()`: Db--01 blocked (or isolated), db-nic-0 given another address (`frm`:
+    the draw that picks it), db-nic-1 given db-nic-0's old one (10.0.0.6), the same action again."""
+    return (act, ("customer_changes_ip", _B4C_NIC.format("rg-app1", "db-nic-0"), 0, frm),
+            ("customer_changes_ip", _B4C_NIC.format("rg-app1", "db-nic-1"), 0, 4), act)
+
+
+def _inv13_net(out: bool) -> dict:
+    """`_inv11_net()`; `out`: db-nic-1's NSG lets 443 out to the Internet before its deny too — the subnet's deny
+    the one that holds its outbound flows to the attacker (`-out`, M5914, M5915)."""
+    net = _inv11_net()
+    if out:
+        net["nics"]["db-nic-1"]["rules"].append(_rule("allow-out-https", 100, {
+            "access": "Allow", "direction": "Outbound", "source_address_prefix": "*",
+            "destination_address_prefix": "Internet", "destination_port_range": "443"}))
+    return net
+
+
+@pytest.mark.parametrize("act", [("block", DB, DB, None, 22), ("block", DB, DB, None, None),
+                                 ("isolate", DB, DB, None)], ids=["block-22", "block-any", "isolate"])
+@pytest.mark.parametrize("frm, out", [(4, False), (20, False), (4, True)], ids=["in", "in-20", "out"])
+def test_inv13_a_pair_written_again_in_place_keeps_the_vms_address_its_deny_held(monkeypatch, act, frm, out):
+    """INV13, I5 (#2009; found by INV11's review, a neighbour of its sequence without the turned rule): Db--01
+    blocked — db-nic-0's pair on nsg-subnet at 200 (its card has no NSG), on its address 10.0.0.6; db-nic-1's on its
+    own NSG, behind its `allow-https` at 100 —, db-nic-0 given another address, then db-nic-1 given 10.0.0.6. No
+    rule turned: nothing sets db-nic-0's base pair aside, it is written again in place (a PUT, its own name) on the
+    NIC's new address alone — and 10.0.0.6, db-nic-1's now, left the deny with no rule dropped: the subnet's
+    `allow-https` at 1100 opened 443 of db-nic-1 to the attacker, by the block (`block_suspicious_ip opened flows`,
+    the threat's port 22 or unknown) and by the isolation (its pair at 101, `isolate_vm opened flows`) alike. A pair
+    written again in place keeps every address of the VM its deny held (nsg.py, `_rewrite_holds`). Red on
+    `origin/main` 2d9a6a7f1, on INV11 (914ae4268) and on v0.5.0, v0.6.0, v0.7.0, v0.8.0, v0.8.5. `out`: the same
+    for db-nic-1's flows out to the attacker, its NSG letting 443 out before its deny. Red under M5912, M5913
+    (`in`), M5914, M5915 (`out`)."""
+    _replay(monkeypatch, _inv13_net(out), *_inv13(act, frm))
+
+
+@pytest.mark.parametrize("held, access, direction, expected", [
+    (["10.0.0.6"], "Deny", "Inbound", (["10.0.0.9", "10.0.0.6"], ["10.0.0.9"])),   # another NIC's address: kept
+    (["10.0.0.6", "10.0.0.9"], "Deny", "Inbound", (["10.0.0.9", "10.0.0.6"], ["10.0.0.9"])),  # the NIC's not twice
+    (["10.0.0.5"], "Deny", "Inbound", (["10.0.0.9"], ["10.0.0.9"])),          # no longer the VM's: goes, as before
+    (["*"], "Deny", "Inbound", (["10.0.0.9", "10.0.0.6"], ["10.0.0.9"])),     # `*` holds every address of the VM
+    (["10.0.0.6"], "Allow", "Inbound", (["10.0.0.9"], ["10.0.0.9"])),         # an allow (turned) closed nothing
+    (["10.0.0.6"], "Deny", "Outbound", (["10.0.0.9"], ["10.0.0.9", "10.0.0.6"])),  # turned outbound: on its side
+    (None, None, None, (["10.0.0.9"], ["10.0.0.9"])),                          # not there: the NIC's alone
+])
+def test_a_pair_written_again_in_place_holds_what_its_deny_held_of_the_vm(held, access, direction, expected):
+    """INV13 (#2009): a pair written again in place holds the NIC's addresses and every address of the VM its deny
+    there held already, on that deny's side (the destination inbound, the source outbound) — never one no longer
+    the VM's, nor what an allow held."""
+    from types import SimpleNamespace
+
+    from glorfindel.providers.azure.nsg import _rewrite_holds
+
+    mine, far = ("destination", "source") if direction == "Inbound" else ("source", "destination")
+    rules = {} if held is None else {"ours": SimpleNamespace(name="ours", access=access, direction=direction, **{
+        f"{mine}_address_prefixes": held, f"{far}_address_prefix": "192.31.196.7"})}
+    got = _rewrite_holds(rules, ("Ours", "ours-out"), ["10.0.0.9"], ["10.0.0.9", "10.0.0.6"])
+    assert (got["inbound"], got["outbound"]) == expected
