@@ -2396,7 +2396,11 @@ décisions) :
   carte pas encore jugée rendent une adresse connue (`eregion_console/who_view.py`, le champ `who_seen` de
   `/api/to-judge` et de `/api/state`, le store lu seulement quand une carte porte `who`). **La limite, dite** : une
   rafale dure 24 heures. Un attaquant qui reste plus d'un jour sur la même adresse, ses cartes pas jugées, la rend
-  « vue » sur ses cartes suivantes ; juger l'une d'elles `right` la rend de nouveau nouvelle sur toutes. Une adresse
+  « vue » sur ses cartes suivantes. Une carte jugée `right` (ou `unsure`) ne compte plus, elle seule : l'adresse
+  reste vue sur une carte tant qu'une autre carte du même appelant et de la même adresse, pas jugée ou jugée `wrong`,
+  la précède de plus d'un jour. Le title de Helps (« Its other cards of the 30 days, the same caller from the same address (exercises apart) ») ne dit pas
+  non plus les cartes jugées `right` ou `unsure` : l'adresse d'un attaquant déjà jugé y est dite nouvelle, le sens sûr
+  (une suite pourrait dire « N× judged a real threat »). Une adresse
   que la console n'a pas comparée (`who_seen` nul : une carte qu'on ne peut placer dans le temps, ou plusieurs
   appelants) ne prend jamais le gris d'une adresse vue sans le dire : son title dit « not compared ». Un nom très long
   est coupé (en entier dans son title), pour que « new address » ne sorte jamais des deux lignes ; dans la liste

@@ -11,7 +11,9 @@
   and comes in a burst: each card of the burst says it), exercises, cards of several callers and cards judged a real
   threat or unsure never counted (`eregion_console/who_view.py`, `who_seen` on `/api/to-judge` and `/api/state`); an
   address not compared says so in its title, never the grey of an address seen. The limit: an attacker who stays more
-  than a day on one address, his cards unjudged, makes it seen on his later cards. **The line of a group** in To judge
+  than a day on one address, his cards unjudged, makes it seen on his later cards; a card judged right or unsure
+  no longer counts, that card only: the address stays seen while another of the same caller and address, unjudged
+  or judged wrong, comes more than a day before. **The line of a group** in To judge
   (JUG7) says its authors and their count, its addresses, « ⚠ N new address », DETECT ONLY and the range of its cards'
   hours; display only, the group stays by rule. A card without `who` is drawn as before; a `known` or a mark the
   console does not know is shown raw and escaped, never green (`eregion_console/static/judge_who.js`).

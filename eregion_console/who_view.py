@@ -2,8 +2,8 @@
 the address the operation came from, seen before on this caller's cards, or new.
 
 The watch writes who made an operation of the control plane (`who`, WHO1: glorfindel/caller_who.py); the console
-never reads the card's phrase, nor a name to say who it is (`known` is the watch's). Here, from every card of the
-store, judged or not, each card that carries `who` gets `who_seen`:
+never reads the card's phrase, nor a name to say who it is (`known` is the watch's). Here, from the cards of the
+store (those below set apart), each card that carries `who` gets `who_seen`:
 
     address_cards   the cards of the same caller, from the same address, in the 30 days before this one
     new_address     none of them older than a day: an address on none of this caller's cards of the 30 days, the
@@ -23,7 +23,9 @@ What never makes an address seen, the safe way (a claim may say more is new, nev
   attacker's address. Only a card judged a false alarm (`wrong`), or not yet judged, makes its address seen.
 
 A limit, said: a burst is 24 hours. An attacker who stays more than a day on one address, his cards unjudged,
-makes it seen on his own later cards; judging one of them right makes it new again on all.
+makes it seen on his own later cards. A card judged right (or unsure) no longer counts, that card only: the address
+stays seen on a card as long as another card of the same caller and the same address, unjudged or judged wrong,
+comes more than a day before it.
 
 `None` for a card without `who`, without a key, without an address, or without a time. Display only: nothing here is
 written, judged, or read by a guard; out of `eregion_console/api.py`, which holds its ceiling (WCH1).

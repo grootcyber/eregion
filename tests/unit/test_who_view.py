@@ -93,6 +93,17 @@ def test_a_card_judged_a_real_threat_or_unsure_never_makes_its_address_seen():
     assert _seen({**_card("y", T), "verdict": "right"}, store) == {"address_cards": 1, "new_address": False}
 
 
+def test_judging_a_card_right_sets_that_card_apart_only_the_limit_as_written():
+    """The limit the doc says (relecture 2): A, B, C unjudged, one caller, one address, two days apart. A judged
+    right, C stays seen through B; A and B judged right, C is new again."""
+    a, b = _card("a", T - timedelta(days=4)), _card("b", T - timedelta(days=2))
+    c = _card("c", T)
+    assert _seen(c, [a, b, c]) == {"address_cards": 2, "new_address": False}
+    assert _seen(c, [{**a, "verdict": "right"}, b, c]) == {"address_cards": 1, "new_address": False}
+    assert _seen(c, [{**a, "verdict": "right"}, {**b, "verdict": "right"}, c]) == {"address_cards": 0,
+                                                                                  "new_address": True}
+
+
 def test_a_card_that_cannot_be_placed_says_nothing_never_a_guess():
     """A time without a zone is never placed (VP1c): neither the card's nor its neighbours'. Without `who.at`, its
     first_seen; without an address, a key, or `who`, nothing."""
