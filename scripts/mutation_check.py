@@ -172,8 +172,8 @@ MUTANTS = [
      "        return len(nics) > 1 or len(subnets) > 0",
      "        return False"),
     ("M03", "deny scoped to the NIC's first IP only", ISO,
-     'priority["inbound"], src="*", dsts=ips)',
-     'priority["inbound"], src="*", dsts=ips[:1])'),
+     'priority["inbound"], src="*", dsts=plan["holds"]["inbound"])',          # INV13: re-anchored
+     'priority["inbound"], src="*", dsts=plan["holds"]["inbound"][:1])'),
     ("M04", "outbound allows ignored by the precedence check", NSG,
      '        elif direction == "outbound":\n            far, near, attacker, card = outbound_dst, outbound_src, "destination", "source"',
      '        elif direction == "outbound":\n            continue'),
@@ -5483,8 +5483,8 @@ MUTANTS += [
      "                                                           list(guard.get(\"vm_nics\") or {})):\n",
      "                                                           t[\"private_ips\"]):\n"),
     ("M2073", "the block's guard reads this NIC's addresses only (I4D, second review)", BLK,
-     "                                                           list(holders.get(\"vm_nics\") or {})):\n",
-     "                                                           t[\"private_ips\"]):\n"),
+     "                                                           list(holders.get(\"vm_nics\") or {}),\n",
+     "                                                           t[\"private_ips\"],\n"),   # INV11: re-anchored
     ("M2074", "a kept deny says another NIC of the same VM as another VM (I4D, second review)", "glorfindel/providers/azure/block_holders.py",
      "            if addr in vm_nics:\n                said.append(",
      "            if False:\n                said.append("),

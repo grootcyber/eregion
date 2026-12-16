@@ -18,7 +18,7 @@ from glorfindel.providers.azure.nsg import (
     _allows_passed_by_its_replacement,
     _describe_shadowing,
     _pair_priorities,
-    _prefixes,
+    _prefixes, _rewrite_holds,
     _scope_to_nic,
     _shadowing_rules,
 )
@@ -163,9 +163,9 @@ class IsolationMixin:
                         )
                     # PRB2: each deny counted once written — or, raised, read on the NSG (landed.py).
                     put_counted(self, placement["applied"], plan["existing"], nsg_rg, nsg_name, in_name, "Inbound",
-                                priority["inbound"], src="*", dsts=ips)
+                                priority["inbound"], src="*", dsts=plan["holds"]["inbound"])     # INV13
                     put_counted(self, placement["applied"], plan["existing"], nsg_rg, nsg_name, out_name, "Outbound",
-                                priority["outbound"], srcs=ips, dst="*")
+                                priority["outbound"], srcs=plan["holds"]["outbound"], dst="*")
                     note_same_address(self._network, guard, t, nsg_rg, nsg_name, ips, mates)  # R-A08: said, after
                 else:
                     # NSG governing this VM only: any/any affects nobody else.
@@ -464,8 +464,9 @@ class IsolationMixin:
         ips = t["private_ips"] or None
         shadowed = _shadowing_rules(existing, priority, inbound_src=None, inbound_dst=ips,
                                     outbound_src=ips, outbound_dst=None)
-        return {"nsg_key": nsg_key, "priority": priority, "ip_scoped": ip_scoped,
-                "shadowed": shadowed, "own": own, "left": left, "drop": drop, "existing": existing}
+        return {"nsg_key": nsg_key, "priority": priority, "ip_scoped": ip_scoped, "shadowed": shadowed, "own": own,
+                "holds": _rewrite_holds(by_name, own, t["private_ips"] or [], list(guard.get("vm_nics") or {})),
+                "left": left, "drop": drop, "existing": existing}
 
 
 # What isolate_vm notes when its drain asks for its Run Command (SID1): set by isolate_vm

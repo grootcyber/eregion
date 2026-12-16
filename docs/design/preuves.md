@@ -7454,6 +7454,49 @@ message de la nuit. Les deux blobs passent (DidNotReproduce). Mutants (`scripts/
 **M1844** (les anciens noms plus cherchés sur tous les NSG), **M1845** (un ancien nom retiré sur son nom
 seul), **M1846** (une règle dite par la vue de la carte redite).
 
+**INV12 (16/12, #2007) : deux I3 de la machine non mutée des tranches de mutants.** Les tranches 8 et 11
+des mutants de nuit (runs 49270718753, graine 773729937, le 14/12 ; 49597183349, graine 637057342, le
+15/12) ont fait tomber I3 sur la mesure non mutée : la tranche ne mesurait plus rien. Deux causes, sur la
+même VM à deux cartes (Db--01), rejouées par leurs blobs sur `origin/main` 2d9a6a7f1, réduites (ddmin,
+tous les invariants après chaque pas) à trois et cinq pas. Les deux séquences figées sont rouges sur
+v0.7.6 (le premier tag où elles se rejouent : la règle par tag du réseau, ISO4b), v0.8.0, v0.8.3, v0.8.4
+et v0.8.5 ; sur v0.7.0, la machine n'a pas encore ces règles.
+**I3 (dit), le produit.** db-nic-0 et db-nic-1 sur nsg-tier ; le blocage de db-nic-1 déplacé là
+(`bypass`, son refus à 210) ; db-nic-1 isolée puis levée nue sous un 429, son NSG d'origine connu ni de
+l'état ni du tag, et de nouveau en quarantaine ; son refus entrant retourné en autorisation, son adresse
+reprise par une nouvelle VM, l'entrée du blocage perdue ; le déblocage, sous une liste qui répond
+toujours 429. Le déblocage lisait nsg-tier pour les seuls noms de db-nic-0 : l'original de db-nic-1
+inconnu, son blocage n'était cherché nulle part, la paire nommée pour elle restait sur un NSG lu, la
+règle retournée gardée sans être dite (`kept: []`). Le défaut date de f2b4333ba (30/10, v0.4.8), qui a
+réservé la recherche par l'empreinte (`_unplaced_blocks`, I4B) aux cartes nues dont l'original vaut
+« aucun ». **Correctif** (`providers/azure/unblock.py`, `_sweep_block`) : une carte dont l'original est
+inconnu et qu'aucune entrée ne place est cherchée par son empreinte sur tous les NSG de l'abonnement,
+comme une carte nue. Le verdict reste `unblock_partial` (l'original inconnu est dit).
+**I3, l'oracle.** nsg-subnet porte une autorisation sortante du client par le tag AzureCloud à 105 ;
+rg-app2/web bloquée, sa paire sur nsg-subnet ; Db--01 isolée (db-nic-1 en quarantaine), l'entrée de son
+blocage perdue ; l'adresse de web (10.0.0.5) donnée à db-nic-0. Le blocage de Db--01 pose son refus sur
+nsg-tier à 210, qui tient 10.0.0.5 dans les deux sens, rien devant ; il dit sa préséance inconnue
+(`allow-azurecloud`) : juste, un refus à nous (celui de web, nommé pour web-nic) tient l'adresse de
+db-nic-0 derrière l'autorisation par tag. Sa vérification dit `verified: True` : juste aussi. Azure veut
+que le NSG du sous-réseau ET celui de la carte laissent passer ; celui de db-nic-0 refuse l'attaquant dans
+chaque sens, quoi que tienne le tag ; db-nic-1 est coupée par la quarantaine, intacte. Le journal du test
+le dit : `_tag_before_block(Db--01, db-nic-0)` vrai par la règle de web, et l'attaquant n'atteint aucune
+carte. L'oracle d'INV9 n'admettait un `True` que si chaque carte était dans une quarantaine intacte ou
+n'avait aucune autorisation par tag devant un refus à nous ; il lisait le refus d'une autre VM et ignorait
+qu'un NSG du chemin coupe déjà. **Correctif** (`test_invariants.py`, `_block`) : il l'admet aussi quand
+la carte est coupée dans le monde où chaque tag d'une autorisation tient aussi l'attaquant
+(`_tags_hold_the_attacker`, les règles du faux, A0) — le pire que puisse être l'appartenance qu'ignore
+le code. Jamais quand l'attaquant atteint la VM. Le sens d'I3 ne change pas.
+**La preuve** : les deux séquences figées dans `test_invariant_regressions.py`
+(`test_inv12_the_block_of_a_card_whose_original_is_unknown_is_looked_for_by_its_hash`,
+`test_inv12_a_block_unsure_of_its_precedence_is_verified_where_each_card_is_cut_off_whatever_the_tag`),
+rouges sans leur correctif au message de la nuit, et le pire monde seul
+(`test_inv12_every_tag_holds_the_attacker_in_the_worst_world`). Les deux blobs passent
+(DidNotReproduce). Mutants (`scripts/mutants/INV12.py`) : **M5850** (la carte à l'original inconnu plus
+cherchée par son empreinte), **M5851** (la troisième façon d'être scellée retirée de l'oracle), **M5852**
+(le pire monde rendu tel quel), **M5853** (ce que l'oracle élargi doit encore attraper : une
+vérification qui prouve une carte devant laquelle une autorisation par tag passe).
+
 **PRB1 (06/12, #1802) : une règle de probation écrite sous un 429, laissée après sa fin.** La porte de
 la release 0.8.0 (run 47708004362, PR de version #1787, sur 28f32ef2) a fait tomber I7 sous Azure,
 graine 954205983 : « probation rules of …/rg-edge/…/api left after its end:
