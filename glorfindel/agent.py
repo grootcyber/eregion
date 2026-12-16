@@ -1086,7 +1086,7 @@ def _control_plane_decision(state: GlorfindelState) -> GlorfindelState:
                     "control_plane_incomplete" if incomplete else "control_plane"),
         "autonomy_gate": {},
         "decision_draws": [],
-        "who": _card_who(signal, incomplete),      # WHO1: for the console, never read by a guard
+        "who": _card_who(signal, incomplete),      # WHO1: for the console; no guard of the watch reads it (T0I1: the measure's T0 guard does)
     }
 
 
