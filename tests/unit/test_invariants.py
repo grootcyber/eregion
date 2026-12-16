@@ -1877,8 +1877,13 @@ class IsolationMachine(RuleBasedStateMachine):
                 # each NIC of the VM sits in our quarantine, intact — cut off by it, whatever the tag holds —, or
                 # has no allow by tag before our deny on its way (INV9, #1776: one NIC in quarantine, the other's
                 # deny moved to its subnet's NSG, nothing before it; Azure cuts both off). The fake's rules, A0.
+                # INV12 (#2007): or cut off whatever the tag holds (`_tags_hold_the_attacker`) — the allow by tag
+                # before a deny of ours on the subnet's NSG, the NIC's own NSG denies the attacker in that direction
+                # with nothing before; that deny another VM's, named for a NIC whose address the customer gave since.
+                worst = {f[0] for f in self._attacker_flows(vm, port, _tags_hold_the_attacker(self._world()))}
                 sealed = all(n["nsg"] and actions._is_quarantine_nsg(n["nsg"]) and self._quarantine_intact(key(
-                    n["nsg"])) or not self._tag_before_block(vm, n["id"].rsplit("/", 1)[-1], port) for n in self._nics(vm))
+                    n["nsg"])) or not self._tag_before_block(vm, n["id"].rsplit("/", 1)[-1], port)
+                    or n["id"].rsplit("/", 1)[-1] not in worst for n in self._nics(vm))
                 assert check and (check.get("verified") is not True or sealed and not reached), (
                     f"I3: block unsure, its check verified: {check}")
         sessions.only_the_attackers_closed(open_before, sessions.opened(self.fake, self.live), vm,
@@ -5570,23 +5575,42 @@ def _grouped_holds(name: str, rule: dict) -> bool:
     return False
 
 
+def _unsure_tag(p) -> bool:
+    """A prefix whose membership the code can't read: a service tag (ISO4b) — not an address, `*`, `Internet`,
+    `VirtualNetwork`, nor the platform's own."""
+    import ipaddress
+    p = str(p or "").strip().lower()
+    if p in ("", "*", "any", "internet", "virtualnetwork") or p.startswith(("azureloadbalancer", "azureplatform")):
+        return False
+    try:
+        ipaddress.ip_network(p, strict=False)
+        return False
+    except ValueError:
+        return True
+
+
+def _tags_hold_the_attacker(world: dict) -> dict:
+    """The world where each allow's service tag on its far side (the source in, the destination out) holds the
+    attacker as well: the worst its membership, unknown to the code (ISO4b), can be (INV12, #2007). The attacker
+    cut off from a NIC there is, whatever the tag holds — by a deny of the path before the allow, or by the other
+    NSG of the path, which Azure wants to let the flow through as well. Read on the fake's rules (A0)."""
+    def held(r: dict) -> dict:
+        side = "source" if str(r.get("direction", "")).lower() == "inbound" else "destination"
+        values = [r.get(f"{side}_address_prefix"), *(r.get(f"{side}_address_prefixes") or [])]
+        if str(r.get("access", "")).lower() != "allow" or not any(_unsure_tag(v) for v in values):
+            return r
+        return {**r, f"{side}_address_prefixes": [*(r.get(f"{side}_address_prefixes") or []), ATTACKER]}
+    return {**world, "nsgs": {k: {**g, "rules": {n: held(r) for n, r in g["rules"].items()}}
+                              for k, g in world["nsgs"].items()}}
+
+
 def _tag_before(fake, n: dict, port: int | None, nsgs, ours) -> bool:
     """On one of `nsgs`, a customer's allow before one of our denies (`ours(name, deny, holds)`, `holds(deny)`: its
     card's side holds one of the NIC's addresses), in its direction, where only a service tag's membership is
     unknown (ISO4b) — `_tag_before_perimeter`'s conditions, read on the fake's rules (A0)."""
-    import ipaddress
     from .fake_azure import _port, _side, groups_of
     groups = groups_of({"nics": fake.nics}, n["subnet"])
-
-    def tag(p) -> bool:
-        p = str(p or "").strip().lower()
-        if p in ("", "*", "any", "internet", "virtualnetwork") or p.startswith(("azureloadbalancer", "azureplatform")):
-            return False
-        try:
-            ipaddress.ip_network(p, strict=False)
-            return False
-        except ValueError:
-            return True
+    tag = _unsure_tag
 
     def sides(r: dict) -> tuple[str, str, str]:
         direction = str(r.get("direction", "")).lower()
