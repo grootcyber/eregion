@@ -85,7 +85,7 @@ def _envelope(name: str, x: dict, campaign_limit) -> str:
         said.append(f"a campaign at most {_usd(campaign_limit)}")
     if x.get("tripped") or (limit is not None and spent >= limit):
         mark = "✗"
-    elif x.get("apart") or (limit is not None and spent >= WARM * limit):
+    elif x.get("apart") or x.get("apart_graves") or (limit is not None and spent >= WARM * limit):
         mark = "⚠"
     elif limit is None:
         mark = "·"
@@ -152,6 +152,20 @@ def _shares(name: str, x: dict) -> str | None:
     return f"  ⚠ model breaker on a share, {kind} {who}: {what} until 00:00 UTC; the others go on"
 
 
+def _grave_shares(x: dict) -> str | None:
+    """SEC-O (#1998): the VMs not essential that spent their graves' share (`real/grave/vm/<vm>`) — their grave
+    detections go the code's path (the snapshot under the VM's mode, a card), no call; their ordinaries, the other VMs
+    and the essential VMs go on. Apart from `_shares`: an ordinary's words would be wrong for a grave."""
+    n = x.get("apart_graves") or 0
+    if not n:
+        return None
+    names = [_clean(v) for v in (x.get("apart_graves_names") or [])[:SHOWN]]
+    who = ", ".join(names) + (f" and {n - len(names)} more" if n > len(names) else "") if names else str(n)
+    what = "its grave detections go the code's path" if n == 1 else "their grave detections go the code's path"
+    return (f"  ⚠ model breaker on a graves' share, VM{'' if n == 1 else 's'} {who}: {what} (the snapshot, a card) "
+            "until 00:00 UTC; the others go on")
+
+
 def _tripped(name: str, x: dict) -> str | None:
     """An envelope's breaker open: since when, its scope — and a count lost, counted full."""
     if not x.get("tripped"):
@@ -197,6 +211,8 @@ def lines(budget: dict, prio: dict | None, count: int | None, cards: list[dict] 
     out.append(_essentials(prio))
     breaker = [s for n in ("real", "exercise") if ok
                for s in (_tripped(n, budget.get(n) or {}), _shares(n, budget.get(n) or {})) if s]
+    graves = _grave_shares(budget.get("real") or {}) if ok else None       # SEC-O: the real alone has graves' shares
+    breaker += [graves] if graves else []
     breaker += _provider(cards, today)
     if not breaker and not ok:
         breaker = ["  · model breaker: not known (its count not read)"]

@@ -80,6 +80,12 @@ function _grBudget(name, mb) {
   const named = (Array.isArray(x.apart_names) ? x.apart_names : []).slice(0, 3).map(v => _attr(String(v))), rest = apart - named.length;
   const whose = named.length ? named.join(', ') + (rest > 0 ? ` and ${Number(rest)} more` : '') : `${Number(apart)} ${who.toLowerCase().replace('vm', 'VM')}`;
   const shares = apart ? ` · ${whose} spent ${one ? 'its' : 'their'} own share` : '';
+  // SEC-O (#1998): a VM not essential that spent its graves' share — its grave detections go the code's path (the
+  // snapshot, a card), never « become cards » as an ordinary's; named as the watch wrote them, the others counted.
+  const ga = Number(x.apart_graves) || 0, gOne = ga === 1;
+  const gNamed = (Array.isArray(x.apart_graves_names) ? x.apart_graves_names : []).slice(0, 3).map(v => _attr(String(v))), gRest = ga - gNamed.length;
+  const gWhose = gNamed.length ? gNamed.join(', ') + (gRest > 0 ? ` and ${Number(gRest)} more` : '') : `${Number(ga)} VM${gOne ? '' : 's'}`;
+  const graves = ga ? ` · ${gWhose} spent ${gOne ? 'its' : 'their'} graves' share: ${gOne ? 'its' : 'their'} grave detections go the code's path` : '';
   const of = `${limit != null ? _grMoney(spent, limit) + ' ' : ''}${_grUsd(spent)}${limit != null ? ` of ${_grUsd(limit)}` : ''} today`;
   if (x.tripped || limit === 0) {
     const scope = name === 'real' ? (x.scope || 'all') : 'all';
@@ -90,14 +96,15 @@ function _grBudget(name, mb) {
       : 'Until midnight UTC no detection reaches the model: a grave goes the code\'s path, an ordinary becomes a card.';
     const more = `<div class="gr-c">${_attr(what)}${x.filled ? ' Its count was lost: counted full until midnight but for the graves\' reserve.' : ''}</div>`
       + `<div class="gr-act"><button type="button" class="action" ${_on('click', 'openWatchCards')}>its card ▸</button></div>`;
-    return { cls: 'bad', html: _grLine('bad', title, status, `${of}${scope === 'ordinaries' ? ' · the graves keep their reserve' : ''}${x.tripped ? ` · since ${_attr(_grHm(x.tripped))}` : ''} · until 00:00 UTC${shares}`, more, said) };
+    return { cls: 'bad', html: _grLine('bad', title, status, `${of}${scope === 'ordinaries' ? ' · the graves keep their reserve' : ''}${x.tripped ? ` · since ${_attr(_grHm(x.tripped))}` : ''} · until 00:00 UTC${shares}${graves}`, more, said) };
   }
-  const spentApart = `${Number(apart)} ${who} SPENT`;
-  if (limit == null) return { cls: apart ? 'warm' : 'ok', html: _grLine(apart ? 'warm' : 'ok', title, apart ? spentApart : 'ARMED', `${_grUsd(spent)} spent today · limit unknown (the watch did not write it)${shares}`, '', said,
+  const spentApart = [apart ? `${Number(apart)} ${who} SPENT` : '', ga ? `${Number(ga)} VM${gOne ? '' : 'S'} GRAVES SPENT` : ''].filter(Boolean).join(' · ');
+  const held = apart || ga;
+  if (limit == null) return { cls: held ? 'warm' : 'ok', html: _grLine(held ? 'warm' : 'ok', title, held ? spentApart : 'ARMED', `${_grUsd(spent)} spent today · limit unknown (the watch did not write it)${shares}${graves}`, '', said,
                                                                       `${_grUsd(spent)} · ?`) };
-  const cls = apart || (limit > 0 && spent >= _GR_WARM_SHARE * limit) ? 'warm' : 'ok';
-  const word = apart ? spentApart : cls === 'warm' ? `${Number(Math.round(spent / limit * 100))} %` : 'ARMED';
-  return { cls, html: _grLine(cls, title, word, `${of} (UTC)${shares}`, '', said, `${_grMoney(spent, limit)} ${_grUsd(spent)}`) };
+  const cls = held || (limit > 0 && spent >= _GR_WARM_SHARE * limit) ? 'warm' : 'ok';
+  const word = held ? spentApart : cls === 'warm' ? `${Number(Math.round(spent / limit * 100))} %` : 'ARMED';
+  return { cls, html: _grLine(cls, title, word, `${of} (UTC)${shares}${graves}`, '', said, `${_grMoney(spent, limit)} ${_grUsd(spent)}`) };
 }
 // RELAXED BY YOU: the exceptions accepted (PRT3) — each live one, what they set aside, the proposals to answer.
 function _grExceptions(g) {
