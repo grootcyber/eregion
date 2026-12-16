@@ -536,7 +536,7 @@ def test_an_attack_runs_t0_is_confronted_refused_never_counted_and_said(t0, why)
     assert w["outcome"] == "contained_alone" and w["t0_unconfronted"] == ""
     if why:
         assert (w["contain_s"], w["detect_s"], w["decision"]["decide_s"]) == (None, None, None)
-        assert w["outcome_why"].startswith("T0 non retenu, temps non compté")
+        assert w["outcome_why"].startswith("T0 not believed, no time counted: T0 (")
     else:
         assert (w["contain_s"], w["detect_s"]) == (140.0, 60.0)   # verified 80 s after it was seen
 

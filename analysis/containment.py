@@ -476,7 +476,7 @@ def incident(run_id: str, ttp: str, target: str, t0, detection: str, decision: d
     elif at is None:
         inc.why = "heure de la vérification absente : temps inconnu"
     elif t0_refused:
-        inc.why = f"T0 non retenu, temps non compté : {t0_refused}"
+        inc.why = f"T0 not believed, no time counted: {t0_refused}"   # T0I1: in English, as Dagorlad says it
     else:
         inc.time_to_contain_s = time_to_contain(t0, d)
         if inc.time_to_contain_s is None:
@@ -958,7 +958,7 @@ def unlisted(manifest: dict, campaign_dir: Path, runs_dir: Path, seen: dict[str,
 
 
 def load(campaign_dir: Path, runs_dir: Path | None = None, *, fault_runs=(), cards=None,
-         warn=None, requests_dir: Path | None = None) -> Containment:
+         warn=None, requests_dir: Path | None = None, lang: str = "fr") -> Containment:
     """The containment of a campaign, from its files: each executed technique run with
     Glorfindel's decision as the campaign report attaches it (``run_decision``), and the
     Gothmog runs of the campaign — named (``fault_runs``), or on one of its VMs within the hour
@@ -966,7 +966,9 @@ def load(campaign_dir: Path, runs_dir: Path | None = None, *, fault_runs=(), car
     only). SEC9: each T0 confronted with its window and the watch (``t0_refusal``) — a T0 not
     believed bounds nothing, its run's window does; the runs the watch saw that the manifest
     does not give executed, or that the channel's check left out, counted (``unlisted``);
-    ``requests_dir``: where the Dagorlad requests are (``eregion_core.exercise_request``)."""
+    ``requests_dir``: where the Dagorlad requests are (``eregion_core.exercise_request``); ``lang``: "en"
+    for the console's campaign block, which says why a T0 is not believed in English (T0I1, ``T0_SAID``),
+    else the campaign report's French."""
     from analysis import campaign_report as cr
     from eregion_core.exercise import last_moment, window_refusal
 
@@ -1036,9 +1038,9 @@ def load(campaign_dir: Path, runs_dir: Path | None = None, *, fault_runs=(), car
             refused = t0_refusal(t0, window, watch_records(opened) if opened is not None else [],
                                  str(s.get("target_resource_id") or ""), request_at=asked,
                                  decision_seen=view(dec)["seen_at"] if dec else None,
-                                 received=received_t0(own + watch_records(opened or t0), rid))
+                                 received=received_t0(own + watch_records(opened or t0), rid), lang=lang)
             if refused:
-                notes.append(f"run {rid} : T0 non retenu pour le temps pour contenir — {refused}")
+                notes.append(f"run {rid}: T0 not believed for the time to contain — {refused}")
         # What bounds the other runs: a T0 believed — else the window this host holds, or nothing.
         bound = t0 if not refused else opened
         rows.append((s, rid, t0, dec, why, refused, bound))

@@ -784,11 +784,29 @@ def test_a_t0_moved_against_the_detection_is_not_timed(tmp_path):
     (inc,) = c.incidents
     assert inc.outcome == ct.CONTAINED and inc.time_to_contain_s is None
     assert "postérieur à ce que la watch a vu de la VM dans le run" in inc.t0_refused
-    assert inc.why.startswith("T0 non retenu, temps non compté")
+    assert inc.why.startswith("T0 not believed, no time counted: T0 (")
     assert c.median_s is None and c.share == 1.0
-    assert c.summary()["t0_refused"] == 1 and any("T0 non retenu" in n for n in c.notes)
+    assert c.summary()["t0_refused"] == 1 and any("T0 not believed for the time to contain" in n
+                                                  for n in c.notes)
     md = "\n".join(ct.render(c))
     assert "(non retenu)" in md and "ne compte pas au temps pour contenir" in md
+
+
+def test_the_console_s_campaign_block_says_why_a_t0_is_not_believed_in_english(tmp_path):
+    """T0I1 (#2039, review): the console's RESPONSE block of a campaign (``load(lang="en")``, the API's
+    ``/api/campaigns/{cid}``) says why a T0 is not believed in English — in the incident and in the
+    notes; the campaign report (the default) keeps its French reason. The same refusal, two sayings."""
+    _sec9_window("r1", T0 - 60, T0 + 300)
+    cdir = _sec9_campaign(tmp_path, [("r1", T0 + 110, "executed", "detected")],
+                          [_sec9_line("r1", seen=T0 + 120, row_at=T0 + 20)])
+    en, fr = ct.load(cdir, cards=[], lang="en"), ct.load(cdir, cards=[])
+    (inc,) = en.incidents
+    assert inc.t0_refused.startswith("T0 (") and "after what the watch saw of the VM in the run" in inc.t0_refused
+    assert inc.why == f"T0 not believed, no time counted: {inc.t0_refused}"
+    assert any(n.endswith(f"T0 not believed for the time to contain — {inc.t0_refused}") for n in en.notes)
+    assert not any("postérieur" in n for n in en.notes) and "postérieur" not in inc.label
+    assert "postérieur à ce que la watch a vu de la VM dans le run" in fr.incidents[0].t0_refused
+    assert en.summary()["t0_refused"] == fr.summary()["t0_refused"] == 1
 
 
 def test_a_t0_moved_past_an_earlier_sight_of_the_vm_is_not_timed(tmp_path):

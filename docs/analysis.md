@@ -789,14 +789,20 @@ dit à part (« (N: window purged, a week after its end) »), la ligne du fil au
   ligne sans `who` (écrite avant T0I1, ou un signal du dedans de la VM). La console le lit sur son
   cycle allégé (`by_injector`), la watch écrit `who` sur sa ligne de débogage. Conséquence : la
   commande d'attaque de l'injecteur ne borne plus son propre T0 ; restent la fenêtre, la demande, la
-  détection rattachée, l'heure reçue et ce que d'autres que lui ont fait.
+  détection rattachée, l'heure reçue et ce que d'autres que lui ont fait. La détection rattachée borne
+  par l'heure où la watch l'a vue (`decision_seen`, sans tolérance d'horloge), jamais par le
+  `TimeGenerated` de sa ligne : pour une technique dont la seule détection est une opération de
+  l'injecteur sur le plan de contrôle, la marge laissée à un T0 tardif passe donc de 10 s à la latence
+  d'ingestion d'AzureActivity (quelques minutes, non mesurée au banc).
 
 La seule tolérance est celle des horloges de deux hôtes : 10 s (`CLOCK_SKEW_S`) ; d'une seconde
 pour l'heure reçue, le même instant écrit deux fois par l'injecteur. Aucun délai minimal n'est
 inventé entre l'attaque et la détection : la borne est ce que la watch a vu. Sinon, l'incident garde
 son issue, puisque la décision est celle de la watch, mais aucun temps n'est compté depuis ce T0. Le
-rapport le dit dans la ligne de l'incident (« T0 non retenu, temps non compté »), dans la colonne T0
-(« non retenu ») et dans ses notes, avec la raison. Sans aucun temps, la médiane le dit sans le
+rapport le dit dans la ligne de l'incident (« T0 not believed, no time counted: … », en anglais
+depuis T0I1, comme la console), dans la colonne T0 (« non retenu ») et dans ses notes (« T0 not
+believed for the time to contain — … »), avec la raison, en français dans le rapport, en anglais
+dans le bloc RESPONSE d'une campagne dans la console (`load(lang="en")`). Sans aucun temps, la médiane le dit sans le
 confondre avec une part nulle (T0I1) : « aucun incident contenu seul » seulement quand aucun ne l'a
 été ; sinon « aucun temps compté : T0 non retenu, N contenu(s) seul(s) sans temps », ou, quand les
 raisons diffèrent, « chaque incident dit pourquoi ». Un run sans fenêtre sur cet hôte n'est pas
