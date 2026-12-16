@@ -4240,6 +4240,16 @@ briques:
     issue: 1981
     doc: docs/design/stratus-cible.md
 
+  - id: a-stratus-perimetre-abonnement
+    composant: annatar
+    poste: a-attaquer
+    nom: "A Stratus control-plane run acts in its dedicated subscription, the whole of it, never AZURE_SUBSCRIPTION_ID's nor a protected one; no tag read, zone bench imposed, techniques only; the target, the exercise window and the report name the subscription, with confinement stratus-subscription; mutants M6246-M6253 caught"
+    etat: main
+    release: "0.7"
+    lots: [STS1]
+    issue: 1993
+    doc: docs/design/stratus-cible.md
+
   - id: a-pendant-panne
     composant: annatar
     poste: a-attaquer

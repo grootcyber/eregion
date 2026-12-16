@@ -11437,6 +11437,19 @@ son principal et son consentement, le workspace sans suppression douce, puis le 
 application, la clé et le `.pfx` restent valides. Plus rien n'est à importer : l'état du module tient
 tout, et ses ressources ne se posent plus à la main.
 
+**Le run du plan de contrôle** (`make orodruin-stratus SCENARIO=…`, de la main de Jonathan) agit
+dans l'abonnement dédié **entier**, celui que nomme `EREGION_STRATUS_SUBSCRIPTION` dans
+`orodruin.env` — jamais celui d'`AZURE_SUBSCRIPTION_ID`, aucun repli (STS1, #1993). Le run refuse,
+avant tout appel, si la variable manque, n'est pas un GUID ou nomme un abonnement protégé (celui
+d'Orodruin, `EREGION_PROTECTED_SUBSCRIPTIONS`). Aucune étiquette n'est lue : l'abonnement dédié est
+l'inscription, la zone est `bench`, une technique seulement. Un scénario du plan de contrôle
+(`target.type: azure_control_plane`) ne nomme pas de `resource_group` — le groupe est celui que crée
+le `warmup` de Stratus, nommé au rapport (`stratus_group`) quand sa sortie le dit — et un
+`subscription_id` qu'il nommerait doit être l'abonnement dédié. La cible du journal, de la fenêtre et
+du rapport est `/subscriptions/<id>`, avec `confinement: stratus-subscription` ; le dry-run
+(`DRY_RUN=1`) dit ce périmètre ou la raison du refus. Le détail : `docs/design/stratus-cible.md`,
+§ 2, « État ».
+
 **Le run d'annuaire** (au banc, ID1, de la main de Jonathan) : `make orodruin-stratus-dir
 SCENARIO=backdoor-application-service-principal` (DRY_RUN=1 pour sonder sans détoner). À la
 différence de `orodruin-stratus` (plan de contrôle, R2b), il ne **tire ni ne monte** l'assertion de

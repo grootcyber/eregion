@@ -108,11 +108,9 @@ L'exécuteur du plan de contrôle, durci :
   chiffres, `.`, `_`, `-`, `(`, `)`, sans `.` final), sinon il refuse avant toute lecture ; le
   moteur, l'exécuteur et `exercise_runner.read_target` passent par lui.
 - **Où le sous-processus agit.** Le moteur refuse une cible dont l'abonnement n'est pas
-  `EREGION_STRATUS_SUBSCRIPTION` (ou si la variable manque), avant la lecture des étiquettes : la
-  garde d'inscription lirait sinon un groupe que le binaire ne touche jamais. Le périmètre
-  (`Scope.for_bench`) reste celui d'`AZURE_SUBSCRIPTION_ID`, que l'armement protège ; tant que le
-  `Scope` propre à Stratus du § 2 n'est pas codé, un run du plan de contrôle est donc refusé
-  (fail closed).
+  `EREGION_STRATUS_SUBSCRIPTION` (ou si la variable manque). Depuis STS1 (#1993, § 2, « État ») la
+  cible *est* cet abonnement : le périmètre propre à Stratus est codé, aucune étiquette n'est plus
+  lue, et un scénario qui nomme un autre abonnement est refusé.
 - **Ni le synthétiseur ni le drill.** Le synthétiseur de campagne refuse le moteur `stratus`, même
   `implemented` ; `drill.eligible` aussi : une technique Stratus ne tourne que par
   `make orodruin-stratus`.
@@ -144,12 +142,22 @@ Le moteur Stratus a son propre `Scope`, borné à l'abonnement dédié (`EREGION
 
 **Zone : `bench`, réservée, posée par le scope Stratus lui-même — sans étiquette.** `ZONES`, `check_zone`, `Scope.for_bench()` et O0 restent **inchangés** (`inscription.py:77, 224-236`) — une zone étiquetable (une zone `stratus` lue d'un tag) rouvrirait `enrollment()`, ce qu'on ne veut pas. Le scope impose `bench` ; en plus, le scope Stratus **refuse explicitement `kind: fault`** (sans quoi `check_zone("bench")` accepterait une panne) : Stratus ne joue que des techniques, jamais une panne. Un champ **« périmètre » (`stratus-subscription`)** dans la fenêtre d'exercice et le rapport distingue les runs Stratus des autres.
 
+**État (STS1, #1993, 16/12).** Le périmètre Stratus est codé : `StratusScope` (`eregion_core/inscription.py`), construit de `EREGION_STRATUS_SUBSCRIPTION` seul.
+
+- Il refuse tout, avec la raison, quand la variable manque, n'est pas un GUID ou nomme un abonnement protégé (celui d'Orodruin, la liste `EREGION_PROTECTED_SUBSCRIPTIONS` : `protected_subscriptions`). Jamais de repli sur `AZURE_SUBSCRIPTION_ID`.
+- Il accepte l'abonnement et toute ressource dessous, rien d'autre ; il impose la zone `bench` sans lire d'étiquette et refuse tout `kind` autre que `technique`. Il n'a pas de `sandbox` : il ne remplace jamais le `Scope` du banc.
+- `_run_stratus` et son dry-run passent par lui. La lecture ARM des étiquettes du groupe, le refus de l'étiquette héritée `annatar-test` et la comparaison d'abonnements de V31 sont partis avec elle. Le chemin des VM, celui de l'annuaire (TEN2) et Gothmog gardent `Scope.for_bench()`.
+- La cible du run est `/subscriptions/<id>` (minuscules) : dans le journal, la fenêtre et le rapport. Un scénario du plan de contrôle ne nomme plus de `resource_group` (refusé au run s'il en nomme un) ; un `subscription_id` qui n'est pas l'abonnement dédié est refusé. Le groupe est celui que crée le `warmup` de Stratus ; le rapport le dit (`stratus_group`) quand la sortie du `warmup` le nomme par son chemin ARM dans l'abonnement dédié, jamais deviné.
+- Le champ s'appelle **`confinement`** (pour ne pas le confondre avec `perimeter`, la garde du banc dans `exercise.py`), valeur `stratus-subscription`, seule connue (`CONFINEMENTS`) ; il est dans la fenêtre et dans les métriques du rapport, absent de toute autre fenêtre. Une valeur inconnue lève à l'écriture ; `confinement_of` la lit `""`. Le champ est figé avec le reste de la fenêtre (SEC14).
+
 ### La fenêtre — une seule, avant le `warmup`, sur l'abonnement (constats 3, 4)
 
 Ma v2 « affinait » la fenêtre au groupe une fois son nom connu : **c'est interdit** (SEC14, `exercise.py:247-267` ; `_fields` ne laisse changer que `end`, `closed_by`, `channel_created` — réécrire la cible refuse la fenêtre et compte le run comme réel). Correction :
 
 - **une seule fenêtre**, ouverte **avant le `warmup`**, ciblant **l'abonnement dédié**, et rien d'autre. L'abonnement étant dédié, cette cible est **exacte**, pas « large ». Le **nom du groupe** créé va au **rapport** (pour l'indice de remise en état), **pas** dans la fenêtre.
 - Une fenêtre qui **nomme un abonnement** est une **nouvelle primitive** côté lecteur (H-1) : aujourd'hui `_targets` compare des identifiants exacts. La watch doit tenir l'identifiant de l'abonnement dédié **de sa propre configuration sur Imladris**, **jamais** de la fenêtre, et **refuser** s'il vaut l'abonnement du banc — sinon une fenêtre nommant `/subscriptions/<banc>` étiquetterait tout le banc « exercice » pendant 2 h 15.
+
+**État (STS1).** La fenêtre est écrite ainsi depuis STS1 ; le lecteur, inchangé (WSUB1 le fera), la croit mais n'en marque rien : une VM de l'abonnement n'est pas sa cible (égalité exacte), et l'abonnement n'est pas une VM — la lecture des étiquettes n'y trouve rien, le périmètre du banc le refuse. Chaque cycle y reste étiqueté réel (`tests/unit/test_exercise_guard.py::test_the_current_reader_marks_no_vm_on_a_stratus_window`).
 
 ### La watch étiquette sur le `SubscriptionId` (constat 5)
 
