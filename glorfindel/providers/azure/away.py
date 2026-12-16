@@ -256,7 +256,8 @@ class AwayRulesMixin:
 
     def _away_split(self, vm_name: str, targets: list[dict], guard: dict, mates: list, skip,
                     blocks: bool = False, unverified: str = "levée non vérifiée",
-                    recorded: dict | None = None, lifted: list[dict] = ()) -> tuple[list[str], list[tuple]]:
+                    recorded: dict | None = None, lifted: list[dict] = (),
+                    originals: dict | None = None) -> tuple[list[str], list[tuple]]:
         """A NIC of the VM with no NSG of its own (taken off by someone, its quarantine
         lifted to « none »): the NSG it carried is out of the sweep's sight, and a rule of
         its isolation kept there by an earlier release (I4C: a rule someone turned into an
@@ -267,12 +268,20 @@ class AwayRulesMixin:
         guard keeps, said « gardée », and the (rg, NSG, rule) to take off. Skipped: the NSGs
         that govern the NIC (swept for it already), and what `skip(nsg_key, name)` says.
         A listing that fails is said: nothing found is not nothing there (A0). `lifted`: the NICs the reset
-        takes out of our quarantine to « none » — bare once it has written, read before (ISO24, #392)."""
+        takes out of our quarantine to « none » — bare once it has written, read before (ISO24, #392).
+
+        INV14 (#2012): `originals`, the reset's (_reset_originals) — a NIC it leaves in our quarantine, its original
+        unreadable, is in none of them. Its block lies on the NSG it carried, unknown: another NIC's of the VM even,
+        read there for that NIC's names alone, the pair stayed unnamed, a turned one kept unsaid. Its blocks are
+        looked for by its hash too, as the unblock does (INV12, _unplaced_blocks) — its blocks alone: it stays in
+        our quarantine, and so do its isolation's rules (ISO24)."""
         bare = [t0 for t0 in targets if not t0.get("quarantine") and not t0.get("own_nsg_id")] + list(lifted)
-        if not bare:
+        unplaced = [t0 for t0 in targets if blocks and originals is not None and t0.get("quarantine")
+                    and t0["nic_id"] not in originals]
+        if not bare and not unplaced:
             return [], []
         views = {t0["nic_id"]: {(t["nsg_rg"].lower(), t["nsg_name"].lower()) for t in self._nic_nsg_views(t0)}
-                 for t0 in bare}
+                 for t0 in bare + unplaced}
         names: dict[str, dict] = {}
         # An earlier version's names (6 or 8 hex, SEC-H): shared by NICs whose hash met, so a rule under
         # one is taken off only when proven this NIC's (older_names.older_taken); any other is said,
@@ -287,9 +296,10 @@ class AwayRulesMixin:
             nsgs = (list(guard["nsgs"].values()) if "nsgs" in guard
                     else list(self._network.network_security_groups.list_all()))
         except Exception as exc:
-            nics = ", ".join(t0["nic_short"] for t0 in bare)
-            return [f"{nics} : carte sans NSG, ses règles non cherchées sur les NSG de l'abonnement "
-                    f"(liste illisible : {_first_line(exc)[:_ERR_MAX]}), {unverified}"], []
+            nics = ((bare, "carte sans NSG, ses règles non cherchées"),
+                    (unplaced, "NSG d'origine illisible, son blocage non cherché"))
+            why = f"sur les NSG de l'abonnement (liste illisible : {_first_line(exc)[:_ERR_MAX]}), {unverified}"
+            return [f'{", ".join(t0["nic_short"] for t0 in group)} : {what} {why}' for group, what in nics if group], []
         said: list[str] = []
         off: list[tuple] = []
         for nsg in nsgs:
@@ -300,13 +310,13 @@ class AwayRulesMixin:
                 t0 = names.get(name.lower())
                 # A block's name: its address's part, then its NIC's (block_names.py, sweep.py reads it alike).
                 if t0 is None and blocks and (prefix := vm_block_prefix(name)):
-                    t0 = next((t for t in bare if name.lower() in {
+                    t0 = next((t for t in bare + unplaced if name.lower() in {
                         n for b in self._placement_rule_bases(prefix, vm_name, t["nic_short"],
                                                               t["nic_id"]) for n in (b, f"{b}-out")}), None)
                 if t0 is None:
                     t0 = older.get(name.lower())
                     if t0 is None and blocks and (prefix := vm_block_prefix(name)):
-                        t0 = next((t for t in bare if name.lower() in {
+                        t0 = next((t for t in bare + unplaced if name.lower() in {
                             n for b in self._older_rule_bases(prefix, vm_name, t["nic_short"],
                                                               t["nic_id"]) for n in (b, f"{b}-out")}), None)
                     if t0 is None or k in views[t0["nic_id"]] or skip(k, name):

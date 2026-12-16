@@ -209,7 +209,7 @@ class SweepMixin:
         to_delete += [x for t0 in lifted for x in leaving.get(t0["nic_id"], ())]
         # A bare NIC's rules looked for away from it (D80) — one the reset itself lifts to « none » too (ISO24, #392).
         held, gone = self._away_split(vm_name, targets, guard, mates, lambda k, n: (k, n.lower()) in seen,
-                                      recorded=recorded,
+                                      recorded=recorded, originals=originals,   # INV14: one left unknown
                                       lifted=[t0 for t0 in lifted if originals[t0["nic_id"]] is None],
                                       blocks=True, unverified="reset non vérifié")   # a bare NIC's (D80)
         failed += held + failed_early
