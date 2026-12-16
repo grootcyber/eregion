@@ -289,6 +289,29 @@ def _allows_passed_by_its_replacement(rules, rule, priority: dict, ips: list[str
             and (not isinstance(getattr(r, "priority", None), int) or low < r.priority < high)]
 
 
+def _rewrite_holds(rules: dict, own: tuple[str, str], ips: list[str], vm_ips: list[str]) -> dict:
+    """What a pair written again in place on the NIC's addresses holds, by direction: the NIC's (`ips`), and every
+    address of the VM (`vm_ips`, its NICs') a deny of the pair (`own`, read in `rules` by lowercase name) holds
+    already on its side — the destination inbound, the source outbound; `*`, a tag or an unreadable value as
+    holding it (`_takes_in`, A0). Written on the NIC's alone, the PUT took off the deny an address another NIC of
+    the VM was given since — the NIC's old one —, with no rule dropped for the I4D guard to weigh: the allows
+    after it opened that NIC (INV13, #2009: the block's pair on the subnet's NSG at 200 holding 10.0.0.6,
+    `allow-https` at 1100 behind it; written again for the NIC's new address, 443 of the other NIC opened, by the
+    block and by the isolation alike). An address no longer the VM's goes, as before: never another VM's."""
+    out = {"inbound": list(ips), "outbound": list(ips)}
+    for name in own:
+        rule = rules.get(name.lower())
+        direction = _enum_text(getattr(rule, "direction", ""))
+        if rule is None or _enum_text(getattr(rule, "access", "")) != "deny" or direction not in out:
+            continue
+        side = "destination" if direction == "inbound" else "source"
+        values = [v for v in [getattr(rule, f"{side}_address_prefix", None)]
+                  + list(getattr(rule, f"{side}_address_prefixes", None) or []) if v]
+        out[direction] += [a for a in vm_ips if a.lower() not in {x.lower() for x in out[direction]}
+                           and _takes_in(values, a)]
+    return out
+
+
 def _deny_applies(rule, ips: list[str] | None) -> bool:
     """A Glorfindel deny that applies to this NIC: its own side (destination inbound,
     source outbound) includes one of the NIC's addresses, or any address. A rule of the
