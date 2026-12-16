@@ -2524,6 +2524,8 @@ def _slim_cycle(rec: dict, own: bool = False) -> dict | None:
         # received from the injector, the row's own time, and whose file it is.
         "run_id": str(ctx.get("run_id") or ""), "attack_time": epoch(raw.get("attack_time")),
         "row_at": containment.row_time(rec), "own": own,
+        # T0I1: a gesture of the injector itself (WHO2's who), never the watch's first sight of the VM.
+        "by_injector": containment.by_injector(rec),
     }
 
 

@@ -338,7 +338,7 @@ def test_the_indicators_are_fed_by_the_matrix(runs):
     # No window held here for it (purged a week after its end): its T0 is not believed, the proof is
     # dated by the watch's own detection, 90 s after it (SEC15).
     assert body["last_proof"]["age_s"] == pytest.approx(40 * 86400 - 90, abs=60)
-    assert body["last_proof"]["dated_by"] == "detection" and "fenêtre d'exercice inconnue" in body["last_proof"]["t0_refused"]
+    assert body["last_proof"]["dated_by"] == "detection" and "exercise window unknown" in body["last_proof"]["t0_refused"]
 
 
 def _window(run_id, at, *, purged=False):
@@ -370,8 +370,8 @@ def test_the_matrix_gives_no_time_from_a_t0_not_believed_and_dates_its_proof_oth
         assert proof["age_s"] == pytest.approx(2 * 86400, abs=60)
     else:
         assert (last["detect_s"], last["decide_s"], last["contain_s"]) == (None, None, None)
-        assert last["t0_refused"].startswith("fenêtre d'exercice purgée" if held == "purged"
-                                             else "fenêtre d'exercice inconnue")
+        assert last["t0_refused"].startswith("exercise window purged" if held == "purged"
+                                             else "exercise window unknown")
         assert proof["dated_by"] == "detection" and proof["age_s"] == pytest.approx(2 * 86400 - 90, abs=60)
     assert row["state"] == "fresh"
 

@@ -7916,7 +7916,7 @@ MUTANTS += [
     ("M2844", "a T0 after its exercise window ended is believed (SEC9)", CTN,
      "    if t0 > end:\n", "    if False:\n"),
     ("M2845", "a T0 with no window to confront it with is believed (SEC9)", CTN,
-     "        return \"fenêtre d'exercice inconnue : le T0 n'a pas pu être confronté\"\n", '        return ""\n'),
+     '        return _t0_said("window_unknown", lang)\n', '        return ""\n'),   # T0I1: reanchored
     ("M2846", "a T0 after the detection attached to its run is believed (SEC9)", CTN,
      "    if seen is not None and t0 > seen:\n", "    if False:\n"),
     ("M2847", "a T0 before the Dagorlad request that launched its run is believed (SEC9)", CTN,
