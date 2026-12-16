@@ -2874,6 +2874,19 @@
    "doc": "docs/design/preuves.md"
   },
   {
+   "id": "g-blocage-reecrit-autre-carte",
+   "composant": "glorfindel",
+   "poste": "g-verifier",
+   "nom": "A block written again under its NIC's other names keeps the old deny that still holds another NIC of the VM, given the old address: never the VM it blocks opened through that NIC (the nights' I5 from 11/12, red on v0.7.0 already); the sequence frozen, mutants M5842-M5843 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "INV11"
+   ],
+   "issue": 2000,
+   "doc": "docs/design/blocage-groupe.md"
+  },
+  {
    "id": "g-reaffirmation-promesse",
    "composant": "glorfindel",
    "poste": "g-verifier",

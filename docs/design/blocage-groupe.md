@@ -454,7 +454,12 @@ le mode ou la remise laissaient retournée : une décision de l'opérateur repri
   ancien deny candidat à la suppression, qui tient une adresse actuelle de la carte, quand une allow de
   même sens s'intercale entre lui et son remplaçant, même sans chevauchement de trafic prouvé, ou quand
   un numéro est illisible (`before_allow`, `blocks.py:108`). La graine 1618 qui l'a trouvé concernait
-  l'isolation (`isolation.py:449-461`), qui partage cette fonction.
+  l'isolation (`isolation.py:449-461`), qui partage cette fonction. **Un ancien deny qui tient l'adresse
+  d'une autre carte de la VM** (cette carte a repris l'ancienne adresse) n'a pas de remplaçant pour elle
+  quand le blocage, ciblé sur les adresses de la carte (`covers`), est réécrit : toute allow placée
+  après lui compte, au-delà du numéro du remplaçant, et il reste (INV11, #2000 : sans cela, l'allow
+  443 du sous-réseau et celle du NSG de l'autre carte rouvraient la VM bloquée). Le blocage par carte
+  seul passe `covers` ; l'isolation et le blocage groupé l'appellent encore sans.
 
 Tout est **par adresse**.
 
