@@ -11,7 +11,7 @@ _R = "tests/unit/test_invariant_regressions.py"
 MUTANTS = [
     ("M5842", "a block written again weighs its dropped deny against its replacement's number alone: the deny holding "
      "another NIC's address of the VM taken off, that NIC opened (I5, INV11)", BLOCKS,
-     "                                                           t[\"private_ips\"] or [] if ip_scoped else None):\n",
+     "                                                           (t[\"private_ips\"] or []) if ip_scoped else None):\n",
      "                                                           None):\n"),
     ("M5843", "the guard counts only the allows before the replacement's number, even for a deny holding an address "
      "the replacement never holds (I5, INV11)", NSG,
