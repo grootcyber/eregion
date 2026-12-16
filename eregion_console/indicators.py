@@ -189,7 +189,7 @@ def t0_confronted(run: dict, decision: dict | None, window: dict | None, cycles,
     refused = containment.t0_refusal(
         run["at"], window, seen, vm, request_at=asked,
         decision_seen=containment.view(decision)["seen_at"] if decision else None,
-        received=index.received(run["run_id"]))
+        received=index.received(run["run_id"]), lang="en")       # T0I1: Dagorlad speaks English
     return refused, unread
 
 

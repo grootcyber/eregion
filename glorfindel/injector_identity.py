@@ -13,7 +13,10 @@ named: `UNSET`. Either way, no caller is the injector: the safe side (A0, the un
 
 What reads it: the card's `known` (« injector », glorfindel/caller_who.py) and, through it, the source of a
 cycle of the control plane (`agent._cycle_source`): `exercise` only when an injector made the operation. It
-only tightens — nothing it reads can make a cycle an exercise that its window alone did not.
+only tightens — nothing it reads can make a cycle an exercise that its window alone did not. One exception,
+outside the watch: the T0's guard of the measure (analysis/containment.py `by_injector`, T0I1) leaves the
+injector's own gestures (`known` « injector », one caller) out of the first sight of the VM; the watch's path
+is unchanged.
 
 INJECTORS is the general mechanism: one line per injector, its variable and how a card names it. WSUB1 adds
 its engine's line (the Stratus engine's identity); nothing else changes.

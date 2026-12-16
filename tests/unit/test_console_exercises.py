@@ -289,6 +289,23 @@ def test_campaign_detail_says_what_it_left_out(runs, client):
     assert len(detail["skipped"]) == 1 and "run_id" in detail["skipped"][0]
 
 
+def test_a_campaign_s_response_block_asks_the_t0_reason_in_english(runs, client, monkeypatch):
+    """T0I1 (#2039, review): the campaign's RESPONSE block reads ``containment.load`` in English — why a
+    T0 is not believed said as Dagorlad says it; the report's file keeps its French."""
+    from analysis import containment
+    _manifest(runs, "c-en", created=NOW - timedelta(hours=1), scenarios=[])
+    asked = []
+    real = containment.load
+
+    def spy(*a, **kw):
+        asked.append(kw.get("lang"))
+        return real(*a, **kw)
+    monkeypatch.setattr(containment, "load", spy)
+    detail = client.get("/api/campaigns/c-en").json()
+    assert "error" not in detail["containment"], detail["containment"]
+    assert asked == ["en"]
+
+
 def test_the_console_never_writes_a_window(runs, client):
     """The watch pulls the windows and may purge an old one (H-1, load_windows): the War Room
     only reads — an old window stays as it is, a tombstone is skipped, odd targets ignored."""

@@ -121,7 +121,8 @@ def test_the_opened_card_shows_its_details_and_its_verdict():
     assert "Object.assign({}, listed.get(e.id) || {}, e)" in cards
     # What the card says, ranged: Glorfindel, Happened (JUG10: Glorfindel first), To check, Helps (judge_card.js).
     known = _function(jc, "function _jcKnown(c, vmName, oor)")
-    for said in ("<dt>Happened</dt><dd>${_targetNote(c, vmName)}${_jcHappened(c)}${enquiry}</dd>",
+    # DOS11: under the watch's notes, what the dossier read since the decision (dossier_card.js), then the enquiry.
+    for said in ("<dt>Happened</dt><dd>${_targetNote(c, vmName)}${_jcHappened(c)}${since}${enquiry}</dd>",
                  "<dt>Glorfindel</dt><dd>${_jcGlorfindel(c, oor)}</dd>",
                  "${c.identity_plan ? _identityPlan(c) : _cardSteps(c)}${_cardQuery(c)}"):
         assert said in known, said
