@@ -60,7 +60,7 @@ LEADS = {"F1": ("backup_job", "reboot", "health_events", "extensions_log", "avai
 # when one or two.
 MISSING = (ILLISIBLE, NOT_COMPOSED, EN_ATTENTE)
 MISSING_NAMED, MISSING_MAX = 2, 120
-_SENTENCE = re.compile(r"\.\s+(?=[A-ZÀ-ÖØ-Þ])")
+_SENTENCE = re.compile(r"\.\s+(?=[A-Z\u00c0-\u00d6\u00d8-\u00de])")
 AUTHORS = {"glorfindel": "Glorfindel", PLATFORM: "the platform", GUEST_PROVOCABLE: "the guest, provocable",
            GUEST_FORGEABLE: "the guest, forgeable"}
 # Where the reads of Azure are (`lectures.etat`, glorfindel/dossier_pass.py).

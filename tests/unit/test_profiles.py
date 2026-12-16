@@ -427,8 +427,9 @@ def test_the_config_file_is_written_by_the_watch_alone_whatever_the_flag():
         assert _modes("watch", env)["/app/runs/glorfindel"] is False
         assert _modes("war-room", env)["/app/runs/glorfindel"] is True
         assert _modes("bot", env)["/app/runs/glorfindel/config"] is True
-    # the old defaults, set by hand, still read as written — host_env.py --check refuses them (FS1f)
-    assert _modes("war-room", CONFIG_OLD)[target] is False and _modes("watch", CONFIG_OLD)[target] is True
+    # the old defaults, set by hand: the watch's still reads as written — host_env.py --check refuses it (FS1f);
+    # the console's no longer turns anything (SEC-Ja, V-01): its mount is read-only, fixed
+    assert _modes("war-room", CONFIG_OLD)[target] is True and _modes("watch", CONFIG_OLD)[target] is True
     for name in ("watch", "war-room"):
         assert "EREGION_CONFIG_QUEUE" in str(SERVICES[name]["environment"]), name
 
@@ -440,7 +441,8 @@ def test_the_makefile_sets_no_mount_of_the_configuration():
     assert "_compose_flag" not in MAKEFILE and "EREGION_DOTENV" not in MAKEFILE
     compose = (ROOT / "docker-compose.yml").read_text(encoding="utf-8")
     assert compose.count("${EREGION_CONFIG_WATCH_MOUNT:-rw}") == 1
-    assert compose.count("${EREGION_CONFIG_CONSOLE_MOUNT:-ro}") == 1
+    # SEC-Ja (V-01): the console's mount names no variable — nothing in the environment turns it writable
+    assert "${EREGION_CONFIG_CONSOLE_MOUNT" not in compose
 
 
 def test_glorfindel_start_reads_the_queue_as_the_shell_exports_it():
@@ -506,3 +508,51 @@ def test_h0_creates_the_consoles_directory_before_compose_mounts_it():
     deploy = (ROOT / "infra" / "glorfindel-host" / "deploy.sh").read_text(encoding="utf-8")
     start = deploy.split("start() {", 1)[1].split("\n}", 1)[0]   # the function, its own braces aside
     assert start.index(".eregion/console/requests") < start.index("docker compose")
+
+
+# SEC-Ja (#1986, V-28): a ceiling on each container — its memory and its processes. The floors say the margin over
+# what was measured outside any load (docs/operations.md, « Les plafonds des conteneurs »): a ceiling below them
+# would kill the watch at its first investigation; the roof keeps each one under the host's memory (4 Go).
+_FLOOR_MIB = {"watch": 2048}
+_ROOF_MIB = 3072
+
+
+def _mib(size: str) -> int:
+    """compose's size (``512m``, ``2g``) in MiB."""
+    m = re.fullmatch(r"(\d+)([mg])", str(size))
+    assert m, size
+    return int(m.group(1)) * (1024 if m.group(2) == "g" else 1)
+
+
+def test_each_container_has_its_ceilings():
+    """V-28: no service of compose without its memory and its process ceilings — a runaway one (a leak, a fork in a
+    loop) no longer takes the host and the watch with it."""
+    for name, s in SERVICES.items():
+        assert "mem_limit" in s and "pids_limit" in s, name
+        assert _FLOOR_MIB.get(name, 512) <= _mib(s["mem_limit"]) <= _ROOF_MIB, (name, s["mem_limit"])
+        assert isinstance(s["pids_limit"], int) and 128 <= s["pids_limit"] <= 1024, (name, s["pids_limit"])
+    assert SERVICES["watch"]["pids_limit"] >= 512
+
+
+def test_what_a_service_does_not_write_is_read_only():
+    """V-01: beside the watch, a service that mounts ~/.glorfindel writable (the restore executor: its job, its claim,
+    the date, its critical cards at the root) still mounts the injectors' heartbeat read-only — the watch alone
+    writes it; and the console's configuration is read-only whatever the environment."""
+    for name in SERVICES:
+        modes = _modes(name)
+        if modes.get("/root/.glorfindel") is False and name != "watch":
+            assert modes.get("/root/.glorfindel/injectors") is True, name
+    assert _modes("restore")["/root/.glorfindel/injectors"] is True
+    for env in ({}, CONFIG_OLD, {"EREGION_CONFIG_CONSOLE_MOUNT": "rw"}):
+        assert _modes("war-room", env)["/app/glorfindel-config.yaml"] is True, env
+
+
+def test_the_injectors_directory_is_made_before_the_restore_executor():
+    """V-01, review r1 (M5382): the restore executor mounts ~/.glorfindel/injectors apart, read-only — left to docker,
+    a missing directory would be made root's, and the watch could no longer write the injectors' heartbeat (V1
+    refuses). The workstation's target and Imladris's restore_up make it as the operator, before compose."""
+    target = MAKEFILE.split("\nrestore-executor-start:", 1)[1].split("\n\n", 1)[0]
+    assert target.index("mkdir -p $(HOME)/.glorfindel $(HOME)/.glorfindel/injectors") < target.index("docker compose")
+    deploy = (ROOT / "infra/glorfindel-host/deploy.sh").read_text(encoding="utf-8")
+    up = deploy.split("\nrestore_up() {", 1)[1].split("\n}", 1)[0]
+    assert up.index('mkdir -p "$HOME/.glorfindel/injectors"') < up.index("docker compose")

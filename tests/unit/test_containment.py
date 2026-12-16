@@ -784,11 +784,29 @@ def test_a_t0_moved_against_the_detection_is_not_timed(tmp_path):
     (inc,) = c.incidents
     assert inc.outcome == ct.CONTAINED and inc.time_to_contain_s is None
     assert "postérieur à ce que la watch a vu de la VM dans le run" in inc.t0_refused
-    assert inc.why.startswith("T0 non retenu, temps non compté")
+    assert inc.why.startswith("T0 not believed, no time counted: T0 (")
     assert c.median_s is None and c.share == 1.0
-    assert c.summary()["t0_refused"] == 1 and any("T0 non retenu" in n for n in c.notes)
+    assert c.summary()["t0_refused"] == 1 and any("T0 not believed for the time to contain" in n
+                                                  for n in c.notes)
     md = "\n".join(ct.render(c))
     assert "(non retenu)" in md and "ne compte pas au temps pour contenir" in md
+
+
+def test_the_console_s_campaign_block_says_why_a_t0_is_not_believed_in_english(tmp_path):
+    """T0I1 (#2039, review): the console's RESPONSE block of a campaign (``load(lang="en")``, the API's
+    ``/api/campaigns/{cid}``) says why a T0 is not believed in English — in the incident and in the
+    notes; the campaign report (the default) keeps its French reason. The same refusal, two sayings."""
+    _sec9_window("r1", T0 - 60, T0 + 300)
+    cdir = _sec9_campaign(tmp_path, [("r1", T0 + 110, "executed", "detected")],
+                          [_sec9_line("r1", seen=T0 + 120, row_at=T0 + 20)])
+    en, fr = ct.load(cdir, cards=[], lang="en"), ct.load(cdir, cards=[])
+    (inc,) = en.incidents
+    assert inc.t0_refused.startswith("T0 (") and "after what the watch saw of the VM in the run" in inc.t0_refused
+    assert inc.why == f"T0 not believed, no time counted: {inc.t0_refused}"
+    assert any(n.endswith(f"T0 not believed for the time to contain — {inc.t0_refused}") for n in en.notes)
+    assert not any("postérieur" in n for n in en.notes) and "postérieur" not in inc.label
+    assert "postérieur à ce que la watch a vu de la VM dans le run" in fr.incidents[0].t0_refused
+    assert en.summary()["t0_refused"] == fr.summary()["t0_refused"] == 1
 
 
 def test_a_t0_moved_past_an_earlier_sight_of_the_vm_is_not_timed(tmp_path):
@@ -1038,3 +1056,163 @@ def test_a_purged_window_is_said():
     tomb = {"run_id": "r1", "purged_at": _iso(T0 + 8 * 86400)}
     assert "fenêtre d'exercice purgée" in ct.t0_refusal(T0, tomb, [], VM)
     assert "fenêtre d'exercice refusée" in ct.t0_refusal(T0, {"run_id": "r1", "targets": []}, [], VM)
+
+
+# ── 8. T0I1: the injector's own gestures are no first sight of the attack ──────────────────
+#
+# The injector takes its T0 just before its action's call to the cloud, after its preparation
+# probes — each a Run Command on the VM, which the rule « Run Command by another caller » detects.
+# The watch writes WHO2's word on the line (``who.known``): a detection whose caller is the
+# injector is no first sight; every other one is (A0: no caller, another, several). The run of
+# 15/12 stays refused: its lines carry no ``who``. Mutants M2382–M2389.
+
+def _t0i1_window():
+    return {"run_id": "r1", "targets": [VM.lower()], "start": _iso(T0 - 120),
+            "expires": _iso(T0 + 3600), "end": _iso(T0 + 300)}
+
+
+def _probe(seen, who=None, *, row_at=None):
+    """The watch's line of a control-plane detection on the VM (a Run Command), with the ``who`` it
+    wrote for its card (WHO1, WHO2) — None: a line without it (written before T0I1)."""
+    line = _sec9_line("r1", seen=seen, row_at=row_at, action="", ttp="T1651", sid=f"sig-probe-{seen}",
+                      executed=False, verified=None, verified_at=None, status="escalated",
+                      escalation_type="control_plane_change", escalate=True)
+    if who is not None:
+        line["who"] = who
+    return line
+
+
+def _who(known="injector", marks=()):
+    return {"name": "", "read_in": "claims", "oid": "b3333333-c333-d333-e333-f33333333333", "app": "",
+            "ip": "", "at": "", "status": "Succeeded", "marks": list(marks), "known": known}
+
+
+@pytest.mark.parametrize("before", [10.5, 60.0])
+def test_a_probe_of_the_injector_before_its_t0_no_longer_refuses_it(before):
+    """M2382: the drill of 15/12 — the injector's probe seen 10 s before its T0 (and a minute): its own
+    gesture, no sight of the attack. The attack's own detection after the T0 still bounds it."""
+    attack = _sec9_line("r1", seen=T0 + 60, row_at=T0 + 5)
+    probe = _probe(T0 - before, _who(), row_at=T0 - before - 2)
+    assert ct.by_injector(probe) is True
+    assert ct.first_sight([probe, attack], VM, T0 - 120, T0 + 1200) == T0 + 5
+    assert ct.t0_refusal(T0, _t0i1_window(), [probe, attack], VM) == ""
+    # The guard stays whole on the rest: the attack's row dated 30 s before the T0 refuses it.
+    early = _sec9_line("r1", seen=T0 + 60, row_at=T0 - 30)
+    assert "postérieur à ce que la watch a vu de la VM" in ct.t0_refusal(T0, _t0i1_window(), [probe, early], VM)
+
+
+@pytest.mark.parametrize("who", [
+    _who("operator"),                                       # M2383: an operator's Run Command counts
+    _who("glorfindel"),                                     # Glorfindel's own
+    _who(""),                                               # a caller not known (the injector's id unset)
+    _who("Injector"),                                       # M2383: WHO2's word exactly, never another case
+    _who("injector", marks=("several_callers",)),           # M2385: lines naming several callers
+    {**_who(), "marks": "several_callers"},                 # marks unreadable: the safe side
+    {**_who(), "marks": 3},                                 # marks not a list: counts
+    "injector",                                             # a who that is no object
+    None,                                                   # M2386: no who (a line before T0I1, the 15/12)
+], ids=["operator", "glorfindel", "unknown", "case", "several", "marks-str", "marks-int", "not-dict", "none"])
+def test_the_same_probe_by_anyone_else_still_refuses_the_t0(who):
+    """The same detection 60 s before the T0, by an operator, Glorfindel, an unknown caller, several, or a
+    line that carries no ``who`` (as the 15/12's): a first sight, the T0 refused as before."""
+    attack = _sec9_line("r1", seen=T0 + 60, row_at=T0 + 5)
+    probe = _probe(T0 - 60, None)
+    if who is not None:
+        probe["who"] = who
+    assert ct.by_injector(probe) is False
+    why = ct.t0_refusal(T0, _t0i1_window(), [probe, attack], VM)
+    assert "postérieur à ce que la watch a vu de la VM" in why and ct._iso(T0 - 60) in why
+
+
+def test_a_probe_of_the_injector_after_its_t0_changes_nothing():
+    """After the T0, the injector's gesture neither refuses an honest T0 nor hides an earlier sight by
+    someone else: what bounds the T0 is the other caller's, as before."""
+    attack = _sec9_line("r1", seen=T0 + 60, row_at=T0 + 5)
+    late = _probe(T0 + 20, _who())
+    assert ct.t0_refusal(T0, _t0i1_window(), [late, attack], VM) == ""
+    other = _probe(T0 - 40, _who("operator"))
+    why = ct.t0_refusal(T0, _t0i1_window(), [late, other, attack], VM)
+    assert ct._iso(T0 - 40) in why
+    assert ct.first_sight([late, attack], VM, T0 - 120, T0 + 1200) == T0 + 5
+
+
+def test_a_console_slim_cycle_keeps_the_injectors_mark_exactly():
+    """M2387: the console's slim cycle carries ``by_injector`` (``_slim_cycle``): only True is the
+    injector's — a truthy text, a missing key, a cycle that is no object: a sight."""
+    slim = {"event": "detection", "resource_id": VM, "signal_at": _iso(T0 - 60), "row_at": None}
+    assert ct.by_injector({**slim, "by_injector": True}) is True
+    for mark in ("true", 1, None):
+        assert ct.by_injector({**slim, "by_injector": mark}) is False
+    assert ct.by_injector(slim) is False and ct.by_injector("x") is False
+    assert ct.first_sight([{**slim, "by_injector": True}], VM, T0 - 120, T0) is None
+    assert ct.first_sight([slim], VM, T0 - 120, T0) == T0 - 60
+
+
+def test_a_detection_of_the_injector_stays_a_detection_everywhere_else():
+    """Left out of the first sight only: its ending, the decision attached and the run's incident read
+    its line as before."""
+    probe = _probe(T0 - 60, _who())
+    assert ct.view(probe)["event"] == "detection"
+    assert ct.incident("r1", "T1651", VM, T0, "detected", probe).outcome == ct.NOT_CONTAINING
+
+
+# ── B. The report never says « no incident contained alone » when one was ─────────────────
+
+def test_the_report_says_contained_alone_without_a_time_when_no_t0_is_believed():
+    """M2388: contained alone, its T0 not believed — the median is None, but the report says why (DAG1's
+    rule in Dagorlad's tile), never « aucun incident contenu seul » beside « 1 sur 2 »."""
+    c = ct.compute([ct.incident("r1", "T1136.001", VM, T0, "detected", _line(), t0_refused="x"),
+                    _inc(_held("mode_hold"))])
+    md = "\n".join(ct.render(c))
+    assert c.median_s is None and "1 sur 2" in md
+    assert "aucun incident contenu seul" not in md
+    assert "aucun temps compté : T0 non retenu, 1 contenu(s) seul(s) sans temps" in md
+
+
+def test_the_report_says_each_incident_says_why_when_not_every_untimed_one_is_a_refused_t0():
+    no_time = _inc(_line(), t0=None)                         # attack_time absent: untimed, not refused
+    refused = ct.incident("r2", "T1136.001", VM, T0, "detected", _line(), t0_refused="x")
+    md = "\n".join(ct.render(ct.compute([no_time, refused])))
+    assert "aucun temps compté : 2 contenu(s) seul(s) sans temps, chaque incident dit pourquoi" in md
+    assert "T0 non retenu, 2" not in md
+
+
+def test_the_report_says_the_untimed_beside_a_median_and_nothing_when_none_was_contained():
+    timed = _inc(_line())
+    refused = ct.incident("r2", "T1136.001", VM, T0, "detected", _line(), t0_refused="x")
+    md = "\n".join(ct.render(ct.compute([timed, refused])))
+    assert "(médiane sur 1 incident(s) contenu(s) seul(s), 1 contenu(s) seul(s) sans temps)" in md
+    assert "(médiane sur 1 incident(s) contenu(s) seul(s))" in "\n".join(ct.render(ct.compute([timed])))
+    assert "**—** (aucun incident contenu seul)" in "\n".join(ct.render(ct.compute([_inc(_held("mode_hold"))])))
+
+
+# ── C. The reason in English for Dagorlad ─────────────────────────────────────────────────
+
+def test_every_reason_is_said_in_english_for_the_console_and_in_french_for_the_report():
+    """Dagorlad speaks English (``lang="en"``, ``indicators.t0_confronted``); the report stays French.
+    Each reason of ``t0_refusal``, both ways, the same values."""
+    window = _t0i1_window()
+    sight = _sec9_line("r1", seen=T0 + 60, row_at=T0 - 30)
+    cases = {
+        "purged": dict(t0=T0, window={"run_id": "r1", "purged_at": _iso(T0 + 8 * 86400)}),
+        "window_refused": dict(t0=T0, window={"run_id": "r1", "targets": []}),
+        "window_unknown": dict(t0=T0, window=None),
+        "before_request": dict(t0=T0 - 60, window=window, request_at=T0),
+        "before_window": dict(t0=T0 - 300, window=window),
+        "after_window": dict(t0=T0 + 400, window=window),
+        "after_detection": dict(t0=T0 + 90, window=window, decision_seen=T0 + 60),
+        "after_received": dict(t0=T0 + 30, window=window, received=T0),
+        "after_first_sight": dict(t0=T0, window=window, records=[sight]),
+    }
+    assert set(cases) == set(ct.T0_SAID)
+    french = ("é", "è", "à ", "fenêtre", "postérieur", "antérieur", "demande", "rattachée", " : ")
+    for key, kw in cases.items():
+        t0, w, records = kw.pop("t0"), kw.pop("window"), kw.pop("records", [])
+        fr = ct.t0_refusal(t0, w, records, VM, **kw)
+        en = ct.t0_refusal(t0, w, records, VM, lang="en", **kw)
+        assert fr and en and fr != en, key
+        assert any(w_ in fr for w_ in french), (key, fr)              # the report's French kept
+        assert not any(w_ in en for w_ in french), (key, en)
+        if key not in ("purged", "window_refused", "window_unknown"):
+            assert ct._iso(t0) in en and en.startswith(f"T0 ({ct._iso(t0)})")
+    assert ct.t0_refusal(T0, window, [], VM, lang="en") == ""

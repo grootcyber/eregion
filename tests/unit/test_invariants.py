@@ -5593,7 +5593,11 @@ def _tags_hold_the_attacker(world: dict) -> dict:
     """The world where each allow's service tag on its far side (the source in, the destination out) holds the
     attacker as well: the worst its membership, unknown to the code (ISO4b), can be (INV12, #2007). The attacker
     cut off from a NIC there is, whatever the tag holds — by a deny of the path before the allow, or by the other
-    NSG of the path, which Azure wants to let the flow through as well. Read on the fake's rules (A0)."""
+    NSG of the path, which Azure wants to let the flow through as well. Read on the fake's rules (A0). Only allows
+    are widened: a deny by such a tag is read as the fake holds it, never at its worst (the tag not holding the
+    attacker). Sound today — the machine draws no deny by an unknown tag (the customer's deny names
+    `VirtualNetwork`; its steps turn our denies into allows, never the reverse) —; a world that draws one wants
+    that worst too."""
     def held(r: dict) -> dict:
         side = "source" if str(r.get("direction", "")).lower() == "inbound" else "destination"
         values = [r.get(f"{side}_address_prefix"), *(r.get(f"{side}_address_prefixes") or [])]

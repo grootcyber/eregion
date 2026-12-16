@@ -596,6 +596,19 @@
    "doc": "docs/glorfindel.md"
   },
   {
+   "id": "g-plan-controle-injecteur",
+   "composant": "glorfindel",
+   "poste": "g-detecter",
+   "nom": "A control-plane card knows Orodruin as the injector, by its object id or application (EREGION_INJECTOR_OBJECT_ID, lower case): it says by Orodruin (injector host, <id>), known injector, after Glorfindel and the operator; in an exercise window, the card is an exercise only when Orodruin made the operation, else real with why (not_injector, no_caller, several_callers, injector_unset, injector_unreadable) and the mark not_by_injector; it can only tighten, the breaker, the budget and the queue read the same source; a signal from inside the VM unchanged; the variable reaches the watch only, checked by host_env; mutants M6122-M6131 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "WHO2"
+   ],
+   "issue": 2021,
+   "doc": "docs/glorfindel.md"
+  },
+  {
    "id": "g-titre-regle",
    "composant": "glorfindel",
    "poste": "g-detecter",
@@ -1359,6 +1372,18 @@
    ],
    "issue": 1657,
    "doc": "docs/operations.md"
+  },
+  {
+   "id": "s-sec-o",
+   "composant": "socle",
+   "poste": "s-signer",
+   "nom": "Security hardening",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "SEC-O"
+   ],
+   "issue": 1998
   },
   {
    "id": "g-budget-modele-local",
@@ -4840,6 +4865,19 @@
    "issue": 850
   },
   {
+   "id": "s-sec-ja",
+   "composant": "socle",
+   "poste": "s-signer",
+   "nom": "Security hardening",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "SEC-Ja"
+   ],
+   "issue": 1986,
+   "doc": "SECURITY.md"
+  },
+  {
    "id": "s-sec-a3a",
    "composant": "socle",
    "poste": "s-signer",
@@ -5242,6 +5280,19 @@
    "issue": 608
   },
   {
+   "id": "a-injecteur-v2390",
+   "composant": "annatar",
+   "poste": "a-attaquer",
+   "nom": "The control-plane injector built from the official v2.39.0 release as is: upstream took our only patch, the build still applies every reviewed patch of its directory and accepts none, Go 1.27 pinned by digest and a local Go of another version refused; two clean builds give the pinned sha; mutants M7578-M7581 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "SPN1"
+   ],
+   "issue": 2005,
+   "doc": "docs/design/stratus-cible.md"
+  },
+  {
    "id": "a-injecteur-host-exec",
    "composant": "annatar",
    "poste": "a-attaquer",
@@ -5373,6 +5424,19 @@
    ],
    "issue": 1457,
    "doc": "docs/operations.md"
+  },
+  {
+   "id": "a-stratus-executeur-durci",
+   "composant": "annatar",
+   "poste": "a-attaquer",
+   "nom": "The Stratus subprocess inherits a closed list of names and the sandbox container a filtered env file, never the model key; only a ready catalog entry runs; the group path is validated and the target must sit in the subscription the subprocess acts on; mutants M2292-M2299 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "V31"
+   ],
+   "issue": 889,
+   "doc": "docs/design/stratus-cible.md"
   },
   {
    "id": "a-pendant-panne",
@@ -7592,6 +7656,19 @@
    "doc": "docs/analysis.md"
   },
   {
+   "id": "i-t0-sondes-injecteur",
+   "composant": "analyse",
+   "poste": "i-rapporter",
+   "nom": "The T0's guard leaves the injector's own gestures out of the watch's first sight: a detection whose line carries WHO2's who with the injector as the one caller known (its preparation probes included) no longer refuses its T0; an operator, Glorfindel, an unknown caller, several callers or a line without who still count; the watch writes who on its debug line, the console keeps by_injector on its slim cycle; Dagorlad and a campaign's RESPONSE block say the refusal in English, the report keeps its French reason and no longer says no incident contained alone when only the time is missing; mutants M2382-M2389 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "T0I1"
+   ],
+   "issue": 2039,
+   "doc": "docs/analysis.md"
+  },
+  {
    "id": "s-heberge",
    "composant": "socle",
    "poste": "s-heberger",
@@ -9634,6 +9711,19 @@
    ],
    "issue": 1984,
    "doc": "docs/design/modele-de-menace.md"
+  },
+  {
+   "id": "s-doc-suites-1612",
+   "composant": "socle",
+   "poste": "s-documenter",
+   "nom": "The docs take up the reviews' notes of INV11 to INV13: the grouped-block note's §5 and the design notes' NSG references recalibrated on main, function name first; the in-place rewrite named where the I4D guard does not look, for a block and an isolation; what the address kept cuts said (R-A08); the cost of the expiry lift's fallback said (a NIC with an unknown original held before any unblock); the I3 oracle's tag denies read as the fake holds them; no behaviour changes",
+   "etat": "main",
+   "release": "0.x",
+   "lots": [
+    "DOC24"
+   ],
+   "issue": 2013,
+   "doc": "docs/design/blocage-groupe.md"
   },
   {
    "id": "s-manuel-flux",

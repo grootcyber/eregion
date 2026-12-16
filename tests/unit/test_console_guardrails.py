@@ -188,6 +188,28 @@ def test_the_vms_and_the_campaigns_spent_apart_named():
     assert "<img" not in bad and "&lt;img src=x onerror=alert(1)&gt; spent its own share" in bad
 
 
+def test_a_vm_s_graves_share_spent_is_said_apart_named_and_escaped():
+    """SEC-O (#1998; review of Driver, 16/12): a VM not essential that spent its graves' share — in orange, named, its
+    grave detections said to go the code's path, never « become cards » as an ordinary's; beside a VM's ordinaries'
+    share, both said; a name escaped."""
+    one = _run({"breaker": ARMED, "model_budget": _real(apart_graves=1, apart_graves_names=["vm-example-01"])})
+    assert _lines(one["html"])[2] == ("warm", "MODEL BUDGET · REAL", "1 VM GRAVES SPENT")
+    t = _text(one["html"])
+    assert "$1.90 of $5.00 today (UTC) · vm-example-01 spent its graves' share: its grave detections go the code's path" in t
+    assert "become cards" not in t
+    both = _run({"breaker": ARMED, "model_budget": _real(apart=1, apart_names=["vm-a"], apart_graves=4,
+                                                         apart_graves_names=["vm-b", "vm-c", "vm-d"])})
+    assert _lines(both["html"])[2] == ("warm", "MODEL BUDGET · REAL", "1 VM SPENT · 4 VMS GRAVES SPENT")
+    t = _text(both["html"])
+    assert ("· vm-a spent its own share · vm-b, vm-c, vm-d and 1 more spent their graves' share: their grave detections "
+            "go the code's path") in t
+    tripped = _run({"breaker": ARMED, "model_budget": _real(spent=5.0, tripped="2026-11-30T09:41:00+00:00", scope="all",
+                                                            apart_graves=2)})
+    assert "· until 00:00 UTC · 2 VMs spent their graves' share" in _text(tripped["html"])
+    bad = _run({"breaker": ARMED, "model_budget": _real(apart_graves=1, apart_graves_names=["<img src=x onerror=alert(1)>"])})["html"]
+    assert "<img" not in bad and "&lt;img src=x onerror=alert(1)&gt; spent its graves' share" in bad
+
+
 def test_relaxed_by_you_the_exceptions_and_the_exclusions_in_yellow():
     """M8720: the exceptions accepted out of the section. M8721: the head that does not count what was relaxed."""
     gate = {"vms": {"/s/x/vm-a": {"name": "vm-celebrimbor-gondolin", "set_aside": 9, "live": [
@@ -269,7 +291,8 @@ def test_the_console_reads_the_watchs_count_and_bounds_read_only():
     _write(path)
     got = config_state.model_budget("2026-11-30")
     assert got["state"] == "ok" and got["real"] == {"spent": 1.9, "limit": 5.0, "tripped": None, "scope": None, "filled": False,
-                                                    "apart": 0, "apart_names": [], "calls": 40}
+                                                    "apart": 0, "apart_names": [], "apart_graves": 0,
+                                                    "apart_graves_names": [], "calls": 40}
     assert got["exercise"]["limit"] == 5.0 and got["campaign_limit"] == 2.0
     before = path.read_text()
     config_state.model_budget("2026-11-30")
@@ -315,6 +338,13 @@ def test_the_console_reads_each_trip_of_an_envelope():
     named = config_state.model_budget("2026-11-30")["real"]
     assert named["apart"] == 4 and [n[:4] for n in named["apart_names"]] == ["vm-a", "vm-b", "vm-c"]
     assert {len(n) for n in named["apart_names"]} == {64}
+    # SEC-O (#1998): a VM's graves' share spent — counted and named apart, never an ordinary's share, never the envelope.
+    _write(path, tripped={"real/grave/vm/vm-b": "2026-11-30T09:00:00+00:00", "real/vm/vm-a": "2026-11-30T09:00:00+00:00",
+                          "real/grave/vm/vm-a": "2026-11-30T10:00:00+00:00"})
+    got = config_state.model_budget("2026-11-30")
+    assert (got["real"]["tripped"], got["real"]["apart"], got["real"]["apart_names"]) == (None, 1, ["vm-a"])
+    assert (got["real"]["apart_graves"], got["real"]["apart_graves_names"]) == (2, ["vm-a", "vm-b"])
+    assert (got["exercise"]["apart_graves"], got["exercise"]["apart_graves_names"]) == (0, [])
 
 
 def test_the_state_carries_the_budget():
