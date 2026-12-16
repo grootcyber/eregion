@@ -2349,8 +2349,9 @@ décisions) :
   la lecture de l'enquête (`WIDER` : les `Accepted` de toutes les adresses sur 24 h, là où l'enquête ne gardait que
   l'adresse de la détection sur 5 min) répond quand il est vide ; lu, il dit sa portée, jamais « l'adresse s'est
   connectée ». L'en-tête dit quand le dossier s'est réglé par rapport à l'heure de la dernière décision de la carte
-  (`updated_at` d'une carte redéclenchée, qui a remplacé sa raison et son enquête ; sinon sa première) : « settled 15
-  min later » ; réglé avant la carte : « beside the decision · … before », jamais « since ». Pas de dossier composé, pas
+  (`updated_at` d'une carte redéclenchée, qui a remplacé sa raison et son enquête ; sinon sa première ; en vérité
+  l'heure de la dernière mise à jour de la carte, qui suit d'ordinaire la décision — limite dite sous DOS12) :
+  « settled 15 min later » ; réglé avant la carte : « beside the decision · … before », jamais « since ». Pas de dossier composé, pas
   de trou : pas de bloc. Le texte de la watch n'est jamais réécrit (`dossier_view.since`, le champ `since_decision` des
   cartes ; `_dossierSince`). La notice de Discord ne change pas. Tests `tests/unit/test_dossier_console.py` ; mutants
   M1471–M1479, `scripts/mutants/DOS11.py`.
@@ -2360,9 +2361,16 @@ décisions) :
   `enquiry/decision.py` `carte`, comme `pending` la sert à la fenêtre de la VM ; jamais réécrite ; `None` si elle
   manque ou n'est pas un objet), `timestamp` et `updated_at` (`None` sur une carte d'avant). La route passait déjà
   par `with_dossiers` et la carte de la liste par `_jcKnown` : le bloc y paraît avec un trou, et l'enquête
-  (`_enquiryNote`) aussi, comme dans la fenêtre. Une carte d'avant reste à sa place, sans bloc. Tests
-  `tests/unit/test_observation.py`, `tests/unit/test_dossier_console.py` ; mutants M4546–M4549,
-  `scripts/mutants/DOS12.py`.
+  (`_enquiryNote`) aussi, comme dans la fenêtre, avec les verdicts donnés sur ses hypothèses (`hypothesis_verdicts`,
+  relus par `hypothesis_verdict.of` : une hypothèse que l'enquête montre, un des trois mots ; `None` sans enquête) :
+  la ligne dit « your verdict », et un verdict donné relit aussi TO JUDGE (`judgeHypothesis` → `refreshObservation`).
+  Déplier l'enquête dans une ligne n'ouvre pas la fenêtre de la VM (`stop` sur son `<details>`, comme le dossier) ;
+  une hypothèse ou une lecture qui n'est pas un objet (une ligne du store écrite à la main) n'est pas dessinée, jamais
+  une exception qui fige la liste. Une carte d'avant reste à sa place, sans bloc. **Limite** : l'heure de la
+  décision est celle de la dernière mise à jour de la carte (`updated_at`), qui suit d'ordinaire sa décision mais
+  bouge aussi par `refresh()`, `note_identity_check` et `door_read` ; l'en-tête peut alors se dire contre une heure
+  plus tardive que la décision. Tests `tests/unit/test_observation.py`, `tests/unit/test_dossier_console.py`,
+  `tests/unit/test_enquiry_learning.py` ; mutants M4546–M4553, `scripts/mutants/DOS12.py`.
 - **« ▸ all » seulement là où une note est coupée** (JUG11, #2032 ; les relectures de JUG9 et de JUG10). Deux lignes
   dépendent de la largeur de la fenêtre (un 34 pouces, une moitié d'écran) : la page mesure les notes de la watch une
   fois dessinées, une fois par image pour toutes les cartes dessinées ensemble, et de nouveau à chaque redimensionnement
