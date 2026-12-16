@@ -12,6 +12,15 @@ Two halves share the protocol:
   - ``ipc_detonate`` is the engine's delegate (``StratusExecutor(detonate=...)``).
 The phases are sequential, so at most one request is outstanding; an ``id`` on each pairs the
 response to its request, and ``__stop__`` ends the loop (the Makefile also removes the container).
+
+IPC1 (#1981): the directory is the run's own box (``~/.eregion-ipc/run.*``, 700, outside ``~/runs``),
+mounted in this run's engine and detonator only — the engine, which re-reads the watch gate (V1)
+before each step, is the only other writer. The detonator still holds each request to the sequence
+the engine plays (``PhaseSequence``): each phase once at most, in the cycle's order, and refuses the
+rest with a response that says why, never a silence. Each phase run or refused leaves a line in its
+journal (the container's standard output and ``detonator.log`` in the box, which the Makefile
+prints, controls shown, before it removes the box): the time, the request's id, the phase, the
+return code or the reason. Nothing Stratus printed is copied there.
 """
 from __future__ import annotations
 
@@ -20,12 +29,79 @@ import json
 import os
 import sys
 import time
+from datetime import datetime, timezone
 from pathlib import Path
+
+from eregion_core.terminal import literal
 
 REQ = "request.json"
 RESP = "response.json"
+JOURNAL = "detonator.log"
 POLL_S = 0.2
 STOP = "__stop__"
+# The return code of a refused request: never 0, distinct from a phase's own failure (1).
+REFUSED_RC = 3
+# The phases of the cycle, in the order the engine plays them (Engine._run_stratus_cycle).
+WARMUP, DETONATE, REVERT, CLEANUP = "warmup", "detonate", "revert", "cleanup"
+
+
+class PhaseSequence:
+    """IPC1: the sequence the engine plays (``Engine._run_stratus_cycle``), held by the detonator.
+
+    warmup first; detonate only after a warmup that passed; revert only after a detonate that
+    passed; cleanup at any point (every failure jumps to it, even before a warmup); nothing after
+    cleanup; each phase once at most — a phase already requested is refused, whatever its result.
+    ``refusal(phase)`` is the reason a request is refused ("" when it is accepted);
+    ``record(phase, rc)`` notes a phase that ran."""
+
+    def __init__(self) -> None:
+        self.played: dict[str, int] = {}   # phase -> its return code, in the order played
+
+    def refusal(self, phase) -> str:
+        if phase not in (WARMUP, DETONATE, REVERT, CLEANUP):
+            return "not a phase of the cycle"
+        if phase in self.played:
+            return "already played in this run"
+        if CLEANUP in self.played:
+            return "the run is over (cleanup played)"
+        if phase == WARMUP and self.played:
+            return "warmup comes first"
+        if phase == DETONATE and self.played.get(WARMUP) != 0:
+            return "detonate only after a warmup that passed"
+        if phase == REVERT and self.played.get(DETONATE) != 0:
+            return "revert only after a detonate that passed"
+        return ""
+
+    def record(self, phase: str, rc: int) -> None:
+        self.played[phase] = rc
+
+
+def _said(value, limit: int = 80) -> str:
+    """A value from the request, said on one journal line: JSON-quoted (a newline cannot forge a
+    second line), its controls shown (``literal``), cut to ``limit`` characters."""
+    try:
+        text = json.dumps(value, ensure_ascii=True)
+    except (TypeError, ValueError):
+        text = repr(value)
+    text = literal(text)
+    return text if len(text) <= limit else text[:limit] + "…"
+
+
+def _utc_now() -> str:
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _journal_to(d: Path):
+    """The detonator's journal: one line on its standard output and in ``detonator.log`` in the
+    box. A journal that cannot be written never stops a phase (the stdout line is still there)."""
+    def write(line: str) -> None:
+        print(line, flush=True)
+        try:
+            with open(d / JOURNAL, "a", encoding="utf-8") as f:
+                f.write(line + "\n")
+        except OSError:
+            pass
+    return write
 
 
 def _atomic_write(path: Path, obj: dict) -> None:
@@ -36,13 +112,18 @@ def _atomic_write(path: Path, obj: dict) -> None:
 
 
 def serve(ipc_dir: str | Path, run_one, *, poll: float = POLL_S, sleep=time.sleep,
-          max_idle_s: float | None = None, now=time.monotonic) -> None:
+          max_idle_s: float | None = None, now=time.monotonic, journal=None,
+          clock=_utc_now) -> None:
     """The detonator loop: read a phase request, run it through ``run_one(phase) -> (out, err, rc)``,
     write the response, until a ``__stop__`` request (or ``max_idle_s`` with no request — a guard so
     a forgotten detonator does not wait forever). ``run_one`` is ``StratusExecutor.run_subprocess``;
-    the tests inject a fake."""
+    the tests inject a fake. IPC1: a request off the run's sequence (``PhaseSequence``) is refused
+    with ``REFUSED_RC`` and its reason, never run; every phase run or refused is journaled
+    (``journal``, by default the box's ``detonator.log`` and stdout)."""
     d = Path(ipc_dir)
     d.mkdir(parents=True, exist_ok=True)
+    say = journal or _journal_to(d)
+    sequence = PhaseSequence()
     last = now()
     while True:
         req_path = d / REQ
@@ -57,16 +138,30 @@ def serve(ipc_dir: str | Path, run_one, *, poll: float = POLL_S, sleep=time.slee
         except Exception:
             sleep(poll)               # a half-written request: wait for the atomic rename
             continue
+        malformed = not isinstance(req, dict)
+        if malformed:
+            req = {}                  # not a request: refused below, never a crash of the loop
         phase = req.get("phase")
         if phase == STOP:
             req_path.unlink()
+            say(f"{clock()} detonator request={_said(req.get('id'))} stop")
             return
-        try:
-            out, err, rc = run_one(phase)
-            resp = {"id": req.get("id"), "stdout": out, "stderr": err, "rc": rc}
-        except Exception as e:        # a crash in the detonator is a failed phase, never a hang
-            resp = {"id": req.get("id"), "stdout": "",
-                    "stderr": f"detonator: {type(e).__name__}: {e}"[:500], "rc": 1}
+        head = f"{clock()} detonator request={_said(req.get('id'))} phase={_said(phase)}"
+        why = "not a request (a JSON object)" if malformed else sequence.refusal(phase)
+        if why:
+            resp = {"id": req.get("id"), "stdout": "", "rc": REFUSED_RC,
+                    "stderr": f"detonator refused phase {_said(phase)}: {why}"}
+            say(f"{head} refused: {why}")
+        else:
+            try:
+                out, err, rc = run_one(phase)
+                resp = {"id": req.get("id"), "stdout": out, "stderr": err, "rc": rc}
+                say(f"{head} rc={_said(rc)}")
+            except Exception as e:    # a crash in the detonator is a failed phase, never a hang
+                resp = {"id": req.get("id"), "stdout": "",
+                        "stderr": f"detonator: {type(e).__name__}: {e}"[:500], "rc": 1}
+                say(f"{head} rc=1 crashed: {type(e).__name__}")
+            sequence.record(phase, resp["rc"])
         # Clear the request BEFORE answering: the engine writes the next phase's request as soon
         # as it sees this response, so unlinking the request after the write could delete that next
         # request (a cross-process race that would hang the run). A crash between the two, or an
