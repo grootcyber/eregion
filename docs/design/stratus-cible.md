@@ -159,6 +159,8 @@ Ma v2 « affinait » la fenêtre au groupe une fois son nom connu : **c'est inte
 
 **État (STS1).** La fenêtre est écrite ainsi depuis STS1 ; le lecteur, inchangé (WSUB1 le fera), la croit mais n'en marque rien : une VM de l'abonnement n'est pas sa cible (égalité exacte), et l'abonnement n'est pas une VM — la lecture des étiquettes n'y trouve rien, le périmètre du banc le refuse. Chaque cycle y reste étiqueté réel (`tests/unit/test_exercise_guard.py::test_the_current_reader_marks_no_vm_on_a_stratus_window`).
 
+**État (WSUB1, #2052, 16/12).** Le lecteur VM n'a pas changé (le test ci-dessus tient toujours) : la primitive nouvelle (H-1) est à part, `glorfindel/engine_exercise.py`, et ne lit que les lignes du plan de contrôle rangées sur aucune VM (AL3). L'abonnement dédié vient de la config de la watch (`EREGION_STRATUS_SUBSCRIPTION`, le même nom qu'orodruin.env), jamais de la fenêtre ; l'abonnement du banc (`AZURE_SUBSCRIPTION_ID` de la watch) ou un abonnement protégé est refusé (N8, la watch le dit). L'abonnement s'inscrit côté lecteur par `engine_exercise.Enrollment`, passé à `exercise.covering_runs` comme son `enrolled` : l'abonnement dédié seul est inscrit, en zone `bench` (N4 : `zone_allows` refuse une panne, et la borne des fenêtres enchaînées s'applique). Le détail : `docs/glorfindel.md`, « La fenêtre du moteur Stratus sur son abonnement dédié ».
+
 ### La watch étiquette sur le `SubscriptionId` (constat 5)
 
 Aujourd'hui `RowAttribution` (`detection_rules.py:1158-1163, 1327-1329`) lit le `_ResourceId` d'une VM : hors des actifs découverts, une ligne de VM part `named=True, target=None` et `_route` la jette en silence ; une ligne sans VM (Bastion, groupe) part « non attribuée », `resource_id` vide, et `source_of` répond `unknown`. L'opération de `azure.execution.vm-run-command` — la technique principale — n'atteindrait jamais l'étiquetage. R2b doit, côté watch :
@@ -177,6 +179,15 @@ Aujourd'hui `RowAttribution` (`detection_rules.py:1158-1163, 1327-1329`) lit le 
 - deux règles de base détectent désormais Run Command par un autre appelant que Glorfindel (`run-command-by-external-caller`, T1651) et le lien partageable de Bastion (`bastion-shareable-link-created`, T1133), toutes opérations, refusées comprises ; une coupure des sessions de Glorfindel n'en fait aucune carte.
 
 Reste à R2b : l'étiquetage sur le `SubscriptionId` et l'appelant de Stratus (N7), `source_of`, `is_enrolled` et `zone_allows` (N4), les refus de N8, et la liste des règles AL1 qui tireront sur le `warmup`/`cleanup`. La preuve au banc reste ID1 (#281).
+
+**État (WSUB1, #2052, 16/12).** Fait côté watch, sans changer aucune règle :
+
+- **L'étiquetage** (`glorfindel/engine_exercise.py`, `_window_source` dans `glorfindel/agent.py`) : une ligne du plan de contrôle rangée sur aucune VM est « exercice » seulement si son abonnement (le préfixe de `_ResourceId` ou `ResourceId`, et `SubscriptionId` s'il est projeté, tous d'accord, en minuscules ; les règles AL1 ne projettent pas `SubscriptionId`) est l'abonnement dédié tenu par la config ; si une fenêtre croyable, de confinement `stratus-subscription`, de genre `technique`, vise exactement `/subscriptions/<id>` à l'heure de la ligne ; si le lecteur la retient (N4, ci-dessus) ; et si le moteur a fait l'opération (N7). Sinon la ligne reste réelle et la carte dit pourquoi (la marque `not_stratus_exercise`, `who.window.why`). `RowAttribution`, `_route` et `card_rows.source_of` ne lisent aucune fenêtre : `_cycle_source` reste la seule source, que lisent la mémoire, la carte, le disjoncteur, le budget et la file.
+- **N7, voie choisie** : l'object id du principal du moteur (`EREGION_STRATUS_OBJECT_ID`) **et** son application (`EREGION_STRATUS_CLIENT_ID`), tous deux tenus par la config, sa ligne dans `INJECTORS` (`glorfindel/injector_identity.py`) ; la ligne du journal doit porter l'un d'eux, l'object id lu d'abord. Pourquoi : on ne sait pas lequel la ligne porte (à mesurer), et lire l'object id d'abord fait qu'un autre principal qui passerait par l'application du moteur n'est jamais pris pour lui.
+- **N8** : `AZURE_SUBSCRIPTION_ID` de la watch et `EREGION_PROTECTED_SUBSCRIPTIONS` (le porteur qu'orodruin.env a déjà : Imladris et la VM d'Orodruin, quand ils diffèrent du banc) ; l'abonnement dédié égal à l'un d'eux refuse la config entière (rien n'est marqué), dit une fois au journal ; `host_env.py --check` le refuse avant `make imladris-push`.
+- **Les règles AL1 qui tireront** sur les gestes du moteur dans son abonnement, d'après son rôle fermé : `run-command-by-external-caller` et `bastion-shareable-link-created` ; `nsg-change-outside-glorfindel`, `role-assignment-write`, `snapshot-by-unexpected-caller` et `restorepoint-by-unexpected-caller` visent des opérations que le rôle refuse (elles ne tireraient que sur une tentative refusée, si la règle la lit) ; `run-command-by-glorfindel-outside-isolation` ne vise que Glorfindel. Inchangées : AL1 décide sans modèle.
+
+Reste : la preuve au banc (ID1, #281, ci-dessous) et le geste sur Imladris (`docs/operations.md`, « Le moteur Stratus et son abonnement dédié (WSUB1) »).
 
 ### Le kill — révoquer, puis vider l'abonnement (constats 2, 9)
 
@@ -247,6 +258,8 @@ Ces gestes iront dans `docs/operations.md` au code (avec la date), pas dans cett
 - La durée du `warmup` de chaque technique face à `PHASE_TIMEOUT_S`.
 - La sortie Internet d'une VM d'un VNet neuf (depuis le 30/09/2025, pas d'accès sortant par défaut — à confirmer).
 - La forme exacte des commandes/ressources Terraform du paramètre de diagnostic et du budget.
+- **WSUB1 (N7)** : ce que porte la ligne `AzureActivity` d'une opération du moteur — l'object id de son principal (`Claims` ou ses colonnes projetées), son application, ou les deux ; la watch accepte l'un ou l'autre de sa config, l'object id d'abord. Sur une carte du run : `who.known` = `injector`, la phrase « Stratus engine (dedicated-subscription injector, <id>) », la source `exercise` ; puis une opération d'un autre principal dans la fenêtre, lue `real` avec `not_stratus_exercise`.
+- **WSUB1** : que la ligne de l'abonnement dédié devient bien une carte non attribuée (AL3), et à quelle heure (`TimeGenerated` contre la fin de la fenêtre et sa grâce de 15 min) ; quelles règles AL1 tirent vraiment sur le `warmup` et le `cleanup`.
 
 ## Décisions de Jonathan (06/11, tranchées)
 

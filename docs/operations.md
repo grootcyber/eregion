@@ -795,6 +795,17 @@ EREGION_INJECTOR_OBJECT_ID=oid      # WHO2 : l'identité d'Orodruin sur une cart
                                     # mal formée : aucun injecteur connu, chaque carte du plan de contrôle dans une fenêtre est
                                     # réelle (la carte dit pourquoi). À la watch seule ; copiée par host_env.py, sinon refusée
                                     # (la variable nommée, jamais la valeur) ; « L'injecteur sur une carte (WHO2) »
+EREGION_STRATUS_SUBSCRIPTION=sub    # WSUB1 : l'abonnement dédié du moteur Stratus (un GUID, la même valeur qu'orodruin.env) ;
+                                    # une opération du plan de contrôle rangée sur aucune VM, sur cet abonnement, dans une
+                                    # fenêtre du moteur, n'est un exercice que si le moteur l'a faite. Vide, pas un GUID, égal à
+                                    # AZURE_SUBSCRIPTION_ID ou à un abonnement protégé : rien n'est marqué (dit au journal) ;
+                                    # --check refuse les deux derniers ; « Le moteur Stratus et son abonnement dédié (WSUB1) »
+EREGION_STRATUS_OBJECT_ID=oid       # WSUB1 : l'object id du principal de service du moteur (lu d'abord) ;
+EREGION_STRATUS_CLIENT_ID=appid     # WSUB1 : son application (client id, la même qu'orodruin.env) ; la carte dit « Stratus
+                                    # engine (dedicated-subscription injector, <id>) ». Vides ou mal formés : aucun appelant
+                                    # n'est le moteur, la carte dit pourquoi ; mal formés, --check refuse
+EREGION_PROTECTED_SUBSCRIPTIONS=sub # WSUB1 : les abonnements où le moteur ne s'arme jamais (la même liste qu'orodruin.env,
+                                    # des GUID, virgules ou espaces), que la watch refuse comme abonnement dédié (N8)
 GLORFINDEL_LIFT_LOG_SETTLE_S=900    # LEV3 : aucun verdict de levée avant la fin du job plus cette marge (lift.log_settle_s ;
                                     # l'environnement prime ; jamais moins que GLORFINDEL_RECOVERY_GRACE_S)
 GLORFINDEL_LIFT_SETTLE_S=600        # LEV3 : la porte relue fermée, l'attente avant la levée (lift.settle_s, §4.6)
@@ -2727,6 +2738,68 @@ Les signaux de l'intérieur de la VM (syslog, Perf) ne changent pas : ils n'ont 
 - **Pour revenir en arrière**, retirer la ligne du `.envrc` et de `host.env`, `make imladris-push`, puis
   recréer la watch. Les cartes du plan de contrôle dans une fenêtre redeviennent réelles. Ce n'est pas
   l'état d'avant WHO2, où elles étaient « exercise » : c'est le côté sûr.
+
+### Le moteur Stratus et son abonnement dédié (WSUB1, #2052)
+
+Le moteur Stratus agit dans un abonnement dédié, vide, et sa fenêtre d'exercice vise
+`/subscriptions/<id>`, jamais une VM. Sans ces variables, la watch ne marque rien de cette fenêtre :
+chaque carte du run est réelle. Avec elles, une opération du plan de contrôle rangée sur aucune VM
+n'est un exercice que si son abonnement est l'abonnement dédié, qu'une fenêtre du moteur la couvre à son
+heure, et que le moteur l'a faite ; sinon la carte est réelle et dit pourquoi (`docs/glorfindel.md`,
+« La fenêtre du moteur Stratus sur son abonnement dédié »).
+
+**Ce que coûtent les variables vides** : rien n'est relâché. Les cartes du run sont réelles, avec la
+raison (« EREGION_STRATUS_SUBSCRIPTION is not set », « neither EREGION_STRATUS_OBJECT_ID nor
+EREGION_STRATUS_CLIENT_ID is set ») : des cartes de détection seule, sans action ni appel au modèle, qui
+comptent au réel.
+
+**Le modop des variables**, une fois déployée une release qui porte WSUB1. Toutes sont des ids, aucun
+secret, jamais dans le dépôt ni affichés ; la valeur n'est jamais recopiée de l'écran.
+
+- **`EREGION_STRATUS_SUBSCRIPTION`** : l'id de l'abonnement dédié, la même valeur que dans
+  `orodruin.env`. Jamais l'abonnement du banc (`AZURE_SUBSCRIPTION_ID` de la watch) ni un abonnement
+  protégé : la watch refuserait (N8). En lecture seule, depuis le poste, en zsh :
+  `S=$(az account list --query "[?name=='<nom-de-l-abonnement-dédié>'].id" -o tsv | tr A-F a-f)`.
+- **`EREGION_STRATUS_CLIENT_ID`** : l'application (client id) du moteur, la même valeur que dans
+  `orodruin.env`. En lecture seule :
+  `A=$(az ad app list --display-name '<nom-de-l-application-du-moteur>' --query '[].appId' -o tsv | tr A-F a-f)`.
+- **`EREGION_STRATUS_OBJECT_ID`** : l'object id du principal de service de cette application (celui
+  qu'`infra/orodruin` reçoit en `stratus_principal_id`). En lecture seule :
+  `O=$(az ad sp show --id "$A" --query id -o tsv | tr A-F a-f)`.
+- **`EREGION_PROTECTED_SUBSCRIPTIONS`** : la même liste que dans `orodruin.env`, les abonnements
+  d'Imladris et de la VM d'Orodruin quand ils diffèrent de celui du banc (le troisième champ de l'id ARM
+  de chaque VM : `echo "$ORO_VM_ID" | cut -d/ -f3`, `$ORO_VM_ID` comme pour WHO2). Des GUID séparés par
+  des virgules ou des espaces ; vide si tout est dans l'abonnement du banc.
+- **Où les écrire** :
+  - dans le `.envrc` du poste, par le shell, par exemple
+    `print -r -- "export EREGION_STRATUS_OBJECT_ID=$O" >> .envrc`, une ligne par variable (celles
+    qu'il porte déjà pour Orodruin restent), puis `source .envrc` ;
+  - **un `host.env` neuf** : `make imladris-env` les copie avec le reste ;
+  - **un Imladris en place**, pour chacune :
+    `.venv/bin/python infra/glorfindel-host/host_env.py --add <NOM> infra/glorfindel-host/host.env`.
+    Cette commande n'écrit que cette ligne, toutes les autres gardées à l'octet ; pour
+    `EREGION_STRATUS_SUBSCRIPTION`, elle relit N8 contre l'`AZURE_SUBSCRIPTION_ID` et la liste protégée
+    du fichier (ajouter la liste d'abord) ;
+  - puis `make imladris-push`, sans `HUMAN_ONLY=1`, pendant qu'une release publiée tourne ;
+  - puis la watch recréée : sur Imladris, `cd eregion && docker compose up -d watch` (un `restart` ne
+    relit pas `.env`).
+- **Les contrôles, sans afficher les valeurs** :
+  - `grep -cE '^EREGION_STRATUS_(SUBSCRIPTION|OBJECT_ID|CLIENT_ID)=[0-9a-f-]+$' infra/glorfindel-host/host.env`
+    rend 3 ;
+  - `test "$EREGION_STRATUS_SUBSCRIPTION" != "$AZURE_SUBSCRIPTION_ID" && echo distinct` rend
+    « distinct » dans le shell du poste où `.envrc` est chargé ;
+  - `.venv/bin/python infra/glorfindel-host/host_env.py --check infra/glorfindel-host/host.env` ne
+    refuse rien : une valeur mal formée, ou l'abonnement dédié égal à un abonnement interdit, y est
+    refusée en nommant la variable, jamais la valeur ;
+  - sur Imladris, `docker compose exec watch sh -c 'test -n "$EREGION_STRATUS_SUBSCRIPTION" && echo posée'`
+    rend « posée », et `docker compose logs watch | grep -c "Stratus engine's window marks nothing"`
+    rend 0 ;
+  - au run suivant du moteur, une carte de l'abonnement dédié dit « by Stratus engine
+    (dedicated-subscription injector, … ) » et porte la source `exercise` — la mesure d'ID1 (#281) :
+    `docs/design/stratus-cible.md`, « À mesurer au banc ».
+  - Seule la watch les reçoit (`docker-compose.yml`).
+- **Pour revenir en arrière**, retirer les lignes du `.envrc` et de `host.env`, `make imladris-push`,
+  puis recréer la watch. Les cartes du run redeviennent réelles : c'est le côté sûr.
 
 ## Le canari azurerm, sans secret (P-04, 30/10)
 
