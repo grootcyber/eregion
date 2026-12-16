@@ -166,13 +166,15 @@ function _jcKnown(c, vmName, oor) {
   const dossier = typeof _dossierNote === 'function' ? _dossierNote(c, true) : '';
   // DOS11: under the watch's notes, what the dossier read since the decision of each read they left open.
   const since = typeof _dossierSince === 'function' ? _dossierSince(c) : '';
+  // UND2: a duplicate's addresses, each on its line, the graver first — in Happened, before the watch's phrase.
+  const addrs = typeof _undDetail === 'function' ? _undDetail(c) : '';
   // JUG8: a card with its caller — What (its status, what it is about), Does, the Activity Log's phrase in « Line ».
   const head = _jcWho(c)
     ? `<dt>What</dt><dd>${_whoWhat(c, false)}${_targetNote(c, vmName)}</dd>`
       + `<dt>Does</dt><dd>${_whoDoes(c, {})}${_ceilingNote(c)}</dd>`
       + `<dt>Line</dt><dd><div class="jw-text">${_attr(c.reason || '')}</div>${since}${enquiry}</dd>`
     : `<dt>Glorfindel</dt><dd>${_jcGlorfindel(c, oor)}</dd>`
-      + `<dt>Happened</dt><dd>${_targetNote(c, vmName)}${_jcHappened(c)}${since}${enquiry}</dd>`;
+      + `<dt>Happened</dt><dd>${_targetNote(c, vmName)}${addrs}${_jcHappened(c)}${since}${enquiry}</dd>`;
   return '<dl class="jc-kv">' + head
     + (check.trim() ? `<dt>To check</dt><dd>${check}</dd>` : '')
     + (helps ? `<dt>Helps</dt><dd>${helps}</dd>` : '')
@@ -207,6 +209,8 @@ function _jcHtml(c, where, o) {
   const ap = c.action_params || {}, target = ap.ip ? ` ${ap.ip}${ap.port ? ':' + ap.port : ''}` : '';
   const pct = c.confidence ? ` ${Math.round(Number(c.confidence) * 100)}%` : '';
   const who = _jcWho(c);     // JUG8: its source first — the operation's time in its head
+  // UND2: a duplicate's source and the decision of before, under its head, folded or not (judge_undecided.js).
+  const und = typeof _undLines === 'function' ? _undLines(c) : '';
   const when = c.time_unreadable ? '' : (c.first_seen ? _relTime(c.first_seen) : '');
   const at = who && !c.time_unreadable ? _whoWhen(c) : '';     // « 10:58 UTC · 27m ago », else its own as before
   // Its box: the list's (pickJudge) or its VM's window's (pickGroup), each action written out.
@@ -234,5 +238,5 @@ function _jcHtml(c, where, o) {
   const line = o.line ? ` ${_on('click', 'openJudgeLine', id)} title="Open its VM's details, on this card"` : '';
   const cls = `judge-item jc${disruptive ? ' disruptive' : ''}${o.picked ? ' picked' : ''}${o.focus ? ' focus' : ''}`;
   // Unfolded, « ▾ less » at the top too, under what the card is about (JUG10: at the bottom only, far down).
-  return `<div class="${cls}" id="${where === 'list' ? 'judge-' : 'jc-'}${_attr(id)}"${line}>${head}${who ? _whoLine(c) : (o.line ? _jcTarget(c) : '')}${open ? more : ''}${untimed}${body}${more}${answers}</div>`;
+  return `<div class="${cls}" id="${where === 'list' ? 'judge-' : 'jc-'}${_attr(id)}"${line}>${head}${who ? _whoLine(c) : (o.line ? _jcTarget(c) : '')}${und}${open ? more : ''}${untimed}${body}${more}${answers}</div>`;
 }

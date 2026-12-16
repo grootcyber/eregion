@@ -623,3 +623,40 @@ def test_the_page_loads_the_dossier_before_the_cards_and_draws_it_on_each_isolat
     assert _GF.count("${_doorNote(s)}${_dossierBadge(s)}") == 3
     assert "const dossier = typeof _dossierNote === 'function' ? _dossierNote(e, true) : '';" in _GF
     assert "<button" not in _DC                                               # the dossier is not an action
+
+
+# ── DOS12 (#2036): the block « since the decision » in TO JUDGE too ─────────────────────────────────────────────────
+
+def test_to_judge_serves_since_the_decision_with_a_gap_and_none_without():
+    """`/api/to-judge` carries the enquiry and the card's times (escalations.to_judge), so the block is drawn there as in
+    its VM's window — acknowledged too, out of `/api/state`. A card without a gap, or one of before: no block."""
+    _write(_bree(regle_a=(T + timedelta(minutes=16)).isoformat(), faits=[_f("F1a", "backup_job", "vide", NO_JOB)]))
+    gap = escalations.record(SIGNAL, VM, "isolate_vm", "mode_hold", "held", enquete=ENQ)
+    none = escalations.record(SIGNAL, VM, "snapshot", "mode_hold", "held too", enquete={**ENQ, "trous": []})
+    old = escalations.record(SIGNAL, VM, "block_suspicious_ip", "mode_hold", "of before")
+    escalations.resolve(gap)                                          # acknowledged, not judged: still to judge
+    cards = {c["id"]: c for c in console().get("/api/to-judge").json()["cards"]}
+    assert [r["id"] for r in cards[gap]["since_decision"]["rows"]] == ENQ["trous"]
+    assert cards[gap]["since_decision"]["rows"][0]["said"] == "no job of the vault from T − 30 min to T + 10 min"
+    assert cards[gap]["dossier"]["status"] == "composed" and cards[gap]["enquete"]["trous"] == ENQ["trous"]
+    assert cards[none]["since_decision"] is None and cards[old]["since_decision"] is None
+    assert cards[old]["enquete"] is None
+
+
+def test_a_line_of_to_judge_draws_since_the_decision_unfolded_with_a_gap_and_never_without():
+    """The list's card (`_jcHtml(c, 'list', { line: true })`), from what `/api/to-judge` serves: the block under the
+    watch's notes, as in its VM's window; absent on the card without a gap."""
+    _write(_bree(regle_a=(T + timedelta(minutes=16)).isoformat(), faits=[_f("F1a", "backup_job", "vide", NO_JOB)]))
+    gap = escalations.record(SIGNAL, VM, "isolate_vm", "mode_hold", "Plafond. — Note.", enquete=ENQ)
+    none = escalations.record(SIGNAL, VM, "snapshot", "mode_hold", "held")
+    cards = {c["id"]: c for c in console().get("/api/to-judge").json()["cards"]}
+    got = _run(f"const a = {json.dumps(cards[gap])}, b = {json.dumps(cards[none])};"
+               " const folded = _jcHtml(a, 'list', { line: true }); _jcOpen.add('list|' + a.id);"
+               " _jcOpen.add('list|' + b.id);"
+               " emit(JSON.stringify({ folded, open: _jcHtml(a, 'list', { line: true }),"
+               " none: _jcHtml(b, 'list', { line: true }) }));", _JC_HELPERS)
+    assert 'class="dossier-since"' not in got["folded"]
+    happened = got["open"].split("<dt>Happened</dt>", 1)[1].split("</dd>", 1)[0]
+    assert happened.index("Plafond") < happened.index('class="dossier-since"')
+    assert "no job of the vault from T − 30 min to T + 10 min" in happened
+    assert "<dt>Happened</dt>" in got["none"] and 'class="dossier-since"' not in got["none"]

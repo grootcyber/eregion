@@ -71,6 +71,7 @@ async function judgeHypothesis(escId, hid, verdict) {
     toast(`${_HYP_WORDS[verdict]} ${hid}: ${verdict}`);
     await _enquiryLearnedLoad();
     refreshState();
+    refreshObservation();               // DOS12: TO JUDGE says « your verdict » too (/api/to-judge)
   } catch (e) { toast('✗ ' + e.message); }
 }
 
@@ -113,8 +114,11 @@ function _enquiryNote(e) {
   if (e && e.lecon) return _lessonNote(e);
   const q = _enquiryOf(e);
   if (!q) return '';
-  const hyps = q.hypotheses.slice(0, 12);
-  const reads = (Array.isArray(q.lectures) ? q.lectures : []).slice(0, 20);
+  // DOS12: an entry that is no object (a line of the store written by hand) is not drawn — never a throw that freezes
+  // the list it is drawn in.
+  const isObj = x => x && typeof x === 'object';
+  const hyps = q.hypotheses.filter(isObj).slice(0, 12);
+  const reads = (Array.isArray(q.lectures) ? q.lectures : []).filter(isObj).slice(0, 20);
   const gaps = Array.isArray(q.trous) && q.trous.length
     ? ` · gaps: ${q.trous.slice(0, 10).map(g => _attr(g)).join(', ')}` : '';
   const cited = q.citees ? '' : ' · the model cited no hypothesis';
@@ -122,7 +126,8 @@ function _enquiryNote(e) {
     ? `<div style="font-size:10px;color:var(--yellow);margin-top:3px">${_attr(q.plancher)}</div>` : '';
   const ref = q.reference && typeof q.reference === 'object'
     ? `<div style="font-size:10px;color:var(--dim);margin-top:3px">last enquiry on this VM and rule: ${_attr(q.reference.date)} · decision ${_attr(q.reference.decision || '—')} · human verdict ${_attr(q.reference.verdict_humain || 'none')} (history, never the VM's state)</div>` : '';
-  return `<details class="esc-context" style="margin:4px 0">`
+  // DOS12: unfolded in a line of TO JUDGE, never the line's own click (its VM's window) — as the dossier (dossier_card.js).
+  return `<details class="esc-context" style="margin:4px 0" ${_on('click', 'stop')}>`
     + `<summary style="cursor:pointer">🔎 enquiry ${_attr(q.fiche || 'base')} · ended ${_attr(q.fin || '?')}`
     + ` · ${Number(q.tours) || 0} turn(s) · ${Number(hyps.length)} hypothesis(es)${gaps}${cited}</summary>`
     + `${hyps.map(h => _enquiryHypothesis(h, e)).join('')}`

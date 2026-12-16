@@ -715,7 +715,7 @@ def _state_now() -> dict:
     from glorfindel import escalations as esc_module
     from glorfindel.actions import active_blocks, active_isolations
     from glorfindel.response.same_address import same_address_said   # R-A08 kept in the state (ISO28)
-    from eregion_console import dossier_view, lift_view, who_view  # LEV2's door, DOS6's dossier, LEV5's lift, JUG8's who
+    from eregion_console import dossier_view, lift_view, undecided_view, who_view  # LEV2's door, DOS6, LEV5, UND2, JUG8
 
     now = datetime.now(timezone.utc)
     isolations = {i["resource_id"]: i for i in active_isolations()}
@@ -842,7 +842,8 @@ def _state_now() -> dict:
     return {
         "resources": resources,
         "escalations": identity_requests.state(       # IR1ce: and the identity queue
-            _with_watch_titles(who_view.with_seen(dossier_view.with_dossiers(pending_escalations, isolations, docs=dossiers))),
+            undecided_view.with_decided(       # UND2: the card a duplicate followed
+                _with_watch_titles(who_view.with_seen(dossier_view.with_dossiers(pending_escalations, isolations, docs=dossiers)))),
             _RUNS),
         "escalations_unreadable": esc_module.unreadable(),     # SEC-M: a store refused never reads as « no card »
         "handled": handled,
@@ -1942,8 +1943,10 @@ async def to_judge(since: str = "7d") -> dict:
     except ValueError as exc:
         return {"error": str(exc)}
     from eregion_console.dossier_view import with_dossiers
+    from eregion_console.undecided_view import with_decided       # UND2: the card a duplicate followed
     from eregion_console.who_view import with_seen                # JUG8: an address seen before, or new
-    return {"cards": await asyncio.to_thread(lambda: _with_watch_titles(with_seen(with_dossiers(esc_module.to_judge(start)))))}
+    cards = await asyncio.to_thread(lambda: _with_watch_titles(with_seen(with_dossiers(esc_module.to_judge(start)))))
+    return {"cards": await asyncio.to_thread(with_decided, cards)}
 
 
 @app.get("/api/audit/{vm_name}")

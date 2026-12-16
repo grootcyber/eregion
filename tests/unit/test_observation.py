@@ -192,6 +192,76 @@ def test_to_judge_witness_cards_with_a_zone_newest_first_window_held():
     assert not any(c["time_unreadable"] for c in cards)
 
 
+_ENQ = {"trous": ["vault_jobs"], "lectures": [{"id": "vault_jobs", "etat": "en_attente"}], "hypotheses": []}
+
+
+def _rewrite(esc_id: str, change) -> None:
+    lines = escalations._STORE.read_text().splitlines()
+    out = []
+    for line in lines:
+        e = json.loads(line)
+        if e["id"] == esc_id:
+            change(e)
+        out.append(json.dumps(e))
+    escalations._STORE.write_text("\n".join(out) + "\n")
+
+
+def test_to_judge_carries_the_enquiry_and_the_times_of_its_decision():
+    """DOS12 (#2036): what the console's block « since the decision » reads (dossier_view.since) — the enquiry as the
+    watch wrote it, the card's time and its last decision's (a card fired again). M4546, M4547, M4548."""
+    a = escalations.record(signal_id="rule-ransomware-disk-write-0123abcd", resource_id=VM.format("web"),
+                           action="isolate_vm", escalation_type="mode_hold", reason="r",
+                           rule_name="ransomware-disk-write", enquete=_ENQ)
+    later = (datetime.now(timezone.utc) + timedelta(minutes=5)).isoformat()
+    _rewrite(a, lambda e: e.update(updated_at=later))
+    stored = next(x for x in escalations.all_escalations() if x["id"] == a)
+    [card] = escalations.to_judge()
+    assert card["enquete"] == _ENQ                               # as written, never rewritten
+    assert card["timestamp"] == stored["timestamp"] and card["timestamp"]
+    assert card["updated_at"] == later
+
+
+def test_to_judge_a_card_of_before_without_enquiry_nor_times_stays_as_it_was():
+    """DOS12: a card written before (no enquiry, no time of its own) keeps its place in the list, the three fields None;
+    an enquiry of another shape is no enquiry. M4549."""
+    a = _card("web")
+    b = _card("db", signal_id="rule-ransomware-disk-write-4567cdef")
+    before = [(c["id"], c["first_seen"], c["reason"]) for c in escalations.to_judge()]
+    _rewrite(a, lambda e: [e.pop(k, None) for k in ("timestamp", "updated_at", "enquete")])
+    _rewrite(b, lambda e: e.update(enquete="a line"))
+    cards = escalations.to_judge()
+    assert [(c["id"], c["first_seen"], c["reason"]) for c in cards] == before
+    by = {c["id"]: c for c in cards}
+    assert (by[a]["enquete"], by[a]["timestamp"], by[a]["updated_at"]) == (None, None, None)
+    assert by[b]["enquete"] is None and by[b]["timestamp"]
+
+
+def test_to_judge_carries_the_verdicts_given_on_the_hypotheses_of_its_enquiry():
+    """DOS12: a verdict given on a hypothesis is said in TO JUDGE as in its VM's window (« your verdict ») — read again
+    as hypothesis_verdict.of reads it: a hypothesis the enquiry shows, one of the three words. A card without an
+    enquiry: None. M4550, M4551."""
+    from glorfindel import hypothesis_verdict
+    enq = {**_ENQ, "hypotheses": [{"id": "T1486-H1", "verdict": "confirme"}, {"id": "T1486-H2", "verdict": "infirme"}]}
+    a = escalations.record(signal_id="rule-ransomware-disk-write-0123abcd", resource_id=VM.format("web"),
+                           action="isolate_vm", escalation_type="mode_hold", reason="r",
+                           rule_name="ransomware-disk-write", enquete=enq)
+    b = escalations.record(signal_id="rule-ransomware-disk-write-89abcdef", resource_id=VM.format("db"),
+                           action="isolate_vm", escalation_type="mode_hold", reason="r",
+                           rule_name="ransomware-disk-write", enquete=enq)
+    old = _card("app", signal_id="rule-ransomware-disk-write-4567cdef")
+    by = {c["id"]: c for c in escalations.to_judge()}
+    assert by[a]["hypothesis_verdicts"] == {} and by[old]["hypothesis_verdicts"] is None
+    hypothesis_verdict.set_hypothesis_verdict(a, "T1486-H2", "wrong", note="apt")
+    _rewrite(b, lambda e: e.update(hypothesis_verdicts={"T1486-H9": {"verdict": "right"},
+                                                        "T1486-H1": {"verdict": "maybe"}}))
+    _rewrite(old, lambda e: e.update(hypothesis_verdicts={"T1486-H1": {"verdict": "right"}}))
+    by = {c["id"]: c for c in escalations.to_judge()}
+    assert by[a]["hypothesis_verdicts"]["T1486-H2"]["verdict"] == "wrong"
+    assert list(by[a]["hypothesis_verdicts"]) == ["T1486-H2"]
+    assert by[b]["hypothesis_verdicts"] == {}                  # a hand-written line: not read
+    assert by[old]["hypothesis_verdicts"] is None              # no enquiry served, no verdicts
+
+
 def test_a_since_without_a_time_zone_is_refused_never_compared():
     with pytest.raises(ValueError):
         escalations.to_judge(datetime.now())

@@ -571,6 +571,46 @@ def test_the_consoles_card_gives_a_verdict_per_hypothesis_escaped():
     assert "judgeHypothesis, acceptLesson," in js
 
 
+def _enquiry_js() -> str:
+    js = (STATIC / "glorfindel.js").read_text(encoding="utf-8")
+    return js_engine.take(js, "_attr", "_on") + (STATIC / "enquiry_card.js").read_text(encoding="utf-8")
+
+
+def test_a_verdict_on_a_hypothesis_redraws_to_judge_too():
+    """DOS12: the hypothesis judged, TO JUDGE is read again (refreshObservation) — its line says « your verdict » as its
+    VM's window does; never a card that only a toast answered. M4553."""
+    harness = ("\nconst calls = []; const toast = () => {};"
+               " const refreshState = () => calls.push('state'); const refreshObservation = () => calls.push('observation');"
+               " globalThis.fetch = async () => ({ json: async () => ({}) });"
+               " const _seg = encodeURIComponent; const _asked = async (url, body) => { calls.push(url); return {}; };"
+               " judgeHypothesis('c1', 'T1486-H1', 'right').then(() => emit(JSON.stringify(calls)));")
+    calls = json.loads(js_engine.run(_enquiry_js() + harness))
+    assert calls[0] == "/api/escalations/c1/hypotheses/T1486-H1/verdict"
+    assert "state" in calls and "observation" in calls
+
+
+def test_unfolding_the_enquiry_in_a_line_of_to_judge_never_opens_its_vms_window():
+    """DOS12: the enquiry's <details> keeps the click from the line around it (openJudgeLine), as the dossier does
+    (dossier_card.js) — the dispatcher takes the closest data-on-click."""
+    card = {"id": "c1", "status": "pending", "enquete": {"fiche": "T1486", "fin": "conclue", "tours": 1, "citees": True,
+                                                          "trous": [], "lectures": [],
+                                                          "hypotheses": [{"id": "T1486-H1", "verdict": "confirme"}]}}
+    out = js_engine.run(_enquiry_js() + f"\nemit(_enquiryNote({json.dumps(card)}));")
+    assert out.startswith('<details class="esc-context" style="margin:4px 0" data-on-click="stop">')
+
+
+def test_an_enquiry_with_an_entry_that_is_no_object_is_drawn_without_it_never_a_throw():
+    """DOS12: `null` (or a word) among the hypotheses or the reads — a line of the store written by hand — is not drawn;
+    the rest is, and the list it is drawn in never freezes on a throw."""
+    card = {"id": "c1", "status": "pending",
+            "enquete": {"fiche": "T1486", "fin": "conclue", "tours": 1, "citees": True, "trous": ["vault_jobs"],
+                        "lectures": [None, "a word", 3, {"id": "vault_jobs", "etat": "vide"}],
+                        "hypotheses": [None, "a word", 7, {"id": "T1486-H1", "verdict": "confirme", "lectures": []}]}}
+    out = js_engine.run(_enquiry_js() + f"\nemit(_enquiryNote({json.dumps(card)}));")
+    assert "T1486-H1" in out and "1 hypothesis(es)" in out
+    assert "vault_jobs: vide" in out and "a word" not in out
+
+
 def test_the_lesson_card_is_no_decision_in_the_console_either():
     from tests.unit.test_console import _js_set
     assert escalations.LESSON_TYPE in _js_set("_NOT_DECISIONS")
