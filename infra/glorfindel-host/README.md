@@ -904,6 +904,16 @@ retour arrière : `docs/operations.md`, « L'injecteur sur une carte (WHO2, #202
 place : `.venv/bin/python infra/glorfindel-host/host_env.py --add EREGION_INJECTOR_OBJECT_ID
 infra/glorfindel-host/host.env`, puis `make imladris-push` et `docker compose up -d watch`.
 
+**Le moteur Stratus et son abonnement dédié (WSUB1)** : une opération du plan de contrôle sur
+l'abonnement dédié du moteur, dans une fenêtre du moteur, n'est un exercice que si l'abonnement est
+`EREGION_STRATUS_SUBSCRIPTION` et que le moteur l'a faite (`EREGION_STRATUS_OBJECT_ID`, sinon
+`EREGION_STRATUS_CLIENT_ID`) ; `EREGION_PROTECTED_SUBSCRIPTIONS` dit où il ne s'arme jamais. Vides,
+ces cartes restent réelles et le disent ; l'abonnement dédié égal à `AZURE_SUBSCRIPTION_ID` ou à un
+abonnement protégé : `--check` refuse, la watch aussi. Le geste, les commandes qui lisent les valeurs,
+les contrôles sans les afficher et le retour arrière : `docs/operations.md`, « Le moteur Stratus et
+son abonnement dédié (WSUB1) ». Un Imladris en place : `host_env.py --add <NOM> …` pour chacune, puis
+`make imladris-push` et `docker compose up -d watch`.
+
 **Après une mise à jour de Glorfindel**, si une règle livrée recopiée a changé (n'importe quel
 champ : l'empreinte `base_sha256` est celle de la règle entière), la watch **écarte la copie** et
 charge la règle livrée à sa place — plus de cartes, jamais moins : la carte de la maintenance de

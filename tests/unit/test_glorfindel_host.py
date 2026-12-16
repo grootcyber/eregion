@@ -1586,7 +1586,9 @@ def test_add_writes_its_one_variable_into_an_existing_file_only(tmp_path, monkey
     dst.write_text(_IN_PLACE, encoding="utf-8")
     with pytest.raises(SystemExit) as exc:
         host_env.add("EREGION_ACTION_QUEUE", str(dst))
-    assert "--add writes GLORFINDEL_INJECTOR_PRINCIPALS, EREGION_INJECTOR_OBJECT_ID only" in str(exc.value)  # WHO2
+    assert ("--add writes GLORFINDEL_INJECTOR_PRINCIPALS, EREGION_INJECTOR_OBJECT_ID, EREGION_STRATUS_SUBSCRIPTION, "
+            "EREGION_STRATUS_OBJECT_ID, EREGION_STRATUS_CLIENT_ID, EREGION_PROTECTED_SUBSCRIPTIONS only"
+            in str(exc.value))                                          # WHO2, WSUB1
     assert dst.read_text(encoding="utf-8") == _IN_PLACE
 
 
@@ -1669,3 +1671,101 @@ def test_add_writes_the_injector_identity_on_an_imladris_in_place(tmp_path, monk
         host_env.add("EREGION_INJECTOR_OBJECT_ID", str(dst))
     assert "EREGION_INJECTOR_OBJECT_ID is no list of object ids" in str(exc.value)
     assert dst.read_text(encoding="utf-8") == _IN_PLACE + f"EREGION_INJECTOR_OBJECT_ID={INJECTOR_OID}\n"
+
+
+# ── WSUB1 (#2052): the Stratus engine and its dedicated subscription ─────────────────────────
+_DEDICATED = "00000000-0000-0000-0000-0000000000f1"     # placeholders, never real ids
+_BENCH = "00000000-0000-0000-0000-0000000000f2"
+_PROTECTED = "00000000-0000-0000-0000-0000000000f3"
+_ENGINE_OID, _ENGINE_APP = "00000000-0000-0000-0000-0000000000f4", "00000000-0000-0000-0000-0000000000f5"
+_STRATUS_OK = {"EREGION_STRATUS_SUBSCRIPTION": _DEDICATED, "EREGION_STRATUS_OBJECT_ID": _ENGINE_OID,
+               "EREGION_STRATUS_CLIENT_ID": _ENGINE_APP, "EREGION_PROTECTED_SUBSCRIPTIONS": _PROTECTED}
+_STRATUS_CASES = [
+    ({}, ""), (_STRATUS_OK, ""), ({**_STRATUS_OK, "EREGION_STRATUS_SUBSCRIPTION": _DEDICATED.upper()}, ""),
+    ({"EREGION_STRATUS_SUBSCRIPTION": ""}, ""), ({"EREGION_PROTECTED_SUBSCRIPTIONS": f"{_PROTECTED} {_BENCH}"}, ""),
+    ({"EREGION_STRATUS_SUBSCRIPTION": "fake-not-a-sub"}, "EREGION_STRATUS_SUBSCRIPTION is no subscription id"),
+    ({"EREGION_STRATUS_SUBSCRIPTION": _DEDICATED + "0"}, "EREGION_STRATUS_SUBSCRIPTION is no subscription id"),
+    ({"EREGION_STRATUS_SUBSCRIPTION": _BENCH}, "EREGION_STRATUS_SUBSCRIPTION is AZURE_SUBSCRIPTION_ID or one"),
+    ({"EREGION_STRATUS_SUBSCRIPTION": _BENCH.upper()}, "EREGION_STRATUS_SUBSCRIPTION is AZURE_SUBSCRIPTION_ID"),
+    ({**_STRATUS_OK, "EREGION_STRATUS_SUBSCRIPTION": _PROTECTED}, "is AZURE_SUBSCRIPTION_ID or one of"),
+    ({**_STRATUS_OK, "EREGION_STRATUS_OBJECT_ID": "fake-x"}, "EREGION_STRATUS_OBJECT_ID is no list of ids"),
+    ({**_STRATUS_OK, "EREGION_STRATUS_CLIENT_ID": f"{_ENGINE_APP},fake-x"},
+     "EREGION_STRATUS_CLIENT_ID is no list of ids"),
+    ({**_STRATUS_OK, "EREGION_PROTECTED_SUBSCRIPTIONS": f"{_PROTECTED};{_BENCH}"},
+     "EREGION_PROTECTED_SUBSCRIPTIONS is no list of ids"),
+]
+
+
+def test_the_stratus_engine_s_variables_reach_the_watch_alone():
+    """WSUB1: the watch reads them (glorfindel/engine_exercise.py, injector_identity.py) — copied into host.env
+    like the rest; no other service gets them; host.env.example carries them, empty."""
+    operator = {"AZURE_SUBSCRIPTION_ID": _BENCH, "ANTHROPIC_API_KEY": "fake-key", **_STRATUS_OK}
+    dotenv = host_env.host_env(operator)
+    rendered = {s: {k: _interpolate(v, dotenv) for k, v in e.items()} for s, e in _compose_env().items()}
+    example = (HOST / "host.env.example").read_text()
+    for name, value in _STRATUS_OK.items():
+        assert dotenv[name] == value and name in host_env.ADDABLE
+        assert {s for s, e in rendered.items() if e.get(name) == value} == {"watch"}
+        assert f"\n{name}=\n" in example
+
+
+@pytest.mark.parametrize("values, said", _STRATUS_CASES)
+def test_check_refuses_what_the_watch_would_refuse_never_the_value(tmp_path, values, said):
+    """WSUB1: `--check` (make imladris-push) reads the engine's variables as the watch does, and refuses what
+    the watch would refuse — the dedicated subscription no GUID, the watch's own or a protected one (N8), an
+    entry of a list that is no GUID — the variable named, never the value."""
+    path = tmp_path / "host.env"
+    path.write_text(_IN_PLACE.replace("AZURE_SUBSCRIPTION_ID=sub", f"AZURE_SUBSCRIPTION_ID={_BENCH}")
+                    + "".join(f"{k}={v}\n" for k, v in values.items()), encoding="utf-8")
+    if not said:
+        assert host_env.check(str(path)) == 0
+        return
+    with pytest.raises(SystemExit) as exc:
+        host_env.check(str(path))
+    text = str(exc.value)
+    assert said in text and "fake-" not in text and "WSUB1" in text
+    assert not any(v and v.lower() in text.lower() for v in (_DEDICATED, _BENCH, _PROTECTED, _ENGINE_OID))
+
+
+@pytest.mark.parametrize("values, said", _STRATUS_CASES)
+def test_main_writes_the_engine_s_variables_or_refuses_them_writing_nothing(tmp_path, monkeypatch, values, said):
+    _operator_env(monkeypatch, **values)
+    monkeypatch.setenv("AZURE_SUBSCRIPTION_ID", _BENCH)
+    _never_target_env(monkeypatch)
+    dst = tmp_path / "a.env"
+    if said:
+        with pytest.raises(SystemExit) as exc:
+            host_env.main(str(dst))
+        assert said in str(exc.value) and not dst.exists()
+        return
+    assert host_env.main(str(dst)) == 0
+    for name, value in values.items():
+        assert host_env.read_env(dst).get(name, "") == value
+    assert host_env.check(str(dst)) == 0
+
+
+def test_add_reads_the_dedicated_subscription_against_the_file_s_own(tmp_path, monkeypatch, capsys):
+    """WSUB1: `--add EREGION_STRATUS_SUBSCRIPTION` on an Imladris in place — N8 read against the file's
+    AZURE_SUBSCRIPTION_ID and protected list, not the operator's: the bench's own refused, nothing written;
+    the dedicated one appended, every other byte kept, never printed."""
+    dst = tmp_path / "host.env"
+    text = (_IN_PLACE.replace("AZURE_SUBSCRIPTION_ID=sub", f"AZURE_SUBSCRIPTION_ID={_BENCH}")
+            + f"EREGION_PROTECTED_SUBSCRIPTIONS={_PROTECTED}\n")
+    dst.write_text(text, encoding="utf-8")
+    _operator_env(monkeypatch)
+    for forbidden in (_BENCH, _PROTECTED):
+        monkeypatch.setenv("EREGION_STRATUS_SUBSCRIPTION", forbidden)
+        with pytest.raises(SystemExit) as exc:
+            host_env.add("EREGION_STRATUS_SUBSCRIPTION", str(dst))
+        assert "is AZURE_SUBSCRIPTION_ID or one of" in str(exc.value) and forbidden not in str(exc.value)
+        assert dst.read_text(encoding="utf-8") == text
+    monkeypatch.delenv("EREGION_STRATUS_SUBSCRIPTION")
+    with pytest.raises(SystemExit) as exc:
+        host_env.add("EREGION_STRATUS_SUBSCRIPTION", str(dst))
+    assert "is empty in your environment" in str(exc.value) and "WSUB1" in str(exc.value)
+    monkeypatch.setenv("EREGION_STRATUS_SUBSCRIPTION", _DEDICATED)
+    assert host_env.add("EREGION_STRATUS_SUBSCRIPTION", str(dst)) == 0
+    assert dst.read_text(encoding="utf-8") == text + f"EREGION_STRATUS_SUBSCRIPTION={_DEDICATED}\n"
+    assert host_env.check(str(dst)) == 0
+    out = capsys.readouterr()
+    assert "EREGION_STRATUS_SUBSCRIPTION added" in out.out and _DEDICATED not in out.out + out.err
