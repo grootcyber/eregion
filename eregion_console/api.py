@@ -2524,6 +2524,8 @@ def _slim_cycle(rec: dict, own: bool = False) -> dict | None:
         # received from the injector, the row's own time, and whose file it is.
         "run_id": str(ctx.get("run_id") or ""), "attack_time": epoch(raw.get("attack_time")),
         "row_at": containment.row_time(rec), "own": own,
+        # T0I1: a gesture of the injector itself (WHO2's who), never the watch's first sight of the VM.
+        "by_injector": containment.by_injector(rec),
     }
 
 
@@ -2790,10 +2792,12 @@ async def campaign(cid: str) -> dict:
     except Exception as exc:
         return {"error": f"campaign unreadable: {exc}"}
     # BL1: the time to contain and the share contained alone of this campaign, from the same
-    # files, and the cards of this host (an isolation that did not hold) — said, never raised.
+    # files, and the cards of this host (an isolation that did not hold) — said, never raised. Why a
+    # T0 is not believed, in English (T0I1: the report's file keeps its French).
     try:
         contained = (await asyncio.to_thread(
-            lambda: containment.load(cdir, None, cards=esc_module.all_escalations()))).as_dict()   # SEC-M
+            lambda: containment.load(cdir, None, cards=esc_module.all_escalations(),
+                                     lang="en"))).as_dict()   # SEC-M
     except Exception as exc:
         contained = {"error": f"response not computed: {type(exc).__name__}: {str(exc)[:160]}"}
     report = await asyncio.to_thread(runs_reader.read_text, runs_layout.campaign_output(cdir) / "report.md",

@@ -462,7 +462,13 @@ Sur la carte d'isolement (`/api/state`, `eregion_console/api.py:681-735`, à cô
   bree, elle aurait dit : « Plateforme : sauvegarde démarrée 2 min 37 s avant le signal · Hôte :
   9,4 Mo/s à 02:35, l'invité 11,1 à 02:34 (même grandeur, l'hôte une minute après) · Récurrence : 0
   sur 10 j · `Accepted` : 0 sur 24 h · Coupure : 7 min 14 s · Cartes en attente : 3 ». Un segment illisible le dit (« Plateforme : illisible »), un
-  segment pas encore réglé aussi (« Hôte : en attente, 3 min ») ;
+  segment pas encore réglé aussi (« Hôte : en attente, 3 min »). Depuis DOS11 (16/12), le fait de tête d'une famille
+  parle d'abord, lu ou vide, sa première phrase, puis ce qui manque à la famille, compté et nommé : « Plateforme : aucun
+  job du coffre de T − 30 min à T + 10 min · 1 sur 10 illisible (guest_context) ». Une famille dont le fait de tête
+  manque dit son état comme avant ;
+- **depuis la décision** (DOS11) : sous les notes de la watch, chaque lecture que l'enquête de la carte a laissée
+  ouverte, en face de ce que le dossier a lu de la même source depuis (`eregion_console/dossier_view.py`, `SINCE`), ou
+  « non lue par le dossier ». Le texte de la watch n'est jamais réécrit ;
 - **le détail au dépli** : chaque fait, sa phrase, sa source, sa requête, son auteur, son état, l'heure
   de sa lecture, « à mesurer » quand il l'est ;
 - tout texte venu d'Azure ou de l'invité passe par l'échappement de la console (`_attr`, #254, #257 :

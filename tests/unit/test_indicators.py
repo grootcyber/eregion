@@ -412,13 +412,13 @@ def test_the_overview_counts_real_traffic_and_dagorlad_the_exercises(runs):
 @pytest.mark.parametrize("t0_after, window, why", [
     (0, True, ""),
     # Moved later than the attack time the watch received in the run: the time would shrink.
-    (50, True, "postérieur à l'heure d'attaque que la watch a reçue de l'injecteur"),
+    (50, True, "after the attack time the watch received from the injector"),
     # Before its window opened.
-    (-1800, True, "antérieur à l'ouverture de sa fenêtre d'exercice"),
+    (-1800, True, "before its exercise window opened"),
     # No window on this host: nothing to confront it with.
-    (0, False, "fenêtre d'exercice inconnue"),
+    (0, False, "exercise window unknown"),
     # Its window purged, a week after its end: no longer timed, said apart.
-    (0, "purged", "fenêtre d'exercice purgée"),
+    (0, "purged", "exercise window purged"),
 ])
 def test_an_exercise_runs_t0_is_confronted_refused_never_counted_and_said(runs, t0_after, window, why):
     """SEC15 (#425): the T0 of an exercise's run is its injector's word — Dagorlad's indicators
@@ -447,6 +447,36 @@ def test_an_exercise_runs_t0_is_confronted_refused_never_counted_and_said(runs, 
     refused, unread = ind.t0_confronted(found[0], ind.decision_of(found[0], ind.detections(cycles)),
                                         api._held_windows().get("r1"), cycles)
     assert why in refused and bool(refused) == bool(why) and unread == ""
+
+
+@pytest.mark.parametrize("known, refused", [("injector", False), ("operator", True), ("", True), (None, True)])
+def test_a_probe_of_the_injector_before_its_t0_is_no_sight_in_dagorlad_said_in_english(runs, known, refused):
+    """T0I1 (#2039): the injector's preparation probe — a Run Command on the VM, detected 30 s before its
+    T0 — is no first sight of the attack: the console's slim cycle keeps WHO2's word (``by_injector``)
+    and its T0 is believed. Another caller's, an unknown one's, a line without ``who`` (the 15/12's):
+    refused as before, the reason in English (Dagorlad speaks English)."""
+    a = NOW - timedelta(days=1)
+    _window("r1", a - timedelta(minutes=1), a + timedelta(minutes=5))
+    _received(runs, "r1", a)
+    _report(runs, "r1", "T1110.001", a, latency=60.0)
+    _cycle(runs, a - timedelta(seconds=30), "T1651", "", 0.0)
+    _cycle(runs, a + timedelta(seconds=60), "T1110.001", "isolate_vm", 0.95, executed=True, verified=True)
+    path = runs / "watch-1_debug.jsonl"
+    lines = [json.loads(x) for x in path.read_text().splitlines()]
+    if known is not None:
+        lines[0]["who"] = {"name": "", "oid": "b3333333-c333-d333-e333-f33333333333", "app": "", "marks": [],
+                           "known": known}
+    path.write_text("".join(json.dumps(x) + "\n" for x in lines))
+    cycles = api._watch_cycles(None)
+    assert [c["by_injector"] for c in cycles if c["ttp"] == "T1651"] == [known == "injector"]
+    found = ind.read_runs(api._run_reports(), 0.0)
+    why, _ = ind.t0_confronted(found[0], ind.decision_of(found[0], ind.detections(cycles)),
+                               api._held_windows().get("r1"), cycles)
+    assert bool(why) is refused
+    if refused:
+        assert why.startswith("T0 (") and "after what the watch saw of the VM in the run" in why
+    ex = console().get("/api/dagorlad/indicators").json()["contain"]
+    assert ex["t0_refused"] == int(refused) and (ex["contain_s"] is None) is refused
 
 
 def test_a_request_held_here_but_unreadable_is_said_on_the_tile(runs):

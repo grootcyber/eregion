@@ -1121,12 +1121,16 @@ def test_a_summary_card_of_several_callers_says_so_and_names_none(who_env):
 
 def test_who_is_display_only_the_decision_unchanged_by_it(who_env):
     """No mode, no guard, no action reads it: the same row decided with the operator named or not
-    is the same decision but its `who`; the signal (what the model and the memory read) never holds it."""
+    is the same decision but its `who` — and its phrase, which names the operator (WHO2); the signal (what
+    the model and the memory read) never holds it."""
     plain = _decided(CallerObjectId=OPERATOR_OID)
     who_env.setenv("EREGION_OPERATOR_OBJECT_ID", OPERATOR_OID)
     known = _decided(CallerObjectId=OPERATOR_OID)
     assert known["who"]["known"] == "operator" and plain["who"]["known"] == ""
-    assert {k: v for k, v in known.items() if k != "who"} == {k: v for k, v in plain.items() if k != "who"}
+    text = ("who", "explanation", "escalation_reason")
+    assert {k: v for k, v in known.items() if k not in text} == {k: v for k, v in plain.items() if k not in text}
+    for k in text[1:]:
+        assert known[k] == plain[k].replace(f"by {OUTSIDER}", f"by an operator (EREGION_OPERATOR_OBJECT_ID, {OUTSIDER})")
     assert "who" not in known["signal"] and "operator" not in json.dumps(known["signal"])
 
 

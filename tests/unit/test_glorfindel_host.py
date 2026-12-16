@@ -1586,7 +1586,7 @@ def test_add_writes_its_one_variable_into_an_existing_file_only(tmp_path, monkey
     dst.write_text(_IN_PLACE, encoding="utf-8")
     with pytest.raises(SystemExit) as exc:
         host_env.add("EREGION_ACTION_QUEUE", str(dst))
-    assert "--add writes GLORFINDEL_INJECTOR_PRINCIPALS only" in str(exc.value)
+    assert "--add writes GLORFINDEL_INJECTOR_PRINCIPALS, EREGION_INJECTOR_OBJECT_ID only" in str(exc.value)  # WHO2
     assert dst.read_text(encoding="utf-8") == _IN_PLACE
 
 
@@ -1597,3 +1597,75 @@ def test_the_makefile_adds_the_line_then_checks_the_file():
     assert recipe == [
         "\t@.venv/bin/python infra/glorfindel-host/host_env.py --add GLORFINDEL_INJECTOR_PRINCIPALS $(HOST_ENV)",
         "\t@.venv/bin/python infra/glorfindel-host/host_env.py --check $(HOST_ENV) >/dev/null"]
+
+
+# ── WHO2 (#2021): Orodruin's identity on a card of the control plane ─────────────────────────
+_INJECTOR_OBJECT_CASES = [
+    (INJECTOR_OID, False), (INJECTOR_OID.upper(), False), (f'"{INJECTOR_OID}"', False), ("", False),
+    (f"{INJECTOR_OID},{ORODRUIN_OID}", False), (f"{INJECTOR_OID} {ORODRUIN_OID}", False),
+    ("fake-not-an-id", True), (INJECTOR_OID + "0", True), (f"{INJECTOR_OID},fake-not-an-id", True),
+    (f"{INJECTOR_OID};{ORODRUIN_OID}", True), (INJECTOR_OID[:-1], True),
+]
+
+
+def test_the_injector_s_identity_reaches_the_watch_alone():
+    """WHO2: the watch reads it (glorfindel/injector_identity.py) — copied into host.env like the rest; no other
+    service gets it; host.env.example carries it, empty."""
+    operator = {"AZURE_SUBSCRIPTION_ID": "sub", "ANTHROPIC_API_KEY": "fake-key",
+                "EREGION_INJECTOR_OBJECT_ID": INJECTOR_OID}
+    dotenv = host_env.host_env(operator)
+    assert dotenv["EREGION_INJECTOR_OBJECT_ID"] == INJECTOR_OID
+    rendered = {s: {k: _interpolate(v, dotenv) for k, v in e.items()} for s, e in _compose_env().items()}
+    assert {s for s, e in rendered.items() if INJECTOR_OID in e.values()} == {"watch"}
+    assert "\nEREGION_INJECTOR_OBJECT_ID=\n" in (HOST / "host.env.example").read_text()
+
+
+@pytest.mark.parametrize("value, refused", _INJECTOR_OBJECT_CASES)
+def test_check_refuses_an_injector_identity_that_is_no_object_ids_never_its_value(tmp_path, capsys, value, refused):
+    """WHO2: `--check` (make imladris-push) reads the list as the watch does (commas or spaces) and refuses one
+    entry that is no GUID — read so, the watch would know no injector — the variable named, never the value."""
+    path = tmp_path / "host.env"
+    path.write_text(_IN_PLACE + f"EREGION_INJECTOR_OBJECT_ID={value}\n", encoding="utf-8")
+    if refused:
+        with pytest.raises(SystemExit) as exc:
+            host_env.check(str(path))
+        said = str(exc.value)
+        assert "EREGION_INJECTOR_OBJECT_ID is no list of object ids" in said and "fake-" not in said
+        assert (len(value) < 2 or value not in said) and "make orodruin-principal" in said
+    else:
+        assert host_env.check(str(path)) == 0
+        assert "EREGION_INJECTOR_OBJECT_ID" not in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("value, refused", _INJECTOR_OBJECT_CASES)
+def test_main_writes_the_injector_identity_or_refuses_it_writing_nothing(tmp_path, monkeypatch, value, refused):
+    _operator_env(monkeypatch, EREGION_INJECTOR_OBJECT_ID=value)
+    _never_target_env(monkeypatch)
+    dst = tmp_path / "a.env"
+    if refused:
+        with pytest.raises(SystemExit) as exc:
+            host_env.main(str(dst))
+        assert "EREGION_INJECTOR_OBJECT_ID" in str(exc.value) and "fake-" not in str(exc.value)
+        assert not dst.exists()
+        return
+    assert host_env.main(str(dst)) == 0
+    assert host_env.read_env(dst).get("EREGION_INJECTOR_OBJECT_ID", "") == value.strip('"')
+    assert host_env.check(str(dst)) == 0
+
+
+def test_add_writes_the_injector_identity_on_an_imladris_in_place(tmp_path, monkeypatch, capsys):
+    """WHO2: `--add EREGION_INJECTOR_OBJECT_ID` — the line appended, every other byte kept; a value that is no
+    object id refused, nothing written."""
+    dst = tmp_path / "host.env"
+    dst.write_text(_IN_PLACE, encoding="utf-8")
+    monkeypatch.setenv("EREGION_INJECTOR_OBJECT_ID", INJECTOR_OID)
+    assert host_env.add("EREGION_INJECTOR_OBJECT_ID", str(dst)) == 0
+    assert dst.read_text(encoding="utf-8") == _IN_PLACE + f"EREGION_INJECTOR_OBJECT_ID={INJECTOR_OID}\n"
+    assert host_env.check(str(dst)) == 0
+    out = capsys.readouterr()
+    assert "EREGION_INJECTOR_OBJECT_ID added" in out.out and INJECTOR_OID not in out.out + out.err
+    monkeypatch.setenv("EREGION_INJECTOR_OBJECT_ID", "fake-not-an-id")
+    with pytest.raises(SystemExit) as exc:
+        host_env.add("EREGION_INJECTOR_OBJECT_ID", str(dst))
+    assert "EREGION_INJECTOR_OBJECT_ID is no list of object ids" in str(exc.value)
+    assert dst.read_text(encoding="utf-8") == _IN_PLACE + f"EREGION_INJECTOR_OBJECT_ID={INJECTOR_OID}\n"

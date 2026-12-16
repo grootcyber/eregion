@@ -320,7 +320,10 @@ glorfindel/
                           `reachable`/`last_error` (dérivé du poll status) → la console rougit le DETECT.
   caller_who.py         → WHO1 : qui a fait l'opération, le champ `who` d'une carte du plan de contrôle (nom, lu
                           où, oid/app en minuscules, ip, at, status, marques, known) ; affichage seul, jamais dans
-                          la dédup ; la lecture que `_caller_said` partage
+                          la dédup ; la lecture que `_caller_said` partage. WHO2 : `known` = injector (Orodruin),
+                          la marque `not_by_injector`, `source` (EXERCISE vérifie l'appelant) et `who.window`
+  injector_identity.py  → WHO2 : l'identité de l'injecteur (EREGION_INJECTOR_OBJECT_ID, oid ou app, en minuscules) ;
+                          vide ou illisible → aucune carte du plan de contrôle n'est un exercice, et elle le dit
   own_identity.py       → WHO1 : les identités configurées de Glorfindel (AZURE_CLIENT_ID, GLORFINDEL_OWN_CALLERS,
                           en minuscules), lues une fois pour le dossier (`dossier_platform.own_ids`, qui y ajoute
                           celles du jeton) et pour `known` du champ `who` ; module neutre : il n'importe rien du
@@ -1043,7 +1046,8 @@ infra/terraform/              → module Celebrimbor : infra de test Azure modul
   model_budget.json           → PRT2 (#1160) : le compte du jour (UTC) du budget du modèle de la watch
                                 (`glorfindel/model_budget.py`) — par seau (`real`, `real/rest`, `real/noncritical`, `real/critical` :
                                 les graves des VM `essential`, son nom gardé par PRI2a pour que le compte du jour survive,
-                                `real/vm/<vm>`, `exercise`, `exercise/run/<run>`) : les dollars comptés (un coût
+                                `real/vm/<vm>`, `real/grave/vm/<vm>` : les graves d'une VM non essentielle, SEC-O,
+                                `exercise`, `exercise/run/<run>`) : les dollars comptés (un coût
                                 inconnu à 0,05 $), les appels, ceux au coût inconnu ; les disjoncteurs sautés
                                 (`tripped`, une alerte par jour chacun). Écrit d'un coup après chaque appel, par la
                                 watch seule ; un fichier d'un autre jour se lit comme un jour neuf. Effacé ou

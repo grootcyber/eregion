@@ -2316,6 +2316,43 @@ décisions) :
   chacune avec son sens sous son nom (« real threat » ou « good call », « nothing happened », « real, but too much »,
   « can't tell »), après un trait **⏸ Ack** (« seen, judge later » : elle reste à juger ; une carte déjà vue dit
   « ✓ Acknowledged · still to judge » à sa place) et **↷ Skip** (« won't judge »). Les verdicts gardent leur nom partout.
+- **Une carte qui se lit** (JUG10, #2028 ; Jonathan, le 16/12, sur la carte « Create forensic snapshot 62% » : « sacrée
+  longue carte », le « less » tout en bas, le dossier immense, Happened illisible ; tranché sur une maquette). Dépliée,
+  **Glorfindel passe en premier**, puis Happened : une ligne de To judge ouvre la fenêtre sur ce que Glorfindel a fait.
+  **Happened dit d'abord le fait** (l'explication, quand la raison ne la contient pas : la condition de JUG9, `_jcFact`),
+  puis **les notes de la watch, une par ligne**, deux lignes au plus chacune, comptées (« the watch's notes · 4 ») ;
+  « ▸ all » les montre en entier, où que la carte soit dessinée (`_jcNotesOpen`, par son id). Les notes sont la raison
+  découpée là où la watch les a collées, à chaque « . — » suivi d'une majuscule (`_jcNotes`) : un « — » à l'intérieur
+  d'une note ne coupe pas, et le texte n'est jamais réécrit (il reste en français, comme la watch l'écrit). Une carte
+  sans fait à part (plan de contrôle, identité, une détection sans explication) garde sa raison d'un bloc. Repliée, la
+  carte dit le fait plutôt que la première note, qui était souvent le plafond d'une règle ; la raison passe dans son
+  title. **Le dossier est replié** dans la carte comme ailleurs (`_dossierNote(c, true)`, sa ligne en résumé, son dépli
+  gardé). **« ▾ less » en haut aussi**, sous ce dont parle la carte. **Le repli de l'opérateur est gardé quel que soit
+  le chemin** : « ▾ less » le note (`_jcFold`, `_jcFolded`), et la fenêtre ouverte par une ligne de To judge déplie sa
+  carte seulement si l'opérateur ne l'a pas repliée (`_jcFocus`, appelé par `showEscModal`) ; une carte jamais ouverte
+  s'ouvre dépliée (décision 2). Limite : la carte d'une fenêtre sans réponse (`_cardBody`) reste comme elle était.
+  Tests `tests/unit/test_console_judge_card.py`, `tests/unit/test_dossier_console.py` ; mutants M2252–M2259,
+  `scripts/mutants/JUG10.py`.
+- **Ce que le dossier a lu** (DOS11, #2030 ; Jonathan, le 16/12, sur la carte d'ephemeral-b : la ligne du dossier disait
+  « Platform: unreadable (1 of 10) » alors que le dossier avait écarté la sauvegarde, aucun job du coffre à T ; tranché
+  sur une maquette, deux choix A). **La ligne dit le fait, puis ce qui manque** : le fait de tête de chaque famille
+  parle d'abord, le premier de son ordre déclaré qui s'applique, lu ou vide (« no job of the vault » est un fait,
+  dessiné dans la couleur du texte, jamais grisé), sa première phrase ; puis ce qui manque à la famille, compté par état
+  et nommé s'il y en a un ou deux (« · 1 of 10 unreadable (guest_context) »), dans la couleur de son pire état
+  (`dossier_view._lead`, `_missing` ; `_dossierSegment`). Si le fait de tête manque lui-même, la famille dit son état
+  comme avant ; aucun fait plus loin ne parle à sa place. **Happened porte un bloc « since the decision »** sous les
+  notes de la watch : chaque lecture que l'enquête de la carte a laissée ouverte (`enquete.trous`) en face du fait du
+  dossier qui lit la même source sur une fenêtre qui contient celle de l'enquête, par une table courte déclarée dans le
+  code (`SINCE`, chaque paire vérifiée une à une) ; sans fait apparié, « not read by the dossier » ; un fait encore
+  manquant dit « dossier: still waiting » ou « dossier: unreadable », jamais une absence. Un fait qui lit plus large que
+  la lecture de l'enquête (`WIDER` : les `Accepted` de toutes les adresses sur 24 h, là où l'enquête ne gardait que
+  l'adresse de la détection sur 5 min) répond quand il est vide ; lu, il dit sa portée, jamais « l'adresse s'est
+  connectée ». L'en-tête dit quand le dossier s'est réglé par rapport à l'heure de la dernière décision de la carte
+  (`updated_at` d'une carte redéclenchée, qui a remplacé sa raison et son enquête ; sinon sa première) : « settled 15
+  min later » ; réglé avant la carte : « beside the decision · … before », jamais « since ». Pas de dossier composé, pas
+  de trou : pas de bloc. Le texte de la watch n'est jamais réécrit (`dossier_view.since`, le champ `since_decision` des
+  cartes ; `_dossierSince`). La notice de Discord ne change pas. Tests `tests/unit/test_dossier_console.py` ; mutants
+  M1471–M1479, `scripts/mutants/DOS11.py`.
 - **Le Skip** : vue, jamais jugée — acquittée, hors de To judge, jamais un verdict (`escalations.skip`, la route
   `POST /api/escalations/{id}/skip` dans `eregion_console/judging.py`, hors d'`api.py`, qui en descend de 29 lignes). Le
   rapport la compte non jugée et dit combien (`skipped`) ; la mémoire n'en lit rien. Dans Discord, **↷ Skip**

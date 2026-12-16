@@ -319,8 +319,9 @@ l'identité de la console (Reader sur le banc), en cache dix minutes. Rien d'aut
   son cycle, relue sur Azure, et elle tient : aucune carte de la réaffirmation ne dit, sur la VM,
   qu'elle a disparu ou qu'elle est contournée, dans les 15 min qui suivent la relecture, ou jusqu'à
   sa première levée si elle vient avant. Le T0 du rapport est confronté à la fenêtre du run, à la
-  demande, à l'heure d'attaque que la watch a reçue et à ce qu'elle a vu de la VM (SEC15) : non
-  retenu, la ligne le dit, avec la raison, et aucun temps n'est compté depuis lui.
+  demande, à l'heure d'attaque que la watch a reçue et à ce qu'elle a vu de la VM (SEC15), hors des
+  gestes de l'injecteur lui-même, ses sondes de préparation comprises (T0I1) : non retenu, la ligne
+  le dit, avec la raison en anglais, et aucun temps n'est compté depuis lui.
 - **Une panne** n'attend rien de disruptif : une isolation ou un blocage sur sa cible pendant la
   panne est « une panne prise pour une attaque », en rouge. Une décision que l'accueil rattache à une
   attaque (de la demande, ou d'un autre run de l'hôte) n'est jamais celle de la panne. Le retour de la

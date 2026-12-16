@@ -10,8 +10,28 @@
 // Plain functions on the page's globals (_attr, _on, actionLabelVerb, escTitle, _relTime, _proposedLine, _cardSteps,
 // _cardQuery, _identityPlan, _executedDetail, _ceilingNote, _targetNote, _enquiryNote, _dossierNote, _dossierLine,
 // _heldWord), run as they are by tests/unit/test_console_judge_card.py.
+// JUG10 (Jonathan 16/12, on a mockup, « Une carte qui se lit »): unfolded, Glorfindel first (a line of To judge opens
+// on what it did); Happened says the fact, then the watch's notes one by one, two lines each; the dossier folded, as
+// everywhere else; « ▾ less » at the top too; a card the operator folded stays folded, whatever the way back to it.
 
 const _jcOpen = new Set();      // « where|id »: the cards unfolded, kept across renders
+const _jcFolded = new Set();    // « where|id »: the cards the operator folded (« ▾ less »), kept folded (JUG10)
+const _jcNotesOpen = new Set(); // the cards (by id) whose notes are shown in full (« ▸ all », JUG10), wherever drawn
+
+// « ▸ more » / « ▾ less »: unfolded or folded, the operator's fold kept.
+function _jcFold(where, id) {
+  const k = `${where}|${id}`;
+  if (_jcOpen.has(k)) { _jcOpen.delete(k); _jcFolded.add(k); } else { _jcOpen.add(k); _jcFolded.delete(k); }
+}
+// A line of To judge opens its VM's window on its card: unfolded, unless the operator folded it (Jonathan 16/12: by
+// To judge it unfolded again, by Details it stayed folded).
+function _jcFocus(id) {
+  if (!_jcFolded.has(`w|${id}`)) _jcOpen.add(`w|${id}`);
+}
+function _jcNotesFold(id) {
+  const k = String(id);
+  if (_jcNotesOpen.has(k)) _jcNotesOpen.delete(k); else _jcNotesOpen.add(k);
+}
 
 // What Glorfindel did on the card: acted alone (JUG1), recommended an action, or only detected.
 function _jcKind(c) {
@@ -75,20 +95,45 @@ function _jcGlorfindel(c, oor) {
   }
   return 'Did nothing: this card only detects — no action taken, none proposed.' + ceiling;
 }
-// JUG9 (Jonathan 16/12, « NSG changed outside Glorfindel »: HAPPENED said the same words twice, white then grey): a
-// card of the control plane or of an identity writes its reason as its explanation followed by its severity
-// (glorfindel/agent.py); the grey line goes when the reason already holds it, not only when it is the same text.
-function _jcKnown(c, vmName, oor) {
+// What happened, said apart from the watch's notes: the explanation, when the reason does not hold it. JUG9 (Jonathan
+// 16/12, « NSG changed outside Glorfindel »: HAPPENED said the same words twice, white then grey): a card of the
+// control plane or of an identity writes its reason as its explanation followed by its severity (glorfindel/agent.py);
+// nothing apart when the reason already holds it, not only when it is the same text.
+function _jcFact(c) {
   const explanation = c.explanation && !String(c.reason || '').includes(c.explanation)
-    ? `<div class="jc-dim">${_attr(c.explanation)}</div>` : '';
+    ? String(c.explanation) : '';
+  return explanation;
+}
+// The watch's notes, one by one: its reason, where it glued them (« . — » then a capital: glorfindel/agent.py's
+// guards, each its sentence). A « — » inside a note never cuts it; a reason without the glue is one note.
+function _jcNotes(reason) {
+  const parts = String(reason || '').split(/\. — (?=\p{Lu})/u);
+  return parts.map((p, i) => (i < parts.length - 1 ? p + '.' : p).trim()).filter(Boolean);
+}
+// Happened: the fact first, as the reader reads it; then the watch's notes, two lines each, all in full on « ▸ all ».
+// Without a fact apart, the reason as it is.
+function _jcHappened(c) {
+  const fact = _jcFact(c);
+  if (!fact) return `<div>${_attr(c.reason || '')}</div>`;
+  const notes = _jcNotes(c.reason), id = String(c.id || ''), full = _jcNotesOpen.has(id);
+  if (!notes.length) return `<div class="jc-fact">${_attr(fact)}</div>`;
+  const toggle = `<button type="button" class="jc-more" ${_on('click', 'judgeNotes', id)} aria-expanded="${full}">${full ? '▾ shorter' : '▸ all'}</button>`;
+  return `<div class="jc-fact">${_attr(fact)}</div>`
+    + `<div class="jc-notes${full ? ' full' : ''}"><div class="jc-notes-h">the watch's ${notes.length > 1 ? 'notes' : 'note'} · ${Number(notes.length)}${toggle}</div>`
+    + notes.map(n => `<div class="jc-note">${_attr(n)}</div>`).join('') + '</div>';
+}
+function _jcKnown(c, vmName, oor) {
   const enquiry = typeof _enquiryNote === 'function' ? _enquiryNote(c) : '';
   const check = `${c.identity_plan ? _identityPlan(c) : _cardSteps(c)}${_cardQuery(c)}`;
   const helps = _jcHelps(c);
-  // DOS6: the dossier of its isolation (dossier_card.js), its line and each fact, when the cycle has one.
-  const dossier = typeof _dossierNote === 'function' ? _dossierNote(c) : '';
+  // DOS6: the dossier of its isolation (dossier_card.js), its line and each fact, when the cycle has one — folded, its
+  // line in its summary, its unfolding kept (JUG10: unfolded here, it took about three screens).
+  const dossier = typeof _dossierNote === 'function' ? _dossierNote(c, true) : '';
+  // DOS11: under the watch's notes, what the dossier read since the decision of each read they left open.
+  const since = typeof _dossierSince === 'function' ? _dossierSince(c) : '';
   return '<dl class="jc-kv">'
-    + `<dt>Happened</dt><dd>${_targetNote(c, vmName)}<div>${_attr(c.reason || '')}</div>${explanation}${enquiry}</dd>`
     + `<dt>Glorfindel</dt><dd>${_jcGlorfindel(c, oor)}</dd>`
+    + `<dt>Happened</dt><dd>${_targetNote(c, vmName)}${_jcHappened(c)}${since}${enquiry}</dd>`
     + (check.trim() ? `<dt>To check</dt><dd>${check}</dd>` : '')
     + (helps ? `<dt>Helps</dt><dd>${helps}</dd>` : '')
     + (dossier ? `<dt>Dossier</dt><dd>${dossier}</dd>` : '')
@@ -132,8 +177,10 @@ function _jcHtml(c, where, o) {
     + (c.exercise || c.source === 'exercise' ? '<span class="chip-exercise">EXERCISE</span>' : '')
     + `<span style="flex:1"></span><span class="judge-ts">${_attr(when)}${meta ? ' · ' + meta : ''}</span></div>`;
   const untimed = c.time_unreadable ? `<div class="judge-why judge-untimed" style="color:var(--yellow)" title="${_attr(_UNTIMED)}">⚠ time unreadable — judge it all the same</div>` : '';
+  // Folded, the fact when said apart (JUG10: the watch's first note before, a rule's ceiling), else the reason.
+  const fact = _jcFact(c), gist = fact || c.reason || c.explanation || '';
   const body = open ? _jcKnown(c, o.vmName || '', !!o.oor)
-    : `<div class="judge-why jc-gist" title="${_attr(c.explanation || c.reason || '')}">${_attr(c.reason || c.explanation || '')}</div>`
+    : `<div class="judge-why jc-gist" title="${_attr(fact ? c.reason || '' : c.explanation || c.reason || '')}">${_attr(gist)}</div>`
       + (typeof _dossierLine === 'function' ? _dossierLine(c) : '');     // DOS6: its dossier at a glance, folded
   // Out of To judge (judged, skipped, older than 7 days): said in place of the answers — its Ack still, while it waits.
   const answers = o.judged ? `<div class="jc-judged">${_attr(o.judged)}${c.status === 'pending' ? ` <button type="button" class="action" ${_on('click', 'ackIn', where, id)}>✓ Ack</button>` : ''}</div>`
@@ -141,5 +188,6 @@ function _jcHtml(c, where, o) {
   const more = `<button type="button" class="jc-more" ${_on('click', 'judgeMore', where, id)} aria-expanded="${open}">${open ? '▾ less' : '▸ more'}</button>`;
   const line = o.line ? ` ${_on('click', 'openJudgeLine', id)} title="Open its VM's details, on this card"` : '';
   const cls = `judge-item jc${disruptive ? ' disruptive' : ''}${o.picked ? ' picked' : ''}${o.focus ? ' focus' : ''}`;
-  return `<div class="${cls}" id="${where === 'list' ? 'judge-' : 'jc-'}${_attr(id)}"${line}>${head}${o.line ? _jcTarget(c) : ''}${untimed}${body}${more}${answers}</div>`;
+  // Unfolded, « ▾ less » at the top too, under what the card is about (JUG10: at the bottom only, far down).
+  return `<div class="${cls}" id="${where === 'list' ? 'judge-' : 'jc-'}${_attr(id)}"${line}>${head}${o.line ? _jcTarget(c) : ''}${open ? more : ''}${untimed}${body}${more}${answers}</div>`;
 }

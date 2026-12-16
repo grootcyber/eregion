@@ -37,7 +37,8 @@ confronted with what this host holds before they count:
 
 - **the T0** is believed only inside its run's exercise window (and after the Dagorlad request
   that launched it, when this host holds it), and before the watch's first sight of the VM in
-  the run — its detections there, and the time the telemetry gives the row each one read
+  the run — its detections there, and the time the telemetry gives the row each one read; never
+  a gesture of the injector itself, its preparation probes (``by_injector``, T0I1)
   (``t0_refusal``). Otherwise the incident keeps its ending, but no time to contain: said;
 - **the runs** are the manifest's and those the watch saw — a technique window this host holds
   around the campaign, a cycle or a card the watch attached to a run (``unlisted``). One the
@@ -66,6 +67,10 @@ HOLD_WATCH_S = 15 * 60
 # SEC9: the clocks of two hosts — Orodruin's T0, the telemetry's TimeGenerated, Imladris's own times
 # (the same allowance as the watch's heartbeat, eregion_core/watch_channel.py CLOCK_SKEW_S).
 CLOCK_SKEW_S = 10.0
+# T0I1 (#2039): WHO2's words on a detection's line (glorfindel/caller_who.py KNOWN_INJECTOR, the mark
+# several_callers) — not imported: D1.
+INJECTOR = "injector"
+SEVERAL_CALLERS = "several_callers"
 # The columns in which a rule's row dates what it read (glorfindel/rules/azure: ``project
 # TimeGenerated``, ``arg_max(TimeGenerated, *)``). The aggregated rules (ransomware-disk-write,
 # ssh-brute-force, data-exfiltration-blob: a ``summarize`` without it) date nothing: their first
@@ -230,17 +235,42 @@ def row_time(rec: dict) -> float | None:
     return min(times) if times else None
 
 
+def by_injector(rec: dict) -> bool:
+    """T0I1 (#2039): this detection is a gesture of the injector itself — WHO2's word, as the watch wrote
+    it on its line: ``who.known`` is "injector" (``glorfindel/caller_who.py``, ``KNOWN_INJECTOR``), one
+    caller named. A console's slim cycle keeps it as ``by_injector`` (``_slim_cycle``). Its preparation
+    probes (a Run Command on the VM before its action) come before its T0 and are no sight of the
+    attack. Anything else is not: no ``who`` (a line written before T0I1, a signal from inside the VM),
+    another caller (an operator, Glorfindel, unknown), none, several, the injector's id unset — the
+    guard stays whole (A0)."""
+    if not isinstance(rec, dict):
+        return False
+    if not isinstance(rec.get("signal"), dict):
+        return rec.get("by_injector") is True       # a console's slim cycle
+    who = rec.get("who")
+    if not isinstance(who, dict):
+        return False
+    marks = who.get("marks") or ()
+    if not isinstance(marks, (list, tuple)):
+        return False
+    return who.get("known") == INJECTOR and SEVERAL_CALLERS not in marks
+
+
 def first_sight(records, resource_id: str, start: float, until: float) -> float | None:
     """The watch's first sight of this VM between ``start`` and ``until``: the earliest of its
     detections seen there — each one's own time, or the time the telemetry gives the row it read
     when that is earlier and not before ``start`` (an event older than the run is not its) —
-    else None. What the watch saw, never a bound made up for it."""
+    else None. What the watch saw, never a bound made up for it. A gesture of the injector itself
+    (``by_injector``, T0I1: its preparation probes) is no sight of the attack; every other
+    detection is."""
     best = None
     for rec in records or ():
         if not isinstance(rec, dict):
             continue
         d = view(rec)
         if d["event"] != "detection" or not _same(d["resource_id"], resource_id):
+            continue
+        if by_injector(rec):
             continue
         seen = d["seen_at"]
         if seen is None or not start <= seen <= until:
@@ -266,50 +296,81 @@ def window_bounds(window) -> tuple[float | None, float | None, float | None]:
     return start, min(end, expires) if end is not None else expires, last.timestamp() if last else None
 
 
+# T0I1 (#2039): why a T0 is not believed, in the campaign report's French and in Dagorlad's English (the
+# console asks ``lang="en"``, ``indicators.t0_confronted``): one reason, one key, two sayings.
+T0_SAID = {
+    "purged": ("fenêtre d'exercice purgée (plus d'une semaine après sa fin) : le T0 n'a pas pu être confronté",
+               "exercise window purged (more than a week after its end): the T0 could not be confronted"),
+    "window_refused": ("fenêtre d'exercice refusée ({why}) : le T0 n'a pas pu être confronté",
+                       "exercise window refused ({why}): the T0 could not be confronted"),
+    "window_unknown": ("fenêtre d'exercice inconnue : le T0 n'a pas pu être confronté",
+                       "exercise window unknown: the T0 could not be confronted"),
+    "before_request": ("T0 ({t0}) antérieur à la demande Dagorlad qui a lancé le run ({at})",
+                       "T0 ({t0}) before the Dagorlad request that launched the run ({at})"),
+    "before_window": ("T0 ({t0}) antérieur à l'ouverture de sa fenêtre d'exercice ({at})",
+                      "T0 ({t0}) before its exercise window opened ({at})"),
+    "after_window": ("T0 ({t0}) postérieur à la fin de sa fenêtre d'exercice ({at})",
+                     "T0 ({t0}) after its exercise window ended ({at})"),
+    "after_detection": ("T0 ({t0}) postérieur à la détection rattachée, vue par la watch à {at}",
+                        "T0 ({t0}) after the detection attached, seen by the watch at {at}"),
+    "after_received": ("T0 ({t0}) postérieur à l'heure d'attaque que la watch a reçue de l'injecteur "
+                       "pendant le run ({at})",
+                       "T0 ({t0}) after the attack time the watch received from the injector during "
+                       "the run ({at})"),
+    "after_first_sight": ("T0 ({t0}) postérieur à ce que la watch a vu de la VM dans le run ({at})",
+                          "T0 ({t0}) after what the watch saw of the VM in the run ({at})"),
+}
+
+
+def _t0_said(key: str, lang: str, **values) -> str:
+    """One reason of ``t0_refusal``, said in ``lang`` ("en": the console's; else the report's French)."""
+    return T0_SAID[key][1 if lang == "en" else 0].format(**values)
+
+
 def t0_refusal(t0, window, records, resource_id: str, *, request_at=None,
-               decision_seen=None, received=None) -> str:
+               decision_seen=None, received=None, lang: str = "fr") -> str:
     """Why a run's T0 is not believed for its time to contain — "" when it is. ``window``: its
     exercise window as this host holds it (believed, refused or purged), else None; ``records``:
     the watch's lines; ``request_at``: when the Dagorlad request that launched it was written on
     this host, when it holds it; ``decision_seen``: when the watch saw the detection attached to
     the run; ``received``: the attack time the watch received from the injector during the run
-    (``received_t0``) — a report written after it cannot move its T0 later.
+    (``received_t0``) — a report written after it cannot move its T0 later; ``lang``: "en" for
+    Dagorlad, which speaks English (T0I1, ``T0_SAID``), else the campaign report's French.
 
     The T0 is the injector's word. It is believed inside the run's window — from its start to its
     end; the grace is the detection's, never the attack's — not before the request that launched
     the run, before the detection attached, and not after the watch's first sight of the VM in
-    the run (``first_sight``), each to CLOCK_SKEW_S where two hosts' clocks meet."""
+    the run (``first_sight``: never a gesture of the injector itself, T0I1), each to CLOCK_SKEW_S
+    where two hosts' clocks meet."""
     t0 = _ts(t0)
     if t0 is None:
         return ""                                   # said by ``incident``: attack_time absent
     from eregion_core.exercise import window_refusal
     if isinstance(window, dict) and window.get("purged_at"):
-        return "fenêtre d'exercice purgée (plus d'une semaine après sa fin) : le T0 n'a pas pu être confronté"
+        return _t0_said("purged", lang)
     if isinstance(window, dict) and (why := window_refusal(window)):
-        return f"fenêtre d'exercice refusée ({why[:80]}) : le T0 n'a pas pu être confronté"
+        return _t0_said("window_refused", lang, why=why[:80])
     start, end, last = window_bounds(window)
     if start is None or end is None or last is None:
-        return "fenêtre d'exercice inconnue : le T0 n'a pas pu être confronté"
+        return _t0_said("window_unknown", lang)
     req = _ts(request_at)
     if req is not None and t0 < req - CLOCK_SKEW_S:
-        return f"T0 ({_iso(t0)}) antérieur à la demande Dagorlad qui a lancé le run ({_iso(req)})"
+        return _t0_said("before_request", lang, t0=_iso(t0), at=_iso(req))
     if t0 < start:
-        return f"T0 ({_iso(t0)}) antérieur à l'ouverture de sa fenêtre d'exercice ({_iso(start)})"
+        return _t0_said("before_window", lang, t0=_iso(t0), at=_iso(start))
     if t0 > end:
-        return f"T0 ({_iso(t0)}) postérieur à la fin de sa fenêtre d'exercice ({_iso(end)})"
+        return _t0_said("after_window", lang, t0=_iso(t0), at=_iso(end))
     seen = _ts(decision_seen)
     if seen is not None and t0 > seen:
-        return f"T0 ({_iso(t0)}) postérieur à la détection rattachée, vue par la watch à {_iso(seen)}"
+        return _t0_said("after_detection", lang, t0=_iso(t0), at=_iso(seen))
     # The same instant on both sides (the injector writes its T0 in its signal and in its report):
     # a second of rounding, no more.
     got = _ts(received)
     if got is not None and t0 > got + 1.0:
-        return (f"T0 ({_iso(t0)}) postérieur à l'heure d'attaque que la watch a reçue de l'injecteur "
-                f"pendant le run ({_iso(got)})")
+        return _t0_said("after_received", lang, t0=_iso(t0), at=_iso(got))
     first = first_sight(records, resource_id, start, last)
     if first is not None and t0 > first + CLOCK_SKEW_S:
-        return (f"T0 ({_iso(t0)}) postérieur à ce que la watch a vu de la VM dans le run "
-                f"({_iso(first)})")
+        return _t0_said("after_first_sight", lang, t0=_iso(t0), at=_iso(first))
     return ""
 
 
@@ -415,7 +476,7 @@ def incident(run_id: str, ttp: str, target: str, t0, detection: str, decision: d
     elif at is None:
         inc.why = "heure de la vérification absente : temps inconnu"
     elif t0_refused:
-        inc.why = f"T0 non retenu, temps non compté : {t0_refused}"
+        inc.why = f"T0 not believed, no time counted: {t0_refused}"   # T0I1: in English, as Dagorlad says it
     else:
         inc.time_to_contain_s = time_to_contain(t0, d)
         if inc.time_to_contain_s is None:
@@ -561,6 +622,22 @@ def _vm(rid: str) -> str:
     return str(rid or "").rstrip("/").rsplit("/", 1)[-1] or "—"
 
 
+def _median_said(c: Containment, s: dict) -> str:
+    """The time to contain as the report says it (T0I1, #2039, as DAG1 in Dagorlad's tile): « no incident
+    contained alone » only when none was — contained alone without a time (a T0 not believed, a read-back
+    without its hour) is said, with why when every one is so; never a « — » that reads as nothing."""
+    untimed = [i for i in c.contained if i.time_to_contain_s is None]
+    if s["median_s"] is not None:
+        more = f", {len(untimed)} contenu(s) seul(s) sans temps" if untimed else ""
+        return f"**{_secs(s['median_s'])}** (médiane sur {s['timed']} incident(s) contenu(s) seul(s){more})"
+    if not untimed:
+        return "**—** (aucun incident contenu seul)"
+    if all(i.t0_refused for i in untimed):
+        return f"**—** (aucun temps compté : T0 non retenu, {len(untimed)} contenu(s) seul(s) sans temps)"
+    return (f"**—** (aucun temps compté : {len(untimed)} contenu(s) seul(s) sans temps, chaque incident "
+            "dit pourquoi)")
+
+
 def render(c: Containment) -> list[str]:
     """The report's section: computed, never written by the model."""
     s = c.summary()
@@ -574,8 +651,7 @@ def render(c: Containment) -> list[str]:
         share = f"{s['contained']} sur {s['incidents']}"
         if s["lower_bound"]:
             share = f"au moins {share} (une décision inconnue n'est pas comptée contenue)"
-        med = (f"**{_secs(s['median_s'])}** (médiane sur {s['timed']} incident(s) contenu(s) seul(s))"
-               if s["median_s"] is not None else "**—** (aucun incident contenu seul)")
+        med = _median_said(c, s)
         lines += [f"**Part contenue seule : {share}** · temps pour contenir : {med}.", "",
                   "| Run | Technique | VM | Issue | Action | T0 | Temps pour contenir |",
                   "|---|---|---|---|---|---|---|"]
@@ -882,7 +958,7 @@ def unlisted(manifest: dict, campaign_dir: Path, runs_dir: Path, seen: dict[str,
 
 
 def load(campaign_dir: Path, runs_dir: Path | None = None, *, fault_runs=(), cards=None,
-         warn=None, requests_dir: Path | None = None) -> Containment:
+         warn=None, requests_dir: Path | None = None, lang: str = "fr") -> Containment:
     """The containment of a campaign, from its files: each executed technique run with
     Glorfindel's decision as the campaign report attaches it (``run_decision``), and the
     Gothmog runs of the campaign — named (``fault_runs``), or on one of its VMs within the hour
@@ -890,7 +966,9 @@ def load(campaign_dir: Path, runs_dir: Path | None = None, *, fault_runs=(), car
     only). SEC9: each T0 confronted with its window and the watch (``t0_refusal``) — a T0 not
     believed bounds nothing, its run's window does; the runs the watch saw that the manifest
     does not give executed, or that the channel's check left out, counted (``unlisted``);
-    ``requests_dir``: where the Dagorlad requests are (``eregion_core.exercise_request``)."""
+    ``requests_dir``: where the Dagorlad requests are (``eregion_core.exercise_request``); ``lang``: "en"
+    for the console's campaign block, which says why a T0 is not believed in English (T0I1, ``T0_SAID``),
+    else the campaign report's French."""
     from analysis import campaign_report as cr
     from eregion_core.exercise import last_moment, window_refusal
 
@@ -960,9 +1038,9 @@ def load(campaign_dir: Path, runs_dir: Path | None = None, *, fault_runs=(), car
             refused = t0_refusal(t0, window, watch_records(opened) if opened is not None else [],
                                  str(s.get("target_resource_id") or ""), request_at=asked,
                                  decision_seen=view(dec)["seen_at"] if dec else None,
-                                 received=received_t0(own + watch_records(opened or t0), rid))
+                                 received=received_t0(own + watch_records(opened or t0), rid), lang=lang)
             if refused:
-                notes.append(f"run {rid} : T0 non retenu pour le temps pour contenir — {refused}")
+                notes.append(f"run {rid}: T0 not believed for the time to contain — {refused}")
         # What bounds the other runs: a T0 believed — else the window this host holds, or nothing.
         bound = t0 if not refused else opened
         rows.append((s, rid, t0, dec, why, refused, bound))

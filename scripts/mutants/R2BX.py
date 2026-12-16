@@ -15,8 +15,8 @@ MUTANTS = [
     ("M5691", "the golang build image is pinned by tag, not by digest — the toolchain can drift and "
      "the built binary stops reproducing the pinned sha (R2BX)",
      BUILD,
-     'GO_IMAGE = "golang:1.26@sha256:4165ee6bf3b7811fd7b40373290405c83d0167dcb87ee5f29c427cdcef45ff8f"',
-     'GO_IMAGE = "golang:1.26"'),
+     'GO_IMAGE = "golang:1.27.5@sha256:69a66737734b5ce5a8fd0d5f4a6f2cfa052d4c5771d9617947b0603680551deb"',
+     'GO_IMAGE = "golang:1.27.5"'),   # réancré par SPN1 (#2005) : go1.27.5
     ("M5692", "the container build drops -trimpath — absolute build paths are baked in and the "
      "binary stops reproducing across machines (R2BX)",
      BUILD,

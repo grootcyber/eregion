@@ -108,8 +108,8 @@ MUTANTS = [
      "  const under = full && wrap.dataset.arr === 'below' && avoid && avoid.length ? Math.min(...avoid.filter(o => o.y > w.height / 2).map(o => o.y), y1) : y1;",
      "  const under = y1;"),
     ("M8232", 'a card to judge without its time unreadable (SKY6, JUG6)', JC_JS,
-     "${o.line ? _jcTarget(c) : ''}${untimed}${body}",
-     "${o.line ? _jcTarget(c) : ''}${body}"),
+     "${open ? more : ''}${untimed}${body}",            # JUG10: « ▾ less » at the top, before them
+     "${open ? more : ''}${body}"),
 ]
 
 TESTS = {

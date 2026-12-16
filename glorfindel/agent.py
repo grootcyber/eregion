@@ -875,14 +875,12 @@ def _named_callers(row: dict) -> int:
 
 
 def _caller_said(norm: dict, row: dict) -> str:
-    """Who made the operation, as the row names it (CPT1, #930): its `Caller`, else the ids the
-    shipped rules draw from `Claims` and project — the object id, then the application's (under a
-    user's token, the tool's: said as such) —; « unknown caller » only when none is there.
-    CPT1b: a rule that projects `Claims` itself (a client's) is read the same, its name first —
-    the claims `names_no_one` reads; and each operation of a summary card is read by this too.
-    WHO1: one reading with the card's field `who` (glorfindel/caller_who.py)."""
+    """Who made the operation, as the row names it (CPT1, #930): its `Caller`, else the ids the shipped rules
+    draw from `Claims` and project — the object id, then the application's —; « unknown caller » only when none
+    is there (CPT1b: a client's `Claims` too; each operation of a summary card). WHO1: one reading with `who`;
+    WHO2: a known caller named before its id (glorfindel/caller_who.py, `named`)."""
     from glorfindel import caller_who
-    return caller_who.said(caller_who.read(norm, row))
+    return caller_who.named(norm, row, several=_named_callers(row) > 1)
 
 
 # CPT1 (#930): what a card of the control plane says of an operation its row names nobody and
@@ -1088,17 +1086,19 @@ def _control_plane_decision(state: GlorfindelState) -> GlorfindelState:
                     "control_plane_incomplete" if incomplete else "control_plane"),
         "autonomy_gate": {},
         "decision_draws": [],
-        "who": _card_who(signal, incomplete),      # WHO1: for the console, never read by a guard
+        "who": _card_who(signal, incomplete),      # WHO1: for the console; no guard of the watch reads it (T0I1: the measure's T0 guard does)
     }
 
 
-def _card_who(signal: dict, incomplete: bool) -> dict:
-    """WHO1 (#1976): the card's field `who` (glorfindel/caller_who.py) — the row read as its text reads it."""
+def _card_who(signal: dict, incomplete: bool, window=None) -> dict:
+    """WHO1 (#1976): the card's field `who` (glorfindel/caller_who.py) — the row read as its text reads it.
+    WHO2: and why an exercise window on its VM does not make it one (`with_window`; `window`: B2's source)."""
     from glorfindel import caller_who
     from glorfindel.detection_rules import normalize_row
     row = _control_plane_row(signal)
     norm = (signal.get("raw_signal") or {}).get("normalized_signal") or normalize_row(row, signal.get("ttp", ""))
-    return caller_who.of_card(norm, row, several=_named_callers(row) > 1, incomplete=incomplete)
+    who = caller_who.of_card(norm, row, several=_named_callers(row) > 1, incomplete=incomplete)
+    return caller_who.with_window(who, window or _window_source(signal))
 
 
 def _is_identity(signal: dict) -> bool:
@@ -2531,16 +2531,28 @@ def _platform_note(outcome: dict) -> str:
 
 
 def _cycle_source(signal: dict) -> tuple[str, str]:
-    """B2: (`exercise`, run_id) when an injector's window covers the signal's VM at its
-    time, else (`real`, "") — eregion_core/exercise.py. Recorded in the memory and on the
-    card; never shown to the model yet. Unreadable → (`unknown`, "").
+    """The source of a cycle, the one every reader reads (the memory, the card, the breaker, the budget):
+    B2's (`_window_source`); on the control plane, WHO2 (#2021): an exercise only when an injector made
+    the operation (`caller_who.source`), else `real` — its card says why. Unreadable → (`unknown`, "")."""
+    window = _window_source(signal)
+    try:
+        if _is_control_plane(signal):
+            from glorfindel import caller_who
+            return caller_who.source(window, _card_who(signal, False, window))
+        return window
+    except Exception:  # labelling must never break a cycle
+        return "unknown", ""
 
-    An identity detection (C2), and a control-plane one the RulePoller says
-    `unattributed` (AL1), are `real` (a `respond` signal on the Activity Log has no
-    attribution, and keeps its declared window):
-    their VM is an anchor, and an exercise window on it says nothing of an identity or of
-    an operation elsewhere — until an identity can be enrolled, nothing ties one to an
-    exercise (an attack on it would otherwise be labelled one)."""
+
+def _window_source(signal: dict) -> tuple[str, str]:
+    """B2: (`exercise`, run_id) when an injector's window covers the signal's VM at its time, else
+    (`real`, "") — eregion_core/exercise.py, never who made it (`_cycle_source` reads that, WHO2).
+    Never shown to the model yet. Unreadable → (`unknown`, "").
+
+    An identity detection (C2), and a control-plane one the RulePoller says `unattributed` (AL1), are
+    `real` (a `respond` signal on the Activity Log has no attribution, and keeps its declared window):
+    their VM is an anchor, and an exercise window on it says nothing of an identity or of an operation
+    elsewhere — until an identity can be enrolled, nothing ties one to an exercise."""
     if _is_identity(signal) or (
             # `unattributed` is the RulePoller's own word; a respond signal (an
             # attack_started resolved on the Activity Log) has none, and keeps its window.
@@ -2903,7 +2915,7 @@ def _record_uncontained(state: GlorfindelState, source: str, exercise_run: str) 
 
 def _write_debug_record(state: GlorfindelState, dossier_file: str = "") -> None:
     """Append the cycle to runs/glorfindel/<run_id>_debug.jsonl (no-op without a run_id); the name of
-    its dossier's file (DOS3), never its content."""
+    its dossier's file (DOS3), never its content; WHO1's `who` (T0I1: the T0's guard, analysis/containment.py)."""
     import json
     from datetime import datetime, timezone
 
@@ -2931,7 +2943,7 @@ def _write_debug_record(state: GlorfindelState, dossier_file: str = "") -> None:
         debug_record["source"], debug_record["exercise_run"] = _cycle_source(signal)
     except Exception:
         debug_record["source"], debug_record["exercise_run"] = "unknown", ""
-    debug_record.update({k: state[k] for k in ("autonomy_gate", "cycle_error", "telemetry_gaps") if state.get(k)})
+    debug_record.update({k: state[k] for k in ("autonomy_gate", "cycle_error", "telemetry_gaps", "who") if state.get(k)})
     # D-1, DOS2: how the decision was drawn and with what — the model, its sampling, the settings, the
     # version, the rule's fingerprint (glorfindel/cycle_line.py). Never in the memory's cycle.
     from glorfindel.cycle_line import decision_fields

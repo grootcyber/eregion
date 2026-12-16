@@ -114,7 +114,8 @@ def test_glorfindel_says_what_it_did_even_nothing():
 
 
 def test_folded_the_head_the_question_and_the_answers_unfolded_what_is_known_ranged():
-    """M8361: « ▸ more » that unfolds nothing. Unfolded: Happened, Glorfindel, To check (its steps), Helps."""
+    """M8361: « ▸ more » that unfolds nothing. Unfolded: Glorfindel, Happened (JUG10: Glorfindel first), To check (its
+    steps), Helps."""
     got = _run(r"""
 const c = { id: 'c1', action: '', title: 'Run Command by another caller', reason: 'a Run Command ran', explanation: 'by another caller',
             suggested_steps: ['who ran it, in the activity log'], exercise: true, exercise_run: 'run-1',
@@ -127,7 +128,7 @@ emit(JSON.stringify({ folded: [dts(folded), folded.includes('▸ more'), folded.
   open: [dts(open), open.includes('▾ less'), open.includes('• who ran it, in the activity log'), open.includes('↻ same IP seen 2× in 7 days, last at yesterday, judged right'),
          open.includes('this rule so far: 5 right · 1 wrong · 0 unsure'), open.includes('run <a href="/runs/run-1"'), open.includes('Was this a real threat, worth a card?')] }));""")
     assert got["folded"] == [[], True, True, True]
-    assert got["open"] == [["Happened", "Glorfindel", "To check", "Helps"], True, True, True, True, True, True]
+    assert got["open"] == [["Glorfindel", "Happened", "To check", "Helps"], True, True, True, True, True, True]
 
 
 def test_the_list_line_opens_its_vms_window_the_windows_card_does_not():
@@ -212,13 +213,14 @@ const count = (html, text) => happened(html).split(text).length - 1;
 
 def test_happened_says_a_detections_words_once():
     """JUG9 (Jonathan 16/12, « NSG changed outside Glorfindel »): the reason holds the explanation and adds its
-    severity — the grey line goes; an explanation the reason does not hold stays; the same text, once (as before)."""
+    severity — the grey line goes; an explanation the reason does not hold stays (JUG10: first, the fact); the same
+    text, once (as before)."""
     got = _run(_SAID_TWICE + r"""
 for (const c of [cp, other, same]) _jcOpen.add('w|' + c.id);
 const [a, b, s] = [cp, other, same].map(c => _jcHtml(c, 'w', {}));
-emit(JSON.stringify({ cp: [count(a, what), happened(a).includes('jc-dim')],
-                      other: [count(b, other.explanation), happened(b).includes('<div class="jc-dim">The model: writes of 74 MB/s')],
-                      same: [count(s, 'a Run Command ran'), happened(s).includes('jc-dim')] }));""")
+emit(JSON.stringify({ cp: [count(a, what), happened(a).includes('jc-fact')],
+                      other: [count(b, other.explanation), happened(b).startsWith('<div class="jc-fact">The model: writes of 74 MB/s')],
+                      same: [count(s, 'a Run Command ran'), happened(s).includes('jc-fact')] }));""")
     assert got["cp"] == [1, False]
     assert got["other"] == [1, True]
     assert got["same"] == [1, False]
@@ -234,3 +236,110 @@ const n = (html, text) => html.split(text).length - 1;
 emit(JSON.stringify([n(_cardBody(cp, 'vm-web'), what), n(_cardBody(other, 'vm-web'), other.explanation),
                      n(_cardBody(same, 'vm-web'), 'a Run Command ran')]));"""
     assert json.loads(js_engine.run(body)) == [1, 1, 1]
+
+
+# ── JUG10: a card that reads ─────────────────────────────────────────────────────────────────────────────────────────
+# The card of ephemeral-b (Jonathan 16/12), its names generic: a rule's ceiling, an enquiry unfinished, a grave
+# technique, a low confidence — four notes the watch glued (« . — »), one « — » inside a note; the fact apart.
+_HELD = r"""
+const notes = [
+  "Plafond de la règle « ransomware-disk-write » : elle ne prouve qu'un débit d'écriture soutenu. Ramené à 'snapshot' — 'isolate_vm' reste un choix humain.",
+  "Enquête incomplète : 2 lecture(s) encore en attente (vault_jobs (en_attente)) — rien n'en est dit. Relire ces lectures avant d'agir.",
+  "Technique grave (T1486) : la décision ne contient pas ('snapshot') — la carte propose 'isolate_vm'.",
+  "Low confidence (62%) — human review required"];
+const held = { id: 'h1', action: 'snapshot', escalation_type: 'mode_hold', confidence: 0.62, ttp: 'T1486',
+               reason: notes.join(' — '),
+               explanation: "Le débit disque est passé de ~0,2 Mo/s à un pic de 66,4 Mo/s sur vm-web. Ni confirmé ni écarté." };
+const happened = html => html.split('<dt>Happened</dt><dd>')[1].split('</dd>')[0];
+const texts = (html, cls) => [...html.matchAll(new RegExp(`<div class="${cls}">([^<]*)</div>`, 'g'))].map(m => m[1].replace(/&#39;/g, "'"));
+"""
+
+
+def test_the_watchs_notes_one_by_one_where_it_glued_them():
+    """M2258: a reason of four notes, one block again. A « — » inside a note never cuts it; a reason without the glue
+    (or after it, a lower case) is one note."""
+    got = _run(_HELD + r"""emit(JSON.stringify([_jcNotes(held.reason), _jcNotes('One thing. — then a lower case'),
+  _jcNotes('NSG changed — by a user'), _jcNotes(''), _jcNotes(undefined)]));""")
+    assert got[0] == [
+        "Plafond de la règle « ransomware-disk-write » : elle ne prouve qu'un débit d'écriture soutenu. Ramené à 'snapshot' — 'isolate_vm' reste un choix humain.",
+        "Enquête incomplète : 2 lecture(s) encore en attente (vault_jobs (en_attente)) — rien n'en est dit. Relire ces lectures avant d'agir.",
+        "Technique grave (T1486) : la décision ne contient pas ('snapshot') — la carte propose 'isolate_vm'.",
+        "Low confidence (62%) — human review required"]
+    assert got[1:] == [["One thing. — then a lower case"], ["NSG changed — by a user"], [], []]
+
+
+def test_unfolded_glorfindel_first_happened_the_fact_then_the_notes_the_dossier_folded():
+    """JUG10 (Jonathan 16/12, « sections happened illisible », and Glorfindel under it). M2252: Happened above
+    Glorfindel again. Happened: the fact first, then the watch's notes, one a line, counted; « ▸ all » shows them in
+    full, wherever the card is drawn (_jcNotesOpen, by its id)."""
+    got = _run(_HELD + r"""
+_jcOpen.add('w|h1');
+const before = _jcHtml(held, 'w', {});
+_jcNotesFold('h1');
+const all = _jcHtml(held, 'w', {});
+_jcOpen.add('list|h1');
+const list = _jcHtml(held, 'list', { line: true });
+emit(JSON.stringify({ order: [before.indexOf('<dt>Glorfindel</dt>') < before.indexOf('<dt>Happened</dt>')],
+  fact: [happened(before).startsWith('<div class="jc-fact">Le débit disque est passé'), texts(happened(before), 'jc-note')],
+  head: [happened(before).includes("the watch's notes · 4<button"), happened(before).includes('data-on-click="judgeNotes" data-click-args="[&quot;h1&quot;]"'),
+         happened(before).includes('▸ all'), happened(before).includes('jc-notes full')],
+  all: [happened(all).includes('<div class="jc-notes full">'), happened(all).includes('▾ shorter'), happened(list).includes('<div class="jc-notes full">')] }));""")
+    assert got["order"] == [True]
+    assert got["fact"][0] is True
+    assert len(got["fact"][1]) == 4 and got["fact"][1][3] == "Low confidence (62%) — human review required"
+    assert got["head"] == [True, True, True, False]
+    assert got["all"] == [True, True, True]
+
+
+def test_a_reason_without_a_fact_apart_stays_as_it_is_a_single_note_counted_as_one():
+    """A card of the control plane (its reason holds its explanation, JUG9) and a card without explanation: the reason
+    as before, no notes. A fact with a one-note reason: « the watch's note · 1 »."""
+    got = _run(_HELD + _SAID_TWICE.replace("const happened", "const _h") + r"""
+for (const c of [cp, same]) _jcOpen.add('w|' + c.id);
+const one = { id: 'o1', action: '', reason: 'Low confidence (40%) — human review required', explanation: 'A shell ran as root.' };
+_jcOpen.add('w|o1');
+emit(JSON.stringify([happened(_jcHtml(cp, 'w', {})), happened(_jcHtml(same, 'w', {})), happened(_jcHtml(one, 'w', {}))]));""")
+    assert got[0] == "<div>" + "Rule deny-inbound on nsg-web written by user@example.com from 203.0.113.7. Severity: high. Detection only: no autonomous action on the control plane — a decision of the code, with no call to the model; human review." + "</div>"
+    assert got[1] == "<div>a Run Command ran</div>"
+    assert "the watch's note · 1<button" in got[2] and got[2].startswith('<div class="jc-fact">A shell ran as root.</div>')
+
+
+def test_folded_the_card_says_the_fact_not_the_first_note():
+    """M2259: folded, the card said the watch's first note — a rule's ceiling — and the fact only in its title. The
+    fact when said apart, the reason in its title; else the reason, as before."""
+    got = _run(_HELD + _SAID_TWICE.replace("const happened", "const _h") + r"""
+const gist = html => html.match(/<div class="judge-why jc-gist" title="([^"]*)">([^<]*)<\/div>/).slice(1).map(t => t.replace(/&#39;/g, "'"));
+emit(JSON.stringify([gist(_jcHtml(held, 'w', {})), gist(_jcHtml(cp, 'list', { line: true }))]));""")
+    assert got[0][1].startswith("Le débit disque est passé") and got[0][0].startswith("Plafond de la règle")
+    assert got[1][1].startswith("Rule deny-inbound") and "Severity: high" in got[1][1]
+
+
+def test_less_at_the_top_too_and_the_operators_fold_kept_whatever_the_way():
+    """JUG10 (Jonathan 16/12: « le bouton less est tout en bas » ; folded, closed, opened again by Details it stayed
+    folded, by To judge it unfolded again). M2254: « ▾ less » at the bottom only. M2255: a line of To judge unfolds a
+    card the operator folded. M2256: « ▾ less » that forgets it was the operator's. A card never opened, unfolded by
+    To judge (decision 2)."""
+    got = _run(_HELD + r"""
+const open = id => _jcOpen.has('w|' + id);
+_jcFocus('h1'); const first = open('h1');
+const html = _jcHtml(held, 'w', {});
+_jcFold('w', 'h1'); const folded = open('h1'), foldedHtml = _jcHtml(held, 'w', {});
+_jcFocus('h1'); const byToJudge = open('h1');
+_jcFold('w', 'h1'); _jcFocus('h1'); const again = open('h1');
+_jcFocus('n1'); const never = open('n1');
+_jcOpen.add('list|t1'); const line = _jcHtml({ id: 't1', reason: 'r' }, 'list', { line: true });
+emit(JSON.stringify({ path: [first, folded, byToJudge, again, never],
+  less: [html.split('▾ less').length - 1, html.indexOf('▾ less') < html.indexOf('<dl class="jc-kv">'),
+         line.indexOf('judge-target') < line.indexOf('▾ less'), line.indexOf('▾ less') < line.indexOf('<dl class="jc-kv">')],
+  folded: [foldedHtml.split('▾ less').length - 1, foldedHtml.includes('▸ more')] }));""")
+    assert got["path"] == [True, False, False, True, True]
+    assert got["less"] == [2, True, True, True]
+    assert got["folded"] == [0, True]
+
+
+def test_the_page_opens_its_window_by_the_operators_fold_and_shows_the_notes_in_full():
+    """M2257: showEscModal unfolding the card it opens on, whatever the operator folded. The page's actions: « ▸ more »
+    / « ▾ less » by _jcFold, « ▸ all » by _jcNotesFold, both lists redrawn."""
+    assert "  if (focusId) _jcFocus(focusId);\n" in JS and "_jcOpen.add('w|' + focusId)" not in JS
+    assert "  judgeMore(where, id) { _jcFold(where, id); if (where === 'list') renderToJudge(); else _escWindowAgain(); }," in JS
+    assert "  judgeNotes(id) { if (typeof id !== 'string') return; _jcNotesFold(id); renderToJudge(); _escWindowAgain(); }," in JS

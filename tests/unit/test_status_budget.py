@@ -167,6 +167,20 @@ def test_a_share_spent_names_its_vm_the_others_go_on():
     assert not any("closed" in x for x in out)
 
 
+def test_a_graves_share_spent_names_its_vm_its_graves_go_the_code_s_path():
+    """SEC-O (#1998; review of Driver, 16/12): a VM not essential that spent its graves' share — said apart from an
+    ordinary's share, its grave detections going the code's path, never « become cards »; the envelope still open."""
+    _write(tripped={"real/grave/vm/vm-web-01": "2026-12-10T09:00:00+00:00"})
+    out = _section()
+    assert out[1].startswith("  ⚠ model budget real: $1.90 of $5.00")
+    assert ("  ⚠ model breaker on a graves' share, VM vm-web-01: its grave detections go the code's path (the snapshot, "
+            "a card) until 00:00 UTC; the others go on") in out
+    assert not any("ordinary detections become cards" in x or "closed" in x for x in out)
+    _write(tripped={f"real/grave/vm/vm-{c}": "2026-12-10T09:00:00+00:00" for c in "abcd"})
+    assert ("  ⚠ model breaker on a graves' share, VMs vm-a, vm-b, vm-c and 1 more: their grave detections go the "
+            "code's path (the snapshot, a card) until 00:00 UTC; the others go on") in _section()
+
+
 def test_the_provider_s_limit_its_status_and_kind_never_its_words():
     """M6092: the provider's limit today — when, its status and its kind; never the card's other words."""
     _write()
