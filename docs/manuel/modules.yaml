@@ -5292,7 +5292,7 @@ briques:
   - id: k-sky-details-resize
     composant: console
     poste: k-voir
-    nom: "The details window open takes the lists' zoom again at each resize of the browser's window, its 92vh bound with it, out of the full sky 1: from the 34-inch screen to half of it it no longer covers everything, back on it it no longer stays small; closed, or a window never at the lists' zoom, a resize leaves it; mutants M7949-M7952 caught"
+    nom: "The details window open takes the lists' zoom again at each resize of the browser's window, its 92vh bound with it, out of the full sky 1: from the 34-inch screen to half of it it no longer covers everything, back on it it no longer stays small; closed, or a window never at the lists' zoom, a resize leaves it; mutants M7949-M7952 and M7956 caught"
     etat: main
     release: "0.7"
     lots: [SKY23]

@@ -304,25 +304,29 @@ def test_the_details_window_open_follows_each_resize():
 
 _RESIZE = r"""
 let full = false, rezoomed = 0, placed = 0, frame = null;
-const _skyFull = () => full, _skyLists = () => {}, _skyPlaceAll = () => { placed++; };
-const _detailsRezoom = () => { rezoomed++; };
+const order = [];
+const _skyFull = () => full, _skyLists = () => { order.push('lists'); }, _skyPlaceAll = () => { placed++; order.push('place'); };
+const _detailsRezoom = () => { rezoomed++; order.push('details'); };
 const cancelAnimationFrame = () => {}, requestAnimationFrame = f => { frame = f; return 1; };
 const handlers = {};
 (function (window) {
   RESIZE
   handlers.resize(); frame(); const narrow = [rezoomed, placed];
   full = true; handlers.resize(); frame();
-  emit(JSON.stringify({ narrow, full: [rezoomed, placed] }));
+  emit(JSON.stringify({ narrow, full: [rezoomed, placed], order }));
 })({ addEventListener: (type, f) => { handlers[type] = f; } });
 """
 
 
 def test_a_resize_takes_the_details_window_again_out_of_the_full_sky_too():
-    """The resize handler itself: out of the full sky, the lists are not placed again, the details window is."""
+    """The resize handler itself: out of the full sky, the lists are not placed again, the details window is. In the
+    full sky, the lists first: `_detailsZoom` reads `_skyLayout.zoom`, which `_skyLists` alone computes again — the
+    details window after them, or one snap to half the 34″ would leave it at ×1.5 (relecture 5.5, SKY23)."""
     start = JS.index("let _skyResizeRaf = 0;")
     handler = JS[start:JS.index("\n});\n", start) + 5]
     got = json.loads(js_engine.run(_RESIZE.replace("RESIZE", handler)))
     assert got["narrow"] == [1, 0] and got["full"] == [2, 1]
+    assert got["order"] == ["details", "lists", "place", "details"]                          # the lists, then details
 
 
 def test_only_the_details_window_the_bubble_at_one():

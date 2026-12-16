@@ -7,4 +7,4 @@
   never at the lists' factor (a confirmation from the table), a resize leaves it as it is. Measured in Chromium on the
   sample: x1.5 at 3423 x 1260, 1 at 1711 x 1260, x1.5 again, 1 in full HD.
   - Tests: `tests/unit/test_console_sky_labels.py` (the window across sizes; the resize handler itself, in and out
-    of the full sky); mutants M7949–M7952 (`scripts/mutants/SKY23.py`).
+    of the full sky, the lists placed before the details window takes their zoom); mutants M7949–M7952 and M7956 (`scripts/mutants/SKY23.py`).

@@ -2176,7 +2176,8 @@ gardait ×1,5 et couvrait tout ; ouverte à 1 en demi-écran, elle restait petit
 sortait tout de suite hors du ciel plein.
 - **À chaque redimensionnement**, la fenêtre details ouverte reprend le facteur des listes, sa borne de 92vh avec
   (`_detailsRezoom`, appelée par le gestionnaire de resize, ciel plein ou non). Hors du ciel plein, 1. Les listes,
-  elles, ne se replacent toujours que dans le ciel plein.
+  elles, ne se replacent toujours que dans le ciel plein, et d'abord : leur facteur (`_skyLayout.zoom`) n'est
+  recalculé que par `_skyLists`, et details le lit ensuite.
 - **Seule details suit.** `_detailsZoom` marque la fenêtre (`data-lists`), `closeModal` retire la marque. Une fenêtre
   fermée, ou qui n'a jamais pris le facteur des listes (une confirmation depuis le tableau), ne change pas. Une fenêtre
   ouverte depuis details reprend la même `.modal`, marque comprise : elle suit aussi (limites de SKY17, ci-dessus).
@@ -2185,8 +2186,8 @@ Mesuré dans Chromium, sur le jeu d'exemple, details de vm-celebrimbor-gondolin 
 872 px de haut ; en demi-écran (1 711 × 1 260) 1, 586 px ; de retour au 34", ×1,5 ; en 1 920 × 1 080, 1 ; à 700 px de
 large, hors du ciel plein, 1. Avant, ouverte au même 34", elle gardait son facteur d'ouverture à chacune de ces tailles.
 Fermée, puis au 34", aucun zoom. Aucune erreur JS. Tests : `tests/unit/test_console_sky_labels.py` (la fenêtre au fil
-des tailles ; le gestionnaire de resize lui-même, hors du ciel plein et dedans) ; mutants M7949–M7952
-(`scripts/mutants/SKY23.py`).
+des tailles ; le gestionnaire de resize lui-même, hors du ciel plein et dedans, les listes avant details) ; mutants M7949–M7952 et
+M7956 (`scripts/mutants/SKY23.py`).
 
 **Les cartes de la watch depuis le ciel, la santé d'une tuile surveillée (SKY16, #1854, 07/12).** Au banc le 07/12,
 la watch disait AADServicePrincipalSignInLogs muette (sa carte `logs_silent`) et la tuile « Entra ID — identities » du
