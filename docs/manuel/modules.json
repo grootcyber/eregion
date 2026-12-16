@@ -6842,6 +6842,19 @@
    "doc": "docs/design/console.md"
   },
   {
+   "id": "k-sky-details-resize",
+   "composant": "console",
+   "poste": "k-voir",
+   "nom": "The details window open takes the lists' zoom again at each resize of the browser's window, its 92vh bound with it, out of the full sky 1: from the 34-inch screen to half of it it no longer covers everything, back on it it no longer stays small; closed, or a window never at the lists' zoom, a resize leaves it; mutants M7949-M7952 and M7956 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "SKY23"
+   ],
+   "issue": 2023,
+   "doc": "docs/design/console.md"
+  },
+  {
    "id": "k-sky-satellites-facing",
    "composant": "console",
    "poste": "k-voir",
@@ -8847,6 +8860,19 @@
    ],
    "issue": 2007,
    "doc": "docs/design/preuves.md"
+  },
+  {
+   "id": "g-reset-original-inconnu-empreinte",
+   "composant": "glorfindel",
+   "poste": "g-verifier",
+   "nom": "The reset of a VM whose NIC it leaves in quarantine, its original NSG unreadable and its block placed by no entry, looks for that NIC's blocks by its hash on every NSG of the subscription, as a bare NIC's, never its isolation rules: its pair left on the VM's other NIC's NSG is taken off, or kept and said, never kept unsaid; a pair under an older name left and said; an unreadable listing said; the sequence frozen, red on v0.7.0, v0.8.0 and v0.8.5 (the gap is older than D80, v0.4.10, which searched bare NICs only); mutants M5981-M5985 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "INV14"
+   ],
+   "issue": 2012,
+   "doc": "docs/azure.md"
   },
   {
    "id": "s-mutants-restore-iso3",
