@@ -122,7 +122,8 @@ def test_the_opened_card_shows_its_details_and_its_verdict():
     # What the card says, ranged: Glorfindel, Happened (JUG10: Glorfindel first), To check, Helps (judge_card.js).
     known = _function(jc, "function _jcKnown(c, vmName, oor)")
     # DOS11: under the watch's notes, what the dossier read since the decision (dossier_card.js), then the enquiry.
-    for said in ("<dt>Happened</dt><dd>${_targetNote(c, vmName)}${_jcHappened(c)}${since}${enquiry}</dd>",
+    # UND2: a duplicate's addresses before the watch's phrase (judge_undecided.js).
+    for said in ("<dt>Happened</dt><dd>${_targetNote(c, vmName)}${addrs}${_jcHappened(c)}${since}${enquiry}</dd>",
                  "<dt>Glorfindel</dt><dd>${_jcGlorfindel(c, oor)}</dd>",
                  "${c.identity_plan ? _identityPlan(c) : _cardSteps(c)}${_cardQuery(c)}"):
         assert said in known, said
