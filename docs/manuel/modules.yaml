@@ -5504,7 +5504,7 @@ briques:
   - id: k-contain-time-said
     composant: console
     poste: k-suivre
-    nom: "The time to contain never says a time nobody counted: detect and decide said only for a median there is (every T0 refused: no time counted, never detect 0s); what was contained alone without a time counted and said; nothing contained alone only when none was, in Dagorlad's Runs, on the overview's real tile and on a campaign's RESPONSE line; its reason T0 not believed only where it is sure: in Runs every run contained alone without a time has its T0 refused, as the server counts them (a host from before: every detected run's T0 refused), on RESPONSE every incident without a time, counted there with or without a median, never on the real tile (its T0 is the detection's time); mutants M1606-M1609 and M2983-M2986 caught"
+    nom: "The time to contain never says a time nobody counted: detect and decide said only for a median there is (every T0 refused: no time counted, never detect 0s); what was contained alone without a time counted and said; nothing contained alone only when none was, in Dagorlad's Runs, on the overview's real tile and on a campaign's RESPONSE line; its reason T0 not believed only where it is sure: in Runs every run contained alone without a time has its T0 refused, as the server counts them (a host from before: every detected run's T0 refused), on RESPONSE every incident contained alone without a time has its T0 refused, counted there with or without a median, never on the real tile (its T0 is the detection's time); mutants M1606-M1609 and M2983-M2986 caught"
     etat: main
     release: "0.7"
     lots: [DAG1, JUG12]

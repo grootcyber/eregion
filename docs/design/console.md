@@ -2465,8 +2465,9 @@ décisions) :
   entrées de côté (`rows_omitted`), ses dix lignes ne disent pas tout. L'adresse décidée peut être parmi celles
   qu'elle n'a pas gardées, et chacune d'elles peut l'être. Le chip le dit donc : « maybe another address », « other
   addresses » (sans nombre), et « maybe other addresses » quand la seule adresse gardée est celle de la décision. Son
-  title dit pourquoi. Plusieurs connexions pas vérifiées : « N logins not checked ». La carte décidée se trouve par son id ou son signal parmi celles de la
-  page, sinon par le serveur dans le magasin (`eregion_console/undecided_view.py`, le champ `dedup_card` de
+  title dit pourquoi. Plusieurs connexions pas vérifiées : « N logins not checked ». La carte décidée se trouve par
+  son id ou son signal parmi celles de la page, sinon par le serveur dans le magasin
+  (`eregion_console/undecided_view.py`, le champ `dedup_card` de
   `/api/to-judge` et de `/api/state`, le magasin lu seulement quand une carte porte `dedup_of`, et une seule fois
   par requête pour `who_seen` et `dedup_card`, `undecided_view.store_once`, depuis JUG12) ; nulle part — une
   décision sans action n'en écrit pas, une carte repliée sur une plus ancienne garde son signal, un magasin purgé —
