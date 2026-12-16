@@ -1,15 +1,17 @@
 #!/usr/bin/env python3
 """R2BW (#608): build the control-plane injector FROM the vendored submodule (the OFFICIAL
-DataDog/stratus-red-team at a pinned commit) with our in-repo patch applied, instead of
+DataDog/stratus-red-team at a pinned commit) with our reviewed in-repo patches applied, instead of
 downloading the official binary (that was R2BS/R2BV, scripts/stratus_stage.py — replaced).
 
 Runs on the operator's workstation WITH network (go mod + HashiCorp) — the only step that needs it.
-Provenance of the binary: the pinned submodule commit + our patch (annatar/stratus/patches/) + a
-reproducible build (Go pinned, -trimpath, CGO off) -> the sha256 recorded in PIN and verified here;
-re-checked before EVERY phase by the adapter (annatar/engines/stratus.py, SEC5, unchanged). Anyone
-can verify by rebuilding the pinned commit + the patch -> same sha. Terraform + the azurerm/azuread
-providers stay OFFICIAL HashiCorp downloads, verified against PIN, their versions READ from the
-submodule source (single source of truth).
+Provenance of the binary: the pinned submodule commit + every reviewed patch of
+annatar/stratus/patches/ (SPN1, #2005: none since v2.39.0, which carries our former bastion SKU
+patch upstream, DataDog/stratus-red-team#1044; zero patches is a valid build) + a reproducible build
+(Go pinned, -trimpath, CGO off) -> the sha256 recorded in PIN and verified here; re-checked before
+EVERY phase by the adapter (annatar/engines/stratus.py, SEC5, unchanged). Anyone can verify by
+rebuilding the pinned commit + the patches -> same sha. Terraform + the azurerm/azuread providers
+stay OFFICIAL HashiCorp downloads, verified against PIN, their versions READ from the submodule
+source (single source of truth).
 
 Nothing is committed: the staged result (annatar/stratus/staged/) is gitignored; the image copies
 it (make orodruin-push). The submodule is a BUILD INPUT only, excluded from the image (.dockerignore).
@@ -30,13 +32,18 @@ from urllib.request import urlopen
 
 REPO = Path(__file__).resolve().parent.parent
 SUBMODULE = REPO / "annatar" / "stratus" / "stratus-red-team"
-PATCH = REPO / "annatar" / "stratus" / "patches" / "bastion-sku.patch"
+# Les patchs relus appliqués à une COPIE de la source, tous, par ordre de nom ; aucun est un build
+# valide (SPN1 : depuis v2.39.0, l'amont porte notre ancien patch de SKU, le répertoire est vide).
+PATCHES = REPO / "annatar" / "stratus" / "patches"
 PIN = REPO / "annatar" / "stratus" / "PIN"
 STAGED = REPO / "annatar" / "stratus" / "staged"
-GO = os.environ.get("EREGION_GO")   # défini → ce binaire go LOCAL (doit être go1.26.11) ; sinon le conteneur épinglé
-# La toolchain de build reproductible : go1.26.11, épinglée PAR DIGEST (l'image avec laquelle le banc
-# a construit 834976c9…). Pas besoin de Go local ; `make stratus-build` tourne dans ce conteneur.
-GO_IMAGE = "golang:1.26@sha256:4165ee6bf3b7811fd7b40373290405c83d0167dcb87ee5f29c427cdcef45ff8f"
+GO = os.environ.get("EREGION_GO")   # défini → ce binaire go LOCAL (doit être GO_VERSION) ; sinon le conteneur épinglé
+# La toolchain de build reproductible (SPN1 : v2.39.0 exige `go 1.27.0` dans v2/go.mod). GO_VERSION est
+# ce que le build exige, de l'image comme d'un EREGION_GO local ; GO_IMAGE en est l'image, épinglée PAR
+# DIGEST (`go version` y dit go1.27.5). Pas besoin de Go local ; `make stratus-build` tourne dans ce
+# conteneur. Les deux restent d'accord (test_go_image_matches_the_required_version).
+GO_VERSION = "go1.27.5"
+GO_IMAGE = "golang:1.27.5@sha256:69a66737734b5ce5a8fd0d5f4a6f2cfa052d4c5771d9617947b0603680551deb"
 
 _PIN_LINE = re.compile(r"^#\s+([0-9a-f]{64})\s+(\S+)\s*$")
 _TF_VER = re.compile(r'TerraformVersion\s*=\s*"([^"]+)"')
@@ -95,7 +102,7 @@ def required_providers(submodule: Path = SUBMODULE) -> dict[str, str]:
 # declare in ``required_providers`` — Terraform auto-resolves them from the registry, which an
 # OFFLINE mirror must still carry, or the warmup fails (`provider … was not found`, measured at the
 # bench). The techniques pin no version for these, so they are pinned here. Fail closed: a used-but-
-# unpinned provider refuses the build (add it here). At v2.38.1 the only one is ``random``.
+# unpinned provider refuses the build (add it here). At v2.39.0 the only one is ``random``.
 IMPLICIT_VERSIONS = {"random": "3.6.3"}
 _RESOURCE = re.compile(r'(?:resource|data)\s+"([a-z][a-z0-9]*)_\w+"')
 
@@ -123,7 +130,7 @@ def implicit_providers(submodule: Path = SUBMODULE,
 
 
 def _docker_build_argv(src: Path) -> list[str]:
-    """The reproducible container build command: go1.26.11 pinned by digest (GO_IMAGE), run AS the
+    """The reproducible container build command: GO_VERSION pinned by digest (GO_IMAGE), run AS the
     operator (``--user`` so the temp source stays user-owned and cleans up), CGO off + ``-trimpath``
     (user/path independent) → the pinned sha. GOCACHE/GOPATH/HOME land inside the mount, writable."""
     uid, gid = os.getuid(), os.getgid()
@@ -137,20 +144,50 @@ def _docker_build_argv(src: Path) -> list[str]:
     ]
 
 
-def _default_build(dest: Path, submodule: Path = SUBMODULE, patch: Path = PATCH) -> str:
-    """Copy the submodule source (sans its gitlink), apply our patch, build reproducibly, stage the
-    binary, return its sha256. The submodule stays pristine (= the official source). The build runs
-    in the pinned ``golang`` container by default (no local Go needed) ; ``EREGION_GO`` forces a
-    local go binary instead (which must be go1.26.11 to reproduce the pinned sha)."""
+def patch_files(patches: Path = PATCHES) -> list[Path]:
+    """Every reviewed patch of the directory (``*.patch``), in name order. None is a valid answer
+    (SPN1): the build is then the official commit, as is."""
+    return sorted(patches.glob("*.patch")) if patches.is_dir() else []
+
+
+def prepare_source(src: Path, submodule: Path = SUBMODULE, patches: Path = PATCHES) -> list[str]:
+    """Copy the submodule source (sans its gitlink) to ``src`` and apply EVERY patch of ``patches``
+    to the copy, in name order; a patch that does not apply refuses the build. The submodule stays
+    pristine (= the official source). Returns the names of the patches applied."""
+    shutil.copytree(submodule, src, ignore=shutil.ignore_patterns(".git"))
+    applied: list[str] = []
+    for patch in patch_files(patches):
+        subprocess.run(["git", "apply", str(patch)], cwd=str(src), check=True)
+        applied.append(patch.name)
+    return applied
+
+
+def check_local_go(go: str) -> None:
+    """Fail closed: a local go (``EREGION_GO``) that is not GO_VERSION would build another sha."""
+    out = subprocess.run([go, "version"], capture_output=True, text=True, check=True).stdout.split()
+    got = out[2] if len(out) > 2 else "?"
+    if got != GO_VERSION:
+        raise SystemExit(
+            f"EREGION_GO={go} is {got}; the reproducible build needs {GO_VERSION} — refused")
+
+
+def _default_build(dest: Path, submodule: Path = SUBMODULE, patches: Path = PATCHES,
+                   go: str | None = GO) -> str:
+    """Copy the submodule source, apply our reviewed patches (none since SPN1), build reproducibly,
+    stage the binary, return its sha256. The build runs in the pinned ``golang`` container by default
+    (no local Go needed) ; ``EREGION_GO`` forces a local go binary instead, refused unless it is
+    GO_VERSION (another Go builds another sha)."""
     dest.mkdir(parents=True, exist_ok=True)
     binary = dest / "stratus"
+    if go:
+        check_local_go(go)
     with tempfile.TemporaryDirectory(prefix="stratus-src-") as tmp:
         src = Path(tmp) / "stratus-red-team"
-        shutil.copytree(submodule, src, ignore=shutil.ignore_patterns(".git"))
-        subprocess.run(["git", "apply", str(patch)], cwd=str(src), check=True)
-        if GO:
+        applied = prepare_source(src, submodule, patches)
+        print(f"patches applied: {', '.join(applied) if applied else 'none (the official commit as is)'}")
+        if go:
             subprocess.run(
-                [GO, "build", "-trimpath", "-ldflags=-w -s", "-o", str(binary), "./cmd/stratus"],
+                [go, "build", "-trimpath", "-ldflags=-w -s", "-o", str(binary), "./cmd/stratus"],
                 cwd=str(src / "v2"), check=True, env={**os.environ, "CGO_ENABLED": "0"})
         else:
             subprocess.run(_docker_build_argv(src), check=True)
@@ -168,7 +205,7 @@ def _default_fetch(url: str) -> bytes:
 
 def build(dest: Path = STAGED, *, fetch=_default_fetch, build_binary=_default_build,
           pin: Path = PIN, submodule: Path = SUBMODULE) -> None:
-    """Build the pinned+patched binary, stage it + the official Terraform/providers (versions read
+    """Build the pinned binary (plus our patches, if any), stage it + the official Terraform/providers (versions read
     from the submodule). ``fetch``/``build_binary`` are injected in the tests; nothing else reaches
     the network and no real ``go build`` runs there."""
     sums = pinned_checksums(pin)
@@ -179,13 +216,13 @@ def build(dest: Path = STAGED, *, fetch=_default_fetch, build_binary=_default_bu
             raise SystemExit(f"{name}: no sha256 recorded in {pin} — cannot verify, refused")
         return sums[name]
 
-    # 1. The binary: BUILT from the submodule + our patch; its sha verified against PIN (repro guard).
+    # 1. The binary: BUILT from the submodule + our patches; its sha verified against PIN (repro guard).
     sha = build_binary(dest)
     want = sums.get("stratus")
     if want and sha != want:
         raise SystemExit(
             f"the built binary sha256 {sha} does not match the pinned {want} — a non-reproducible "
-            f"build or a changed submodule/patch (submodule @ {commit}); refused")
+            f"build or a changed submodule/patches (submodule @ {commit}); refused")
     if not want:
         print(f"PIN has no 'stratus' sha yet — record it: {sha}  stratus  (submodule @ {commit})")
 
