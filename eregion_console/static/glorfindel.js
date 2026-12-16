@@ -5999,6 +5999,8 @@ async function refreshNsgs() {
 // that stops the event (the capability popover) stops it before the document's other listeners.
 // The table is closed: a name that is not in it does nothing — never a global found by its name.
 let _event = null, _target = null;     // the event an action runs for, and its element
+// JUG12: what a <summary>'s click makes its <details> — the page's actions run in capture, before the browser folds it.
+function _foldTo() { const d = _target && _target.parentElement; return d && d.tagName === 'DETAILS' ? !d.open : undefined; }
 
 const ACTIONS = {
   confirmExtendSubnet, confirmRelease, confirmReset, confirmRestore, confirmUnblockIp, doAckAll,
@@ -6047,7 +6049,7 @@ const ACTIONS = {
   acceptThreshold,                                // CAL1: a lower threshold the verdicts hold, accepted (threshold_card.js)
   _glowNsgVms,
   stop() {},                                      // only keeps the click from the element around
-  dossierFold(id) { if (typeof id === 'string' && typeof _dossierFold === 'function') _dossierFold(id); },   // DOS6: kept unfolded across redraws
+  dossierFold(id) { if (typeof id === 'string' && typeof _dossierFold === 'function') _dossierFold(id, _foldTo()); },   // DOS6, JUG12
   ackAllAndClose(ids) { doAckAll(ids); closeModal(); },
   snapshotAndClose(vm) { doSnapshot(vm); closeModal(); },
   approveRuleAndClose(pid, id) { doApproveRule(pid, id); closeModal(); },

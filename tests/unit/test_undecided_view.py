@@ -112,3 +112,40 @@ def test_to_judge_and_the_state_carry_dedup_card(_cwd):
     state = console().get("/api/state").json()
     by = {e["id"]: e["dedup_card"] for e in state["escalations"]}
     assert by[und]["id"] == dec and by[und]["verdict"] == "right"
+
+
+def test_the_store_is_read_once_for_both_views_in_the_state_and_to_judge(_cwd, monkeypatch):
+    """M2988 (JUG12, UND2's relecture): /api/state asks every few seconds — the store read once, passed to JUG8's
+    `who_seen` and to this `dedup_card`, never once more for the second; and not at all when no card asks."""
+    from glorfindel import escalations
+
+    from eregion_console import who_view
+
+    from .console_client import console
+
+    escalations.record("sig-dec-1", VM, "block_suspicious_ip", "mode_hold", "Brute force: the mode holds",
+                       severity="high", rule_name="ssh-brute-force")
+    escalations.record("sig-und-1", VM, "", "undecided_detection", "Duplicate of a detection decided before",
+                       severity="high", rule_name="ssh-brute-force", dedup_of=DEDUP, rows_omitted=0,
+                       rows=[{"source": "203.0.113.77", "attempts": 37, "vm": "web", "login": "none_seen",
+                              "logins": [], "kind": "dedup"}])
+    escalations.record("rule-nsg-changed-0001", VM, "", "control_plane_change", "Security rule written",
+                       severity="high", rule_name="nsg-changed",
+                       who={"name": "operator@example.org", "read_in": "caller", "oid": "o-1", "app": "",
+                            "ip": "203.0.113.24", "at": "2026-12-16T13:00:00+00:00", "status": "Succeeded",
+                            "marks": [], "known": "operator"})
+    given: list[tuple[str, int]] = []
+    reads = []
+    for name, mod in (("who", who_view), ("und", uv)):
+        monkeypatch.setattr(mod, "index", lambda store, _i=mod.index, _n=name: given.append((_n, id(store))) or _i(store))
+    real = escalations.all_escalations
+    monkeypatch.setattr(escalations, "all_escalations", lambda *a, **k: reads.append(1) or real(*a, **k))
+    for path in ("/api/state", "/api/to-judge"):
+        given.clear()
+        console().get(path).raise_for_status()
+        assert [n for n, _ in given] == ["who", "und"], path
+        assert given[0][1] == given[1][1], path               # the same list: read once, for both
+    assert uv.store_once([_dec("d-1"), {"id": "x", "who": "not a dict"}]) == []
+    before = len(reads)
+    uv.store_once([_dec("d-1")])
+    assert len(reads) == before                                # no card asks: the store not read

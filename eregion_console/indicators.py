@@ -208,7 +208,8 @@ def compute(runs: list[dict], cycles: list[dict], cards: list[dict], catalog: li
     purged): each run's T0 is confronted with it (``t0_confronted``, SEC15) — a T0 refused gives
     no time (to detect, to decide, to contain), and is counted as such (``t0_refused``; of them,
     ``t0_purged``: its window purged, a week after its end; ``t0_request_unread``: the runs whose
-    Dagorlad request this host holds but cannot read). None: not confronted — and said
+    Dagorlad request this host holds but cannot read; ``untimed_refused``: the runs contained alone without a
+    time whose T0 is refused, JUG12). None: not confronted — and said
     (``t0_confronted`` false); the API always gives them."""
     from analysis import containment
     attacks = [r for r in runs if r["kind"] == "technique"]
@@ -223,7 +224,7 @@ def compute(runs: list[dict], cycles: list[dict], cards: list[dict], catalog: li
     # The lifts of a containment the watch's cycles show (a release on a recovery); the
     # operator's own are in runs/manual_actions.jsonl, passed by the API.
     liftings = liftings_of(cycles, liftings)
-    refused_t0 = purged_t0 = unread_t0 = 0
+    refused_t0 = purged_t0 = unread_t0 = untimed_refused = 0
     for r in detected:
         d = decision_of(r, cycles)
         # SEC15: the T0 is the injector's word, confronted as the campaign report confronts it —
@@ -253,6 +254,10 @@ def compute(runs: list[dict], cycles: list[dict], cards: list[dict], catalog: li
             alone += 1
             if inc.time_to_contain_s is not None:
                 contain.append(inc.time_to_contain_s)
+            else:
+                # JUG12 (DAG1's relecture): contained alone without a time, its T0 refused — Runs says « T0 not
+                # believed » when every one without a time is so, as a campaign's RESPONSE reads its incidents.
+                untimed_refused += bool(refused)
         taken.add(d.get("signal_id") or "")
         conf = d.get("confidence")
         if (disruptive and isinstance(conf, (int, float)) and conf >= threshold
@@ -286,7 +291,7 @@ def compute(runs: list[dict], cycles: list[dict], cards: list[dict], catalog: li
         "contain": {"detect_s": _median(detect), "decide_s": _median(decide),
                     "contain_s": _median(contain), "detected": len(detected),
                     "decided": len(decide), "contained": len(contain), "t0_refused": refused_t0,
-                    "t0_purged": purged_t0, "t0_request_unread": unread_t0,
+                    "t0_purged": purged_t0, "t0_request_unread": unread_t0, "untimed_refused": untimed_refused,
                     "t0_confronted": windows is not None},
         "alone": {"contained": alone, "shadow": shadow, "of": len(detected),
                   "threshold": threshold if threshold != float("inf") else None,

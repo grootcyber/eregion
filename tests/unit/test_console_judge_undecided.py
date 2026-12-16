@@ -139,8 +139,8 @@ emit(JSON.stringify({ all: S(rows), omitted: S(rows, { rows_omitted: 7 }),
     o = got["omitted"]
     assert o.startswith('4 addresses · <span class="jw-dim" title="The card keeps ten addresses, the newest; this count may be '
                         'more than were left out, never less">up to 7 more not kept</span> · 64 failed attempts over these 4 · ')
-    assert ('3 login not checked <span title="192.0.2.31, 192.0.2.32, 192.0.2.33">(192.0.2.31, 192.0.2.32, …)</span>'
-            in got["many"])
+    assert ('3 logins not checked <span title="192.0.2.31, 192.0.2.32, 192.0.2.33">(192.0.2.31, 192.0.2.32, …)</span>'
+            in got["many"])                                                        # JUG12: plural said
     assert got["bare"].startswith('2 entries <span class="jw-dim">(1 without an address)</span>')
     assert "failed attempt" not in got["bare"] and "login" not in got["bare"]
 
@@ -213,6 +213,31 @@ emit(JSON.stringify({ u, hap, rows: [...hap.matchAll(/<div class="und-row"><b cl
     assert '<span class="jw-lab">source</span>6 addresses' in got["u"]
 
 
+def test_happened_says_together_and_in_order_the_addresses_the_notes_since_the_decision_and_the_enquiry():
+    """JUG12 (UND2's relecture, with DOS12): in Happened, unfolded in To judge and in its VM's window, UND2's addresses,
+    then the fact and the watch's notes, then the dossier's « since the decision » (DOS11, DOS12), then the enquiry —
+    each once, never one in another's place. dossier_card.js and enquiry_card.js run as they are."""
+    helpers = _HELPERS.replace("_enquiryNote = c => '', ", "")
+    dossier = (STATIC / "dossier_card.js").read_text(encoding="utf-8")
+    enquiry = (STATIC / "enquiry_card.js").read_text(encoding="utf-8")
+    got = json.loads(js_engine.run(helpers + dossier + enquiry + JU + JC + "\n" + r"""
+const c = UND({ rows: [ROW({ source: '192.0.2.10' }), ROW({ source: '192.0.2.14', login: 'unchecked' })],
+  explanation: 'Two addresses kept failing on vm-web.',
+  reason: 'Duplicate of a detection decided 93 s before. — Investigation incomplete: vault_jobs (en_attente).',
+  since_decision: { head: 'since the decision · the dossier, settled 15 min later',
+    rows: [{ id: 'vault_jobs', was: 'pending at the decision', said: 'no job of the vault', state: 'vide' }] },
+  enquete: { fiche: 'T1110', fin: 'conclu', tours: 2, hypotheses: [], trous: ['vault_activity'], citees: true } });
+const hap = h => h.slice(h.indexOf('<dt>Happened</dt>'), h.indexOf('</dd>', h.indexOf('<dt>Happened</dt>') + 1) + 5);
+const at = h => ['class="und-rows"', 'class="jc-fact"', 'class="jc-notes"', 'class="dossier-since"', '🔎 enquiry']
+  .map(k => [h.indexOf(k), h.split(k).length - 1]);
+_jcOpen.add('list|und00000-1'); _jcOpen.add('w|und00000-1');
+emit(JSON.stringify({ list: at(hap(_jcHtml(c, 'list', { line: true }))), w: at(hap(_jcHtml(c, 'w', {}))) }));"""))
+    for where in ("list", "w"):
+        places, counts = zip(*got[where])
+        assert counts == (1, 1, 1, 1, 1), where                          # each once
+        assert -1 not in places and list(places) == sorted(places), where
+
+
 def test_decided_for_this_address_another_others_its_action_done_or_not():
     got = _run(r"""
 const D = (o, d) => dec(_jcHtml(UND(o, d), 'list', { line: true }));
@@ -220,7 +245,7 @@ const two = [ROW({ source: '198.51.100.23' }), ROW({ source: '192.0.2.10' })];
 emit(JSON.stringify({
   same: D({}, { address: '203.0.113.77' }), another: D(),
   others: D({ rows: two }), othersOmitted: D({ rows: two, rows_omitted: 3 }),
-  sameOmitted: D({ rows_omitted: 1 }, { address: '203.0.113.77' }),
+  sameOmitted: D({ rows_omitted: 1 }, { address: '203.0.113.77' }), anotherOmitted: D({ rows_omitted: 2 }),
   noAddr: D({}, { address: '' }), noAction: D({}, { action: '', executed: false }),
   notDone: D({}, { executed: false }), notDoneStr: D({}, { executed: 'true' }),
   noRows: D({ rows: [] }), none: D({ dedup_of: undefined }), arr: D({ dedup_of: ['x'] }) }));""")
@@ -230,7 +255,13 @@ emit(JSON.stringify({
     assert ", for <b class=\"jw-name\" title=\"198.51.100.23\">198.51.100.23</b>: Block suspicious IP — done" in got["others"]
     assert ">1 other address</span>" in got["others"]
     assert ">other addresses</span>" in got["othersOmitted"]
-    assert ", for <b" in got["sameOmitted"] and ">other addresses</span>" in got["sameOmitted"]
+    # JUG12 (M2989): entries not kept — « maybe » where the rows kept cannot settle it, never a badge that may be wrong.
+    maybe = ('<span class="jw-badge jw-amb" title="The card keeps ten entries, the newest: the address decided may be '
+             'among those not kept, or every one not kept may be it — the rows kept cannot tell">')
+    assert ", for <b" in got["sameOmitted"] and maybe + "maybe other addresses</span>" in got["sameOmitted"]
+    assert maybe + "maybe another address</span>" in got["anotherOmitted"]
+    assert ">another address</span>" not in got["anotherOmitted"].replace("maybe another", "")
+    assert "maybe" not in got["othersOmitted"] and "maybe" not in got["another"]
     assert "93 s before</span>: Block suspicious IP — done" in got["noAddr"] and "jw-badge" not in got["noAddr"]
     assert ": no action · " in got["noAction"] and "done" not in got["noAction"]
     assert "Block suspicious IP — not done" in got["notDone"] and "Block suspicious IP — not done" in got["notDoneStr"]

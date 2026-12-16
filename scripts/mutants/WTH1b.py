@@ -6,8 +6,8 @@ _JS_TEST = "tests/unit/test_console_watch_cards.py::test_the_watch_modal_display
 
 MUTANTS = [
     ("M8969", "the state serves cards without the watch title (WTH1b)", API,
-     "_with_watch_titles(who_view.with_seen(dossier_view.with_dossiers(pending_escalations, isolations, docs=dossiers)))",
-     "who_view.with_seen(dossier_view.with_dossiers(pending_escalations, isolations, docs=dossiers))"),
+     "undecided_view.with_decided(_with_watch_titles(who_view.with_seen(cards, store)), store)",
+     "undecided_view.with_decided(who_view.with_seen(cards, store), store)"),
     ("M8970", "the console ignores the title served with the card (WTH1b)", JS,
      "return e.title || _ESC_TITLES[e.escalation_type]", "return _ESC_TITLES[e.escalation_type]"),
     ("M8971", "the API leaves out the title of the logs-silent card (WTH1b)", API,
@@ -15,7 +15,7 @@ MUTANTS = [
      'title = WATCH_TITLES.get(str(card.get("escalation_type") or "")) if '
      'card.get("escalation_type") != "logs_silent" else None'),
     ("M8972", "To judge serves cards without the watch title (WTH1b)", API,
-     "_with_watch_titles(with_seen(with_dossiers(esc_module.to_judge(start))))",
-     "with_seen(with_dossiers(esc_module.to_judge(start)))"),
+     "        return with_decided(_with_watch_titles(with_seen(c, s)), s)\n",
+     "        return with_decided(with_seen(c, s), s)\n"),
 ]
 TESTS = {"M8969": _API_TEST, "M8970": _JS_TEST, "M8971": _API_TEST, "M8972": _API_TEST}

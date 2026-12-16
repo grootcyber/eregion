@@ -336,10 +336,12 @@ function renderContainment(c) {
     : (f.mistaken && f.mistaken.length ? 'taken for an attack: ' + f.mistaken.map(m => esc(m.action) + (m.executed ? ' (executed)' : ' (recommended)')).join(', ') : 'no decision to isolate or to block during it')}</div>`).join('');
   // DAG1 (#2034): « nothing contained alone » only when none was; contained without a time (a T0 not believed, a
   // read-back without its hour), said — each incident's row says why; « T0 not believed » when every one is so.
+  // JUG12 (DAG1's relecture): counted without a median too, as beside one.
   const untimed = (c.incidents || []).filter(i => i.outcome === 'contained_alone' && i.time_to_contain_s == null);
+  const n = untimed.length, refused = n > 0 && untimed.every(i => i.t0_refused);
   const median = s.median_s != null
-    ? esc(secs(s.median_s)) + ` (median${untimed.length ? `, ${untimed.length} contained alone without a time` : ''})`
-    : Number(s.contained) ? (untimed.length && untimed.every(i => i.t0_refused) ? '— no time counted: T0 not believed' : '— no time counted (each incident says why)')
+    ? esc(secs(s.median_s)) + ` (median${n ? `, ${n} contained alone without a time` : ''})`
+    : Number(s.contained) ? `— no time counted${refused ? ': T0 not believed' : ''} (${n ? `${n} contained alone without a time` : ''}${refused ? '' : `${n ? ', ' : ''}each incident says why`})`
     : '— nothing contained alone';
   return `<div class="dsec s-blue"><div class="dtitle">RESPONSE — contained alone ${share} · time to contain ${median} (computed from the files, BL1)</div>
     ${rows ? `<table class="t"><tr><th>run</th><th>ttp</th><th>target</th><th>outcome</th><th>action</th><th>to contain</th></tr>${rows}</table>` : ''}
@@ -570,9 +572,12 @@ function renderIndicators() {
     ? ` · <span class="bad-t">faults taken for an attack: ${Number(a.faults_mistaken)}${Number(a.disruptive_on_faults) ? ' (' + Number(a.disruptive_on_faults) + ' acted on)' : ''}</span>` : '';
   // DAG1: « nothing contained alone » only when none was — a run contained alone whose T0 is not believed (or whose
   // read-back has no time) gives no time, and the tile beside said « 1 of 5 »; those without a time, counted. « T0 not
-  // believed » as the reason only when it is sure: every detected run's T0 refused (else the count beside says it).
+  // believed » as the reason only when it is sure: JUG12 (DAG1's relecture), every run contained alone without a time
+  // has its T0 refused, as the server counts them (`untimed_refused`, as RESPONSE reads its incidents); a host from
+  // before it, every detected run's T0 refused (else the count beside says it).
   const untimed = Math.max(0, (Number(a.contained) || 0) - (Number(c.contained) || 0));
-  const allRefused = Number(c.detected) > 0 && Number(c.t0_refused) >= Number(c.detected);
+  const allRefused = c.untimed_refused != null ? Number(c.untimed_refused) >= untimed
+    : Number(c.detected) > 0 && Number(c.t0_refused) >= Number(c.detected);
   const containVal = c.contain_s != null ? esc(dur(Number(c.contain_s)))
     : untimed ? (allRefused ? '— no time counted: T0 not believed' : '— no time counted')
     : '— nothing contained alone';

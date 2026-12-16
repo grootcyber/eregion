@@ -839,12 +839,12 @@ def _state_now() -> dict:
     except Exception:
         pass
 
+    cards = dossier_view.with_dossiers(pending_escalations, isolations, docs=dossiers)
+    store = undecided_view.store_once(cards)       # JUG12: the store read once, for JUG8's who_seen and UND2's card
     return {
         "resources": resources,
         "escalations": identity_requests.state(       # IR1ce: and the identity queue
-            undecided_view.with_decided(       # UND2: the card a duplicate followed
-                _with_watch_titles(who_view.with_seen(dossier_view.with_dossiers(pending_escalations, isolations, docs=dossiers)))),
-            _RUNS),
+            undecided_view.with_decided(_with_watch_titles(who_view.with_seen(cards, store)), store), _RUNS),
         "escalations_unreadable": esc_module.unreadable(),     # SEC-M: a store refused never reads as « no card »
         "handled": handled,
         "restores": _active_restores(),
@@ -1943,10 +1943,14 @@ async def to_judge(since: str = "7d") -> dict:
     except ValueError as exc:
         return {"error": str(exc)}
     from eregion_console.dossier_view import with_dossiers
-    from eregion_console.undecided_view import with_decided       # UND2: the card a duplicate followed
+    from eregion_console.undecided_view import store_once, with_decided   # UND2: the card a duplicate followed
     from eregion_console.who_view import with_seen                # JUG8: an address seen before, or new
-    cards = await asyncio.to_thread(lambda: _with_watch_titles(with_seen(with_dossiers(esc_module.to_judge(start)))))
-    return {"cards": await asyncio.to_thread(with_decided, cards)}
+
+    def cards():     # JUG12: the store read once, for both
+        c = with_dossiers(esc_module.to_judge(start))
+        s = store_once(c)
+        return with_decided(_with_watch_titles(with_seen(c, s)), s)
+    return {"cards": await asyncio.to_thread(cards)}
 
 
 @app.get("/api/audit/{vm_name}")

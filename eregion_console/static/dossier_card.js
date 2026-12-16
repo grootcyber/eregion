@@ -98,9 +98,12 @@ function _dossierDetail(d) {
 // it), as _jcOpen keeps a card's: by the card's id, set by its summary's click (dossierFold, glorfindel.js's
 // ACTIONS), drawn back as `open`.
 const _dossierOpen = new Set();
-function _dossierFold(id) {
+// JUG12 (the relecture of DPL1): set to what the click makes it, read from the page — its <details> open or not
+// before the click (the page's actions run in capture, before the browser folds it) — never a flip of the set's: a
+// set and a page that disagreed (a click lost in a redraw) stayed crossed. Without the page's word (a test), flipped.
+function _dossierFold(id, open) {
   const k = String(id);
-  if (_dossierOpen.has(k)) _dossierOpen.delete(k); else _dossierOpen.add(k);
+  if (typeof open === 'boolean' ? open : !_dossierOpen.has(k)) _dossierOpen.add(k); else _dossierOpen.delete(k);
 }
 function _dossierNote(e, folded) {
   const d = _dossierOf(e);

@@ -17,8 +17,8 @@ MUTANTS = [
      "  const explanation = e.explanation && !String(e.reason || '').includes(String(e.explanation).trim())\n",
      "  const explanation = e.explanation && !String(e.reason || '').includes(String(e.explanation))\n"),
     ("M1605", "« ▸ all » always shown, every note holding in its two lines (JUG11)", JC_JS,
-     "    more.hidden = notes.every(n => n.scrollHeight <= n.clientHeight + 1);\n",
-     "    more.hidden = false;\n"),
+     "    fits.push([more, notes.every(n => n.scrollHeight <= n.clientHeight + 1)]);\n",
+     "    fits.push([more, false]);\n"),
 ]
 TESTS = {
     "M1602": _C + "test_an_explanation_with_spaces_on_its_edges_is_still_said_once",
