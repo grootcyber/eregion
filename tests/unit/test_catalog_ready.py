@@ -99,9 +99,12 @@ READERS = {
     # SEC-A4b (#660): the harness's proposal cases, implemented or proven (merged with STM1g).
     "scripts/llm_smoke.py": 1,
     # STM1 (STM1g's red counterpart): the red readers of the catalogue, annatar/campaign.
-    "annatar/campaign/catalog.py": 1,
-    "annatar/campaign/synthesizer.py": 1,
+    # V31 (#889): the synthesizer asks it through synthesis_refusal, in catalog.py, which the
+    # planner reads too — one predicate « playable by the synthesis ».
+    "annatar/campaign/catalog.py": 2,
     "annatar/campaign/declared.py": 2,
+    # V31 (#889): the Stratus closed list keeps the ready entries, and resolve refuses the rest.
+    "annatar/engines/stratus.py": 2,
 }
 
 
