@@ -1945,7 +1945,7 @@ ORO_STRATUS_FETCH = $(ORO_DIRS) docker run --rm $(ORO_HARDEN) --env-file orodrui
 # La garde est entre accolades et enchaînée par && : derrière un « A && », un A en échec garde son
 # code et ne passe jamais pour une faute SEC18 de la racine.
 ORO_IPC_ROOT = $$HOME/.eregion-ipc
-ORO_IPC_BOX = { { test ! -L $(ORO_IPC_ROOT) && { test ! -e $(ORO_IPC_ROOT) || test -d $(ORO_IPC_ROOT); }; } || { echo "✗ $(ORO_IPC_ROOT) : pas un répertoire (un lien ?), rien ne part (SEC18)" >&2; exit 1; }; } && (umask 077 && mkdir -p $(ORO_IPC_ROOT)) && chmod 700 $(ORO_IPC_ROOT) && ipc=$$(mktemp -d $(ORO_IPC_ROOT)/run.XXXXXX) && trap "cat -v $$ipc/detonator.log 2>/dev/null; rm -rf -- $${ipc:?}" EXIT &&
+ORO_IPC_BOX = { { test ! -L $(ORO_IPC_ROOT) && { test ! -e $(ORO_IPC_ROOT) || test -d $(ORO_IPC_ROOT); }; } || { echo "✗ $(ORO_IPC_ROOT): not a directory (a link?), nothing starts (SEC18)" >&2; exit 1; }; } && (umask 077 && mkdir -p $(ORO_IPC_ROOT)) && chmod 700 $(ORO_IPC_ROOT) && ipc=$$(mktemp -d $(ORO_IPC_ROOT)/run.XXXXXX) && trap "cat -v $$ipc/detonator.log 2>/dev/null; rm -rf -- $${ipc:?}" EXIT &&
 ORO_IPC_HOST = $$ipc
 ORO_IPC_MOUNT = /run/stratus-ipc
 # V31 (#889) : le détonateur ne reçoit PLUS tout orodruin.env (ni la clé du modèle, ni les canaux,
