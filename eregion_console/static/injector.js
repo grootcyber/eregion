@@ -334,7 +334,14 @@ function renderContainment(c) {
   const faults = (c.faults || []).map(f => `<div style="color:${f.mistaken && f.mistaken.length ? 'var(--red)' : 'var(--dim)'}">fault ${esc(f.run_id)} (${esc(f.fault || '—')}) — ${f.why
     ? 'not checked: ' + esc(f.why)
     : (f.mistaken && f.mistaken.length ? 'taken for an attack: ' + f.mistaken.map(m => esc(m.action) + (m.executed ? ' (executed)' : ' (recommended)')).join(', ') : 'no decision to isolate or to block during it')}</div>`).join('');
-  return `<div class="dsec s-blue"><div class="dtitle">RESPONSE — contained alone ${share} · time to contain ${s.median_s != null ? esc(secs(s.median_s)) + ' (median)' : '— nothing contained alone'} (computed from the files, BL1)</div>
+  // DAG1 (#2034): « nothing contained alone » only when none was; contained without a time (a T0 not believed, a
+  // read-back without its hour), said — each incident's row says why; « T0 not believed » when every one is so.
+  const untimed = (c.incidents || []).filter(i => i.outcome === 'contained_alone' && i.time_to_contain_s == null);
+  const median = s.median_s != null
+    ? esc(secs(s.median_s)) + ` (median${untimed.length ? `, ${untimed.length} contained alone without a time` : ''})`
+    : Number(s.contained) ? (untimed.length && untimed.every(i => i.t0_refused) ? '— no time counted: T0 not believed' : '— no time counted (each incident says why)')
+    : '— nothing contained alone';
+  return `<div class="dsec s-blue"><div class="dtitle">RESPONSE — contained alone ${share} · time to contain ${median} (computed from the files, BL1)</div>
     ${rows ? `<table class="t"><tr><th>run</th><th>ttp</th><th>target</th><th>outcome</th><th>action</th><th>to contain</th></tr>${rows}</table>` : ''}
     ${faults || '<div style="color:var(--dim)">no fault in this campaign</div>'}
     ${(c.notes || []).map(n => `<div style="color:var(--yellow)">${esc(n)}</div>`).join('')}</div>`;
@@ -544,8 +551,13 @@ function renderIndicators() {
   const days = Number(d.window_days), c = d.contain, a = d.alone;
   const tile = (lbl, val, sub, cls, title) =>
     `<div class="ind ${esc(cls)}" title="${esc(title)}"><span class="lbl">${esc(lbl)}</span><span class="val">${val}</span><span class="sub">${sub}</span></div>`;
+  // DAG1 (#2034): a median said only where there is one — every T0 refused, detect_s is null and Number(null) wrote
+  // « detect 0s », a perfect detection; none counted, said so.
+  const med = [c.detect_s != null ? 'detect ' + esc(dur(Number(c.detect_s))) : '',
+               c.decide_s != null ? 'decide ' + esc(dur(Number(c.decide_s))) : ''].filter(Boolean).join(' · ');
+  const runs = `${Number(c.detected)} detected attack run${Number(c.detected) > 1 ? 's' : ''}, ${days} d`;
   const times = c.detected
-    ? `detect ${esc(dur(Number(c.detect_s)))}${c.decide_s != null ? ' · decide ' + esc(dur(Number(c.decide_s))) : ''} (median, ${Number(c.detected)} detected attack run${Number(c.detected) > 1 ? 's' : ''}, ${days} d)`
+    ? (med ? `${med} (median, ${runs})` : `no time counted (${runs})`)
     : `no detected attack run in ${days} d`;
   // SEC15: a T0 the confrontation refuses gives no time — counted apart, said; a window purged (a
   // week after its end) said apart: the older runs of the 30 days are no longer timed.
@@ -556,9 +568,19 @@ function renderIndicators() {
     + (c.t0_confronted === false ? ' · <span class="bad-t">T0 not confronted: the injector\'s word</span>' : '');
   const faults = Number(a.faults_mistaken)
     ? ` · <span class="bad-t">faults taken for an attack: ${Number(a.faults_mistaken)}${Number(a.disruptive_on_faults) ? ' (' + Number(a.disruptive_on_faults) + ' acted on)' : ''}</span>` : '';
+  // DAG1: « nothing contained alone » only when none was — a run contained alone whose T0 is not believed (or whose
+  // read-back has no time) gives no time, and the tile beside said « 1 of 5 »; those without a time, counted. « T0 not
+  // believed » as the reason only when it is sure: every detected run's T0 refused (else the count beside says it).
+  const untimed = Math.max(0, (Number(a.contained) || 0) - (Number(c.contained) || 0));
+  const allRefused = Number(c.detected) > 0 && Number(c.t0_refused) >= Number(c.detected);
+  const containVal = c.contain_s != null ? esc(dur(Number(c.contain_s)))
+    : untimed ? (allRefused ? '— no time counted: T0 not believed' : '— no time counted')
+    : '— nothing contained alone';
+  const untimedSaid = untimed
+    ? ` · <span class="bad-t">${untimed} contained alone without a time${c.contain_s != null ? ` (median of ${Number(c.contained)})` : ''}</span>` : '';
   box.innerHTML =
-    tile('TIME TO CONTAIN · EXERCISES', c.contain_s != null ? esc(dur(Number(c.contain_s))) : '— nothing contained alone', times + refusedT0,
-         Number(c.t0_refused) || unread || c.t0_confronted === false ? 'warn' : '',
+    tile('TIME TO CONTAIN · EXERCISES', containVal, times + refusedT0 + untimedSaid,
+         Number(c.t0_refused) || unread || c.t0_confronted === false || untimed ? 'warn' : '',
          'From the attack (its T0) to the verified action — the runs of Annatar, ' + days + ' days. A T0 is the injector\'s word, confronted with its window, its request and what the watch saw: not believed, no time is counted from it. A window is purged a week after its end: an older run is no longer timed. Real traffic is on the overview.') +
     tile('CONTAINED ALONE · EXERCISES', a.of ? `${Number(a.contained)} of ${Number(a.of)}` : '—',
          (a.of ? `shadow: ${Number(a.shadow)} of ${Number(a.of)} would have been` : `no detected attack run in ${days} d`)

@@ -122,8 +122,14 @@ function indicators() {
   const timed = c.detected
     ? `${c.decide_s != null ? 'decide ' + dur(c.decide_s) + ' · ' : ''}<span title="medians">${esc(t0)}, ${esc(c.detected)} real detection${c.detected > 1 ? 's' : ''}, ${days} d</span>`
     : `no real detection in ${days} d`;
-  const contain = box('TIME TO CONTAIN · REAL', c.contain_s != null ? dur(c.contain_s) : '— nothing contained alone',
-    timed, '', 'Real traffic: from the detection to the read-back on Azure of the isolation or block Glorfindel executed alone (median, ' + days + ' days). Its T0 is the detection\'s time: no rule gives the first malicious event yet. The exercises\' times are in Dagorlad (Runs).');
+  // DAG1 (#2034): « nothing contained alone » only when none was — an incident contained alone without a time (its
+  // read-back without its hour, or read back before the detection) is counted, not lost.
+  const untimed = Math.max(0, (Number(a.contained) || 0) - (Number(c.contained) || 0));
+  const containVal = c.contain_s != null ? dur(c.contain_s) : untimed ? '— no time counted' : '— nothing contained alone';
+  const untimedSaid = untimed
+    ? ` · <span class="warn">${untimed} contained alone without a time${c.contain_s != null ? ` (median of ${Number(c.contained)})` : ''}</span>` : '';
+  const contain = box('TIME TO CONTAIN · REAL', containVal,
+    timed + untimedSaid, untimed ? 'warn' : '','Real traffic: from the detection to the read-back on Azure of the isolation or block Glorfindel executed alone (median, ' + days + ' days). Its T0 is the detection\'s time: no rule gives the first malicious event yet. The exercises\' times are in Dagorlad (Runs).');
   const OUT = { held_by_guard: 'held', escalated: 'escalated', not_holding: 'did not hold', verification_failed: 'not verified',
                 action_failed: 'failed', not_containing: 'nothing that contains', dry_run: 'dry run', decision_unknown: 'unknown' };
   const ends = Object.entries(a.by_outcome || {}).filter(([k]) => k !== 'contained_alone' && Object.hasOwn(OUT, k))
