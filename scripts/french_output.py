@@ -176,7 +176,7 @@ READ_BACK = (
     ("glorfindel/exposed_zone.py", "adresse réservée par Azure",
      "the reader of the first above, by the head of its text: a site's name is in it (ENG1d, ISO15b)"),
     ("glorfindel/exposed_zone.py", "adresse de réseau ou de diffusion", "the same, of the second (ENG1d, ISO15b)"),
-    ("eregion_console/api.py", "(?i)(?:étape|step)\\s+\\d+\\s*[–\\-:]",
+    ("eregion_console/reasoning_text.py", "(?i)(?:étape|step)\\s+\\d+\\s*[–\\-:]",
      "« Étape N »: the steps of the model's reasoning, which it writes in French (glorfindel.js reads them "
      "too, by a regular expression, which the guard does not count)"),
     ("glorfindel/masking.py",

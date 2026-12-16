@@ -75,7 +75,8 @@ out.sat_of = [S.satOf('nsg:0', placed), S.satOf('nsg:7', placed).startsWith('mor
 // which stands where its own stand; one that serves no body at the end, in the order given.
 const bodyAt = deg => ({ ang: deg * Math.PI / 180 });
 const where = new Map([['l', bodyAt(-150)], ['r', bodyAt(-30)], ['b', bodyAt(80)], ['t', bodyAt(-90)], ['bl', bodyAt(120)],
-                       ['b100', bodyAt(100)], ['w170', bodyAt(170)], ['wm170', bodyAt(-170)]]);
+                       ['b100', bodyAt(100)], ['w170', bodyAt(170)], ['wm170', bodyAt(-170)],
+                       ['b40', bodyAt(40)], ['tm100', bodyAt(-100)], ['e10', bodyAt(10)]]);
 const W = (key, law) => ({ key, law });
 const wTiles = [W('r', 'nb-big'), W('t', 'nb-big'), W('l', 'nb-small'), W('b', 'nb-far'), W('x', 'nb-big'), W('bl', 'nb-low')];
 const wList = [{ id: 'nb-big' }, { id: 'nb-none' }, { id: 'nb-small' }, { id: 'nb-low' }, { id: 'more:nb-far', more: ['nb-far'] }];
@@ -87,6 +88,13 @@ out.facing_tie = S.facing({ r: [{ id: 'nb-1' }, { id: 'nb-2' }, { id: 'nb-3' }] 
 out.facing_wrap = S.facing({ r: [{ id: 'nb-past' }, { id: 'nb-low' }] }, [{ key: 'l', vault: 'nb-past' }, { key: 'b100', vault: 'nb-low' }], where).r.map(b => b.id);
 out.facing_mean = S.facing({ r: [{ id: 'nb-pair' }, { id: 'nb-one' }] },
   [{ key: 'w170', vault: 'nb-pair' }, { key: 'wm170', vault: 'nb-pair' }, { key: 'bl', vault: 'nb-one' }], where).r.map(b => b.id);
+// SKY22: the capture of 16/12 — the watch's workspace serves four VMs low on the right (40°) and the control plane on
+// the left (170°: -100° from the top), the directory none: the directory on the left, the side its lines leave free.
+// As many tiles each way (-60° and 60°): at the end, as before. Each line where it goes, never its satellite's mean:
+// one whose mean is on the right (-10°, -10° and 100° from the top: 13°) but two of its three lines on the left.
+out.facing_free = S.facing({ d: [{ id: 'law' }, { id: 'dir' }] }, [W('b40', 'law'), W('b40', 'law'), W('b40', 'law'), W('b40', 'law'), W('w170', 'law')], where).d.map(b => b.id);
+out.facing_even = S.facing({ d: [{ id: 'nb-a' }, { id: 'nb-z' }, { id: 'nb-c' }] }, [W('l', 'nb-a'), W('r', 'nb-c')], where).d.map(b => b.id);
+out.facing_lines = S.facing({ d: [{ id: 'nb-idle' }, { id: 'nb-wide' }] }, [W('tm100', 'nb-wide'), W('tm100', 'nb-wide'), W('e10', 'nb-wide')], where).d.map(b => b.id);
 // The lines of a tile.
 const ln = (t, all) => S.linesOf(t, all).map(l => `${l.from}>${l.c}${l.wait ? '~' : ''}${l.pulse ? '*' : ''}${l.faint ? '.' : ''}`);
 const T = s => ({ ...by['/s/prod/rg-web/web-1'], s: { d: 'watched', p: 'ready', a: false, r: 'protected', ...s } });
@@ -160,8 +168,10 @@ def test_a_module_s_satellites_stand_as_what_they_serve(ran):
     """SKY20 (Jonathan 08/12, « les fils sont croisés »): DETECT at the top — its tiles on the left first, seen from
     its arc: one whose tile is low on the left (120°, the control plane's place on the capture) the furthest left —
     from the right, it would come last —, then the small one (-150°), before the big (-30° and -90°: the mean, -60°),
-    the « +N » by its own (80°, round the right), one that serves none at the end. Each module from its own arc and by its own field (PROTECT at 30°: -30° before
-    80°; an NSG's tiles, never a workspace's); two at one place, and two that serve none, as given."""
+    the « +N » by its own (80°, round the right). Each module from its own arc and by its own field (PROTECT at 30°: -30° before
+    80°; an NSG's tiles, never a workspace's); two at one place, and two that serve none, as given. SKY22: one that serves
+    none on the side the others' lines leave free: here as many each way (two on the left, two on the right, one at the
+    top), at the end; in RECOVER, both on the left, at the end."""
     assert ran["facing"] == ["nb-low", "nb-small", "nb-big", "more:nb-far", "nb-none"]
     assert ran["facing_p"] == ["nsg:b", "nsg:a"]
     assert ran["facing_tie"] == ["nb-2", "nb-3", "nb-1"]
@@ -173,6 +183,18 @@ def test_where_a_satellite_s_tiles_stand_is_a_turn_and_a_circular_mean(ran):
     right), their circular mean — not 0°, their arithmetic one, which would put it on the left of one at 120°."""
     assert ran["facing_wrap"] == ["nb-low", "nb-past"]
     assert ran["facing_mean"] == ["nb-one", "nb-pair"]
+
+
+def test_a_satellite_that_serves_nothing_stands_where_the_others_lines_do_not_go(ran):
+    """SKY22 (Jonathan 16/12, on the sky grouped by resource group: « ça passe au-dessus de l'autre nœud dir_tenant pour
+    aller sur le système solaire associé »): the watch's workspace serves four VMs low on the right and the control plane
+    on the left, the directory none (« 0 watched »). At the end always (SKY20), the directory stood on the right and
+    pushed the workspace to the left, its lines over the directory to its VMs: now the directory on the left, the
+    workspace on the right. As many tiles each way: at the end, as before. Counted by line, where each goes: a
+    workspace whose mean stands on the right but two of its three lines on the left keeps the idle one at the end."""
+    assert ran["facing_free"] == ["dir", "law"]
+    assert ran["facing_even"] == ["nb-a", "nb-c", "nb-z"]
+    assert ran["facing_lines"] == ["nb-wide", "nb-idle"]
 
 
 def test_a_line_lights_only_when_something_happens_from_the_backend_that_acts(ran):

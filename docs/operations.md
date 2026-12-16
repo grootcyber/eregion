@@ -789,6 +789,12 @@ GLORFINDEL_INJECTOR_PRINCIPALS=oid  # LEV3 : l'identité d'Orodruin (la sortie p
                                     # (la watch le dit une fois au démarrage). INJ1 : copiée par host_env.py depuis le .envrc
                                     # (make orodruin-principal l'imprime), des GUID séparés par des virgules, sinon refusée
                                     # (la variable nommée, jamais la valeur) ; « L'identité d'Orodruin pour la levée (INJ1) »
+EREGION_INJECTOR_OBJECT_ID=oid      # WHO2 : l'identité d'Orodruin sur une carte du plan de contrôle (la même valeur, sortie
+                                    # principal_id d'infra/orodruin) ; la carte la nomme « Orodruin (injector host, <id>) », et
+                                    # une opération dans une fenêtre d'exercice n'en est un que si Orodruin l'a faite. Vide ou
+                                    # mal formée : aucun injecteur connu, chaque carte du plan de contrôle dans une fenêtre est
+                                    # réelle (la carte dit pourquoi). À la watch seule ; copiée par host_env.py, sinon refusée
+                                    # (la variable nommée, jamais la valeur) ; « L'injecteur sur une carte (WHO2) »
 GLORFINDEL_LIFT_LOG_SETTLE_S=900    # LEV3 : aucun verdict de levée avant la fin du job plus cette marge (lift.log_settle_s ;
                                     # l'environnement prime ; jamais moins que GLORFINDEL_RECOVERY_GRACE_S)
 GLORFINDEL_LIFT_SETTLE_S=600        # LEV3 : la porte relue fermée, l'attente avant la levée (lift.settle_s, §4.6)
@@ -2664,9 +2670,63 @@ formée (la variable nommée, jamais la valeur), à l'écriture, au `--check` de
 `imladris-env-injector`. Seule la watch la reçoit (`docker-compose.yml`), comme
 `GLORFINDEL_RESTORE_PRINCIPALS`.
 
-**Orodruin reconstruit** change d'identité : refaire le geste (les deux variables, celle de SLF2 aussi).
+**Orodruin reconstruit** change d'identité : refaire le geste (les trois variables, celles de SLF2 et de WHO2 aussi).
 **Pour revenir à la règle d'un incident réel** : retirer la ligne du `.envrc` et de `host.env`, puis les
 étapes 4 et 5.
+
+### L'injecteur sur une carte (WHO2, #2021)
+
+Une carte du plan de contrôle (`control_plane_change`) nomme l'appelant de l'opération. Sans cette
+variable, celle d'Orodruin ne se lit que par un object id brut. Et la marque « exercise » ne regardait
+que le créneau d'une fenêtre : une opération de n'importe qui, sur une VM inscrite et pendant une
+fenêtre, comptait avec les exercices. Avec `EREGION_INJECTOR_OBJECT_ID`, la carte dit
+« by Orodruin (injector host, <id>) ». Dans une fenêtre, une opération n'est un exercice que si Orodruin
+l'a faite ; sinon la carte est réelle et dit pourquoi (`docs/glorfindel.md`, « L'injecteur reconnu »).
+
+**Ce que coûte la variable vide** : rien n'est relâché. Les cartes du plan de contrôle d'un drill sont
+réelles, avec la raison « EREGION_INJECTOR_OBJECT_ID is not set » : ce sont des cartes de détection
+seule, sans action ni appel au modèle, qui comptent au réel (le disjoncteur, le budget, les règles).
+Les signaux de l'intérieur de la VM (syslog, Perf) ne changent pas : ils n'ont pas d'appelant.
+
+**Le modop de la variable**, une fois déployée une release qui porte WHO2 :
+
+- **La valeur** : encore l'object id du principal de l'identité managée de la VM d'Orodruin, la même que
+  `EREGION_ORODRUIN_PRINCIPAL_ID` (SLF2) et `GLORFINDEL_INJECTOR_PRINCIPALS` (INJ1). C'est la sortie
+  `principal_id` d'`infra/orodruin`, ce que le journal d'activité écrit en `CallerObjectId` (la claim
+  `oid`). Un GUID, aucun secret, jamais dans le dépôt ni affiché. Plusieurs valeurs, par exemple un
+  Orodruin reconstruit pendant qu'un ancien drill se lit encore : séparées par des virgules ou des
+  espaces, comparées en minuscules.
+- **La commande qui la lit**, en lecture seule, depuis le poste, en zsh :
+  `P=$(make -s orodruin-principal | sed 's/.*=//')`, qui lit l'état d'Orodruin et imprime la ligne
+  d'INJ1. Sinon, sur Azure, l'identité de la VM d'Orodruin :
+  `P=$(az vm show --ids "$ORO_VM_ID" --query identity.principalId -o tsv | tr A-F a-f)`. `$ORO_VM_ID`
+  est la sortie `vm_id` d'`infra/orodruin` (`terraform -chdir=infra/orodruin output -no-color -raw vm_id`).
+  La valeur n'est jamais recopiée de l'écran.
+- **Où l'écrire** :
+  - dans le `.envrc` du poste, par le shell : `print -r -- "export EREGION_INJECTOR_OBJECT_ID=$P" >> .envrc`,
+    puis `source .envrc` ;
+  - **un `host.env` neuf** : `make imladris-env` la copie avec le reste ;
+  - **un Imladris en place** :
+    `.venv/bin/python infra/glorfindel-host/host_env.py --add EREGION_INJECTOR_OBJECT_ID infra/glorfindel-host/host.env`.
+    Cette commande n'écrit que cette ligne, toutes les autres gardées à l'octet, comme
+    `make imladris-env-injector` le fait pour INJ1 ;
+  - puis `make imladris-push`, sans `HUMAN_ONLY=1`, pendant qu'une release publiée tourne (INJ1, étape 4) ;
+  - puis la watch recréée : sur Imladris, `cd eregion && docker compose up -d watch` (un `restart` ne
+    relit pas `.env`).
+- **Les contrôles, sans afficher la valeur** :
+  - `grep -cE '^EREGION_INJECTOR_OBJECT_ID=[0-9a-f, -]+$' infra/glorfindel-host/host.env` rend 1 ;
+  - `test "$EREGION_INJECTOR_OBJECT_ID" = "$GLORFINDEL_INJECTOR_PRINCIPALS" && echo même` rend « même »
+    dans le shell du poste où `.envrc` est chargé ;
+  - sur Imladris, `docker compose exec watch sh -c 'test -n "$EREGION_INJECTOR_OBJECT_ID" && echo posée'`
+    rend « posée » ;
+  - au drill suivant, la carte d'une Run Command d'Orodruin dit « by Orodruin (injector host, … ) » et
+    porte la source `exercise`.
+  - `host_env.py` refuse une valeur mal formée, à l'écriture, au `--check` d'`imladris-push` et à `--add`,
+    en nommant la variable, jamais la valeur. Seule la watch la reçoit (`docker-compose.yml`).
+- **Orodruin reconstruit** change d'identité : refaire le geste, avec les trois variables.
+- **Pour revenir en arrière**, retirer la ligne du `.envrc` et de `host.env`, `make imladris-push`, puis
+  recréer la watch. Les cartes du plan de contrôle dans une fenêtre redeviennent réelles. Ce n'est pas
+  l'état d'avant WHO2, où elles étaient « exercise » : c'est le côté sûr.
 
 ## Le canari azurerm, sans secret (P-04, 30/10)
 
@@ -5963,6 +6023,15 @@ critique, les ordinaires de toutes les VM s'arrêtent à 4 $. Le planificateur d
 son appel, mais le compte dans l'enveloppe des exercices quand il tourne sur le même hôte (PRT3b,
 ci-dessous, « Le compte partagé »).
 
+**Le rapport d'une campagne tirée du canal d'exercice (SEC-L, #1985).** Imladris l'écrit sur un fil de la
+watch, hors de toute décision : son appel au modèle d'analyse compte dans l'enveloppe des exercices
+(`exercise` et `exercise/run/<campagne>`), jamais dans celle du réel (`llm_call.exercise_charge`,
+`glorfindel/model_budget.py`). Refusé par le disjoncteur, il n'est pas fait : le rapport attend la passe
+suivante, sans compter de tentative, et le fil le dit une fois. Au plus 20 rapports tentés par jour UTC
+(`MAX_REPORTS_PER_DAY`, `analysis/hosted_report.py`), le compte gardé à côté des campagnes
+(`runs/glorfindel/campaigns/.reports-today.json`) : un redémarrage ne le remet pas à zéro ; au-delà, les
+rapports attendent le lendemain, dit une fois. Avant, cet appel comptait au réel.
+
 **Le prix lu, et le modèle local (MBC3, #1863).** Le disjoncteur compte chaque appel au prix que LiteLLM lui donne
 (`litellm.completion_cost`). Trois cas, mesurés le 07/12 avec LiteLLM 1.100.4 :
 - **un prix au-dessus de 0** : compté à ce prix, que le modèle soit local ou non ;
@@ -7298,8 +7367,8 @@ Les deux premières : `zlib1g` (ZLIB1, #962, décision du 20/11 : CVE-2026-85091
 Debian 13.8 porte leurs correctifs, mesuré (`libc6` et `libc-bin` en `2.41-12+deb13u5`, `zlib1g` en
 `+deb13u1`).
 
-**Les exceptions d'aujourd'hui : OSSL1 et LIBC2**, dans cet ordre, dans la même couche ; l'en-tête des
-deux Dockerfile les nomme toutes les deux.
+**Les exceptions d'aujourd'hui : OSSL1, LIBC2 et SHD1**, dans cet ordre, dans la même couche ; l'en-tête
+des deux Dockerfile les nomme toutes les trois.
 
 **OSSL1 : `openssl`, `libssl3t64` et `openssl-provider-legacy`** (#1784 ; décision de Jonathan du 06/12).
 La porte de la 0.8.0 refusait les deux images (debian 13.7) : les trois
@@ -7339,15 +7408,35 @@ récents (`docker run --rm --entrypoint dpkg-query python:3.12-slim@sha256:<dige
 retirer `libc6` et `libc-bin` de la couche dans la même PR, avec le commentaire de LIBC2, et son nom de
 l'en-tête ; la couche part avec sa dernière exception.
 
+**SHD1 : `passwd` et `login.defs`** (#2019 ; décision de Jonathan du 16/12). La porte de la 0.8.7 (PR de
+version #2015) refusait les deux images (Debian 13.8) : les deux paquets, du paquet source shadow, en
+`1:4.17.4-2`, une CVE High (CVE-2026-150246), corrigée en `1:4.17.5-0+deb13u1` (l'époque `1:` comprise) ;
+rien d'autre. Le 16/12, Docker Hub sert toujours le digest du 06/12
+(`docker buildx imagetools inspect python:3.12-slim`) : pas de montée de base possible. Mesuré sur cette
+base (`apt-get update && apt-cache policy passwd login.defs`) : `1:4.17.5-0+deb13u1` vient de
+**trixie-security** ; `apt-get install --dry-run` des sept paquets à leur version ne tire aucun autre
+paquet (sept montés, aucun nouveau, aucun retiré). `login` (`1:4.16.0-2+really2.41.5-0+deb13u1`) vient d'un autre paquet source et n'est pas
+signalé : il reste celui de la base. Les deux Dockerfile ajoutent donc ces deux paquets, **nommés à
+`1:4.17.5-0+deb13u1` exactement**, à la même couche, après ceux de LIBC2. Mesuré sur les deux images
+construites le 16/12 : `passwd` et `login.defs` en `1:4.17.5-0+deb13u1`, `libc6` et `libc-bin` en
+`2.41-12+deb13u6`, `openssl`, `libssl3t64` et `openssl-provider-legacy` en `3.5.10-1~deb13u1`, `zlib1g` en
+`+deb13u1` ; `scripts/image_cves.py scan` (la base de grype du 16/12) n'y voit aucune vulnérabilité High
+ou Critical corrigée en amont dans les paquets du système, quand la base seule montre celle de shadow,
+les deux de la glibc et celles d'OpenSSL. **Le retrait** : quand Dependabot propose un digest dont
+`passwd` et `login.defs` sont en `1:4.17.5-0+deb13u1` ou plus récents
+(`docker run --rm --entrypoint dpkg-query python:3.12-slim@sha256:<digest> -W passwd login.defs`),
+retirer `passwd` et `login.defs` de la couche dans la même PR, avec le commentaire de SHD1, et son nom de
+l'en-tête ; la couche part avec sa dernière exception.
+
 Tests : `tests/unit/test_image_cves.py` (la même couche à l'octet, chaque paquet de chaque exception à sa
 version exacte, une seule couche juste après le `FROM` et avant tout `USER`, aucun `apt-get install` sans
 version, les exceptions écrites et rien d'autre installé, la raison, la date et le retrait de chacune dits,
 l'en-tête qui les nomme) ; avec `EREGION_EXCEPTION_IMAGES=<image>,<image>`, la suite lit les versions dans
 des images déjà construites sur le poste (sautée sinon, jamais en CI ; elle remplace
-`EREGION_OSSL1_IMAGES`). Mutants M1853–M1857 (`scripts/mutants/OSSL1.py`) et M7393–M7399
-(`scripts/mutants/LIBC2.py`) ; ceux de ZLIB1 qui tiennent les règles de toute exception (version libre,
-`apt-get upgrade`, après `USER`, paquets recommandés, en-tête muet) portent sur la couche écrite
-(`scripts/mutants/ZLIB1.py`).
+`EREGION_OSSL1_IMAGES`). Mutants M1853–M1857 (`scripts/mutants/OSSL1.py`), M7393–M7399
+(`scripts/mutants/LIBC2.py`) et M7683–M7689 (`scripts/mutants/SHD1.py`) ; ceux de ZLIB1 qui tiennent les
+règles de toute exception (version libre, `apt-get upgrade`, après `USER`, paquets recommandés, en-tête
+muet) portent sur la couche écrite (`scripts/mutants/ZLIB1.py`).
 
 Tests : `tests/unit/test_published_image.py` (un faux registre, un faux cosign qui répond comme
 cosign v3.1.3, un faux docker), `tests/unit/test_host_cd.py` (le CD de bout en bout),

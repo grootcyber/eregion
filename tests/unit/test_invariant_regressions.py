@@ -1104,7 +1104,9 @@ def test_two_hosts_an_unblock_behind_the_quarantine_finds_the_block_on_x(monkeyp
     the NIC (tag: X). Host 1 unblocks: its state's "none" hid X, `not_found` was answered
     while the IP stayed blocked on X, put back with X at the release (ISU, #264; I8S). The
     tag that names X wins, as at the release; a tag that can't be read is
-    `unblock_partial`, never "none" on a guess — and the retry unblocks."""
+    `unblock_partial`, never "none" on a guess. Since INV12 (#2007), the block of a NIC whose
+    original is unknown is looked for by its hash on every NSG: found on X, it goes, the
+    partial still said — and the retry finds nothing left."""
     import shutil
 
     invariant_env(monkeypatch)
@@ -1132,10 +1134,10 @@ def test_two_hosts_an_unblock_behind_the_quarantine_finds_the_block_on_x(monkeyp
                 out = m.connector.unblock_ip(ATTACKER, WEB1)
             finally:
                 m.chaos.arm(None)
-            assert out["status"] == "unblock_partial" and on_x(), out
+            assert out["status"] == "unblock_partial" and not on_x(), out
             assert any("NSG d'origine" in e for e in out["failed"]), out
         out = c.unblock_ip(ATTACKER, WEB1)
-        assert out["status"] == "unblocked" and not on_x(), out
+        assert out["status"] == ("unblocked" if tag == "readable" else "not_found") and not on_x(), out
     finally:
         _set_host_dirs(host1)
         shutil.rmtree(m.home, ignore_errors=True)
@@ -1358,7 +1360,8 @@ def test_an_unblock_of_a_bare_nic_takes_the_block_or_says_it(monkeypatch, known_
     """The same, said (U3F): the NIC's own NSG known by the state, or by our tag (the
     state lost), the block on it goes — `unblocked`. Known by nothing (state and tags
     lost before a re-isolation, Q7), the NSG the block may lie on can't be named: never
-    `not_found` — `unblock_partial`, the NIC named, the rules as they were."""
+    `not_found` — `unblock_partial`, the NIC named. Since INV12 (#2007), its block is looked
+    for by its hash on every NSG, as a bare NIC's: found on its own NSG, it goes."""
     import shutil
 
     from glorfindel import actions
@@ -1388,7 +1391,7 @@ def test_an_unblock_of_a_bare_nic_takes_the_block_or_says_it(monkeypatch, known_
         if known_by == "nothing":
             assert out["status"] == "unblock_partial", out
             assert any(e.startswith("api-nic") and "inconnu" in e for e in out["failed"]), out
-            assert left == ours
+            assert {r.lower() for r in out["deleted_rules"]} == ours and not left, out
         else:
             assert out["status"] == "unblocked" and {r.lower() for r in out["deleted_rules"]} == ours, out
             assert not left
@@ -3826,6 +3829,30 @@ def test_the_allows_a_rewrite_would_pass(ours, access, same, at, expected):
     assert _allows_passed_by_its_replacement([deny, other], deny, {mine: 99, theirs: 102}, ["10.0.0.8"]) == []
     turned = SimpleNamespace(**{**vars(deny), "access": "Allow"})
     assert _allows_passed_by_its_replacement([turned, other], turned, {mine: 102, theirs: 102}, ["10.0.0.8"]) == []
+
+
+@pytest.mark.parametrize("covers, held, expected", [
+    (["10.0.0.9"], ["10.0.0.6"], ["after"]),             # another NIC's address of the VM: no replacement there
+    (["10.0.0.9"], ["10.0.0.6", "10.0.0.9"], ["after"]),  # this NIC's and the other's: the other one still counts
+    (["10.0.0.9"], ["10.0.0.9"], []),                    # this NIC's alone: the replacement holds it, as before
+    (None, ["10.0.0.6"], []),                            # no `covers` (an unscoped pair): every address, as before
+    (["10.0.0.9"], ["10.0.0.5"], []),                    # no address of the VM: closes nothing of it, goes
+])
+def test_a_deny_holding_an_address_its_replacement_never_holds_counts_every_allow_after_it(covers, held, expected):
+    """INV11 (#2000): a deny of the other pair holding an address of the VM (`ips`) its replacement, scoped to the
+    NIC's own (`covers`), never holds is replaced by nothing for it — every allow after it in its direction counts,
+    past the replacement's number too; an allow before it, never."""
+    from types import SimpleNamespace
+
+    from glorfindel.providers.azure.nsg import _allows_passed_by_its_replacement
+
+    deny = SimpleNamespace(name="ours", access="Deny", direction="Inbound", priority=200,
+                           destination_address_prefixes=held)
+    rules = [deny, SimpleNamespace(name="before", access="Allow", direction="Inbound", priority=100),
+             SimpleNamespace(name="after", access="Allow", direction="Inbound", priority=1100),
+             SimpleNamespace(name="out", access="Allow", direction="Outbound", priority=1100)]
+    ips = ["10.0.0.6", "10.0.0.9"]
+    assert _allows_passed_by_its_replacement(rules, deny, {"inbound": 210, "outbound": 211}, ips, covers) == expected
 
 
 
@@ -12190,3 +12217,263 @@ def test_b4c_i7_a_bare_cards_grouped_pair_is_found_on_an_nsg_taken_off_its_subne
     (unblock_away.py). Red under M5690."""
     from .test_invariants_grouped import GroupedIsolationMachine
     _replay(monkeypatch, _b4c_i7_net(), *_B4C_I7, machine=GroupedIsolationMachine)
+
+
+# INV12 (#2007): the two I3 of the mutant tranches' unmutated machine (blobs of the 11/12 nights, seeds 773729937
+# and 637057342), each shrunk by hand from the sequence Hypothesis printed (ddmin, every invariant after each step).
+_INV12_NSG = "/subscriptions/s/resourcegroups/{rg}/providers/microsoft.network/networksecuritygroups/{n}"
+_INV12_NIC = "/subscriptions/s/resourcegroups/rg-app1/providers/microsoft.network/networkinterfaces/{}"
+
+
+def _inv12_net(subnet_nsg, tier_rules, nics, config, legacy, shared, tag_allow) -> dict:
+    def rules(*named):
+        return [_rule(n, p, _TEMPLATES[n]) for n, p in named]
+    return {"subnet_nsg": rules(*subnet_nsg) if subnet_nsg is not None else None, "edge_nsg": None,
+            "tier_rules": rules(*tier_rules),
+            "nics": {n: {"own": own, "rules": rules(*r), "policy": policy} for n, (own, r, policy) in nics.items()},
+            "windows": "Db--01", "config": {"forensic": ["10.9.0.0/16"], "readable": True, **config},
+            "legacy": legacy, "data_subnet": None, "data_primary": False, "data_shared": shared,
+            "tag_allow": tag_allow}
+
+
+# I3 (said), a product's. Db--01's two cards on nsg-tier; db-nic-1's block moved there (`bypass` past the allow by
+# the AzureCloud tag, its deny at 210); then db-nic-1 isolated and released bare under a 429, its original NSG known
+# to neither its state nor its tag, and in our quarantine again; then its inbound deny turned into an allow, its
+# address given to a new VM, the block's entry lost, and the unblock under a list that always answers 429. The
+# unblock read nsg-tier for db-nic-0's names alone: db-nic-1's original unknown, its block was looked for nowhere —
+# the pair named for it stood on an NSG the unblock read, the allow kept unsaid, `kept: []`. Its block lies on the NSG
+# it carried, unknown: looked for by its hash on every NSG, as a bare card's (`_unplaced_blocks`, unblock.py).
+_INV12_KEPT = (
+    ("said_then_back_after_a_full_disk", "bypass", DB, DB.lower(), None, False, None,
+     (210, _INV12_NSG.format(rg="rg-net", n="nsg-tier")), "allow-azurecloud"),
+    ("bare_with_an_unknown_original", DB, DB.lower(), ("rule.list", "always-429"), _INV12_NIC.format("db-nic-1"),
+     "isolate+release", (6, "before-429")),
+    ("kept_at_the_lift", DB, DB, ("rule.list", "always-429"), "unblock", 22,
+     (_INV12_NSG.format(rg="rg-net", n="nsg-tier"), "glorfindel-block-192-31-196-7-db--01-1226071a55648029598364adf7c4dd07"),
+     _INV12_NIC.format("db-nic-1"), 0, 4, "rg-new", "api",
+     "/subscriptions/s/resourceGroups/rg-net/providers/Microsoft.Network/networkSecurityGroups/nsg-tier", "Linux", True),
+)
+
+
+def test_inv12_the_block_of_a_card_whose_original_is_unknown_is_looked_for_by_its_hash(monkeypatch):
+    """INV12, I3 (said) (#2007, seed 773729937). Red on `origin/main` 2d9a6a7f1: « I3 (said): unblock said
+    unblock_partial […] kept without saying so ». Red under M5850 (the card whose original is unknown not looked
+    for by its hash)."""
+    net = _inv12_net(
+        None, [("allow-lateral-out", 100), ("deny-lateral-in", 1300)],
+        {"web-nic": ("dedicated", [("allow-https", 110), ("allow-lateral-out", 120)], False),
+         "db-nic-0": ("tier", [("allow-ssh", 101), ("allow-https", 100), ("allow-lateral-out", 100)], True),
+         "db-nic-1": ("tier", [("allow-ssh", 150), ("allow-lateral-out", 120)], False),
+         "api-nic": (None, [], False)},
+        {"rg": "", "quarantine": True}, ("web-nic", False), True, ("AzureCloud", "Inbound", 105))
+    _replay(monkeypatch, net, *_INV12_KEPT)
+
+
+# I3, an oracle's. db-nic-0 on nsg-tier, db-nic-1 behind its own NSG; nsg-subnet (the app subnet's) holds a
+# customer's allow out by the AzureCloud tag at 105. rg-app2/web blocked, its pair on nsg-subnet; Db--01 isolated
+# (db-nic-1 in our quarantine), its block's entry gone; web's address 10.0.0.5 given to db-nic-0. Db--01 blocked: its
+# deny on nsg-tier at 210 holds 10.0.0.5 both ways, nothing before it; it says its precedence unknown
+# (`allow-azurecloud`): right, an allow by tag before a deny of ours that holds the card's address on its subnet's
+# NSG — web's. Its check says `verified: True`: right too — Azure wants the subnet's NSG and the card's to let the
+# flow through, and the card's denies the attacker in each direction, whatever the tag holds; db-nic-1 cut off by the
+# quarantine, intact. The oracle allowed a `True` where each card sat in our intact quarantine or had no allow by tag
+# before a deny of ours on its way (INV9): it allows it now where the card is cut off with every tag holding the
+# attacker (`_tags_hold_the_attacker`, the fake's rules, A0) — never where the attacker reaches the VM.
+_INV12_SEALED = (
+    ("a_deny_made_a_group", WEB2, WEB2, (12, "before-429"), "block", 22,
+     (_INV12_NSG.format(rg="rg-net", n="nsg-subnet"), "glorfindel-block-192-31-196-7-web-web-nic-02f385c8928d26d4248239ce6a9ddf29"),
+     "destination", "/subscriptions/s/resourceGroups/rg-net/providers/Microsoft.Network/applicationSecurityGroups/asg-nobody",
+     "non_disruptive"),
+    ("customer_removes_rule", _INV12_NSG.format(rg="rg-net", n="nsg-tier"), "allow-azurecloud"),
+    ("a_hold_moved_under_it", DB, DB.lower(), (15, "after-429"), "gone", None, _INV12_NSG.format(rg="rg-net", n="nsg-tier"),
+     "human_only"),
+    ("customer_changes_ip", "/subscriptions/s/resourcegroups/rg-app2/providers/microsoft.network/networkinterfaces/web-nic",
+     0, 20),
+    ("address_reused_under_a_turned_rule", DB, DB.lower(), None, 22,
+     (_INV12_NSG.format(rg="rg-net", n="nsg-tier"), "glorfindel-block-192-31-196-7-db--01-e32fe72f7817b0335a307de03b7b14fc-out"),
+     _INV12_NIC.format("db-nic-0"), 0, 4, "rg-app1", "api", None, "Linux"),
+)
+
+
+def test_inv12_a_block_unsure_of_its_precedence_is_verified_where_each_card_is_cut_off_whatever_the_tag(monkeypatch):
+    """INV12, I3 (#2007, seed 637057342). Red on `origin/main` 2d9a6a7f1: « I3: block unsure, its check verified:
+    {'verified': True, …} ». Red under M5851 (the third way to be sealed taken away)."""
+    net = _inv12_net(
+        [("allow-https", 110), ("deny-lateral-in", 1300)], [],
+        {"web-nic": (None, [("allow-ssh", 150), ("allow-https", 1100), ("allow-lateral-out", 100)], False),
+         "db-nic-0": ("tier", [("allow-lateral-out", 1200)], True),
+         "db-nic-1": ("dedicated", [("allow-ssh", 1000), ("allow-https", 100)], False),
+         "api-nic": (None, [("allow-https", 110)], False)},
+        {"rg": "rg-sec", "quarantine": True}, ("web-nic", True), False, ("AzureCloud", "Outbound", 105))
+    _replay(monkeypatch, net, *_INV12_SEALED)
+
+
+def _inv12_world(own_denies: bool) -> dict:
+    ip, deny = "10.0.0.4", {"access": "Deny", "direction": "Outbound", "priority": 210, "protocol": "*",
+                            "source_port_range": "*", "source_address_prefix": "10.0.0.4",
+                            "destination_address_prefix": ATTACKER, "destination_port_range": "*"}
+    return {
+        "vms": {"/vm": {"nics": ["/nic"]}},
+        "nics": {"/nic": {"id": "/nic", "ips": [ip], "subnet": "/subnet", "nsg": "/own" if own_denies else None}},
+        "subnets": {"/subnet": {"nsg": "/sub"}},
+        "nsgs": {"/sub": {"rules": {
+                     "allow-storage": {"access": "Allow", "direction": "Outbound", "priority": 105, "protocol": "*",
+                                       "source_port_range": "*", "source_address_prefix": "*",
+                                       "destination_address_prefix": "Storage", "destination_port_range": "*"},
+                     "allow-internet": {"access": "Allow", "direction": "Inbound", "priority": 106, "protocol": "*",
+                                        "source_port_range": "*", "source_address_prefix": "Internet",
+                                        "destination_address_prefix": "*", "destination_port_range": "443"},
+                     "glorfindel-block-x-out": deny}},
+                 "/own": {"rules": {"glorfindel-block-y-out": {**deny, "priority": 100}}}},
+    }
+
+
+def test_inv12_every_tag_holds_the_attacker_in_the_worst_world():
+    """INV12 (#2007), the oracle's worst world: an allow's service tag on its far side holds the attacker as well (the
+    fake's Storage doesn't; its AzureCloud does) —
+    the attacker reaches the card out past it where nothing else denies, never where the card's own NSG does; the
+    world itself unchanged, an allow by `Internet` left as it is. Red under M5852 (the world given back as it is)."""
+    from .fake_azure import ATTACKER_WAYS, open_flows
+    from .test_invariants import _tags_hold_the_attacker
+
+    def out(world) -> set:
+        return {f for f in open_flows(world, "/vm", ATTACKER_WAYS) if f[2] == "out" and f[3] == ATTACKER}
+    bare, cut = _inv12_world(False), _inv12_world(True)
+    assert not out(bare), "the world: our deny cuts the attacker off, the tag not holding it"
+    assert out(_tags_hold_the_attacker(bare)), "the tag holding it: the allow before our deny lets it out"
+    assert not out(_tags_hold_the_attacker(cut)), "the card's own NSG denies it, whatever the tag holds"
+    worst = _tags_hold_the_attacker(bare)["nsgs"]["/sub"]["rules"]
+    assert worst["allow-internet"] == bare["nsgs"]["/sub"]["rules"]["allow-internet"]
+    assert worst["glorfindel-block-x-out"] == bare["nsgs"]["/sub"]["rules"]["glorfindel-block-x-out"]
+    assert "destination_address_prefixes" not in bare["nsgs"]["/sub"]["rules"]["allow-storage"]
+
+
+# INV14 (#2012): INV12's first sequence, its last step a reset instead of the unblock — the open item of INV12's
+# review (Opus 5.5): the reset searched a bare card's blocks by its hash (D80), never a card it leaves in our
+# quarantine, its original unreadable (`_reset_originals`). `kept_at_the_lift`'s draws for « reset »: not isolated
+# first (False), blocked (22), the same rule turned, the same card's address given to a new VM, the entry lost.
+_INV14_RESET = ("kept_at_the_lift", DB, DB, ("rule.list", "always-429"), "reset", False, 22,
+                (_INV12_NSG.format(rg="rg-net", n="nsg-tier"),
+                 "glorfindel-block-192-31-196-7-db--01-1226071a55648029598364adf7c4dd07"),
+                _INV12_NIC.format("db-nic-1"), 0, 4, "rg-new", "api",
+                "/subscriptions/s/resourceGroups/rg-net/providers/Microsoft.Network/networkSecurityGroups/nsg-tier",
+                "Linux", True)
+
+
+def test_inv14_the_reset_looks_for_the_block_of_a_card_whose_original_is_unknown(monkeypatch):
+    """INV14, I3 (said) (#2012). Db--01's two cards on nsg-tier, db-nic-1 in our quarantine, its original known to
+    neither its state nor our tag; its block's pair on nsg-tier, its inbound deny turned into an allow toward a new
+    VM given db-nic-1's old address, the entry lost; then `reset --from-azure`. The reset read nsg-tier for
+    db-nic-0's names alone and left db-nic-1 in quarantine (its original unreadable, said): the turned rule stayed
+    unnamed — « I3 (said): reset --from-azure said swept_partial, rules of Db--01 kept without saying so ». Its
+    blocks are looked for by their hash now, as the unblock does since INV12 (`_away_split`, `originals`): the
+    turned rule kept, said « gardée », its `-out` taken off; still `swept_partial`. Red on `origin/main` ea65959d4
+    and on v0.8.5, v0.8.0, v0.7.0. Red under M5981."""
+    net = _inv12_net(
+        None, [("allow-lateral-out", 100), ("deny-lateral-in", 1300)],
+        {"web-nic": ("dedicated", [("allow-https", 110), ("allow-lateral-out", 120)], False),
+         "db-nic-0": ("tier", [("allow-ssh", 101), ("allow-https", 100), ("allow-lateral-out", 100)], True),
+         "db-nic-1": ("tier", [("allow-ssh", 150), ("allow-lateral-out", 120)], False),
+         "api-nic": (None, [], False)},
+        {"rg": "", "quarantine": True}, ("web-nic", False), True, ("AzureCloud", "Inbound", 105))
+    _replay(monkeypatch, net, *_INV12_KEPT[:2], _INV14_RESET)
+
+def _inv11_net() -> dict:
+    def r(name, prio, access, direction, src, dst, port):
+        return _rule(name, prio, {"access": access, "direction": direction, "source_address_prefix": src,
+                                  "destination_address_prefix": dst, "destination_port_range": port})
+    https = r("allow-https", 100, "Allow", "Inbound", "Internet", "*", "443")
+    return {"subnet_nsg": [r("allow-ssh", 100, "Allow", "Inbound", "*", "*", "22"),
+                           r("allow-https", 1100, "Allow", "Inbound", "Internet", "*", "443"),
+                           r("allow-lateral-out", 100, "Allow", "Outbound", "*", "VirtualNetwork", "*"),
+                           r("deny-lateral-in", 130, "Deny", "Inbound", "VirtualNetwork", "*", "*")],
+            "edge_nsg": None, "tier_rules": [],
+            "nics": {"web-nic": {"own": None, "rules": [], "policy": False},
+                     "db-nic-0": {"own": None, "rules": [], "policy": False},
+                     "db-nic-1": {"own": "dedicated", "rules": [https], "policy": False},
+                     "api-nic": {"own": None, "rules": [], "policy": False}},
+            "windows": None, "config": dict(_B4C_QOFF), "legacy": ("web-nic", False), "data_subnet": None,
+            "data_primary": False, "data_shared": False, "tag_allow": None}
+
+
+_INV11 = (
+    ("promoted_beside_a_turned_block", DB, DB, None, 22,
+     (_B4C_NSG.format("rg-net", "nsg-subnet"),
+      "glorfindel-block-192-31-196-7-db--01-e32fe72f7817b0335a307de03b7b14fc-out"), True, 0, 4),
+    ("customer_changes_ip", _B4C_NIC.format("rg-app1", "db-nic-1"), 0, 4),
+    ("block", DB, DB, None, 22),
+)
+
+
+def test_inv11_a_block_written_again_keeps_the_deny_that_holds_the_vms_other_nic(monkeypatch):
+    """INV11, I5 (#2000; the nights from 11/12, seeds 442280298, 64910559, 248139154 …, at
+    `address_reused_under_a_turned_rule`): Db--01 blocked — db-nic-0's pair on nsg-subnet (its card has no NSG),
+    scoped to its address, db-nic-1's on its own NSG behind its `allow-https` at 100 —, the `-out` of db-nic-0's
+    pair turned into an allow, then db-nic-1 given db-nic-0's old address (10.0.0.6). Blocked again, db-nic-0's
+    pair is written under the second name, scoped to its new address alone, and the base pair's inbound deny —
+    the one that still held 10.0.0.6, db-nic-1's address now — dropped: the subnet's `allow-https` at 1100 and the
+    card's at 100 opened 443 of the VM the block blocks. I4D only weighed the allows between the deny and its
+    replacement; a deny holding an address its replacement never holds has no replacement there, every allow
+    after it counts (nsg.py, `_allows_passed_by_its_replacement(covers=…)`): kept, said (`before_allow`). Red on
+    `origin/main` 2d9a6a7f1 and on v0.7.0, v0.8.0, v0.8.3–v0.8.5. Red under M5842."""
+    _replay(monkeypatch, _inv11_net(), *_INV11)
+
+
+def _inv13(act: tuple, frm: int) -> tuple:
+    """INV13's four steps on `_inv11_net()`: Db--01 blocked (or isolated), db-nic-0 given another address (`frm`:
+    the draw that picks it), db-nic-1 given db-nic-0's old one (10.0.0.6), the same action again."""
+    return (act, ("customer_changes_ip", _B4C_NIC.format("rg-app1", "db-nic-0"), 0, frm),
+            ("customer_changes_ip", _B4C_NIC.format("rg-app1", "db-nic-1"), 0, 4), act)
+
+
+def _inv13_net(out: bool) -> dict:
+    """`_inv11_net()`; `out`: db-nic-1's NSG lets 443 out to the Internet before its deny too — the subnet's deny
+    the one that holds its outbound flows to the attacker (`-out`, M5914, M5915)."""
+    net = _inv11_net()
+    if out:
+        net["nics"]["db-nic-1"]["rules"].append(_rule("allow-out-https", 100, {
+            "access": "Allow", "direction": "Outbound", "source_address_prefix": "*",
+            "destination_address_prefix": "Internet", "destination_port_range": "443"}))
+    return net
+
+
+@pytest.mark.parametrize("act", [("block", DB, DB, None, 22), ("block", DB, DB, None, None),
+                                 ("isolate", DB, DB, None)], ids=["block-22", "block-any", "isolate"])
+@pytest.mark.parametrize("frm, out", [(4, False), (20, False), (4, True)], ids=["in", "in-20", "out"])
+def test_inv13_a_pair_written_again_in_place_keeps_the_vms_address_its_deny_held(monkeypatch, act, frm, out):
+    """INV13, I5 (#2009; found by INV11's review, a neighbour of its sequence without the turned rule): Db--01
+    blocked — db-nic-0's pair on nsg-subnet at 200 (its card has no NSG), on its address 10.0.0.6; db-nic-1's on its
+    own NSG, behind its `allow-https` at 100 —, db-nic-0 given another address, then db-nic-1 given 10.0.0.6. No
+    rule turned: nothing sets db-nic-0's base pair aside, it is written again in place (a PUT, its own name) on the
+    NIC's new address alone — and 10.0.0.6, db-nic-1's now, left the deny with no rule dropped: the subnet's
+    `allow-https` at 1100 opened 443 of db-nic-1 to the attacker, by the block (`block_suspicious_ip opened flows`,
+    the threat's port 22 or unknown) and by the isolation (its pair at 101, `isolate_vm opened flows`) alike. A pair
+    written again in place keeps every address of the VM its deny held (nsg.py, `_rewrite_holds`). Red on
+    `origin/main` 2d9a6a7f1, on INV11 (914ae4268) and on v0.5.0, v0.6.0, v0.7.0, v0.8.0, v0.8.5. `out`: the same
+    for db-nic-1's flows out to the attacker, its NSG letting 443 out before its deny. Red under M5912, M5913
+    (`in`), M5914, M5915 (`out`)."""
+    _replay(monkeypatch, _inv13_net(out), *_inv13(act, frm))
+
+
+@pytest.mark.parametrize("held, access, direction, expected", [
+    (["10.0.0.6"], "Deny", "Inbound", (["10.0.0.9", "10.0.0.6"], ["10.0.0.9"])),   # another NIC's address: kept
+    (["10.0.0.6", "10.0.0.9"], "Deny", "Inbound", (["10.0.0.9", "10.0.0.6"], ["10.0.0.9"])),  # the NIC's not twice
+    (["10.0.0.5"], "Deny", "Inbound", (["10.0.0.9"], ["10.0.0.9"])),          # no longer the VM's: goes, as before
+    (["*"], "Deny", "Inbound", (["10.0.0.9", "10.0.0.6"], ["10.0.0.9"])),     # `*` holds every address of the VM
+    (["10.0.0.6"], "Allow", "Inbound", (["10.0.0.9"], ["10.0.0.9"])),         # an allow (turned) closed nothing
+    (["10.0.0.6"], "Deny", "Outbound", (["10.0.0.9"], ["10.0.0.9", "10.0.0.6"])),  # turned outbound: on its side
+    (None, None, None, (["10.0.0.9"], ["10.0.0.9"])),                          # not there: the NIC's alone
+])
+def test_a_pair_written_again_in_place_holds_what_its_deny_held_of_the_vm(held, access, direction, expected):
+    """INV13 (#2009): a pair written again in place holds the NIC's addresses and every address of the VM its deny
+    there held already, on that deny's side (the destination inbound, the source outbound) — never one no longer
+    the VM's, nor what an allow held."""
+    from types import SimpleNamespace
+
+    from glorfindel.providers.azure.nsg import _rewrite_holds
+
+    mine, far = ("destination", "source") if direction == "Inbound" else ("source", "destination")
+    rules = {} if held is None else {"ours": SimpleNamespace(name="ours", access=access, direction=direction, **{
+        f"{mine}_address_prefixes": held, f"{far}_address_prefix": "192.31.196.7"})}
+    got = _rewrite_holds(rules, ("Ours", "ours-out"), ["10.0.0.9"], ["10.0.0.9", "10.0.0.6"])
+    assert (got["inbound"], got["outbound"]) == expected

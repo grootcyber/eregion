@@ -166,6 +166,9 @@ def fake_anthropic_key(monkeypatch):
     monkeypatch.delenv("EREGION_ENTRA_MSI_ACTOR_ID", raising=False)
     # SLF2: Orodruin's identity, which the watch reads to set its writes in the exercise channel aside.
     monkeypatch.delenv("EREGION_ORODRUIN_PRINCIPAL_ID", raising=False)
+    # WHO2: the injectors' identities (glorfindel/injector_identity.py), whose operations alone make an
+    # exercise of the control plane — never the developer's shell; a test sets them itself.
+    monkeypatch.delenv("EREGION_INJECTOR_OBJECT_ID", raising=False)
     # FS1d: the console's and the bot's principals (GLORFINDEL_SERVICE_PRINCIPALS), which the watch reads for its
     # marks and never_target — never the developer's shell; a test sets them itself.
     monkeypatch.delenv("GLORFINDEL_SERVICE_PRINCIPALS", raising=False)
@@ -371,6 +374,10 @@ def isolated_escalations_store(tmp_path, monkeypatch):
     monkeypatch.setattr(esc_module, "_PROPOSER", None)
     # SEC-B: nor what it remembers having signed.
     monkeypatch.setattr(esc_module, "_SIGNED", {})
+    # SEC-M: nor what the last read refused, nor the refusals already said — a refusal said in one
+    # test would otherwise be silent in the next one on the same worker.
+    monkeypatch.setattr(esc_module, "_REFUSED", {"why": ""})
+    monkeypatch.setattr(esc_module, "_REFUSAL_SAID", set())
     # FS1i: nor the register of the cards it wrote (off: every card folds, as outside the watch).
     import glorfindel.own_cards as own_cards_module
     monkeypatch.setattr(own_cards_module, "_ON", False)
@@ -378,6 +385,8 @@ def isolated_escalations_store(tmp_path, monkeypatch):
     # JUG2c: nor the queue it serves — a notice queued in a test starts no pass of its own.
     import glorfindel.vm_notices as notices_module
     monkeypatch.setattr(notices_module, "_SERVED", False)
+    # SEC-M: nor the refusals of its store already said.
+    monkeypatch.setattr(notices_module, "_REFUSAL_SAID", set())
 
 
 @pytest.fixture(autouse=True)

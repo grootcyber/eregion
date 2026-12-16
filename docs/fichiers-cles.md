@@ -318,6 +318,16 @@ glorfindel/
                           Handlers en aval déjà prêts (discovery except→None garde cache ; poller
                           except→last_error ; investigate try→[]). /api/state.monitoring_backends porte
                           `reachable`/`last_error` (dérivé du poll status) → la console rougit le DETECT.
+  caller_who.py         → WHO1 : qui a fait l'opération, le champ `who` d'une carte du plan de contrôle (nom, lu
+                          où, oid/app en minuscules, ip, at, status, marques, known) ; affichage seul, jamais dans
+                          la dédup ; la lecture que `_caller_said` partage. WHO2 : `known` = injector (Orodruin),
+                          la marque `not_by_injector`, `source` (EXERCISE vérifie l'appelant) et `who.window`
+  injector_identity.py  → WHO2 : l'identité de l'injecteur (EREGION_INJECTOR_OBJECT_ID, oid ou app, en minuscules) ;
+                          vide ou illisible → aucune carte du plan de contrôle n'est un exercice, et elle le dit
+  own_identity.py       → WHO1 : les identités configurées de Glorfindel (AZURE_CLIENT_ID, GLORFINDEL_OWN_CALLERS,
+                          en minuscules), lues une fois pour le dossier (`dossier_platform.own_ids`, qui y ajoute
+                          celles du jeton) et pour `known` du champ `who` ; module neutre : il n'importe rien du
+                          dossier (la porte garde sa propre lecture, `providers/azure/door.py`)
   card_target.py        → AL1c : ce qu'une carte du plan de contrôle ou d'identité vise (le NSG et ses VM, la VM
                           d'un disque, la portée d'un rôle, le groupe, l'identité), lu dans la ligne ; Topology : ce
                           qu'Azure en dit (ReadersMixin.control_topology), en cache — jamais une VM sans lien
@@ -1162,7 +1172,7 @@ en écriture chez lui seul, en lecture seule chez ceux qui le lisent._
 | Annatar (`annatar run`, `campaign`, `wire`) | `<run_id>_signals.jsonl` (`attack_started`, `detection_missed`), `<run_id>.json` (le rapport du run), `exercises/<run_id>.json` (sa fenêtre, B2), `campaigns/<id>/` (manifeste, scénarios) | la watch (les signaux, par le lecteur commun ; les fenêtres), la recherche du moment d'un restore (les signaux), la console (fil, Runs, couverture, indicateurs), l'analyse (rapports, fenêtres), le lanceur d'Orodruin (fenêtres, rapports) |
 | Gothmog (`gothmog run`) | `gothmog/<run_id>_signals.jsonl` (que la watch ne lit pas), `<run_id>.json`, `exercises/<run_id>.json` | la watch (les fenêtres), la console, l'analyse (`fault_rate`, `containment`), le lanceur d'Orodruin |
 | La watch (`glorfindel watch`) | `<run_id>_debug.jsonl` et `watch-*_debug.jsonl` (chaque cycle : signal, raisonnement, action, vérification) | la console (fil, cartes de Runs, couverture, indicateurs, suivi d'une demande), l'analyse (décisions), la TUI, **Annatar** (l'attente de sa détection, `annatar/runner/engine.py`) |
-| La watch sur Imladris (le tirage du canal d'exercice, `analysis/hosted_report.py`) | `campaigns/<id>/` (manifeste et rapports tirés, `.pulled`), `<run_id>.json` et `.pulled-runs/` (rapports d'un run seul), `exercises/` (fenêtres tirées), `orodruin/` (verdict et statuts d'Orodruin) | la console, l'analyse, la watch (les fenêtres) |
+| La watch sur Imladris (le tirage du canal d'exercice, `analysis/hosted_report.py`) | `campaigns/<id>/` (manifeste et rapports tirés, `.pulled`), `<run_id>.json` et `.pulled-runs/` (rapports d'un run seul), `exercises/` (fenêtres tirées), `orodruin/` (verdict et statuts d'Orodruin) ; chacun sous le plafond des fenêtres, ce que le canal ne liste plus purgé 120 jours après (SEC-L, `docs/analysis.md`) ; `campaigns/.reports-today.json` (SEC-L : les rapports de campagne tentés ce jour UTC, au plus 20) | la console, l'analyse, la watch (les fenêtres) |
 | L'analyse (dans le conteneur de la watch, ou à la main) | `campaigns/<id>/report.md`, `report.error`, son verrou, `triage.md`, `triage.json` ; `glorfindel replay-campaign` : `campaigns/<id>/replay.json` | la console (page d'une campagne), `make imladris-campaign-report` |
 | La console, la CLI de Glorfindel, le bot (qui lance la CLI) | `manual_actions.jsonl` (les gestes de l'opérateur : levée, reset, déblocage, instantané, restore) | la console (fil, indicateurs), l'analyse (`containment` : les levées) |
 | Orodruin (`eregion_core/exercise_runner.py`, le contrat) | `orodruin/audit.jsonl` (chaque appel d'un injecteur, avant l'appel), `orodruin/requests/` (statut d'une demande, registre des demandes jouées, le verrou « un run à la fois ») | Orodruin lui-même (le plafond, le registre, le verrou) |
@@ -1315,3 +1325,138 @@ l'hôte, jamais un endroit qu'on exécute. Les scénarios d'une campagne génér
 `runs/annatar/campaigns/<id>/scenarios/` : des données que seul Annatar lit, et qui ne nomment que
 des scripts du catalogue, épinglés par leur empreinte (SEC14, V-19). Les `docker run` d'Orodruin
 ne changent pas : ils ne montaient déjà ni scripts, ni code.
+
+## Les lecteurs bornés (SEC-M, #1990)
+
+Un fichier d'état qu'un autre service peut écrire — ou remplacer — se lit comme un fichier de `runs/`,
+par le même lecteur, `eregion_core/channel_reader.py` (`read_file`, `read_text`, `read_json`,
+`open_regular`) : un fichier ordinaire seulement, jamais à travers un lien, sans jamais attendre un
+tube, et au plus le plafond que son lecteur nomme. Un fichier plus gros est refusé, jamais coupé et lu
+comme s'il était entier. Un refus se dit — une fois au journal, ou « illisible » là où il se montre —,
+jamais un plantage ni une attente.
+
+| Fichier | Lecteur | Plafond | Refusé |
+|---|---|---|---|
+| `~/.glorfindel/escalations.jsonl` (les cartes) | `glorfindel/escalations.py`, `analysis/containment.py` | `CARDS_BYTES`, 64 Mio | aucune carte lue, dit au journal ; la console le dit (`escalations_unreadable`, « cards unreadable » sur le nœud de Glorfindel) ; le balayage des orphelines et le dossier le lisent « pas en entier ». Un tube ou un lien à sa place est remplacé à la prochaine carte, jamais écrit à travers ; un fichier ordinaire trop gros n'est jamais réécrit (`StoreUnreadable` à l'écrivain), il attend un humain |
+| `~/.glorfindel/vm_notices.jsonl` (les avis) | `glorfindel/vm_notices.py` | `NOTICES_BYTES`, 4 Mio | aucun avis lu, dit une fois ; le prochain avis réécrit le magasin (un avis déjà dit peut l'être de nouveau) |
+| `~/.glorfindel/watch_heartbeat` (lu par la console) | `eregion_console/api.py` (`_heartbeat`) | `watch_gate.BEAT_BYTES`, 64 Kio | la watch dite `unknown`, et pourquoi (`why`) |
+| `~/.glorfindel/model_budget.json` (lu par la console) | `eregion_console/config_state.py` | `DOC_BYTES`, 1 Mio | le budget dit « unknown » |
+| `runs/console/state/restore_*.json` | `eregion_console/api.py` (`_read_doc`) | `DOC_BYTES`, 1 Mio | aucun restore en cours, aucun échec |
+| le journal d'Orodruin (`audit.jsonl`) et son registre des demandes jouées | `eregion_core/exercise_runner.py` | `JOURNAL_BYTES`, 32 Mio | le journal : plus aucun appel (le plafond de la demande atteint, dit) ; le registre : la demande n'est pas jouée |
+| les fenêtres et rapports d'un fil, une demande | `eregion_core/exercise_runner.py`, `eregion_core/exercise_request.py` | `DOC_BYTES` ; `MAX_BYTES` | la fenêtre passée ; la demande refusée, « unreadable » |
+| les compteurs vus du battement signé | `eregion_core/watch_key.py` | `DOC_BYTES` | relu vide, remplacé par ce qui vient d'être lu |
+| les journaux de dépense du modèle | `eregion_core/model_spend.py` (`Tail`) | `READ_MAX` par lecture | rien lu de ce fichier ; un lien n'est jamais suivi |
+| le triage d'une campagne, une couche de règles | `analysis/triage.py` | `FILE_BYTES`, 16 Mio | « illisible », rien d'écrit |
+| un ancien index ChromaDB (sa copie) | `analysis/index_import.py` | `COPY_BYTES`, 2 Gio par fichier | rien n'est importé, sortie 2 |
+
+**Les gardes qui échouent fermées** (SEC-M r2) : pour un lecteur ordinaire, un magasin des cartes
+refusé ne tient aucune carte. Pour une garde, ce serait ouvrir : elle lit en strict
+(`escalations.pending(strict=True)`, qui lève `StoreUnreadable`). La porte d'une levée
+(`glorfindel/lift_door.py`, `state` et `read_once`) se lit alors « unreadable », jamais « not read » : une
+levée n'est jamais en un clic. Le témoin du disjoncteur (`glorfindel/action_breaker.py`, `_witnessed`) : son
+fichier absent et le magasin refusé, il reste tenu (`Unreadable`), jamais remis à neuf. `card_of` dit la
+raison du refus, jamais « no card ». Le premier démarrage du registre des cartes de la watch
+(`glorfindel/own_cards.py`) n'adopte rien d'un magasin refusé et n'écrit pas le registre ; l'adoption
+attend : à la prochaine carte que la watch écrit, une fois le magasin relu, ses cartes sont adoptées avant
+que le registre soit écrit (sinon au démarrage suivant). L'adoption passe avant la prochaine écriture du
+registre, pas avant le dédoublonnage de cette première carte : réparé sans arrêter la watch, la première
+carte après la réparation peut s'écrire à côté d'une ancienne carte de la watch au lieu de s'y replier —
+une carte de plus, le côté sûr (jamais une décision dans la carte d'une autre main). Depuis SEC-M r3, lisent aussi en strict, et refusé ne
+concluent rien : le retrait des demandes d'identité d'une carte close (`eregion_console/identity_requests.py`,
+`settle` : aucune demande retirée, ni l'approbation de l'opérateur à côté) ; la posture
+(`glorfindel/posture.py` : un écart dont la carte attend n'est jamais noté `acknowledged`, rien d'écrit,
+redemandé au passage suivant) ; la note d'échec d'un restore (`_note_restore_failure` : rien de purgé) ;
+le confinement à la main de la CLI (`gestures.direct_refusal` : refusé, une carte seulement ancrée sur la
+VM ne peut être écartée, AL1 ; le refus nomme la réparation, ci-dessous). Limite connue : le refus de
+périmètre (`approval.in_perimeter`, qui lit le magasin sans le mode strict) passe avant ; une VM connue
+seulement par une carte en attente, le magasin refusé, est refusée comme « outside the watch perimeter »
+plutôt que « cards cannot be read ». Refusée dans les deux cas, rien n'est fait ; seule la raison dite
+diffère.
+
+**Un tube ou un lien à la place du magasin** ne tient aucune carte : le retirer
+(`ls -l ~/.glorfindel/escalations.jsonl` pour voir ce qu'il est, puis `rm` : un lien retiré, sa cible reste).
+La prochaine carte le remplacerait de toute façon, mais tant qu'il est là le confinement à la main par la
+CLI est refusé. Sur Imladris, sur la VM (`make imladris-ssh`).
+
+**Le magasin au plafond (64 Mio)** : aucune rotation automatique (un lot de suivi). Au plafond, chaque
+nouvelle carte lève `StoreUnreadable`, au journal seulement ; aucune approbation n'est possible.
+Le geste, d'un humain. Sur le poste, dans son shell ; sur Imladris, l'étape 1 depuis le poste, les
+étapes 2 et 3 **sur la VM** (`make imladris-ssh`), où vit le `~/.glorfindel` que voient les conteneurs :
+
+1. arrêter la watch, la console et le bot (`make glorfindel-stop` ; sur Imladris, `make imladris-stop`) ;
+2. mettre le magasin de côté, tel quel :
+   `cp -p ~/.glorfindel/escalations.jsonl ~/.glorfindel/escalations.$(date -u +%Y%m%d).jsonl.archive` ;
+3. réécrire le magasin avec les cartes en attente et celles des `DAYS` derniers jours (30). Les cartes
+   en attente, à juger et du rapport d'observation restent ; la fenêtre de `to-judge` est de 7 jours.
+   Le script dit la taille obtenue :
+   ```
+   DAYS=30 PENDING_DAYS= python3 - <<'PY'
+   import json, os, pathlib, datetime as dt
+   p = pathlib.Path.home() / ".glorfindel" / "escalations.jsonl"
+   now = dt.datetime.now(dt.timezone.utc)
+   since = (now - dt.timedelta(days=int(os.environ["DAYS"]))).isoformat()
+   days = os.environ.get("PENDING_DAYS") or ""
+   pending_since = (now - dt.timedelta(days=int(days))).isoformat() if days else ""
+   keep = []
+   for line in p.read_bytes().splitlines():
+       try:
+           e = json.loads(line)
+       except ValueError:
+           continue
+       if str(e.get("status") or "pending") == "pending":
+           kept = str(e.get("timestamp") or "") >= pending_since
+       else:
+           kept = str(e.get("resolved_at") or e.get("timestamp") or "") >= since
+       if kept:
+           keep.append(line)
+   tmp = p.with_suffix(".tmp")
+   tmp.write_bytes(b"\n".join(keep) + b"\n")
+   os.chmod(tmp, 0o600)
+   os.replace(tmp, p)
+   size = p.stat().st_size
+   print(f"{len(keep)} cards kept, {size} bytes:", "under the ceiling" if size < 64 << 20 else "STILL OVER 64 MiB")
+   PY
+   ```
+   **Encore au-dessus de 64 Mio** : les cartes en attente remplissent elles-mêmes le magasin. Relancer
+   d'abord avec `DAYS=7` (les cartes closes de la semaine seules). Si ce n'est pas assez, c'est un flot
+   de cartes — une règle qui se déclenche sur tout, une boucle — à comprendre avant de relancer la
+   watch : relancer avec `PENDING_DAYS=7`, seules les cartes en attente des 7 derniers jours restent.
+   Les autres ne sont pas perdues : elles sont dans l'archive de l'étape 2, lisibles à la main
+   (`grep '"status": "pending"'`), jamais rejouées. Le dire au projet (une issue) ;
+4. relancer : sur le poste, `make glorfindel-start` ; sur Imladris, sur la VM (la session `make imladris-ssh`
+   des étapes 2 et 3), `cd eregion && docker compose start`, ce que `make imladris-stop` a arrêté ; ou,
+   depuis le poste, `make imladris-start REF=<la release en service>`, qui la redéploie. Une règle orpheline
+   dont la carte est partie de l'archive est redite une fois (ISO29).
+
+**La console lit hors de sa boucle** : `/api/state`, `/api/watch/status` et `/api/config` lisent dans
+un fil (`asyncio.to_thread`). Les routes qui lisent les cartes (`/api/to-judge`, le rapport d'observation,
+une campagne) aussi. Depuis SEC-M r2, s'y ajoutent les routes d'action et de restore : le nom d'une VM
+résolu (`_find_resource_id` : isolations, blocages, cartes, découverte), la carte d'un restore
+(`_restore_refusal`), le plan d'un restore, une tâche (`/api/jobs/{vm}`), `/api/lift/{vm}`, l'audit d'une
+VM, la découverte, les règles proposées, le seuil appris et la base de l'enquête. Depuis SEC-M r3 : le
+refus d'une approbation en un clic (`/api/action/approve`, `_approval_refusal` : le restore de la carte, la
+porte d'une levée), les bornes d'un restore à côté du champ (`restore_window.said`), le début et la fin
+d'un restore lancé par la console (son suivi, sa note d'échec, `_bg_restore`) et les cibles des pannes du
+plan de Dagorlad (`_fault_targets`). Un fichier lent, ou un tube, ne bloque plus les autres routes.
+
+**Encore lus sur la boucle** (relevé du 11/12, suivi à toute profondeur d'appel) : la configuration de
+l'opérateur (`glorfindel-config.yaml`, par `resolve_backup_vault` et `load_glorfindel_config`, et les
+règles, par `load_config` : `/api/action/snapshot`, `/api/audit`, `/api/backups`) ; le catalogue du dépôt
+(`Board`, `load_catalog`) ; une demande d'Orodruin (`exercise_request.load`, bornée et sans attente) ; le
+jeton de la console (`~/.eregion/console/token`, quand il ne vient pas de l'environnement) : un `stat` à
+chaque requête et à chaque tour du flux, relu seulement quand il change. Des `stat` seuls : la règle de
+base (`/api/audit`), le manifeste d'une campagne (`/api/campaigns/{id}`) ; et la version, une fois par
+processus (`git rev-parse`, 3 s au plus).
+
+**Pas encore bornés** : ils sont lus par `read_text` ou `open`, sans plafond, à travers un lien.
+
+- Ceux que la console lit, hors de sa boucle : un tube y retient un fil, plus ses routes. Ce sont les
+  isolations et les blocages (`glorfindel/response/state.py`, `state_files.py`), la découverte
+  (`discovery.py`), la posture (`posture.py`), les tâches (`jobs.py`), le disjoncteur (`action_breaker.py`,
+  `load`, par `config_state.breaker`), les exceptions de la porte (`gate_exceptions.py`, par
+  `config_state.gate`), les reprises (`recovery_watch.py`, `_load`, par `lift_view.read_once`), les levées
+  tenues (`lift_holds.py`), les probations (`probation.py`), l'état des règles (`detection_rules.py`,
+  `_load_status`) et les règles proposées (`proposed_rules.py`).
+- Ceux de la watch seule, dans son propre répertoire : le registre de ses cartes (`own_cards.py`) et ses
+  propositions signées (`escalations.py`, `_signed_read`).
+- Le reste de `glorfindel/` (`grep -rn 'read_text(\|read_bytes(\|json.load(' glorfindel/`).

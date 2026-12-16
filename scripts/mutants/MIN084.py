@@ -6,7 +6,7 @@ _I = "tests/unit/test_image_cves.py::"
 
 MUTANTS = [
     ("M5168", "a package slipped into the exception layer without a written and dated exception of its own (MIN084)",
-     ANNA, " libc-bin=2.41-12+deb13u6 && ", " libc-bin=2.41-12+deb13u6 curl=8.14.1-2 && "),
+     ANNA, " login.defs=1:4.17.5-0+deb13u1 && ", " login.defs=1:4.17.5-0+deb13u1 curl=8.14.1-2 && "),
 ]
 TESTS = {
     "M5168": _I + "test_the_written_exceptions_are_the_only_packages_installed_and_the_earlier_ones_left",

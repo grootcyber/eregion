@@ -458,6 +458,26 @@ briques:
     issue: 930
     doc: docs/glorfindel.md
 
+  - id: g-plan-controle-auteur
+    composant: glorfindel
+    poste: g-detecter
+    nom: "A control-plane card says who made the operation as a structured field: its name and where it was read, its object id and application in lower case, its address, time and status, its marks, and whether it is Glorfindel or the operator; a summary card names its caller when every operation has the same, else says several; display only, never in the dedup, a card of before read as it was; mutants M6208-M6216 caught, M6413-M6414 and M6474-M6475-M6480 re-anchored"
+    etat: main
+    release: "0.7"
+    lots: [WHO1]
+    issue: 1976
+    doc: docs/glorfindel.md
+
+  - id: g-plan-controle-injecteur
+    composant: glorfindel
+    poste: g-detecter
+    nom: "A control-plane card knows Orodruin as the injector, by its object id or application (EREGION_INJECTOR_OBJECT_ID, lower case): it says by Orodruin (injector host, <id>), known injector, after Glorfindel and the operator; in an exercise window, the card is an exercise only when Orodruin made the operation, else real with why (not_injector, no_caller, several_callers, injector_unset, injector_unreadable) and the mark not_by_injector; it can only tighten, the breaker, the budget and the queue read the same source; a signal from inside the VM unchanged; the variable reaches the watch only, checked by host_env; mutants M6122-M6131 caught"
+    etat: main
+    release: "0.7"
+    lots: [WHO2]
+    issue: 2021
+    doc: docs/glorfindel.md
+
   - id: g-titre-regle
     composant: glorfindel
     poste: g-detecter
@@ -2251,6 +2271,28 @@ briques:
     issue: 1035
     doc: docs/design/preuves.md
 
+  - id: g-blocage-reecrit-autre-carte
+    composant: glorfindel
+    poste: g-verifier
+    nom: "A NIC's block rewritten under its other pair of names no longer takes off the old deny that still holds another NIC of the VM, given the old address (the nights' I5 from 11/12, red on v0.7.0 already); the pair rewritten in place on the NIC's addresses alone, a limit INV11 left, lifted by INV13 (#2009) for the block and the isolation, still a limit for the grouped pair (INV13b, to come); the sequence frozen, mutants M5842-M5843 caught"
+    etat: livree
+    release: "0.7"
+    version: "0.8.7"
+    lots: [INV11]
+    issue: 2000
+    doc: docs/design/blocage-groupe.md
+
+  - id: g-paire-reecrite-en-place
+    composant: glorfindel
+    poste: g-verifier
+    nom: "A block or an isolation written again in place keeps every address of the VM its deny held: another NIC given the NIC's old address stays behind it, never opened by the rewrite (I5, red on v0.5.0 already); the sequences frozen, mutants M5912-M5918 caught"
+    etat: livree
+    release: "0.x"
+    version: "0.8.7"
+    lots: [INV13]
+    issue: 2009
+    doc: docs/design/blocage-groupe.md
+
   - id: g-reaffirmation-promesse
     composant: glorfindel
     poste: g-verifier
@@ -3691,6 +3733,17 @@ briques:
     issue: 1918
     doc: docs/operations.md
 
+  - id: s-shd1-exacte
+    composant: socle
+    poste: s-signer
+    nom: "Both images install the two packages of shadow (passwd and its login defaults) at their exact fixed version 1:4.17.5-0+deb13u1, the epoch included (a High CVE in the base's 1:4.17.4-2, no base digest carrying the fix), in the one exception layer beside OpenSSL's and the libc's: the third exception written and dated, each with its own way out, the header naming the three, the release gate unchanged; mutants M7683-M7689 caught"
+    etat: livree
+    release: "0.7"
+    version: "0.8.7"
+    lots: [SHD1]
+    issue: 2019
+    doc: docs/operations.md
+
   - id: s-sec-e
     composant: socle
     poste: s-signer
@@ -3796,6 +3849,17 @@ briques:
     version: "0.7.6"
     lots: [SEC-A4c]
     issue: 1567
+    doc: SECURITY.md
+
+  - id: s-sec-n
+    composant: socle
+    poste: s-signer
+    nom: "Security hardening"
+    etat: main
+    release: "0.7"
+    lots: [SEC-N]
+    issue: 1994
+    pr: 1995
     doc: SECURITY.md
 
   - id: s-inf-fl
@@ -4388,8 +4452,9 @@ briques:
     composant: orodruin
     poste: o-armer
     nom: "An arming for Stratus announces only guarantees it read: without the dedicated subscription, its guarantee is said missing and the run stays passive; no Stratus phase runs outside the sandbox nor under the host's identity; mutants M2280-M2285 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.7"
     lots: [STG1]
     issue: 1980
     doc: docs/design/orodruin-contract.md
@@ -5268,6 +5333,16 @@ briques:
     issue: 1857
     doc: docs/design/console.md
 
+  - id: k-sky-details-resize
+    composant: console
+    poste: k-voir
+    nom: "The details window open takes the lists' zoom again at each resize of the browser's window, its 92vh bound with it, out of the full sky 1: from the 34-inch screen to half of it it no longer covers everything, back on it it no longer stays small; closed, or a window never at the lists' zoom, a resize leaves it; mutants M7949-M7952 and M7956 caught"
+    etat: main
+    release: "0.7"
+    lots: [SKY23]
+    issue: 2023
+    doc: docs/design/console.md
+
   - id: k-sky-satellites-facing
     composant: console
     poste: k-voir
@@ -5277,6 +5352,16 @@ briques:
     version: "0.8.3"
     lots: [SKY20, SKY21]
     issue: 1893
+    doc: docs/design/console.md
+
+  - id: k-sky-lists-at-the-circle
+    composant: console
+    poste: k-voir
+    nom: "On a wide screen, the sky's lists never grow past the circle's own scale: their text at the size of the names drawn in it, x1.26 on a 34-inch window, no longer x1.5; a satellite that serves nothing stands on the side the others' lines leave free, never across them"
+    etat: main
+    release: "0.7"
+    lots: [SKY22]
+    issue: 2016
     doc: docs/design/console.md
 
   - id: k-sky-watch-cards
@@ -5355,6 +5440,16 @@ briques:
     lots: [JUG6]
     issue: 1304
     doc: docs/observation.md
+
+  - id: k-judge-happened-once
+    composant: console
+    poste: k-juger
+    nom: "HAPPENED says a detection's words once: the explanation the reason already holds (a card of the control plane or of an identity, its reason its explanation and its severity) no longer repeated in grey, in the card and in a tile's details; the model's explanation, which the reason does not hold, kept; mutants M7953-M7955 caught"
+    etat: main
+    release: "0.7"
+    lots: [JUG9]
+    issue: 2026
+    doc: docs/design/console.md
 
   - id: k-dossier-card
     composant: console
@@ -6542,6 +6637,16 @@ briques:
     issue: 1880
     doc: docs/operations.md
 
+  - id: c-banc-de-demain
+    composant: celebrimbor
+    poste: c-construire
+    nom: "Design: the bench of tomorrow. Three classes of targets (the persistent reference, the dated disposable target forged by the operator, the on-demand target forged by a machine identity, which does not exist), what each lets a report claim and what it costs in safety and money; the restore of an old recovery point, the parallel bench as a change to Orodruin's contract, the twin composed from the shapes discovery finds and its gap report, testing on events; every unmeasured statement about Azure a numbered hypothesis; nothing decided, eleven questions for the maintainer, then the lots that follow"
+    etat: main
+    release: "0.7"
+    lots: [CEL1]
+    issue: 1996
+    doc: docs/design/banc-de-demain.md
+
   - id: k-approuver-depuis-la-fenetre
     composant: console
     poste: k-juger
@@ -6733,6 +6838,26 @@ briques:
     issue: 1861
     doc: docs/design/preuves.md
 
+  - id: g-deblocage-original-inconnu-empreinte
+    composant: glorfindel
+    poste: g-verifier
+    nom: "The unblock of a VM whose NIC sits in quarantine, its original NSG unknown and its block placed by no entry, looks for that NIC's block by its hash on every NSG of the subscription, as a bare NIC's: its pair left on the VM's other NIC's NSG is taken off, or kept and said, never kept unsaid; the invariants' oracle of I3 also allows a verified check under an unknown precedence where each NIC is cut off with every service tag holding the attacker; the two counter-examples of the mutant tranches' unmutated machine (14/12, 15/12) shrunk and frozen, red from v0.7.6, their examples passing; mutants M5850-M5853 caught"
+    etat: livree
+    release: "0.7"
+    version: "0.8.7"
+    lots: [INV12]
+    issue: 2007
+    doc: docs/design/preuves.md
+  - id: g-reset-original-inconnu-empreinte
+    composant: glorfindel
+    poste: g-verifier
+    nom: "The reset of a VM whose NIC it leaves in quarantine, its original NSG unreadable and its block placed by no entry, looks for that NIC's blocks by its hash on every NSG of the subscription, as a bare NIC's, never its isolation rules: its pair left on the VM's other NIC's NSG is taken off, or kept and said, never kept unsaid; a pair under an older name left and said; an unreadable listing said; the sequence frozen, red on v0.7.0, v0.8.0 and v0.8.5 (the gap is older than D80, v0.4.10, which searched bare NICs only); mutants M5981-M5985 caught"
+    etat: main
+    release: "0.7"
+    lots: [INV14]
+    issue: 2012
+    doc: docs/azure.md
+
   - id: s-mutants-restore-iso3
     composant: socle
     poste: s-prouver
@@ -6852,6 +6977,15 @@ briques:
     lots: [SEC-A1b]
     issue: 642
 
+  - id: s-sec-m
+    composant: socle
+    poste: s-signer
+    nom: "Security hardening"
+    etat: main
+    release: "0.7"
+    lots: [SEC-M]
+    issue: 1990
+
   - id: s-sec-a1c
     composant: socle
     poste: s-signer
@@ -6861,6 +6995,15 @@ briques:
     version: "0.8.0"
     lots: [SEC-A1c]
     issue: 1695
+
+  - id: s-sec-l
+    composant: socle
+    poste: s-signer
+    nom: "Security hardening"
+    etat: main
+    release: "0.7"
+    lots: [SEC-L]
+    issue: 1985
 
   - id: s-sec-d
     composant: socle
@@ -7281,6 +7424,16 @@ briques:
     lots: [DOC22]
     issue: 1859
     doc: docs/design/contrats-publics.md
+
+  - id: s-doc-rattrapage-1112
+    composant: socle
+    poste: s-documenter
+    nom: "The architecture and the threat model catch up with the code: the B3a floor applied last, one card; the restore and identity executors, the read-only state of the console and the bot, who lifts under LEV3, the dedicated test tenant; the lesson that relaxes, the dossier posted to the channel, the HRN2 probe and the code owners' approval said as they are; no behaviour changes"
+    etat: main
+    release: "0.7"
+    lots: [DOC23]
+    issue: 1984
+    doc: docs/design/modele-de-menace.md
 
   - id: s-manuel-flux
     composant: socle
