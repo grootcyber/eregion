@@ -2252,6 +2252,16 @@ briques:
     issue: 2000
     doc: docs/design/blocage-groupe.md
 
+  - id: g-paire-reecrite-en-place
+    composant: glorfindel
+    poste: g-verifier
+    nom: "A block or an isolation written again in place keeps every address of the VM its deny held: another NIC given the NIC's old address stays behind it, never opened by the rewrite (I5, red on v0.5.0 already); the sequences frozen, mutants M5912-M5918 caught"
+    etat: main
+    release: "0.x"
+    lots: [INV13]
+    issue: 2009
+    doc: docs/design/blocage-groupe.md
+
   - id: g-reaffirmation-promesse
     composant: glorfindel
     poste: g-verifier

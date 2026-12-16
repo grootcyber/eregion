@@ -460,6 +460,17 @@ le mode ou la remise laissaient retournée : une décision de l'opérateur repri
   après lui compte, au-delà du numéro du remplaçant, et il reste (INV11, #2000 : sans cela, l'allow
   443 du sous-réseau et celle du NSG de l'autre carte rouvraient la VM bloquée). Le blocage par carte
   seul passe `covers` ; l'isolation et le blocage groupé l'appellent encore sans.
+- **Une paire réécrite en place garde ce que son deny tenait de la VM** (INV13, #2009). Sans règle
+  retournée, rien n'écarte la paire de base de la carte : elle est réécrite en place, un PUT sous ses
+  propres noms, et aucune règle n'est retirée, donc la garde d'I4D ne pèse rien. Écrite sur les seules
+  adresses actuelles de la carte, elle perdait l'adresse qu'une autre carte de la VM a reprise depuis
+  (l'ancienne de la carte), et les allow placées après elle rouvraient cette carte, en entrée comme en
+  sortie (I5, la séquence voisine d'INV11 sans règle retournée ; rouge dès v0.5.0). Elle tient
+  maintenant les adresses de la carte et toute adresse de la VM que son deny tenait déjà, de son côté
+  (`_rewrite_holds`, `nsg.py:292`, appelée par `blocks.py:120` et `isolation.py:468`) ; une adresse qui
+  n'est plus à la VM part, comme avant. **Limite connue** : la paire groupée (BLK2b, derrière son
+  interrupteur) écrit encore son côté carte sur les seules adresses de la carte (`_grouped_lists`,
+  `nic_side`) ; la même séquence la met en défaut.
 
 Tout est **par adresse**.
 
