@@ -3,9 +3,13 @@
 The watch writes the dossier (`glorfindel/dossier.py`, its reads `glorfindel/dossier_pass.py`); the console reads it,
 never writes it. Here, a dossier becomes what a card shows:
 - **a line at a glance**, composed by the code: one segment per family of facts (F1 the platform, F2 the host, F3
-  the recurrence, F4 the logins, F5 after the action, F6 the decision), each with its state. A family with a fact
-  unreadable says « unreadable », one still waiting says « waiting » and for how long since the signal, one held by
-  a budget says « not composed: ceiling reached »; otherwise its lead fact's sentence;
+  the recurrence, F4 the logins, F5 after the action, F6 the decision), each with its state. Its lead fact speaks
+  first — the first of its declared order that applies, read or empty: « no job of the vault » is a fact —, its first
+  sentence, then what the family lacks, counted and named (« 1 of 10 unreadable (guest_context) », DOS11). Its lead
+  itself missing, the family says its worst state: « unreadable », « waiting » and for how long since the signal,
+  « not composed: ceiling reached »;
+- **since the decision** (DOS11): beside each read the card's enquiry left open, what the dossier read of the same
+  source since (`since_decision`) — the watch's text is never rewritten;
 - **the detail**: each fact, its sentence, its source, its query, its author, its state, the time of its reading,
   and « to measure » when it is;
 - **its reads**: where the reads of Azure are (to make, waiting for their budget, not composed, made, settled, none
@@ -51,6 +55,12 @@ LEADS = {"F1": ("backup_job", "reboot", "health_events", "extensions_log", "avai
          "F4": ("ssh_accepted", "ssh_failed", "model_saw_auth"),
          "F5": ("drain", "own_operations", "verification"),
          "F6": ("decision", "model", "gates")}
+# DOS11 (Jonathan 16/12, the card of ephemeral-b): one fact unreadable out of ten hid the one that settles, the vault's
+# job « empty ». The lead speaks first, its first sentence; what the family lacks follows, counted by state, named
+# when one or two.
+MISSING = (ILLISIBLE, NOT_COMPOSED, EN_ATTENTE)
+MISSING_NAMED, MISSING_MAX = 2, 120
+_SENTENCE = re.compile(r"\.\s+(?=[A-Z\u00c0-\u00d6\u00d8-\u00de])")
 AUTHORS = {"glorfindel": "Glorfindel", PLATFORM: "the platform", GUEST_PROVOCABLE: "the guest, provocable",
            GUEST_FORGEABLE: "the guest, forgeable"}
 # Where the reads of Azure are (`lectures.etat`, glorfindel/dossier_pass.py).
@@ -146,10 +156,50 @@ def _waited(t: datetime | None, now: datetime) -> str:
     return f", {minutes} min"
 
 
+def _sentence(text) -> str:
+    """A fact's first sentence: what the line takes of it — the rest stays in the detail (DOS11)."""
+    return _SENTENCE.split(str(text or ""), maxsplit=1)[0].strip()
+
+
+def _lead(code: str, facts: list[dict]) -> dict | None:
+    """The fact that speaks for its family (DOS11, Jonathan 16/12): the first of its declared order (LEADS, then the
+    others as the dossier holds them) that applies. Read or empty, it speaks — empty is a fact, « no job of the
+    vault »; missing (unreadable, waiting, not composed), none does: no fact further on speaks in its place."""
+    order = [f for i in LEADS.get(code, ()) for f in facts if f["id"] == i]
+    order += [f for f in facts if all(f is not o for o in order)]
+    first = next((f for f in order if f["state"] != SANS_OBJET), None)
+    return first if first is not None and first["state"] in (LU, VIDE) else None
+
+
+def _missing(facts: list[dict], t: datetime | None, now: datetime) -> str:
+    """What the family lacks, after its lead (DOS11): counted by state, each with its word; named when one or two."""
+    out = []
+    for state in MISSING:
+        mine = [f for f in facts if f["state"] == state]
+        if not mine:
+            continue
+        word = WORDS[state]
+        if state == NOT_COMPOSED:
+            held = [f["word"] for f in mine]
+            word = CEILING if CEILING in held else held[0]
+        elif state == EN_ATTENTE:
+            word += _waited(t, now).replace(",", "")
+        count = f"{len(mine)} of {len(facts)}" if not out else str(len(mine))
+        names = f" ({', '.join(f['id'] for f in mine)})" if len(mine) <= MISSING_NAMED else ""
+        out.append(f"{count} {word}{names}")
+    return _text(", ".join(out), MISSING_MAX)
+
+
 def _segment(code: str, label: str, facts: list[dict], t: datetime | None, now: datetime) -> dict:
-    """One family's segment of the line at a glance: the state that speaks for it, and what it says."""
+    """One family's segment of the line at a glance: the state that speaks for it, and what it says — its lead
+    fact's first sentence then what it lacks (DOS11), or, its lead missing, its worst state as it is."""
     states = [f["state"] for f in facts]
     state = next(s for s in RANK if s in states)
+    lead = _lead(code, facts)
+    if lead is not None:
+        said = _text(_sentence(lead["said"]), LEAD_MAX) or WORDS[lead["state"]]
+        return {"family": code, "label": label, "state": state, "said": said, "lead": lead["state"],
+                "missing": _missing(facts, t, now)}
     if state == ILLISIBLE:
         n = states.count(ILLISIBLE)
         said = WORDS[ILLISIBLE] + (f" ({n} of {len(facts)})" if len(facts) > 1 else "")
@@ -158,13 +208,9 @@ def _segment(code: str, label: str, facts: list[dict], t: datetime | None, now: 
         said = CEILING if CEILING in held else held[0]
     elif state == EN_ATTENTE:
         said = WORDS[EN_ATTENTE] + _waited(t, now)
-    elif state == LU:
-        read = [f for f in facts if f["state"] == LU]
-        lead = next((f for i in LEADS.get(code, ()) for f in read if f["id"] == i), read[0])
-        said = _text(lead["said"], LEAD_MAX) or WORDS[LU]
     else:
         said = WORDS[state]
-    return {"family": code, "label": label, "state": state, "said": said}
+    return {"family": code, "label": label, "state": state, "said": said, "lead": "", "missing": ""}
 
 
 def glance(facts: list[dict], t: datetime | None, now: datetime) -> list[dict]:
@@ -178,6 +224,70 @@ def glance(facts: list[dict], t: datetime | None, now: datetime) -> list[dict]:
     if loose:
         out.append(_segment("?", "Other", loose, t, now))
     return out
+
+
+# DOS11 (Jonathan 16/12): since the decision. Happened says the decision's words, never rewritten: « vault_jobs
+# (en_attente) … rien n'en est dit », while the dossier, settled 15 min later, read the vault's jobs. Each read the
+# card's enquiry left open (its `trous`) faces the fact of the dossier that reads the same source on a window that
+# holds the enquiry's — checked one by one (16/12):
+SINCE = {"vault_jobs": "backup_job",                # the vault's jobs of the VM (ARM): T − 30 → T + 10 min ⊇ T − 30 → T
+         "perf_minute_series": "guest_series",      # the same read (glorfindel/dossier_guest.py, its SERIE)
+         "successful_auth_from_ip": "ssh_accepted"}  # sshd's « Accepted » lines in Syslog: 24 h ⊇ the 5 min of the IP
+# A pair whose fact reads more than the enquiry's read — every address, where the enquiry kept the detection's (the
+# relecture of DOS11): its fact empty answers (no « Accepted » at all, so none from the IP); read, it is no answer — its
+# reach said in its place, never « the IP logged in » (its addresses, cut on the line, stay in the dossier's fact).
+WIDER = {"successful_auth_from_ip": "dossier: 'Accepted' lines over 24 h from every address — the IP's not told apart"}
+# Left out, « not read by the dossier »: vault_activity (the dossier reads the VM's activity log, never the vault's),
+# heartbeat_gap (no Heartbeat), top_write_processes and backup_agent_check (the Process counter), root_commands (sudo;
+# guest_context reads the agent, cron, the updates), disk_write_after_escalation (Perf over T − 10 → T + 5 min: the
+# dossier's series holds T − 5 → T + 3 only, a narrower window — never said as its answer).
+WAS = {"en_attente": "pending at the decision", "echec": "failed at the decision", "refusee": "refused at the decision"}
+NOT_READ = "not read by the dossier"
+SINCE_MAX = 10
+
+
+def _since_said(gap: str, f: dict | None) -> tuple[str, str]:
+    """(the dossier's state, what it says) of the fact that faces a gap: its first sentence when read or empty — read
+    on a wider reach (WIDER), that reach; its state when it is still missing, never an absence; none, « not read by
+    the dossier »."""
+    if f is None:
+        return "", NOT_READ
+    if f["state"] == LU and gap in WIDER:
+        return f["state"], WIDER[gap]
+    if f["state"] in (LU, VIDE):
+        return f["state"], _text(_sentence(f["said"]), LEAD_MAX) or WORDS[f["state"]]
+    if f["state"] == EN_ATTENTE:
+        return f["state"], "dossier: still waiting"
+    return f["state"], "dossier: " + str(f["word"])
+
+
+def since(card: dict, d: dict | None) -> dict | None:
+    """What the dossier read since the decision of each read the card's enquiry left open — None without a gap,
+    without a dossier composed. Its header says when the dossier settled, against the card's time: its last
+    decision's, on a card fired again that replaced its reason and its enquiry (updated_at), else its first."""
+    q = card.get("enquete")
+    gaps = q.get("trous") if isinstance(q, dict) else None
+    if not isinstance(d, dict) or d.get("status") != "composed" or not isinstance(gaps, list) or not gaps:
+        return None
+    states = {str(x.get("id")): str(x.get("etat") or "") for x in q.get("lectures") or [] if isinstance(x, dict)}
+    by_id = {f["id"]: f for f in d.get("facts") or [] if isinstance(f, dict) and "id" in f}
+    rows = []
+    for gap in gaps[:SINCE_MAX]:
+        gap = _text(gap, 60)
+        state, said = _since_said(gap, by_id.get(SINCE.get(gap, "")))
+        was = states.get(gap, "")
+        rows.append({"id": gap, "was": WAS.get(was, f"{_text(was or '?', 20)} at the decision"), "state": state,
+                     "said": said})
+    settled, decided = _when(d.get("settled_at")), _when(card.get("updated_at") or card.get("timestamp"))
+    if settled is None:
+        head = "since the decision · the dossier, not settled yet"
+    elif decided is None:
+        head = f"since the decision · the dossier, settled {_text(d.get('settled_at'), 40)}"
+    elif settled >= decided:
+        head = f"since the decision · the dossier, settled {int((settled - decided).total_seconds() // 60)} min later"
+    else:                                 # a card written again after the dossier settled: never « since »
+        head = f"beside the decision · the dossier, settled {int((decided - settled).total_seconds() // 60)} min before"
+    return {"head": head, "rows": rows}
 
 
 def _int(value) -> int:
@@ -338,7 +448,11 @@ def with_dossiers(cards: list[dict], isolations: dict | None = None, now: dateti
                 d = for_signal(rid, sid, now) if rid and sid else None
         except Exception as exc:          # information: never a reason to fail the state
             d = _failed(exc)
-        out.append({**c, "dossier": d})
+        try:
+            after = since(c, d)
+        except Exception:                 # information: an enquiry of another shape draws no block, never fails
+            after = None
+        out.append({**c, "dossier": d, "since_decision": after})
     return out
 
 

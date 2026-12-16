@@ -26,17 +26,45 @@ function _dossierWord(f) {
 function _dossierSegments(d) {
   return (Array.isArray(d.glance) ? d.glance : []).filter(s => s && typeof s === 'object').slice(0, 8);
 }
-// The line at a glance, as text (a chip's title, the folded card's line): « Platform: … · Host: … ».
+// DOS11 (Jonathan 16/12): a family's lead fact speaks first — read, in green; empty, in the text's color: « no job
+// of the vault » is a fact, never dimmed — then what the family lacks, in the color of its worst state.
+const _DOSSIER_LEAD_COLORS = { lu: 'var(--green)', vide: 'var(--text)' };
+function _dossierLeads(s) {
+  return Object.hasOwn(_DOSSIER_LEAD_COLORS, s.lead);
+}
+// The line at a glance, as text (a chip's title, the folded card's line): « Platform: … · 1 of 10 unreadable (…) ».
 function _dossierText(d) {
-  const segs = _dossierSegments(d).map(s => String(s.label || '?') + ': ' + String(s.said || _DOSSIER_UNKNOWN));
+  const segs = _dossierSegments(d).map(s => String(s.label || '?') + ': ' + String(s.said || _DOSSIER_UNKNOWN)
+    + (_dossierLeads(s) && s.missing ? ' · ' + String(s.missing) : ''));
   return segs.length ? segs.join(' · ') : String(d.said || _DOSSIER_UNKNOWN);
 }
-// The line at a glance, drawn: each segment in its state's color.
+// The line at a glance, drawn: each segment in its state's color; a lead in its own, what lacks after it in its state's.
+function _dossierSegment(s) {
+  const head = `${_attr(s.label || '?')}: ${_attr(s.said || _DOSSIER_UNKNOWN)}`;
+  if (!_dossierLeads(s)) return `<span style="color:${_dossierColor(s.state)}">${head}</span>`;
+  const missing = s.missing ? `<span style="color:${_dossierColor(s.state)}"> · ${_attr(s.missing)}</span>` : '';
+  return `<span style="color:${_DOSSIER_LEAD_COLORS[s.lead]}">${head}</span>${missing}`;
+}
 function _dossierGlance(d) {
   const segs = _dossierSegments(d);
   if (!segs.length) return `<span style="color:${d.status === 'composed' ? 'var(--dim)' : 'var(--yellow)'}">${_attr(d.said || _DOSSIER_UNKNOWN)}</span>`;
-  return segs.map(s => `<span style="color:${_dossierColor(s.state)}">${_attr(s.label || '?')}: ${_attr(s.said || _DOSSIER_UNKNOWN)}</span>`)
-    .join('<span style="color:var(--dim)"> · </span>');
+  return segs.map(_dossierSegment).join('<span style="color:var(--dim)"> · </span>');
+}
+// DOS11: since the decision — beside each read the card's enquiry left open, what the dossier read of the same
+// source since (the server pairs them: dossier_view.since). The watch's words stay as written, above it.
+const _DOSSIER_SINCE_COLORS = { lu: 'var(--text)', vide: 'var(--text)', en_attente: 'var(--cyan)', sans_objet: 'var(--dim)' };
+function _dossierSince(c) {
+  const s = c && c.since_decision;
+  const rows = s && typeof s === 'object' && Array.isArray(s.rows) ? s.rows.filter(r => r && typeof r === 'object').slice(0, 10) : [];
+  if (!rows.length) return '';
+  const said = r => {
+    const color = Object.hasOwn(_DOSSIER_SINCE_COLORS, r.state) ? _DOSSIER_SINCE_COLORS[r.state] : r.state ? 'var(--yellow)' : 'var(--dim)';
+    return `<span style="color:${color}">${_attr(r.said || _DOSSIER_UNKNOWN)}</span>`;
+  };
+  return `<div class="dossier-since"><div class="dossier-since-h">${_attr(s.head || 'since the decision')}</div>`
+    + rows.map(r => `<div class="dossier-since-r"><span class="dossier-since-id">${_attr(r.id || '?')}</span>`
+      + `<span><span style="color:var(--dim)">${_attr(r.was || '')} →</span> ${said(r)}</span></div>`).join('')
+    + '</div>';
 }
 function _dossierFact(f) {
   const meta = [f.source, f.author ? 'by ' + f.author : '', f.read_at ? 'read ' + f.read_at : '', f.read_state ? 'read state ' + f.read_state : '']
