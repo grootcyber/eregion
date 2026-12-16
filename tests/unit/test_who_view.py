@@ -80,6 +80,19 @@ def test_several_callers_never_make_an_address_seen_and_say_none():
     assert _seen(_card("y", T, marks=["several_callers"]), store) is None
 
 
+def test_a_card_judged_a_real_threat_or_unsure_never_makes_its_address_seen():
+    """M7957: a card judged right counted as seen — a stolen token judged a real threat, back a day later from the
+    same address, said grey: the card reassuring on the attacker's address. Unsure the same; a false alarm (wrong),
+    or a card not judged, makes it seen."""
+    store = [{**_card("a", T - timedelta(days=3)), "verdict": "right"},
+             {**_card("b", T - timedelta(days=5)), "verdict": "unsure"}]
+    assert _seen(_card("x", T), store) == {"address_cards": 0, "new_address": True}
+    store.append({**_card("c", T - timedelta(days=4)), "verdict": "wrong"})
+    assert _seen(_card("x", T), store) == {"address_cards": 1, "new_address": False}
+    # A card judged right is said all the same, from the others.
+    assert _seen({**_card("y", T), "verdict": "right"}, store) == {"address_cards": 1, "new_address": False}
+
+
 def test_a_card_that_cannot_be_placed_says_nothing_never_a_guess():
     """A time without a zone is never placed (VP1c): neither the card's nor its neighbours'. Without `who.at`, its
     first_seen; without an address, a key, or `who`, nothing."""
@@ -123,7 +136,7 @@ VM = "/subscriptions/s/resourceGroups/rg-app/providers/Microsoft.Compute/virtual
 
 def test_to_judge_and_the_state_carry_who_seen_from_every_card_of_the_store(_cwd):
     """M6205: the API without `who_seen` — the page never says an address new. Every card of the store counts,
-    judged or not."""
+    judged a false alarm or not judged (one judged right never does: below)."""
     from glorfindel import escalations
 
     from .console_client import console
@@ -132,7 +145,7 @@ def test_to_judge_and_the_state_carry_who_seen_from_every_card_of_the_store(_cwd
     who = _card("", now - timedelta(days=3))["who"]
     old = escalations.record("rule-nsg-changed-0001", VM, "", "control_plane_change", "Security rule written",
                              severity="high", rule_name="nsg-changed", who=who)
-    escalations.set_verdict(old, "right")
+    escalations.set_verdict(old, "wrong")
     escalations.record("rule-nsg-changed-0002", VM, "", "control_plane_change", "Security rule written",
                        severity="high", rule_name="nsg-changed", who={**who, "at": now.isoformat()})
     escalations.record("rule-nsg-changed-0003", VM, "", "control_plane_change", "Security rule written",

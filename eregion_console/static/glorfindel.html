@@ -288,7 +288,9 @@
   .jw-grave { color: var(--red); background: color-mix(in srgb, var(--red) 12%, transparent); }
   .jw-badge.jw-amb { background: color-mix(in srgb, var(--yellow) 12%, transparent); }
   .jw-raw { color: var(--dim); }
-  .jw-name { color: var(--text); }
+  /* JUG8, relecture 1: a long name cut, whole in its title — « new address » after it never out of the two lines. */
+  .jw-name { color: var(--text); display: inline-block; max-width: min(28ch, 40%); overflow: hidden; text-overflow: ellipsis;
+             white-space: nowrap; vertical-align: bottom; }
   .jw-dim { color: var(--dim); font-weight: 400; }
   .jw-amb { color: var(--yellow); }
   .jw-new { color: var(--yellow); border: 1px solid var(--yellow); border-radius: 4px; padding: 0 4px; }

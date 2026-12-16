@@ -67,8 +67,9 @@ emit(JSON.stringify({ h, order: [idx(h, 'judge-head'), idx(h, 'DETECT ONLY'), id
     assert got["order"] == sorted(got["order"]) and -1 not in got["order"]
     who = re.search(r'<div class="judge-why judge-target jw-line jw-who">(.*?)</div>', h).group(1)
     assert '<span class="jw-badge jw-me"' in who and ">operator account</span>" in who
-    assert '<b class="jw-name">operator@example.org</b>' in who
-    assert '<span class="jw-dim">· from 203.0.113.24</span>' in who and "· 10:58:41 UTC" in who
+    assert '<b class="jw-name" title="operator@example.org">operator@example.org</b>' in who
+    assert ('<span class="jw-dim" title="Seen on this caller&#39;s cards of the 30 days, a day and more before this one">'
+            '· from 203.0.113.24</span>') in who and "· 10:58:41 UTC" in who
     assert 'Succeeded</span> · on NSG nsg-web' in h
     assert "nothing taken, nothing proposed · T1562.007" in h
     assert '<span class="judge-ts">10:58 UTC · at 2026-12-11T10:58:41.1234567Z</span>' in h       # the operation's
@@ -133,12 +134,26 @@ emit(JSON.stringify({
     assert "· no address on the row" in got["none"]
     assert '<span class="jw-amb" title="The row names no caller: neither its Caller nor its Claims">? unknown caller</span>' in got["unknown"]
     assert '>object 0c0ffee0…</b>' in got["oid"]
-    assert '<b class="jw-name">deploy-pipeline</b> <span class="jw-dim">(application 6f1c0000…, read in Claims)</span>' in got["app"]
+    assert ('<b class="jw-name" title="deploy-pipeline">deploy-pipeline</b> '
+            '<span class="jw-dim">(application 6f1c0000…, read in Claims)</span>') in got["app"]
     assert 'class="jw-amb"' in got["started"] and "Started · may have failed after</span> · on NSG nsg-web" in got["started"]
     assert "accept · may have failed after" in got["accept"]
     assert got["nostatus"] == '<span class="jw-dim">no status on the row</span>'
     assert "jw-amb" in got["helpsNew"] and "new in 30 days · 2× in the last 24 h" in got["helpsNew"]
     assert got["helpsNone"] == ""
+
+
+def test_an_address_not_compared_is_never_drawn_as_seen():
+    """Relecture 1: `who_seen` null (the card cannot be placed in time, or several callers) drawn grey like an address
+    seen — the card reassuring on an address nobody compared. Its title says so; Helps says nothing."""
+    got = _run(r"""
+emit(JSON.stringify({ nc: _whoLine(CARD({ who_seen: null })), seen: _whoLine(CARD()),
+                      several: _whoLine(CARD({ who_seen: null }, { marks: ['several_callers'] })) }));""")
+    assert ('<span class="jw-dim jw-nc" title="Not compared with this caller&#39;s other cards: this card cannot be placed '
+            'in time, or its lines name several callers">· from 203.0.113.24</span>') in got["nc"]
+    assert "jw-nc" not in got["seen"] and "Seen on this caller&#39;s cards" in got["seen"]
+    assert "Seen on this caller" not in got["nc"] and "new address" not in got["nc"]
+    assert "jw-nc" in got["several"] and "several callers" in got["several"]
 
 
 def test_a_card_without_who_or_not_only_detecting_is_drawn_as_before():
@@ -198,13 +213,24 @@ emit(JSON.stringify({ six: _judgeGroupHead('k', six, new Set()), fresh: _judgeGr
                      r'<span class="jw-dim">· from 203.0.113.24</span>, seen before</div>', six)
     assert six.index("jw-who") < six.index("rule nsg-changed") and "· nothing proposed" in six
     assert '<span class="jw-new">⚠ 1 new address</span>' in got["fresh"] and "seen before" not in got["fresh"]
-    assert "operator account</span> ×2, <b class=\"jw-name\">bob@example.org</b> ×1" in got["mixed"]
+    assert "operator account</span> ×2, <b class=\"jw-name\" title=\"bob@example.org\">bob@example.org</b> ×1" in got["mixed"]
     assert "· 1 from before" in got["mixed"]
     assert "jw-" not in got["plain"] and "DETECT ONLY" not in got["plain"]
     assert got["days"] == "12-10 23:50 – 12-11 00:10 UTC"
 
 
 def test_the_sky_keeps_the_who_line_the_page_loads_its_script_before_the_card():
-    """The sky's narrow list keeps a card's head and the line under it (judge-target): Who, there."""
+    """The sky's narrow list keeps a card's head and the line under it (judge-target): Who, there — and What, what the
+    card is on (relecture 1: its target gone from the sky, the title generic). In its VM's window, What is no target."""
     assert "body.sky-full #judge-list .judge-item > :not(.judge-head):not(.judge-target) { display: none; }" in HTML
+    got = _run(r"""
+emit(JSON.stringify([_jcHtml(CARD(), 'list', { line: true }), _jcHtml(CARD(), 'w', {})]));""")
+    kept = re.findall(r'<div class="judge-why judge-target jw-line[^"]*"><span class="jw-lab">(\w+)</span>(.*?)</div>', got[0])
+    assert [k for k, _ in kept] == ["who", "what"] and "on NSG nsg-web" in kept[1][1]
+    assert '<div class="judge-why jw-line"><span class="jw-lab">what</span>' in got[1]
+    # A long name never pushes « new address » out of the two lines: cut, whole in its title.
+    name = re.search(r"\.jw-name \{([^}]*)\}", HTML).group(1)
+    for rule in ("display: inline-block", "max-width: min(28ch, 40%)", "overflow: hidden", "text-overflow: ellipsis",
+                 "white-space: nowrap"):
+        assert rule in name, rule
     assert HTML.index('<script src="/static/judge_who.js">') < HTML.index('<script src="/static/judge_card.js">')

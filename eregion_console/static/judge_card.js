@@ -223,7 +223,7 @@ function _jcHtml(c, where, o) {
   // Folded, the fact when said apart (JUG10: the watch's first note before, a rule's ceiling), else the reason.
   const fact = _jcFact(c), gist = fact || c.reason || c.explanation || '';
   const body = open ? _jcKnown(c, o.vmName || '', !!o.oor)
-    : who ? _whoRow('what', _whoWhat(c, true)) + _whoRow('does', _whoDoes(c, o))     // JUG8: its source, folded
+    : who ? _whoRow('what', _whoWhat(c, true), !!o.line) + _whoRow('does', _whoDoes(c, o))     // JUG8: its source, folded
       + (typeof _dossierLine === 'function' ? _dossierLine(c) : '')
     : `<div class="judge-why jc-gist" title="${_attr(fact ? c.reason || '' : c.explanation || c.reason || '')}">${_attr(gist)}</div>`
       + (typeof _dossierLine === 'function' ? _dossierLine(c) : '');     // DOS6: its dossier at a glance, folded

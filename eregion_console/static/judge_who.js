@@ -61,13 +61,15 @@ function _whoName(w) {
   const name = _whoText(w.name), oid = _whoText(w.oid), app = _whoText(w.app);
   const short = id => (id.length > 8 ? id.slice(0, 8) + '…' : id);
   const extra = [name && app ? `application ${short(app)}` : '', _whoText(w.read_in) === 'claims' ? 'read in Claims' : ''].filter(Boolean);
-  const said = name ? `<b class="jw-name">${_attr(name)}</b>`
+  const said = name ? `<b class="jw-name" title="${_attr(name)}">${_attr(name)}</b>`
     : oid ? `<b class="jw-name" title="${_attr(oid)}">object ${_attr(short(oid))}</b>`
     : app ? `<b class="jw-name" title="${_attr(app)}">application ${_attr(short(app))}</b>` : '';
   if (!said) return '<span class="jw-amb" title="The row names no caller: neither its Caller nor its Claims">? unknown caller</span>';
   return said + (extra.length ? ` <span class="jw-dim">(${_attr(extra.join(', '))})</span>` : '');
 }
-// Its address: seen before on this caller's cards, or new (amber); none on the row.
+// Its address: seen before on this caller's cards (grey), or new (amber); none on the row. Not compared (`who_seen`
+// null: the card cannot be placed in time, or its lines name several callers): nothing said of it but its title —
+// never the grey of an address seen (relecture 1).
 function _whoFrom(c, w) {
   const ip = _whoText(w.ip), seen = c.who_seen && typeof c.who_seen === 'object' ? c.who_seen : null;
   if (!ip) return ' <span class="jw-dim">· no address on the row</span>';
@@ -75,7 +77,10 @@ function _whoFrom(c, w) {
     return ' <span class="jw-amb">· from</span> <span class="jw-new" title="On none of this caller\'s cards of the 30 days, the last 24 hours aside">'
       + `${_attr(ip)} · new address</span>`;
   }
-  return ` <span class="jw-dim">· from ${_attr(ip)}</span>`;
+  const tip = seen && seen.new_address === false
+    ? "Seen on this caller's cards of the 30 days, a day and more before this one"
+    : "Not compared with this caller's other cards: this card cannot be placed in time, or its lines name several callers";
+  return ` <span class="jw-dim${seen ? '' : ' jw-nc'}" title="${_attr(tip)}">· from ${_attr(ip)}</span>`;
 }
 // The line Who, under the head — kept in the sky's narrow list, as the target was (judge-target).
 function _whoLine(c) {
@@ -110,8 +115,9 @@ function _whoDoes(c, o) {
     + (c.severity === 'critical' ? ' · <b class="jw-crit">critical</b>' : '')
     + (o && o.line && Number(c.occurrences) > 1 ? ` · ${Number(c.occurrences)}×` : '');
 }
-function _whoRow(label, html) {
-  return `<div class="judge-why jw-line"><span class="jw-lab">${_attr(label)}</span>${html}</div>`;
+// `target`: a line of To judge's What — kept in the sky's narrow list, as the target was (judge-target).
+function _whoRow(label, html, target) {
+  return `<div class="judge-why${target ? ' judge-target' : ''} jw-line"><span class="jw-lab">${_attr(label)}</span>${html}</div>`;
 }
 // In Helps: this caller from this address, on its cards of the 30 days.
 function _whoHelps(c) {
@@ -165,7 +171,7 @@ function _whoAuthor(w, k) {
   if (known === 'operator') return _whoBadge('jw-me', 'operator account', '');
   if (known === 'glorfindel') return _whoBadge('jw-grave', "⚠ Glorfindel's identity", '');
   if (known) return _whoBadge('jw-raw', known, '');
-  if (name) return `<b class="jw-name">${_attr(name)}</b>`;
+  if (name) return `<b class="jw-name" title="${_attr(name)}">${_attr(name)}</b>`;
   if (k) return `<b class="jw-name">${_attr(k.length > 8 ? k.slice(0, 8) + '…' : k)}</b>`;
   return '<span class="jw-amb">? unknown caller</span>';
 }

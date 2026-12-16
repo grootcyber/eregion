@@ -18,6 +18,12 @@ What never makes an address seen, the safe way (a claim may say more is new, nev
 - an exercise card (`source: exercise`): a window is the injectors' host's claim (H-1);
 - a card whose lines name several callers (`several_callers`, AL1d): the caller named is the last line's, perhaps
   not the one the address is of. Its own address is not said either: the card says « several callers », in amber.
+- a card judged a real threat (`verdict: right`) or unsure: the address is the attacker's, or may be — a stolen
+  token judged so, back a day later from the same address, would be grey again, the card reassuring on the
+  attacker's address. Only a card judged a false alarm (`wrong`), or not yet judged, makes its address seen.
+
+A limit, said: a burst is 24 hours. An attacker who stays more than a day on one address, his cards unjudged,
+makes it seen on his own later cards; judging one of them right makes it new again on all.
 
 `None` for a card without `who`, without a key, without an address, or without a time. Display only: nothing here is
 written, judged, or read by a guard; out of `eregion_console/api.py`, which holds its ceiling (WCH1).
@@ -67,11 +73,18 @@ def _placed(card) -> tuple[str, str, datetime] | None:
     return (k, ip, t) if k and ip and t is not None else None
 
 
+# A verdict that never makes an address seen: the threat was real, or may have been (escalations.VERDICTS).
+_NOT_SEEN = ("right", "unsure")
+
+
 def index(store: list[dict]) -> dict[tuple[str, str], list[tuple[datetime, str]]]:
-    """The store's cards by caller and address: their times and ids — the exercises left out."""
+    """The store's cards by caller and address: their times and ids — the exercises left out, and the cards judged a
+    real threat or unsure."""
     out: dict[tuple[str, str], list[tuple[datetime, str]]] = {}
     for e in store:
         if not isinstance(e, dict) or e.get("source") == "exercise":
+            continue
+        if e.get("verdict") in _NOT_SEEN:
             continue
         p = _placed(e)
         if p is not None:

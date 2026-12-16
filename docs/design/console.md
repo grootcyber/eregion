@@ -2390,14 +2390,23 @@ décisions) :
   minuscules) ; l'heure d'une carte, celle de son opération, sinon celle où la watch l'a écrite, et une heure sans
   fuseau ne se place jamais. Ne rendent jamais une adresse connue, du côté sûr : une carte d'exercice (H-1) et une
   carte dont les lignes nomment plusieurs appelants (`several_callers`, AL1d), qui ne dit pas non plus sa propre
-  adresse. Le calcul est fait sur toutes les cartes du store, jugées ou non (`eregion_console/who_view.py`, le champ
-  `who_seen` de `/api/to-judge` et de `/api/state`, le store lu seulement quand une carte porte `who`). **La ligne
+  adresse ; ni une carte jugée menace réelle (`right`) ou incertaine (`unsure`) : l'adresse est celle de l'attaquant,
+  ou peut l'être, et un jeton volé jugé ainsi, revenu un jour plus tard de la même adresse, serait de nouveau gris, la
+  carte rassurant sur l'adresse de l'attaquant (relecture 1). Seules une carte jugée fausse alerte (`wrong`) et une
+  carte pas encore jugée rendent une adresse connue (`eregion_console/who_view.py`, le champ `who_seen` de
+  `/api/to-judge` et de `/api/state`, le store lu seulement quand une carte porte `who`). **La limite, dite** : une
+  rafale dure 24 heures. Un attaquant qui reste plus d'un jour sur la même adresse, ses cartes pas jugées, la rend
+  « vue » sur ses cartes suivantes ; juger l'une d'elles `right` la rend de nouveau nouvelle sur toutes. Une adresse
+  que la console n'a pas comparée (`who_seen` nul : une carte qu'on ne peut placer dans le temps, ou plusieurs
+  appelants) ne prend jamais le gris d'une adresse vue sans le dire : son title dit « not compared ». Un nom très long
+  est coupé (en entier dans son title), pour que « new address » ne sorte jamais des deux lignes ; dans la liste
+  étroite du ciel, une ligne de To judge garde What, qui dit sur quoi porte la carte. **La ligne
   d'un groupe** de To judge (JUG7) dit ses auteurs et leur nombre (trois au plus, puis « and N more »), ses adresses,
   « ⚠ N new address » en ambre ou « seen before », « N from before » pour des cartes sans `who`, DETECT ONLY et la plage
   d'heures de ses cartes ; affichage seul, le groupe reste par règle et chaque carte garde son verdict. Une carte
   sans `who` (une carte d'avant WHO1, une autre famille) est dessinée comme avant, à l'octet ; tout ce qui vient
   d'Azure passe par `_attr`. Tests `tests/unit/test_who_view.py`, `tests/unit/test_console_judge_who.py` ; mutants
-  M6202–M6207, `scripts/mutants/JUG8.py`.
+  M6202–M6207 et M7957, `scripts/mutants/JUG8.py`.
 - **Le Skip** : vue, jamais jugée — acquittée, hors de To judge, jamais un verdict (`escalations.skip`, la route
   `POST /api/escalations/{id}/skip` dans `eregion_console/judging.py`, hors d'`api.py`, qui en descend de 29 lignes). Le
   rapport la compte non jugée et dit combien (`skipped`) ; la mémoire n'en lit rien. Dans Discord, **↷ Skip**
