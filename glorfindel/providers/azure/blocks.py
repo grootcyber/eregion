@@ -8,7 +8,7 @@ from glorfindel.providers.azure.nsg import (
     _describe_left,
     _describe_shadowing,
     _ip_scoped,
-    _pair_priorities,
+    _pair_priorities, _rewrite_holds,
     _prefixes,
     _bypass_certain, _bypass_unsure, _report_block_shadowing,
     _rule_name,
@@ -117,6 +117,7 @@ class BlockMixin:
         shadowed = _shadowing_rules(existing, priority, inbound_src=[ip], inbound_dst=vm_ips,
                                     outbound_src=vm_ips, outbound_dst=[ip], port=threat_port)
         return {"nsg_key": nsg_key, "priority": priority, "ip_scoped": ip_scoped,
+                "holds": _rewrite_holds(by_name, own, t["private_ips"] or [], list(holders.get("vm_nics") or {})),
                 "shadowed": shadowed, "certain": _bypass_certain(shadowed), "own": own, "left": left, "drop": drop,
                 "drop_to": drop_to, "bypassed": [x for x in shadowed if x.get("threat_port_open", True)],
                 "existing": existing}
@@ -186,9 +187,9 @@ class BlockMixin:
                         )
                     # PRB2: counted once written — or, raised, read on the NSG (landed.py): its entry names it.
                     put_counted(self, applied, plan["existing"], nsg_rg, nsg_name, in_name, "Inbound", priority["inbound"],
-                                src=ip, dsts=ips)
+                                src=ip, dsts=plan["holds"]["inbound"])      # INV13: what it held of the VM, kept
                     put_counted(self, applied, plan["existing"], nsg_rg, nsg_name, out_name, "Outbound", priority["outbound"],
-                                srcs=ips, dst=ip)
+                                srcs=plan["holds"]["outbound"], dst=ip)
                 else:
                     put_counted(self, applied, plan["existing"], nsg_rg, nsg_name, in_name, "Inbound", priority["inbound"],
                                 src=ip, dst="*")

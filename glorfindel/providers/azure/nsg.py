@@ -268,8 +268,9 @@ def _allows_passed_by_its_replacement(rules, rule, priority: dict, ips: list[str
     before its deny; written again under the second name, at 210 for the NIC's new address, the drop
     opened it). `beyond` takes any address of `ips` the replacement doesn't hold, without checking that this
     NSG governs the NIC that has it: a deny may then be kept, and said kept, where nothing would have opened,
-    until the unblock — it opens nothing (A0). Nor does this guard see the pair of `own` rewritten in place on
-    the NIC's addresses alone, which takes the other NIC's deny off without a drop: a known limit (#2009)."""
+    until the unblock — it opens nothing (A0). Nor does this guard see the pair of `own` rewritten in place, with
+    no drop: that rewrite keeps by itself the VM's addresses its deny held (`_rewrite_holds`, INV13, #2009); the
+    grouped pair, written on the NIC's addresses alone, stays a known limit (INV13b)."""
     if _enum_text(getattr(rule, "access", "")) != "deny":
         return []
     direction = _enum_text(getattr(rule, "direction", ""))
@@ -290,6 +291,31 @@ def _allows_passed_by_its_replacement(rules, rule, priority: dict, ips: list[str
             if _enum_text(getattr(r, "direction", "")) == direction
             and _enum_text(getattr(r, "access", "")) == "allow"
             and (not isinstance(getattr(r, "priority", None), int) or low < r.priority < high)]
+
+
+def _rewrite_holds(rules: dict, own: tuple[str, str], ips: list[str], vm_ips: list[str]) -> dict:
+    """What a pair written again in place on the NIC's addresses holds, by direction: the NIC's (`ips`), and every
+    address of the VM (`vm_ips`, its NICs') a deny of the pair (`own`, read in `rules` by lowercase name) holds
+    already on its side — the destination inbound, the source outbound; `*`, a tag or an unreadable value as
+    holding it (`_takes_in`, A0). Written on the NIC's alone, the PUT took off the deny an address another NIC of
+    the VM was given since — the NIC's old one —, with no rule dropped for the I4D guard to weigh: the allows
+    after it opened that NIC (INV13, #2009: the block's pair on the subnet's NSG at 200 holding 10.0.0.6,
+    `allow-https` at 1100 behind it; written again for the NIC's new address, 443 of the other NIC opened, by the
+    block and by the isolation alike). An address no longer the VM's goes, as before: never another VM's. Like
+    `beyond`, it does not check that this NSG governs the other NIC: harmless, the address kept is the VM's,
+    and nothing of another VM is opened or cut."""
+    out = {"inbound": list(ips), "outbound": list(ips)}
+    for name in own:
+        rule = rules.get(name.lower())
+        direction = _enum_text(getattr(rule, "direction", ""))
+        if rule is None or _enum_text(getattr(rule, "access", "")) != "deny" or direction not in out:
+            continue
+        side = "destination" if direction == "inbound" else "source"
+        values = [v for v in [getattr(rule, f"{side}_address_prefix", None)]
+                  + list(getattr(rule, f"{side}_address_prefixes", None) or []) if v]
+        out[direction] += [a for a in vm_ips if a.lower() not in {x.lower() for x in out[direction]}
+                           and _takes_in(values, a)]
+    return out
 
 
 def _deny_applies(rule, ips: list[str] | None) -> bool:
