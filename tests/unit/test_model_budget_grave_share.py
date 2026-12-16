@@ -141,3 +141,25 @@ def test_the_share_follows_the_vm_variable(tmp_path, monkeypatch):
     assert _admitted(ledger, _grave()).kind == "code"
     step = mb._alert_steps(SHARE)[1]
     assert [v for v in mb._ENV.values() if v in step] == [mb._ENV["vm"]]
+
+
+def test_the_release_after_a_restore_is_never_held_by_the_vm_s_graves_share(tmp_path):
+    """M7165 (the maintainer's decision of 16/12, « Exempter la levée »): the release after a restore
+    (`recovery_complete`, a grave by its event) always comes from the operator's restore, never a noisy source — the
+    VM's graves' share spent, the release is still decided by the model, on the graves' envelope alone; the loop
+    restore → release alone stays as before. Held by that envelope and the general breaker still, as a grave on a
+    critical object: the real spent, it goes the code's path."""
+    ledger = _ledger(tmp_path)
+    for _ in range(5):
+        _spend(ledger, _grave(), 0.6)
+    assert _admitted(ledger, _grave()).kind == "code"                                 # the share spent
+    release = {**_grave(), "event": "recovery_complete"}
+    verdict = _admitted(ledger, release)
+    assert verdict.kind == "model" and verdict.decision.keys == ("real", "real/noncritical")
+    for _ in range(3):
+        _spend(ledger, _grave("vm-example-02"), 0.65)
+    _spend(ledger, _grave("vm-example-02"), 0.01)
+    assert ledger._state["spent"]["real"] == pytest.approx(4.96)
+    held = _admitted(ledger, release)
+    assert held.kind == "code" and "budget du modèle épuisé" in held.why
+    assert "la part des graves" not in held.why

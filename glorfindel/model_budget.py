@@ -32,7 +32,13 @@ in zone `production`, a source « exercise » is never believed. The real never 
   at most `VM_USD` a day (the same variable as the ordinaries', `GLORFINDEL_MODEL_VM_USD_PER_DAY`), in a bucket
   of its own (`real/grave/vm/<vm>`), apart from the same VM's ordinaries' (`real/vm/<vm>`): a noisy VM never
   empties the graves' envelope of the others, its ordinaries never eat its graves' share, nor the reverse. Spent,
-  the next grave of that VM goes the code's path, no call; the graves of critical objects have no such share.
+  the next grave of that VM goes the code's path, no call; the graves of critical objects have no such share,
+  nor the release after a restore (`recovery_complete`; the maintainer's decision of 16/12, « Exempter la
+  levée »): the restore always comes from the operator, never a noisy source, and the loop restore → release
+  alone stays as before — held by the graves' envelope and the general breaker alone, as a grave on a critical
+  object. Its limits: the share is keyed by the VM's name (the last segment of its `resource_id`, lowercased;
+  « ? » without one), so two VMs of the same name in two groups share one; and a config that raises on
+  `is_critical` counts the VM as not critical — its graves then under the share.
 - **The ordinaries**: each VM at most `VM_USD` a day (3 $, `GLORFINDEL_MODEL_VM_USD_PER_DAY`; MBC2, the maintainer's
   decision of 02/12), together what the reserve leaves (`real/rest`) — never the reserve.
 - **The exercises**: their own envelope.
@@ -582,11 +588,13 @@ class Ledger:
         return None                     # real/critical: counted, bounded by the real alone
 
     @staticmethod
-    def _keys(envelope: str, grave: bool, critical: bool, vm: str, campaign: str) -> tuple:
+    def _keys(envelope: str, grave: bool, critical: bool, vm: str, campaign: str, lift: bool = False) -> tuple:
         if envelope == EXERCISE:
             return ("exercise", f"exercise/run/{campaign or '?'}")
         if grave and critical:
             return ("real", "real/critical")
+        if grave and lift:              # SEC-O, 16/12: the release after a restore, never held by its VM's share
+            return ("real", "real/noncritical")
         if grave:                       # SEC-O (#1998): a share per VM, apart from its ordinaries'
             return ("real", "real/noncritical", f"real/grave/vm/{vm}")
         return ("real", "real/noncritical", "real/rest", f"real/vm/{vm}")
@@ -661,7 +669,8 @@ class Ledger:
             count = autonomy.critical_count() if autonomy is not None else 0
         except Exception:
             critical, count = False, 0
-        keys = self._keys(envelope, grave, critical, vm, campaign)
+        lift = data.get("event") == "recovery_complete"     # the operator's restore (SEC-O, the decision of 16/12)
+        keys = self._keys(envelope, grave, critical, vm, campaign, lift)
         alerts: list = []
         with self._lock:
             self._critical_count = count
