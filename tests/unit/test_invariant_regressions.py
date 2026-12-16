@@ -12219,8 +12219,8 @@ def test_b4c_i7_a_bare_cards_grouped_pair_is_found_on_an_nsg_taken_off_its_subne
     _replay(monkeypatch, _b4c_i7_net(), *_B4C_I7, machine=GroupedIsolationMachine)
 
 
-# INV12 (#2007): the two I3 of the mutant tranches' unmutated machine (blobs of the 11/12 nights, seeds 773729937
-# and 637057342), each shrunk by hand from the sequence Hypothesis printed (ddmin, every invariant after each step).
+# INV12 (#2007): the two I3 of the mutant tranches' unmutated machine (the runs of 14/12, seed 773729937, and of 15/12,
+# seed 637057342), each shrunk by hand from the sequence Hypothesis printed (ddmin, every invariant after each step).
 _INV12_NSG = "/subscriptions/s/resourcegroups/{rg}/providers/microsoft.network/networksecuritygroups/{n}"
 _INV12_NIC = "/subscriptions/s/resourcegroups/rg-app1/providers/microsoft.network/networkinterfaces/{}"
 
