@@ -415,5 +415,5 @@ def test_an_unreadable_listing_says_the_block_unlooked_for(monkeypatch):
     monkeypatch.setattr(f.network.network_security_groups, "list_all", refused)
     out = c.sweep_vm_rules(WEB)
     assert out["status"] == "swept_partial", out
-    assert any(s.startswith("web-nic : NSG d'origine illisible, son blocage non cherché") for s in out["failed"]), out
+    assert any(s.startswith("web-nic: original NSG unreadable, its block not looked for") for s in out["failed"]), out
     assert _blocks(f, a) == sorted([_block(), f"{_block()}-out"])

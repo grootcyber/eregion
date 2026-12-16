@@ -296,10 +296,16 @@ class AwayRulesMixin:
             nsgs = (list(guard["nsgs"].values()) if "nsgs" in guard
                     else list(self._network.network_security_groups.list_all()))
         except Exception as exc:
-            nics = ((bare, "carte sans NSG, ses règles non cherchées"),
-                    (unplaced, "NSG d'origine illisible, son blocage non cherché"))
-            why = f"sur les NSG de l'abonnement (liste illisible : {_first_line(exc)[:_ERR_MAX]}), {unverified}"
-            return [f'{", ".join(t0["nic_short"] for t0 in group)} : {what} {why}' for group, what in nics if group], []
+            err, unlooked = _first_line(exc)[:_ERR_MAX], []
+            if bare:
+                nics = ", ".join(t0["nic_short"] for t0 in bare)
+                unlooked.append(f"{nics} : carte sans NSG, ses règles non cherchées sur les NSG de l'abonnement "
+                                f"(liste illisible : {err}), {unverified}")
+            if unplaced:   # INV14: the product's output in English (CONTRIBUTING.md)
+                nics = ", ".join(t0["nic_short"] for t0 in unplaced)
+                unlooked.append(f"{nics}: original NSG unreadable, its block not looked for on the subscription's "
+                                f"NSGs (list unreadable: {err}), {unverified}")
+            return unlooked, []
         said: list[str] = []
         off: list[tuple] = []
         for nsg in nsgs:

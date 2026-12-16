@@ -25,8 +25,8 @@ MUTANTS = [
      "                        n for b in self._placement_rule_bases(prefix, vm_name, t[\"nic_short\"],\n"),
     ("M5983", "a listing that fails no longer says the block of a NIC whose original is unreadable unlooked for: "
      "nothing found read as nothing there (A0, INV14)", AWAY,
-     "                    (unplaced, \"NSG d'origine illisible, son blocage non cherché\"))\n",
-     "                    ([], \"NSG d'origine illisible, son blocage non cherché\"))\n"),
+     "            if unplaced:   # INV14: the product's output in English (CONTRIBUTING.md)\n",
+     "            if False:\n"),
     ("M5984", "the isolation's rules of a NIC the reset leaves in our quarantine, its original unreadable, looked for "
      "by its hash and taken off too: what may hold it when it is put back by hand, gone (INV14)", AWAY,
      "        for t0 in bare:\n"
