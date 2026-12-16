@@ -84,7 +84,7 @@ def _said(value, limit: int = 80) -> str:
     except (TypeError, ValueError):
         text = repr(value)
     text = literal(text)
-    return text if len(text) <= limit else text[:limit] + "…"
+    return text if len(text) <= limit else text[:limit] + "..."
 
 
 def _utc_now() -> str:
@@ -93,9 +93,12 @@ def _utc_now() -> str:
 
 def _journal_to(d: Path):
     """The detonator's journal: one line on its standard output and in ``detonator.log`` in the
-    box. A journal that cannot be written never stops a phase (the stdout line is still there)."""
+    box. A journal that cannot be written, on either side, never stops a phase."""
     def write(line: str) -> None:
-        print(line, flush=True)
+        try:
+            print(line, flush=True)
+        except OSError:          # a broken stdout (BrokenPipeError) must not lose the phase's answer
+            pass
         try:
             with open(d / JOURNAL, "a", encoding="utf-8") as f:
                 f.write(line + "\n")

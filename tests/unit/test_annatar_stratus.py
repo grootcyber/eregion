@@ -2163,6 +2163,18 @@ def test_a_journal_that_cannot_be_written_never_stops_a_phase(tmp_path, capsys):
     assert 'request=1 phase="warmup" rc=0' in capsys.readouterr().out
 
 
+def test_a_broken_stdout_never_loses_the_answer(tmp_path, monkeypatch):
+    import builtins
+    import annatar.executors.stratus_detonator as det
+
+    def broken(*args, **kwargs):
+        raise BrokenPipeError("stdout closed")
+    monkeypatch.setattr(builtins, "print", broken)
+    _write_json(tmp_path / "request.json", {"id": 1, "phase": "warmup"})
+    det.serve(tmp_path, lambda p: ("ok", "", 0), poll=0.0, max_idle_s=0.0, clock=lambda: "T")
+    assert json.loads((tmp_path / "response.json").read_text(encoding="utf-8"))["rc"] == 0
+    assert 'request=1 phase="warmup" rc=0' in (tmp_path / "detonator.log").read_text(encoding="utf-8")
+
 def _engine_through_the_box(tmp_path, monkeypatch, run_one):
     """A run of the cycle from end to end: the engine (Engine._run_stratus_cycle, a real
     StratusExecutor) delegates each phase through the box to a detonator loop in a thread."""

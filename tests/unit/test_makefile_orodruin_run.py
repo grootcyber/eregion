@@ -294,6 +294,15 @@ def test_the_box_root_that_is_not_a_directory_stops_the_run(tmp_path, what):
         assert list((tmp_path / "elsewhere").iterdir()) == []      # nothing made through the link
 
 
+def test_a_step_that_failed_before_the_box_keeps_its_code_and_never_reads_as_sec18(tmp_path):
+    # the orodruin-stratus recipe reads « fetch && $(ORO_IPC_BOX) … » : a failed fetch must keep its
+    # code, never be taken for a SEC18 fault of the box's root (review of IPC1)
+    proc = subprocess.run(["sh", "-c", f"(exit 5) && {_IPC_BOX} echo started"], cwd=tmp_path,
+                          env=_shell_env(tmp_path), capture_output=True, text=True)
+    assert proc.returncode == 5 and "started" not in proc.stdout
+    assert "SEC18" not in proc.stderr
+    assert not (tmp_path / ".eregion-ipc").exists()
+
 def test_the_box_is_mounted_in_the_engine_and_the_detonator_alone():
     holders = sorted(m.group(1) for m in re.finditer(r"^([A-Z_]+)\s*=.*\$\(ORO_IPC_HOST\)", MAKEFILE, re.M))
     assert holders == ["ORO_RUN_DETONATOR", "ORO_RUN_DETONATOR_DIR", "ORO_RUN_ENGINE", "ORO_RUN_ENGINE_DIR"]
