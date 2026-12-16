@@ -12243,3 +12243,82 @@ def test_inv12_the_block_of_a_card_whose_original_is_unknown_is_looked_for_by_it
          "api-nic": (None, [], False)},
         {"rg": "", "quarantine": True}, ("web-nic", False), True, ("AzureCloud", "Inbound", 105))
     _replay(monkeypatch, net, *_INV12_KEPT)
+
+
+# I3, an oracle's. db-nic-0 on nsg-tier, db-nic-1 behind its own NSG; nsg-subnet (the app subnet's) holds a
+# customer's allow out by the AzureCloud tag at 105. rg-app2/web blocked, its pair on nsg-subnet; Db--01 isolated
+# (db-nic-1 in our quarantine), its block's entry gone; web's address 10.0.0.5 given to db-nic-0. Db--01 blocked: its
+# deny on nsg-tier at 210 holds 10.0.0.5 both ways, nothing before it; it says its precedence unknown
+# (`allow-azurecloud`): right, an allow by tag before a deny of ours that holds the card's address on its subnet's
+# NSG — web's. Its check says `verified: True`: right too — Azure wants the subnet's NSG and the card's to let the
+# flow through, and the card's denies the attacker in each direction, whatever the tag holds; db-nic-1 cut off by the
+# quarantine, intact. The oracle allowed a `True` where each card sat in our intact quarantine or had no allow by tag
+# before a deny of ours on its way (INV9): it allows it now where the card is cut off with every tag holding the
+# attacker (`_tags_hold_the_attacker`, the fake's rules, A0) — never where the attacker reaches the VM.
+_INV12_SEALED = (
+    ("a_deny_made_a_group", WEB2, WEB2, (12, "before-429"), "block", 22,
+     (_INV12_NSG.format(rg="rg-net", n="nsg-subnet"), "glorfindel-block-192-31-196-7-web-web-nic-02f385c8928d26d4248239ce6a9ddf29"),
+     "destination", "/subscriptions/s/resourceGroups/rg-net/providers/Microsoft.Network/applicationSecurityGroups/asg-nobody",
+     "non_disruptive"),
+    ("customer_removes_rule", _INV12_NSG.format(rg="rg-net", n="nsg-tier"), "allow-azurecloud"),
+    ("a_hold_moved_under_it", DB, DB.lower(), (15, "after-429"), "gone", None, _INV12_NSG.format(rg="rg-net", n="nsg-tier"),
+     "human_only"),
+    ("customer_changes_ip", "/subscriptions/s/resourcegroups/rg-app2/providers/microsoft.network/networkinterfaces/web-nic",
+     0, 20),
+    ("address_reused_under_a_turned_rule", DB, DB.lower(), None, 22,
+     (_INV12_NSG.format(rg="rg-net", n="nsg-tier"), "glorfindel-block-192-31-196-7-db--01-e32fe72f7817b0335a307de03b7b14fc-out"),
+     _INV12_NIC.format("db-nic-0"), 0, 4, "rg-app1", "api", None, "Linux"),
+)
+
+
+def test_inv12_a_block_unsure_of_its_precedence_is_verified_where_each_card_is_cut_off_whatever_the_tag(monkeypatch):
+    """INV12, I3 (#2007, seed 637057342). Red on `origin/main` 2d9a6a7f1: « I3: block unsure, its check verified:
+    {'verified': True, …} ». Red under M5851 (the third way to be sealed taken away)."""
+    net = _inv12_net(
+        [("allow-https", 110), ("deny-lateral-in", 1300)], [],
+        {"web-nic": (None, [("allow-ssh", 150), ("allow-https", 1100), ("allow-lateral-out", 100)], False),
+         "db-nic-0": ("tier", [("allow-lateral-out", 1200)], True),
+         "db-nic-1": ("dedicated", [("allow-ssh", 1000), ("allow-https", 100)], False),
+         "api-nic": (None, [("allow-https", 110)], False)},
+        {"rg": "rg-sec", "quarantine": True}, ("web-nic", True), False, ("AzureCloud", "Outbound", 105))
+    _replay(monkeypatch, net, *_INV12_SEALED)
+
+
+def _inv12_world(own_denies: bool) -> dict:
+    ip, deny = "10.0.0.4", {"access": "Deny", "direction": "Outbound", "priority": 210, "protocol": "*",
+                            "source_port_range": "*", "source_address_prefix": "10.0.0.4",
+                            "destination_address_prefix": ATTACKER, "destination_port_range": "*"}
+    return {
+        "vms": {"/vm": {"nics": ["/nic"]}},
+        "nics": {"/nic": {"id": "/nic", "ips": [ip], "subnet": "/subnet", "nsg": "/own" if own_denies else None}},
+        "subnets": {"/subnet": {"nsg": "/sub"}},
+        "nsgs": {"/sub": {"rules": {
+                     "allow-storage": {"access": "Allow", "direction": "Outbound", "priority": 105, "protocol": "*",
+                                       "source_port_range": "*", "source_address_prefix": "*",
+                                       "destination_address_prefix": "Storage", "destination_port_range": "*"},
+                     "allow-internet": {"access": "Allow", "direction": "Inbound", "priority": 106, "protocol": "*",
+                                        "source_port_range": "*", "source_address_prefix": "Internet",
+                                        "destination_address_prefix": "*", "destination_port_range": "443"},
+                     "glorfindel-block-x-out": deny}},
+                 "/own": {"rules": {"glorfindel-block-y-out": {**deny, "priority": 100}}}},
+    }
+
+
+def test_inv12_every_tag_holds_the_attacker_in_the_worst_world():
+    """INV12 (#2007), the oracle's worst world: an allow's service tag on its far side holds the attacker as well (the
+    fake's Storage doesn't; its AzureCloud does) —
+    the attacker reaches the card out past it where nothing else denies, never where the card's own NSG does; the
+    world itself unchanged, an allow by `Internet` left as it is. Red under M5852 (the world given back as it is)."""
+    from .fake_azure import ATTACKER_WAYS, open_flows
+    from .test_invariants import _tags_hold_the_attacker
+
+    def out(world) -> set:
+        return {f for f in open_flows(world, "/vm", ATTACKER_WAYS) if f[2] == "out" and f[3] == ATTACKER}
+    bare, cut = _inv12_world(False), _inv12_world(True)
+    assert not out(bare), "the world: our deny cuts the attacker off, the tag not holding it"
+    assert out(_tags_hold_the_attacker(bare)), "the tag holding it: the allow before our deny lets it out"
+    assert not out(_tags_hold_the_attacker(cut)), "the card's own NSG denies it, whatever the tag holds"
+    worst = _tags_hold_the_attacker(bare)["nsgs"]["/sub"]["rules"]
+    assert worst["allow-internet"] == bare["nsgs"]["/sub"]["rules"]["allow-internet"]
+    assert worst["glorfindel-block-x-out"] == bare["nsgs"]["/sub"]["rules"]["glorfindel-block-x-out"]
+    assert "destination_address_prefixes" not in bare["nsgs"]["/sub"]["rules"]["allow-storage"]
