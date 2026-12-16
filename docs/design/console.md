@@ -89,6 +89,8 @@ tourne.
 | Une carte acquittée sans verdict (SKY12, #1456, 02/12, sur maquette) | **dans le ciel jusqu'à son verdict**, en bleu (« a verdict waits ») : une seule définition de « à juger » partout — les couleurs, les lignes, le tableau, TO JUDGE ; jamais « to approve » (son Ack l'a fermé) | l'Ack la retire du ciel (avant : TO JUDGE la listait, le ciel n'en montrait rien) |
 | To judge sur un grand écran (SKY14, #1815, 07/12, sur un 34" puis sur maquette) | **jusqu'à GUARDRAILS** : dans la disposition « sides », GUARDRAILS prend d'abord sa propre hauteur, To judge le reste de la colonne, l'écart gardé ; jamais sous 45 % du ciel (GUARDRAILS ouvert plus haut, To judge garde ce qu'il avait, GUARDRAILS défile ; une ligne ouverte ou fermée au clic replace les listes aussitôt, pas au rafraîchissement suivant). Mesuré avec 14 cartes : 14 vues sur un 34" et en 1 920 × 1 080 (11 et 9 avant), 12 en 1 600 × 900 (7 avant) | 45 % du ciel quoi qu'il reste dessous (avant : la liste défilait au-dessus de 450 px vides sur un 34") |
 | Le texte des listes sur un grand écran (SKY15, #1846, 07/12, sur un 34" puis sur maquette) | **un facteur, ×1,5 au plus, qui suit la fenêtre** : dans la disposition « sides », le texte des quatre listes (To judge, le fil, GUARDRAILS, la légende) grandit avec la place à côté du cercle — 1 sous 440 px, puis la place ÷ 440, au plus ×1,5 ; leurs colonnes suivent le texte (440 px de leur texte, 660 px à ×1,5). La fenêtre du navigateur décide, jamais l'écran | ×1,25 ou ×1,75 ; des colonnes plus larges au texte inchangé (avant : texte de 11 px, 667 px vides entre To judge et le cercle sur un 34") ; le Ctrl + du navigateur (il rapetisse aussi le cercle et grossit l'en-tête) |
+| Le texte des listes face aux noms du cercle (SKY22, #2016, 16/12, sur une capture du 34") | **jamais plus grand que le cercle** : le facteur des listes (SKY15) ne dépasse plus l'échelle du cercle (la hauteur de la boîte ÷ 920). ×1,26 sur le 34" au lieu de ×1,5, colonnes à 554 px ; rien ne change en FHD (« to judge et live feed écrits trop gros […] ça fait tache comparé aux noms dans la constellation ») | ×1,5 gardé ; un facteur plus petit, fixe |
+| Un satellite qui ne sert rien (SKY22, #2016, 16/12, sur une capture) | **du côté que les lignes des autres laissent libre** : chaque tuile servie par un satellite du module compte du côté de l'arc où elle se tient. S'il y en a plus du côté du bout, il se range en tête, sinon au bout, comme avant ; les autres gardent leur ordre (« ça passe au-dessus de l'autre nœud ») | toujours au bout (SKY20) |
 | Les cartes répétées de To judge (JUG7, #1817, 07/12, sur maquette) | **par règle** : les cartes d'une même action, d'un même type d'escalade et d'une même règle tiennent sur une ligne, le réel et les exercices à part | par règle et par adresse (deux fois plus de lignes, des groupes de deux) ; rien (avant : huit blocages d'un même brute force, huit lignes) |
 | Le seuil d'un groupe (JUG7, 07/12, sur maquette) | **dès 2 cartes** ; une carte seule ne change pas | dès 3 cartes |
 | Un groupe à l'ouverture (JUG7, 07/12, sur maquette) | **replié, le dépli gardé** aux rafraîchissements, en mémoire de la page | déplié ; replié à chaque rafraîchissement |
@@ -1439,8 +1441,13 @@ puis l'a voulue comme vue par défaut du grand écran (la ligne « SKY1 » des d
   NSG rattachée par son identifiant — depuis SKY13, elle est ce satellite, plus une planète), les coffres. Leur taille suit ce
   qu'ils servent ; au-delà de six pour un module, les plus petits se regroupent en un « +N ». Côte à côte, ils se
   rangent comme se tiennent leurs tuiles, vues de leur arc (SKY20, #1893, Jonathan le 08/12 : « les fils sont
-  croisés ») : l'angle moyen des corps qu'ils servent, celui de gauche à gauche ; un satellite qui ne sert aucun corps
-  au bout. Avant, par taille : le workspace de la watch, qui sert presque tout, à gauche, celui d'un annuaire dédié
+  croisés ») : l'angle moyen des corps qu'ils servent, celui de gauche à gauche. Un satellite qui ne sert aucun corps
+  se range du côté que les lignes des autres laissent libre (SKY22, #2016, Jonathan le 16/12 : le workspace à gauche,
+  ses fils par-dessus l'annuaire vers ses VM en bas à droite). Chaque tuile servie compte du côté de l'arc où elle se
+  tient (le signe du sinus de son angle vu de l'arc), jamais la moyenne de son satellite : plus de tuiles du côté du
+  bout, il va en tête ; sinon (plus de l'autre côté, autant de chaque, aucune), au bout, comme avant. Toujours au bout,
+  un annuaire qui ne servait rien (« 0 watched ») poussait le workspace à l'autre bout, loin de tout ce qu'il sert.
+  Avant, par taille : le workspace de la watch, qui sert presque tout, à gauche, celui d'un annuaire dédié
   (SKY12) à droite, au-dessus de leurs tuiles d'Entra ID dans l'autre sens — leurs deux fils se croisaient. Un ordre
   limite les croisements sans les interdire : un satellite qui sert les deux côtés des tuiles d'un autre croise ses
   fils, quel que soit l'ordre (SKY21). L'angle moyen est circulaire (deux tuiles à 170° et −170° se tiennent à 180°,
@@ -1449,8 +1456,9 @@ puis l'a voulue comme vue par défaut du grand écran (la ligne « SKY1 » des d
   pas lu) : le fil part de l'arc de PROTECT. Tests : `tests/unit/test_console_sky_wires.py` (le ciel de la capture, dans
   les deux sens ; depuis SKY21, un DETECT chargé, huit workspaces dont un « +N » de trois, par groupe et sans groupe :
   aucun fil de deux satellites ne se croise), `tests/unit/test_console_sky.py` (`facing` seul : son côté, le tour de
-  ±180°, la moyenne circulaire) ; mutants M6028–M6031 (`scripts/mutants/SKY20.py`), M6117, M6118 et M6120
-  (`scripts/mutants/SKY21.py`).
+  ±180°, la moyenne circulaire ; depuis SKY22, celui qui ne sert rien : en tête, au bout, autant de chaque côté) ;
+  mutants M6028–M6031 (`scripts/mutants/SKY20.py`), M6117, M6118 et M6120 (`scripts/mutants/SKY21.py`), M7582–M7584
+  (`scripts/mutants/SKY22.py`).
 - **L'infra en systèmes qui suivent « group by »** : un soleil par resource group ou par abonnement, ses ressources en
   planètes qui tournent lentement (un tour en 90 s), immobiles sous le pointeur et sous
   `prefers-reduced-motion` ; sans groupe, une étoile par ressource (la constellation). L'Entra ID, le plan de contrôle
@@ -2130,6 +2138,16 @@ droite : 1 ; élargie de nouveau, ×1,5. Aucune erreur JS. Limites : la bulle et
 (SKY17 a tranché depuis : details prend le facteur, la bulle reste à ×1) ; le Ctrl + du navigateur s'ajoute au facteur. Tests :
 `tests/unit/test_console_sky_lists.py`, `tests/unit/test_console_sky_feed.py` ; mutants M5526–M5532
 (`scripts/mutants/SKY15.py`).
+
+**Le texte des listes jamais plus grand que le cercle (SKY22, #2016, 16/12).** Jonathan, sur le 34" : « to judge et live
+feed écrits trop gros […] ça fait tache comparé aux noms dans la constellation ». Le facteur de SKY15 suit la place à
+côté du cercle, mais le cercle ne grandit qu'avec sa hauteur (son échelle `k`, la boîte ÷ 920 de haut). Sur un 34" la
+place est large et la hauteur courte : ×1,5 pour les listes, ×1,26 pour les noms du cercle. `InfraSky.listZoom` prend
+maintenant le plus petit des trois : ×1,5, la place ÷ 440, `k`. Mesuré par la fonction elle-même, aux tailles des
+captures : le 34" (la boîte 3 400 × 1 158) à ×1,26, les colonnes à 554 px et le texte de To judge et du fil à 13,9 px
+(16,5 avant) ; 3 416 × 1 234, ×1,34 ; 2 540 × 1 238, ×1,27 ; 1 900 × 1 158, 1 ; un 4K (3 840 × 1 800), ×1,5, comme
+avant. La fenêtre details (SKY17) suit le même facteur. Rien ne change en FHD. Tests :
+`tests/unit/test_console_sky_lists.py` ; mutant M7585 (`scripts/mutants/SKY22.py`), M5527 (SKY15) suivant la ligne.
 
 **Les mots des satellites, details au facteur des listes (SKY17, #1857, 07/12).** Jonathan a demandé une maquette
 de tout ce qui restait ouvert après SKY15. Il y a tranché trois points, chaque fois sur l'option recommandée. Un
