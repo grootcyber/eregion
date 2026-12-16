@@ -5591,7 +5591,7 @@ function _detailsZoom(m) {
   m.style.zoom = z === 1 ? '' : String(z);
   m.style.maxHeight = z === 1 ? '' : 92 / z + 'vh';
 }
-// `focusId`: the card it opens on — unfolded, scrolled to.
+// `focusId`: the card it opens on — unfolded, unless the operator folded it (JUG10), and scrolled to.
 function showEscModal(key, focusId) {
   const tile = key ? _tiles.get(key) : null, B = _batch.group;
   const again = _escWinOpen() && _escWin.key === (key || null);
@@ -5600,7 +5600,7 @@ function showEscModal(key, focusId) {
     if (!B.running) Object.assign(B, { picked: new Set(), ask: null, result: null, note: '' });
   } else if (focusId) _escWin.focus = focusId;
   if (!_escWinCards().length) { toast('Nothing waits on ' + ((tile && tile.label) || key || 'this card')); return; }
-  if (focusId) _jcOpen.add('w|' + focusId);
+  if (focusId) _jcFocus(focusId);
   // Named by its tile; a card on none by what it is about — SLF1: a detection attributed to no VM never by its anchor.
   const card = focusId ? (_escById[focusId] || _toJudge.find(c => c.id === focusId)) : null;
   const said = tile ? (tile.label || tile.vm_name) : card ? (_unattributed(card) ? 'not attributed' : (_tileSaid(card) || String(card.resource_id || '').split('/').pop())) : key;
@@ -5996,7 +5996,8 @@ const ACTIONS = {
   judgeIn(where, id, verdict, cause) { if (where !== 'list' && where !== 'w') return; if (where === 'w') _escWin.given[id] = 'judged ' + _verdictSaid({ verdict, verdict_cause: cause }); judgeCard(id, verdict, cause, _jcNote(where, id)); },
   ackIn(where, id) { if (where === 'w') _escWin.given[id] = 'acknowledged'; doAck(id).then(refreshObservation); },
   skipIn(where, id) { if (where !== 'list' && where !== 'w') return; if (where === 'w') _escWin.given[id] = 'skipped — never judged'; skipCard(id, _jcNote(where, id)); },
-  judgeMore(where, id) { const k = `${where}|${id}`; if (_jcOpen.has(k)) _jcOpen.delete(k); else _jcOpen.add(k); if (where === 'list') renderToJudge(); else _escWindowAgain(); },
+  judgeMore(where, id) { _jcFold(where, id); if (where === 'list') renderToJudge(); else _escWindowAgain(); },   // the fold kept (JUG10)
+  judgeNotes(id) { if (typeof id !== 'string') return; _jcNotesFold(id); renderToJudge(); _escWindowAgain(); },   // its notes in full, wherever drawn (JUG10)
   confirmProposedIn(where, id) { if (where === 'list' || where === 'w') confirmProposed(id, _jcNote(where, id)); },
   copyAddr,                                       // a VM's address, copied from its card (IPS1)
   toggleNet(key) { if (_vmNetFolded.has(key)) _vmNetFolded.delete(key); else _vmNetFolded.add(key); renderInfra(); },   // SKY10
