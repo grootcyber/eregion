@@ -208,7 +208,7 @@ def _rewrite(esc_id: str, change) -> None:
 
 def test_to_judge_carries_the_enquiry_and_the_times_of_its_decision():
     """DOS12 (#2036): what the console's block « since the decision » reads (dossier_view.since) — the enquiry as the
-    watch wrote it, the card's time and its last decision's (a card fired again). M1610, M1611, M1612."""
+    watch wrote it, the card's time and its last decision's (a card fired again). M4546, M4547, M4548."""
     a = escalations.record(signal_id="rule-ransomware-disk-write-0123abcd", resource_id=VM.format("web"),
                            action="isolate_vm", escalation_type="mode_hold", reason="r",
                            rule_name="ransomware-disk-write", enquete=_ENQ)
@@ -223,7 +223,7 @@ def test_to_judge_carries_the_enquiry_and_the_times_of_its_decision():
 
 def test_to_judge_a_card_of_before_without_enquiry_nor_times_stays_as_it_was():
     """DOS12: a card written before (no enquiry, no time of its own) keeps its place in the list, the three fields None;
-    an enquiry of another shape is no enquiry. M1613."""
+    an enquiry of another shape is no enquiry. M4549."""
     a = _card("web")
     b = _card("db", signal_id="rule-ransomware-disk-write-4567cdef")
     before = [(c["id"], c["first_seen"], c["reason"]) for c in escalations.to_judge()]

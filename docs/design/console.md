@@ -2361,7 +2361,8 @@ décisions) :
   manque ou n'est pas un objet), `timestamp` et `updated_at` (`None` sur une carte d'avant). La route passait déjà
   par `with_dossiers` et la carte de la liste par `_jcKnown` : le bloc y paraît avec un trou, et l'enquête
   (`_enquiryNote`) aussi, comme dans la fenêtre. Une carte d'avant reste à sa place, sans bloc. Tests
-  `tests/unit/test_observation.py`, `tests/unit/test_dossier_console.py` ; mutants `scripts/mutants/DOS12.py`.
+  `tests/unit/test_observation.py`, `tests/unit/test_dossier_console.py` ; mutants M4546–M4549,
+  `scripts/mutants/DOS12.py`.
 - **« ▸ all » seulement là où une note est coupée** (JUG11, #2032 ; les relectures de JUG9 et de JUG10). Deux lignes
   dépendent de la largeur de la fenêtre (un 34 pouces, une moitié d'écran) : la page mesure les notes de la watch une
   fois dessinées, une fois par image pour toutes les cartes dessinées ensemble, et de nouveau à chaque redimensionnement

@@ -6,4 +6,5 @@
   `timestamp` and `updated_at` (`null` on a card of before). The list already went through the dossiers and drew the
   card as its VM's window does: the block shows there with a gap, the card's enquiry too; a card of before keeps its
   place, without the block.
-  - Tests: `tests/unit/test_observation.py`, `tests/unit/test_dossier_console.py`; mutants `scripts/mutants/DOS12.py`.
+  - Tests: `tests/unit/test_observation.py`, `tests/unit/test_dossier_console.py`; mutants M4546–M4549
+    (`scripts/mutants/DOS12.py`); the anchor of M4929 (JUG1) follows the list of keys.
