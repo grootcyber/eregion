@@ -2245,7 +2245,7 @@ briques:
   - id: g-blocage-reecrit-autre-carte
     composant: glorfindel
     poste: g-verifier
-    nom: "A block written again under its NIC's other names keeps the old deny that still holds another NIC of the VM, given the old address: never the VM it blocks opened through that NIC (the nights' I5 from 11/12, red on v0.7.0 already); the sequence frozen, mutants M5842-M5843 caught"
+    nom: "A NIC's block rewritten under its other pair of names no longer takes off the old deny that still holds another NIC of the VM, given the old address (the nights' I5 from 11/12, red on v0.7.0 already); no general guarantee: the pair rewritten in place on the NIC's addresses alone still does, for the block and the isolation (#2009); the sequence frozen, mutants M5842-M5843 caught"
     etat: main
     release: "0.7"
     lots: [INV11]

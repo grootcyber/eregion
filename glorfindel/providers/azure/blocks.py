@@ -107,7 +107,7 @@ class BlockMixin:
         for n in list(drop):
             if passed := _allows_passed_by_its_replacement(existing, by_name[n.lower()], priority,
                                                            list(holders.get("vm_nics") or {}),
-                                                           t["private_ips"] or [] if ip_scoped else None):
+                                                           (t["private_ips"] or []) if ip_scoped else None):
                 drop.remove(n)
                 left.append({"nsg": nsg_key, "rule": n, "to": ", ".join(drop_to.pop(n)) or "?",
                              "on": ", ".join(passed), "kind": "before_allow",
