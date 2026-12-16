@@ -788,12 +788,13 @@ GLORFINDEL_INJECTOR_PRINCIPALS=oid  # LEV3 : l'identité d'Orodruin (la sortie p
                                     # vide : aucun exercice n'est jamais prouvé, chaque restore suit la règle d'un incident réel
                                     # (la watch le dit une fois au démarrage). INJ1 : copiée par host_env.py depuis le .envrc
                                     # (make orodruin-principal l'imprime), des GUID séparés par des virgules, sinon refusée
+                                    # (la variable nommée, jamais la valeur) ; « L'identité d'Orodruin pour la levée (INJ1) »
 EREGION_INJECTOR_OBJECT_ID=oid      # WHO2 : l'identité d'Orodruin sur une carte du plan de contrôle (la même valeur, sortie
                                     # principal_id d'infra/orodruin) ; la carte la nomme « Orodruin (injector host, <id>) », et
                                     # une opération dans une fenêtre d'exercice n'en est un que si Orodruin l'a faite. Vide ou
                                     # mal formée : aucun injecteur connu, chaque carte du plan de contrôle dans une fenêtre est
                                     # réelle (la carte dit pourquoi). À la watch seule ; copiée par host_env.py, sinon refusée
-                                    # (la variable nommée, jamais la valeur) ; « L'identité d'Orodruin pour la levée (INJ1) »
+                                    # (la variable nommée, jamais la valeur) ; « L'injecteur sur une carte (WHO2) »
 GLORFINDEL_LIFT_LOG_SETTLE_S=900    # LEV3 : aucun verdict de levée avant la fin du job plus cette marge (lift.log_settle_s ;
                                     # l'environnement prime ; jamais moins que GLORFINDEL_RECOVERY_GRACE_S)
 GLORFINDEL_LIFT_SETTLE_S=600        # LEV3 : la porte relue fermée, l'attente avant la levée (lift.settle_s, §4.6)
