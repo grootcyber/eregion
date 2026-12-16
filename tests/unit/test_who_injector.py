@@ -278,3 +278,32 @@ def test_the_breaker_the_budget_and_the_queue_read_the_same_source(env):
         assert action_breaker.motif(signal)["source"] == source[0]
         assert model_budget._default_source(signal) == source
         assert decision_queue._source(signal) == source[0]
+
+
+# ── T0I1 (#2039): the watch's line carries `who`, the T0's guard reads it ──────────────────────
+
+@pytest.mark.parametrize("variable, caller, injector", [
+    (INJ, INJ, True), (INJ, OTHER, False), (None, INJ, False)])
+def test_the_watch_line_carries_who_and_the_t0_guard_reads_the_injectors_gesture(env, tmp_path, variable,
+                                                                                   caller, injector):
+    """The cycle's line (`_write_debug_record`) keeps WHO1's `who` of a control-plane decision: the T0's
+    guard (analysis/containment.py `by_injector`) leaves out the injector's own Run Command — its
+    preparation probe — and nothing else: another caller, or the injector's id unset, is a first sight."""
+    import json
+
+    from analysis import containment
+    if variable:
+        env.setenv("EREGION_INJECTOR_OBJECT_ID", variable)
+    _window(env, REAL)
+    env.chdir(tmp_path)
+    signal = {**_control({"Caller": caller, "CallerObjectId": caller}), "event": "detection"}
+    signal["context"] = {**signal["context"], "run_id": "watch-t0i1"}
+    state = agent._control_plane_decision({"signal": signal})
+    assert state["who"]["known"] == ("injector" if injector else "")
+    agent._write_debug_record(state)
+    (line,) = [json.loads(x) for x in (tmp_path / "runs" / "glorfindel" / "watch-t0i1_debug.jsonl")
+               .read_text().splitlines()]
+    assert line["who"] == state["who"]
+    assert containment.by_injector(line) is injector
+    seen = containment.view(line)["seen_at"]
+    assert containment.first_sight([line], VM, seen - 60, seen + 60) == (None if injector else seen)
