@@ -43,9 +43,9 @@
         "resource_group": { "type": "string" },
         "vm_name": { "type": "string" }
       },
-      "if": { "not": { "properties": { "type": { "const": "entra_id" } } } },
+      "if": { "not": { "properties": { "type": { "enum": ["entra_id", "azure_control_plane"] } } } },
       "then": {
-        "description": "An entra_id target (RID2) acts in the directory, under no resource group; every other target names its group.",
+        "description": "An entra_id target (RID2) acts in the directory, an azure_control_plane target (STS1) in the dedicated Stratus subscription, both under no resource group of theirs; every other target names its group.",
         "required": ["resource_group"]
       }
     },

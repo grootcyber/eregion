@@ -42,11 +42,9 @@ MUTANTS = [
      INSCRIPTION,
      '    if not _SAFE_RG.fullmatch(rg) or rg.endswith("."):',
      "    if not rg:"),
-    ("M2296", "a target outside the subscription the subprocess acts on is accepted — the "
-     "enrollment guard vouches for a group the binary never touches (V31)",
-     ENGINE_RUN,
-     '    if dedicated.lower() != (target_subscription or "").strip().lower():',
-     "    if False:"),
+    # M2296 retired by STS1 (#1993): the target is the dedicated subscription itself, the one the
+    # subprocess acts in, so they can no longer differ; a scenario naming another one is refused
+    # (M6250).
     ("M2297", "the campaign synthesizer takes the stratus engine for a script one — a Stratus "
      "entry, now implemented, is no longer refused by its engine (V31)",
      CATALOG,
@@ -86,7 +84,6 @@ TESTS = {
     "M2293": f"{_TMK}::test_detonators_never_get_the_whole_orodruin_env",
     "M2294": f"{_TH}::test_a_planned_entry_is_off_the_allow_list_and_refused",
     "M2295": f"{_TH}::test_group_path_refuses_an_invalid_name",
-    "M2296": f"{_TH}::test_the_engine_refuses_a_target_outside_the_dedicated_subscription",
     "M2297": f"{_TH}::test_the_synthesizer_refuses_a_stratus_entry_even_implemented",
     "M2298": f"{_TH}::test_the_drill_refuses_a_stratus_technique",
     "M2299": f"{_TMK}::test_detonator_envfile_never_carries_the_model_key",

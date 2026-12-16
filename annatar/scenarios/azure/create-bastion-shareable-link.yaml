@@ -5,7 +5,8 @@ description: >
   bibliothèque publique épinglée (cycle warmup/detonate/revert/cleanup), depuis Orodruin armé, sur
   le plan de contrôle. Un lien partageable ouvre un accès distant à une VM sans le client Bastion
   ni le réseau du client — un accès porteur, rarement légitime. La technique crée ses propres
-  ressources dans le groupe inscrit du warmup (R2b), pas sur l'infra du client. La détection sur le
+  ressources dans un groupe que son warmup crée dans l'abonnement dédié (STS1), pas sur l'infra du
+  client. La détection sur le
   journal d'activité (azure_activity) est la règle bastion-shareable-link-created (AL3, #867),
   mesurée au banc le 17/11 ; ici la détection reste « unknown », T0 émis pour cette mesure (ID1,
   #281). Le SKU du gabarit cible (Standard_D2as_v7 + image Gen2, au lieu de F2, indisponible sur
@@ -20,10 +21,10 @@ destructive: false
 
 target:
   type: azure_control_plane
-  # Le groupe du warmup inscrit par Orodruin (eregion-target / eregion-zone=bench) — R2b.
-  # Remplacer par le vôtre ; un abonnement de test dédié (R2b). subscription_id est pris dans
-  # AZURE_SUBSCRIPTION_ID s'il n'est pas donné ici.
-  resource_group: rg-celebrimbor
+  # STS1: the target is the dedicated Stratus subscription (EREGION_STRATUS_SUBSCRIPTION), the
+  # whole of it, zone bench, no tag read; AZURE_SUBSCRIPTION_ID is never read for it. No
+  # resource_group: Stratus' warmup creates its own group there (a scenario naming one is
+  # refused). A subscription_id, if given, must be the dedicated one.
 
 detection:
   timeout: "1200s"

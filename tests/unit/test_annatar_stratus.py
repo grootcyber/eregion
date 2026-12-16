@@ -46,9 +46,9 @@ TID = "azure.execution.vm-run-command"
 FIC = "azure.persistence.backdoor-managed-identity-fic"
 ENTRA_SP = "entra-id.persistence.backdoor-application-sp"  # RID2, the directory identity card
 DEDICATED_SUB = "33333333-3333-3333-3333-333333333333"   # the dedicated Stratus subscription
-# V31 (#889): the target's group lives in the subscription the subprocess acts on.
-RG_SCOPE = f"/subscriptions/{DEDICATED_SUB}/resourceGroups/rg-celebrimbor"
-ENROLLED = {"eregion-target": "celebrimbor", "eregion-zone": "bench"}
+# STS1 (#1993): the run's target is the dedicated subscription itself, the one the subprocess acts in.
+SUB_SCOPE = f"/subscriptions/{DEDICATED_SUB}"
+ORODRUIN_SUB = "44444444-4444-4444-4444-444444444444"     # AZURE_SUBSCRIPTION_ID: protected, never read
 
 
 # ── A temp pinned binary, to exercise the guards deterministically ────────────────────
@@ -767,7 +767,7 @@ def _executor(tmp_path, *, dry_run=False, run=None, get=None, session=None, reco
                               plugin_cache=str(tmp_path / "mirror"),
                               terraformrc=str(tmp_path / "terraformrc"))
     ex = StratusExecutor(r, session if session is not None else _session(tmp_path),
-                         target=RG_SCOPE, dry_run=dry_run, run=run or _ok_run(record), get=get,
+                         target=SUB_SCOPE, dry_run=dry_run, run=run or _ok_run(record), get=get,
                          layout=layout, detonate=None if detonate is _LOOPBACK else detonate)
     return _with_detonator(ex, detonate)
 
@@ -781,7 +781,7 @@ def test_executor_journals_each_phase_before_it_runs(tmp_path, federated):
     journal = _journal(session)
     actions = [r["action"] for r in journal if r.get("outcome") == "about_to_call"]
     assert actions == [f"stratus:{p}" for p in PHASES]
-    assert all(r["target"] == RG_SCOPE for r in journal)
+    assert all(r["target"] == SUB_SCOPE for r in journal)
     ex.close()
 
 
@@ -1077,7 +1077,7 @@ def test_executor_passive_without_a_session(tmp_path):
     binary, digest = _fake_binary(tmp_path)
     r = resolve(TID, binary_path=binary, stratus_dir=_stratus_dir(tmp_path, digest),
                 catalog=_catalog())
-    ex = StratusExecutor(r, None, target=RG_SCOPE, run=_ok_run())   # no armed contract
+    ex = StratusExecutor(r, None, target=SUB_SCOPE, run=_ok_run())   # no armed contract
     # The first gate, by its own message: a None session is "no armed Orodruin contract", not the
     # Stratus-guarantees net below it (ORG1, which also refuses a None session, with another
     # message). Matching the message keeps M4329 (first gate removed) killed (ORG1b).
@@ -1193,26 +1193,23 @@ def test_graph_probe_none_when_the_technique_declares_none(tmp_path):
     binary, digest = _fake_binary(tmp_path)
     r = resolve(TID, binary_path=binary, stratus_dir=_stratus_dir(tmp_path, digest),
                 catalog=_catalog())   # no graph_probe
-    ex = StratusExecutor(r, _session(tmp_path), target=RG_SCOPE, run=_ok_run())
+    ex = StratusExecutor(r, _session(tmp_path), target=SUB_SCOPE, run=_ok_run())
     assert ex.probe_initial_state("before") is None
 
 
 # ── Engine dispatch: the cycle on the control plane ───────────────────────────────────
 
 def _on_dedicated(monkeypatch):
-    """The target's subscription is the one the subprocess acts on (V31, #889) and the one the
-    perimeter names. Not a state an armed Orodruin reaches today: the arming refuses a dedicated
-    subscription equal to AZURE_SUBSCRIPTION_ID (protected_subscriptions) — where the guard reads
-    in the dedicated subscription is the open design question of V31's point 6. These tests drive
-    the guards behind it."""
+    """As an armed Orodruin stands (STS1, #1993): the dedicated Stratus subscription set, distinct
+    from Orodruin's own (AZURE_SUBSCRIPTION_ID, protected) — the state the arming requires."""
     monkeypatch.setenv("EREGION_STRATUS_SUBSCRIPTION", DEDICATED_SUB)
-    monkeypatch.setenv("AZURE_SUBSCRIPTION_ID", DEDICATED_SUB)
+    monkeypatch.setenv("AZURE_SUBSCRIPTION_ID", ORODRUIN_SUB)
+    monkeypatch.delenv("EREGION_PROTECTED_SUBSCRIPTIONS", raising=False)
 
 
 def _scenario(**over) -> Scenario:
     raw = {"name": "stratus run", "mitre": "T1651", "engine": "stratus", "engine_ref": TID,
-           "target": {"type": "azure_subscription", "resource_group": "rg-celebrimbor",
-                      "subscription_id": DEDICATED_SUB},
+           "target": {"type": "azure_control_plane"},
            "detection": {"timeout": "300s"}}
     raw.update(over)
     return Scenario(name=raw["name"], description="", mitre=raw["mitre"], version="1.0.0",
@@ -1220,7 +1217,7 @@ def _scenario(**over) -> Scenario:
                     detection_hints={}, raw=raw, engine="stratus", engine_ref=raw["engine_ref"])
 
 
-def _fake_executor(tmp_path, *, before=True, after=True, rg_tags=None,
+def _fake_executor(tmp_path, *, before=True, after=True, warmup_out="",
                    detonate_raises=False, warmup_raises=False,
                    before_raises=False, after_raises=False,
                    warmup_interrupt=False, detonate_interrupt=False, interrupt_in=""):
@@ -1230,12 +1227,9 @@ def _fake_executor(tmp_path, *, before=True, after=True, rg_tags=None,
     calls: list = []
 
     class Fake:
-        target = RG_SCOPE
+        target = SUB_SCOPE
         binary_digest = r.binary_digest
         resolved = r
-
-        def resource_group_tags(self, sub, rg):
-            return ENROLLED if rg_tags is None else rg_tags
 
         def _interrupt(self, phase):
             if interrupt_in == phase:
@@ -1248,6 +1242,7 @@ def _fake_executor(tmp_path, *, before=True, after=True, rg_tags=None,
                 raise KeyboardInterrupt("interrupted during warmup")
             if warmup_raises:
                 raise RuntimeError("warmup failed")
+            return warmup_out
 
         def detonate(self):
             calls.append("detonate")
@@ -1561,59 +1556,132 @@ def test_run_stratus_cycle_does_not_detonate_on_a_dirty_initial_state(tmp_path, 
     assert "cleanup" in calls   # warmup provisioned, so cleanup still destroys
 
 
-def test_run_stratus_refuses_an_unenrolled_group(tmp_path, monkeypatch):
-    monkeypatch.chdir(tmp_path)
-    _on_dedicated(monkeypatch)   # scope OK: enrollment is what fails
-    fake, r, _ = _fake_executor(tmp_path, rg_tags={})   # no enrollment tags
-    engine = Engine()
-    out = engine._run_stratus(_scenario(), "20260101T000003Z", _session(tmp_path), r,
-                              executor=fake)
-    # Refused by the enrollment guard with its own reason (not the later bench-zone message).
-    assert out.refused and "missing tag" in out.error
+def _run_dedicated(tmp_path, scenario=None, run_id="20260101T000010Z", **fake):
+    fake_ex, r, calls = _fake_executor(tmp_path, **fake)
+    out = Engine()._run_stratus(scenario or _scenario(), run_id, _session(tmp_path), r,
+                                executor=fake_ex)
+    return out, calls
 
 
-def test_run_stratus_refuses_a_target_without_subscription(tmp_path, monkeypatch):
-    monkeypatch.chdir(tmp_path)
-    monkeypatch.delenv("AZURE_SUBSCRIPTION_ID", raising=False)
-    fake, r, _ = _fake_executor(tmp_path)
-    sc = _scenario(target={"type": "azure_subscription", "resource_group": "rg-celebrimbor"})
-    out = Engine()._run_stratus(sc, "20260101T000004Z", _session(tmp_path), r, executor=fake)
-    assert out.refused and "subscription_id" in out.error
-
-
-def test_run_stratus_refuses_a_legacy_enrolled_group(tmp_path, monkeypatch):
+def test_run_stratus_runs_in_the_dedicated_subscription_without_any_tag(tmp_path, monkeypatch):
+    """STS1 (#1993): the control-plane guard passes in the dedicated subscription with no tag read
+    (the fake executor has no tag reader: a read would raise) — zone bench imposed. The window
+    targets the subscription and says its confinement; the report too."""
     monkeypatch.chdir(tmp_path)
     _on_dedicated(monkeypatch)
-    legacy = {"annatar-test": "true"}   # the old migration tag alone — zone bench, but legacy
-    fake, r, calls = _fake_executor(tmp_path, rg_tags=legacy)
-    out = Engine()._run_stratus(_scenario(), "20260101T000016Z", _session(tmp_path), r,
-                                executor=fake)
-    assert out.refused and "annatar-test" in out.error   # a new engine never runs on it
-    assert "warmup" not in calls
-
-
-def test_run_stratus_refuses_a_non_destructive_technique_in_production(tmp_path, monkeypatch):
-    monkeypatch.chdir(tmp_path)
-    _on_dedicated(monkeypatch)
-    prod = {"eregion-target": "celebrimbor", "eregion-zone": "production"}
-    fake, r, calls = _fake_executor(tmp_path, rg_tags=prod)   # the case check_zone lets through
-    out = Engine()._run_stratus(_scenario(), "20260101T000017Z", _session(tmp_path), r,
-                                executor=fake)
-    assert out.refused and "bench" in out.error
-    assert "warmup" not in calls
-
-
-def test_run_stratus_runs_the_cycle_on_an_enrolled_group(tmp_path, monkeypatch):
-    monkeypatch.chdir(tmp_path)
-    _on_dedicated(monkeypatch)
-    fake, r, calls = _fake_executor(tmp_path)   # ENROLLED, zone bench
-    out = Engine()._run_stratus(_scenario(), "20260101T000010Z", _session(tmp_path), r,
-                                executor=fake)
-    assert not out.refused                       # the guard allowed the enrolled bench group
+    out, calls = _run_dedicated(tmp_path)
+    assert not out.refused, out.error
     assert calls == ["warmup", "probe:before", "detonate", "revert", "cleanup", "probe:after"]
     # The exercise window (isolated_exercise_windows redirects it under tmp/exercises).
     window = json.loads((tmp_path / "exercises" / "20260101T000010Z.json").read_text())
+    assert window["targets"] == [SUB_SCOPE]
+    assert window["confinement"] == "stratus-subscription"
     assert window["end"] is not None             # opened then closed
+    metrics = _report(tmp_path)["metrics"]
+    assert metrics["confinement"] == "stratus-subscription"
+    assert metrics["resource_id"] == SUB_SCOPE
+    assert "stratus_group" not in metrics        # the warmup named no group: unknown, never guessed
+
+
+def test_the_report_names_the_group_the_warmup_created_when_said(tmp_path, monkeypatch):
+    """STS1: a group the warmup's output names by its ARM path in the dedicated subscription is
+    the report's ``stratus_group``; one in another subscription, or an invalid name, is not."""
+    monkeypatch.chdir(tmp_path)
+    _on_dedicated(monkeypatch)
+    said = (f"created /subscriptions/{ORODRUIN_SUB}/resourceGroups/rg-other and "
+            f"/subscriptions/{DEDICATED_SUB.upper()}/resourceGroups/stratus-red-team-abc1\n")
+    out, _ = _run_dedicated(tmp_path, warmup_out=said)
+    assert not out.refused
+    assert _report(tmp_path)["metrics"]["stratus_group"] == "stratus-red-team-abc1"
+
+
+def test_a_group_of_another_subscription_is_never_the_reports(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    _on_dedicated(monkeypatch)
+    out, _ = _run_dedicated(
+        tmp_path, warmup_out=f"/subscriptions/{ORODRUIN_SUB}/resourceGroups/rg-celebrimbor")
+    assert not out.refused and "stratus_group" not in _report(tmp_path)["metrics"]
+
+
+@pytest.mark.parametrize("dedicated, protected, said", [
+    (None, "", "EREGION_STRATUS_SUBSCRIPTION is not set"),
+    ("", "", "EREGION_STRATUS_SUBSCRIPTION is not set"),
+    ("not-a-guid", "", "not a subscription GUID"),
+    ("33333333-3333-3333-3333-33333333333", "", "not a subscription GUID"),
+    (ORODRUIN_SUB, "", "protected subscription"),                 # Orodruin's own
+    (DEDICATED_SUB, f"x, {DEDICATED_SUB.upper()}", "protected subscription"),   # the operator's list
+])
+def test_run_stratus_refuses_without_a_usable_dedicated_subscription(
+        tmp_path, monkeypatch, dedicated, protected, said):
+    """STS1: unset, not a GUID, or protected — refused before the cycle, no window, no phase.
+    AZURE_SUBSCRIPTION_ID is set all along: it is never the fallback."""
+    monkeypatch.chdir(tmp_path)
+    _on_dedicated(monkeypatch)
+    if dedicated is None:
+        monkeypatch.delenv("EREGION_STRATUS_SUBSCRIPTION", raising=False)
+    else:
+        monkeypatch.setenv("EREGION_STRATUS_SUBSCRIPTION", dedicated)
+    monkeypatch.setenv("EREGION_PROTECTED_SUBSCRIPTIONS", protected)
+    out, calls = _run_dedicated(tmp_path)
+    assert out.refused and said in out.error
+    assert calls == [] and not (tmp_path / "exercises").exists()
+
+
+@pytest.mark.parametrize("target, said", [
+    ({"type": "azure_control_plane", "subscription_id": ORODRUIN_SUB}, "not the dedicated"),
+    ({"type": "azure_control_plane", "subscription_id": "55555555-5555-5555-5555-555555555555"},
+     "not the dedicated"),
+    ({"type": "azure_control_plane", "resource_group": "rg-celebrimbor"}, "names no resource group"),
+    ({"type": "azure_control_plane", "subscription_id": DEDICATED_SUB,
+      "resource_group": "rg-celebrimbor"}, "names no resource group"),
+])
+def test_run_stratus_refuses_a_scenario_aimed_elsewhere(tmp_path, monkeypatch, target, said):
+    """STS1: a scenario naming another subscription than the dedicated one is refused; so is one
+    naming a resource group — the target is the subscription, the group is the warmup's."""
+    monkeypatch.chdir(tmp_path)
+    _on_dedicated(monkeypatch)
+    out, calls = _run_dedicated(tmp_path, _scenario(target=target))
+    assert out.refused and said in out.error
+    assert calls == [] and not (tmp_path / "exercises").exists()
+
+
+def test_run_stratus_accepts_a_scenario_naming_the_dedicated_subscription(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    _on_dedicated(monkeypatch)
+    sc = _scenario(target={"type": "azure_control_plane", "subscription_id": DEDICATED_SUB.upper()})
+    out, calls = _run_dedicated(tmp_path, sc)
+    assert not out.refused and "detonate" in calls
+
+
+def test_run_stratus_refuses_a_fault_by_its_scope(tmp_path, monkeypatch):
+    """STS1: the Stratus scope runs techniques only — a kind: fault that got past authoring is
+    refused at the run too, before any phase."""
+    monkeypatch.chdir(tmp_path)
+    _on_dedicated(monkeypatch)
+    out, calls = _run_dedicated(tmp_path, _scenario(kind="fault"))
+    assert out.refused and "fault" in out.error
+    assert calls == []
+
+
+def test_dry_run_display_says_the_stratus_scope(tmp_path, monkeypatch, capsys):
+    """STS1: the dry run says the guard a real run passes first — the dedicated subscription, or
+    why it refuses."""
+    import yaml
+    monkeypatch.chdir(tmp_path)
+    _on_dedicated(monkeypatch)
+    path = tmp_path / "s.yaml"
+    path.write_text(yaml.safe_dump({
+        "schema_version": "1", "name": "s", "description": "d", "mitre": "T1651", "engine": "stratus",
+        "engine_ref": TID, "target": {"type": "azure_control_plane"},
+        "detection": {"timeout": "300s"},
+    }), encoding="utf-8")
+    Engine(dry_run=True).run(str(path), skip_confirm=True)
+    out = capsys.readouterr().out
+    assert SUB_SCOPE in out and "subscription refused" not in out
+    monkeypatch.delenv("EREGION_STRATUS_SUBSCRIPTION")
+    Engine(dry_run=True).run(str(path), skip_confirm=True)
+    out = capsys.readouterr().out
+    assert "subscription refused" in out and "EREGION_STRATUS_SUBSCRIPTION" in out
 
 
 class _NoExecutorBuilt:
@@ -1626,9 +1694,9 @@ def test_a_stratus_run_without_a_detonator_is_refused_before_any_cloud_call(
         tmp_path, monkeypatch, directory):
     """STG1 (#1980), point 4: a real run (no executor injected) without EREGION_STRATUS_IPC — a
     plain `annatar run`, a request, a campaign, the drill — is refused by the engine before any
-    cloud call: no executor built, so no ARM read of the bench group's tags, no exercise window,
-    no phase. Its reason says why."""
+    cloud call: no executor built, no exercise window, no phase. Its reason says why."""
     monkeypatch.chdir(tmp_path)
+    _on_dedicated(monkeypatch)
     monkeypatch.delenv("EREGION_STRATUS_IPC", raising=False)
     monkeypatch.setattr("annatar.executors.stratus_host.StratusExecutor", _NoExecutorBuilt)
     if directory:
@@ -1643,17 +1711,6 @@ def test_a_stratus_run_without_a_detonator_is_refused_before_any_cloud_call(
     assert out.refused and "detonator" in out.error and "EREGION_STRATUS_IPC" in out.error
     assert not (tmp_path / "exercises").exists()      # no exercise window opened
     assert not (tmp_path / "runs").exists()           # no report, no signal: nothing played
-
-
-def test_run_stratus_refuses_a_non_bench_zone(tmp_path, monkeypatch):
-    monkeypatch.chdir(tmp_path)
-    _on_dedicated(monkeypatch)
-    twin = {"eregion-target": "celebrimbor", "eregion-zone": "twin"}
-    fake, r, calls = _fake_executor(tmp_path, rg_tags=twin)   # enrolled, but not bench
-    out = Engine()._run_stratus(_scenario(), "20260101T000011Z", _session(tmp_path), r,
-                                executor=fake)
-    assert out.refused and "bench" in out.error
-    assert "warmup" not in calls                 # refused before the cycle
 
 
 def test_run_stratus_cycle_cleans_up_when_warmup_fails(tmp_path, monkeypatch):
@@ -1671,7 +1728,7 @@ def test_executor_reverifies_binary_before_each_phase(tmp_path, federated):
     binary, digest = _fake_binary(tmp_path)
     r = resolve(TID, binary_path=binary, stratus_dir=_stratus_dir(tmp_path, digest),
                 catalog=_catalog())
-    ex = StratusExecutor(r, _session(tmp_path), target=RG_SCOPE, run=_ok_run())
+    ex = StratusExecutor(r, _session(tmp_path), target=SUB_SCOPE, run=_ok_run())
     ex._detonate = ex.run_subprocess                 # the loopback detonator (STG1)
     binary.write_bytes(b"swapped-after-resolve\n")   # tampered between resolve and the phase
     with pytest.raises(RuntimeError, match="binary changed"):
@@ -1713,7 +1770,7 @@ def test_dry_run_display_shows_the_cycle(tmp_path, monkeypatch, capsys):
     path.write_text(yaml.safe_dump({
         "schema_version": "1", "name": "s", "description": "d", "mitre": "T1651", "engine": "stratus",
         "engine_ref": TID,
-        "target": {"type": "azure_subscription", "resource_group": "rg-celebrimbor"},
+        "target": {"type": "azure_control_plane"},
         "detection": {"timeout": "300s"},
     }), encoding="utf-8")
     Engine(dry_run=True).run(str(path), skip_confirm=True)
@@ -1779,7 +1836,8 @@ def test_entra_sp_scenario_is_valid_and_resolves_to_the_catalog():
 
 def test_parser_accepts_an_entra_id_target_without_a_resource_group(tmp_path):
     """RID2: an entra_id target acts in the directory, not under a resource group — the parser
-    requires no resource_group for it (every other target still names its group)."""
+    requires no resource_group for it; nor for an azure_control_plane target (STS1: the dedicated
+    Stratus subscription is its target). Every other target still names its group."""
     import yaml
     path = tmp_path / "s.yaml"
     path.write_text(yaml.safe_dump({
@@ -1788,11 +1846,18 @@ def test_parser_accepts_an_entra_id_target_without_a_resource_group(tmp_path):
         "target": {"type": "entra_id"},
     }), encoding="utf-8")
     assert ScenarioParser().validate(str(path)).valid
-    # a control-plane target with no resource_group is still refused
+    # STS1: a control-plane target names no resource_group either
+    path3 = tmp_path / "s3.yaml"
+    path3.write_text(yaml.safe_dump({
+        "schema_version": "1", "name": "s", "description": "d", "mitre": "T1098", "engine": "stratus",
+        "engine_ref": FIC, "target": {"type": "azure_control_plane"},
+    }), encoding="utf-8")
+    assert ScenarioParser().validate(str(path3)).valid
+    # any other target with no resource_group is still refused
     path2 = tmp_path / "s2.yaml"
     path2.write_text(yaml.safe_dump({
         "schema_version": "1", "name": "s", "description": "d", "mitre": "T1098", "engine": "stratus",
-        "engine_ref": FIC, "target": {"type": "azure_control_plane"},
+        "engine_ref": FIC, "target": {"type": "azure_subscription"},
     }), encoding="utf-8")
     assert any("resource_group" in e for e in ScenarioParser().validate(str(path2)).errors)
 
@@ -1802,7 +1867,7 @@ def _stratus_yaml(tmp_path, **over):
     data = {
         "schema_version": "1", "name": "s", "description": "d", "mitre": "T1098", "engine": "stratus",
         "engine_ref": FIC,
-        "target": {"type": "azure_control_plane", "resource_group": "rg-celebrimbor"},
+        "target": {"type": "azure_control_plane"},
         "detection": {"hints": {"log_source": "azure_activity"}},
     }
     data.update(over)

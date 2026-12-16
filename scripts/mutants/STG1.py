@@ -47,10 +47,10 @@ MUTANTS = [
      "        if self._detonate is None:\n",
      "        if False:\n"),
     ("M2283", "the engine no longer refuses a control-plane run without a detonator — it builds the "
-     "executor and reads the bench group's tags through ARM on the host's identity (STG1)",
+     "executor and plays the phases on the host's identity (STG1; anchor moved by STS1)",
      ENGINE,
-     _ENGINE_GUARD + "rg_scope,",
-     "            executor = StratusExecutor(resolved, session, target=rg_scope,"),
+     _ENGINE_GUARD + "scope.target,",
+     "            executor = StratusExecutor(resolved, session, target=scope.target,"),
     ("M2284", "the engine no longer refuses a directory run without a detonator — it opens the "
      "exercise window and plays the cycle (STG1)",
      ENGINE,
