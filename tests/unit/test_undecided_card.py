@@ -6,16 +6,19 @@ follows — display only, for the console (UND2) and `glorfindel pending`.
    bound left out.
 2. `login` written plain, each of its four values in its case — `none_seen` only from what the correlation
    carried beside the signal, never from a field that is absent; a fault in `correlation.settle`, `not_checked`.
-3. `dedup_of`: the decision whose window held a duplicate — its address, maybe another one.
+3. `dedup_of`: the decision whose window held a duplicate — its address, maybe another one; its hour, the wall
+   clock's (never the window's monotonic count); a fault in saying it never touches the window.
 4. Nothing of it in the dedup's key, nor in what the model reads (the signal's keys).
 5. `row_label`: the VM's name, never the `_ResourceId` cut short, and `FailedAttempts=`.
-6. A card written before UND1, without these fields, reads and folds.
+6. A card written before UND1, without these fields, reads and folds; TO JUDGE gives them, None on it.
+7. `rows_since`: the watch's restart starts the entries again, and the card says since when.
 
 Addresses of the documentation ranges only, made-up VMs. No Azure, no model.
 """
 from __future__ import annotations
 
 import json
+from datetime import datetime, timedelta, timezone
 
 import pytest
 
@@ -49,7 +52,7 @@ def _card() -> dict:
 
 def test_a_duplicate_card_carries_rows_and_the_decision_it_follows_another_address():
     clock = _Clock()
-    gate, respond = DecisionGate(clock=clock), _Respond()
+    gate, respond = DecisionGate(clock=clock, wall_clock=lambda: 1_800_000_000.0), _Respond()
     first, second = _ssh(1), _ssh(2)
     state, _why, _wait = decide_or_card(first, respond, gate)          # opens the window
     assert state is not None
@@ -60,9 +63,31 @@ def test_a_duplicate_card_carries_rows_and_the_decision_it_follows_another_addre
     assert card["rows"] == [{"source": "203.0.113.2", "attempts": 10, "vm": "vm-example-01",
                              "login": "not_checked", "logins": [], "kind": "dedup"}]
     assert card["rows_omitted"] == 0
-    assert card["dedup_of"] == {"signal_id": first["signal_id"], "at": "1970-01-01T00:16:40+00:00",
+    assert card["dedup_of"] == {"signal_id": first["signal_id"], "at": "2027-01-15T08:00:00+00:00",
                                 "action": "isolate_vm", "executed": False, "address": "203.0.113.1"}
     assert card["dedup_of"]["address"] != card["rows"][0]["source"]
+
+
+def test_the_decision_s_hour_is_the_wall_clock_s_with_the_default_clocks():
+    """The watch's gate takes no clock (`watch/dispatch.py`): the window counts in `time.monotonic`, which dates
+    nothing — the hour a card says is `time.time`'s."""
+    gate, respond = DecisionGate(), _Respond()
+    decide_or_card(_ssh(1), respond, gate)
+    decide_or_card(_ssh(2), respond, gate)
+    at = datetime.fromisoformat(_card()["dedup_of"]["at"])
+    assert at.tzinfo is not None and abs(datetime.now(timezone.utc) - at) < timedelta(minutes=1)
+
+
+def test_a_fault_in_saying_the_decision_never_touches_the_window(monkeypatch):
+    def broken(*_a, **_kw):
+        raise RuntimeError("boom")
+    monkeypatch.setattr(dq, "decided_of", broken)
+    clock = _Clock()
+    gate, respond = DecisionGate(clock=clock), _Respond()
+    decide_or_card(_ssh(1), respond, gate)                              # the window opens all the same
+    state, why, _wait = decide_or_card(_ssh(2), respond, gate)
+    assert state is None and "Duplicate detection" in why and len(respond.seen) == 1
+    assert "dedup_of" not in _card() and gate.followed(_ssh(2)) is None
 
 
 def test_the_decision_says_whether_its_action_ran():
@@ -248,7 +273,7 @@ def test_the_card_text_names_the_vm():
 
 def test_a_card_written_before_reads_and_folds():
     dq.record_undecided(_ssh(9), "ceiling", "x")
-    line = {k: v for k, v in _card().items() if k not in ("rows", "rows_omitted", "dedup_of")}
+    line = {k: v for k, v in _card().items() if k not in ("rows", "rows_omitted", "rows_since", "dedup_of")}
     escalations._STORE.write_text(json.dumps(line) + "\n")          # as written before UND1
     dq._SEEN.clear()
     [old] = escalations.all_escalations()
@@ -257,6 +282,54 @@ def test_a_card_written_before_reads_and_folds():
     dq.record_undecided(_ssh(1), "dedup", "x")
     [card] = escalations.all_escalations()
     assert card["id"] == old["id"] and card["rows"][0]["source"] == "203.0.113.1" and card["rows_omitted"] == 0
+    assert _iso(card["rows_since"]) > _iso(card["first_seen"])      # what it saw before: said not counted
+
+
+# ── 7. The watch restarts: the entries start again, and the card says since when ──────────────────
+
+def _iso(s: str) -> datetime:
+    return datetime.fromisoformat(s)
+
+
+def test_a_card_born_in_this_run_holds_its_rows_since_its_first_detection():
+    dq.record_undecided(_ssh(1), "dedup", "x")
+    dq.record_undecided(_ssh(2), "dedup", "x")
+    card = _card()
+    assert _iso(card["rows_since"]) <= _iso(card["first_seen"]) and len(card["rows"]) == 2
+
+
+def test_after_a_restart_the_card_says_since_when_its_rows_count():
+    for i in range(3):
+        dq.record_undecided(_ssh(i), "dedup", "x")
+    before = _card()
+    dq._SEEN.clear()                                    # the watch restarts (Imladris deployed)
+    dq.record_undecided(_ssh(7), "dedup", "x")
+    card = _card()
+    assert card["id"] == before["id"] and [r["source"] for r in card["rows"]] == ["203.0.113.7"]
+    assert card["rows_omitted"] == 0                    # the three before: neither in rows nor counted…
+    assert _iso(card["rows_since"]) > _iso(card["first_seen"])        # …and the card says so
+    assert _iso(card["rows_since"]) > _iso(before["rows_since"])
+
+
+# ── 6. TO JUDGE gives the fields, None on a card of before ─────────────────────────────────────────
+
+def test_to_judge_gives_rows_rows_omitted_rows_since_and_dedup_of():
+    gate = DecisionGate(clock=_Clock())
+    decide_or_card(_ssh(1), _Respond(), gate)
+    decide_or_card(_ssh(2), _Respond(), gate)
+    card = _card()
+    [judged] = [c for c in escalations.to_judge() if c["id"] == card["id"]]
+    for k in ("rows", "rows_omitted", "rows_since", "dedup_of"):
+        assert judged[k] == card[k]
+    assert judged["rows"][0]["source"] == "203.0.113.2" and judged["dedup_of"]["address"] == "203.0.113.1"
+
+
+def test_to_judge_gives_none_on_a_card_of_before():
+    dq.record_undecided(_ssh(9), "ceiling", "x")
+    line = {k: v for k, v in _card().items() if k not in ("rows", "rows_omitted", "rows_since", "dedup_of")}
+    escalations._STORE.write_text(json.dumps(line) + "\n")
+    [judged] = escalations.to_judge()
+    assert [judged[k] for k in ("rows", "rows_omitted", "rows_since", "dedup_of")] == [None] * 4
 
 
 def test_a_badly_formed_carried_login_is_read_from_the_row():

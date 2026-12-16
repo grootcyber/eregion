@@ -499,7 +499,8 @@ class DecisionGate:
     contained or put a card before a human."""
 
     def __init__(self, *, window_s: float | None = None, per_min: int | None = None,
-                 low_per_min: int | None = None, clock: Callable[[], float] = time.monotonic) -> None:
+                 low_per_min: int | None = None, clock: Callable[[], float] = time.monotonic,
+                 wall_clock: Callable[[], float] = time.time) -> None:
         self.window_s = DEDUP_WINDOW_S if window_s is None else window_s
         self.per_min = calls_per_min() if per_min is None else per_min
         # PRT3b: a ceiling raised gives its calls to the low class's room (where the exercises count): the graves'
@@ -507,6 +508,8 @@ class DecisionGate:
         self.low_per_min = (LOW_CALLS_PER_MIN + max(0, self.per_min - MODEL_CALLS_PER_MIN)
                             if low_per_min is None else low_per_min)
         self._clock = clock
+        # UND1: the hour a card says (`dedup_of.at`) — never `clock`, a monotonic count that dates nothing.
+        self._wall = wall_clock
         self._lock = threading.Lock()
         # key → (when, the decision that opened the window: `decided_of`, UND1 — the card's alone)
         self._decided: dict[tuple, tuple[float, dict]] = {}
@@ -826,6 +829,7 @@ class DecisionGate:
         decision that contained or put a card before a human. Its ticket first: a reserve is never
         left in flight, whatever its data became — taken and its calls counted under one lock: the
         decision is never counted nowhere (what reads files, the window and the key, before it)."""
+        of = self._decided_of(data, state)     # UND1: for a card, out of the lock — never what opens the window
         model = calls_model(data)
         opens = model and from_rulepoller(data) and opens_window(state)
         key = self._key(data) if opens else None
@@ -841,22 +845,33 @@ class DecisionGate:
             if exercise is not None:        # PRT3b: the calls it made, in the exercises' part
                 self._ex_calls.extend([now] * used)
             if key is not None:
-                self._decided[key] = (now, decided_of(data, state, now))
+                self._decided[key] = (now, of)
                 for k in [k for k, (t, _of) in self._decided.items() if now - t >= self.window_s]:
                     del self._decided[k]
 
+    def _decided_of(self, data: dict, state) -> dict:
+        """UND1: `decided_of` at the wall clock's hour, out of the lock — a field for display only, which never
+        touches the window: whatever it raises, {} and the window opens all the same."""
+        try:
+            return decided_of(data, state, self._wall())
+        except Exception:
+            log.debug("UND1: the decision of a window not said", exc_info=True)
+            return {}
+
     def followed(self, data: dict) -> dict | None:
         """UND1: the decision whose window holds this detection (`decided_of`), for its card — None when none
-        does. Read only: never the dedup's key, nor its window."""
+        does, or when it could not be said. Read only: never the dedup's key, nor its window. Read after
+        `admit`, under a lock of its own: the window may have closed in between (None), or another decision of
+        the same key opened it again (that one's)."""
         now = self._clock()
         with self._lock:
             at, of = self._decided.get(self._key(data)) or (None, None)
-        return dict(of) if at is not None and now - at < self.window_s else None
+        return dict(of) if of and at is not None and now - at < self.window_s else None
 
 
 def decided_of(data: dict, state, at: float) -> dict:
     """UND1 (#2040): the decision that opened a dedup's window, as its cards say it — its signal, when it
-    ended (UTC), its action, whether it ran, the address its row named. The key stays (VM, rule, gravity,
+    ended (`at`: seconds since the epoch, a wall clock's — `time.time`, never `time.monotonic`), its action, whether it ran, the address its row named. The key stays (VM, rule, gravity,
     source): a second address in the window is deduplicated all the same (SEC-E, V-02), and its card says
     which address the decision was about."""
     from datetime import datetime, timezone
@@ -1032,7 +1047,7 @@ def record_undecided(data: dict, kind: str, why: str, *, dry_run: bool = False,
         kept.add(entries, unread)
         counts[kind] = counts.get(kind, 0) + n
         named = list(latest)
-        shown, omitted = kept.rows(), kept.omitted
+        shown, omitted, since = kept.rows(), kept.omitted, kept.since
         said = ", ".join(f"{n} {_KIND_WORD.get(k, k)}" for k, n in sorted(counts.items()))
     if dry_run:
         return ""
@@ -1058,7 +1073,8 @@ def record_undecided(data: dict, kind: str, why: str, *, dry_run: bool = False,
         exercise_run=exercise_run,
         target=_card_target(data),
         attribution=_card_attribution(data),        # SLF1: a detection attributed to no VM says so
-        rows=shown, rows_omitted=omitted, dedup_of=dedup_of,     # UND1: for the console, display only
+        # UND1: for the console, display only
+        rows=shown, rows_omitted=omitted, rows_since=since, dedup_of=dedup_of,
     )
 
 

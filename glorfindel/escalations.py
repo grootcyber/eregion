@@ -632,15 +632,18 @@ def record(
     who: dict | None = None,
     rows: list[dict] | None = None,
     rows_omitted: int = 0,
+    rows_since: str | None = None,
     dedup_of: dict | None = None,
 ) -> str:
     """Append an escalation and return its id.
 
-    `rows`, `rows_omitted`, `dedup_of` (UND1, #2040, glorfindel/card_rows.py): on a card `undecided_detection`,
-    its entries, one per address (source, attempts, VM, the login the correlation saw), how many the bound left
-    out, and the decision whose dedup's window held a duplicate. For the console; display only. Never part of
-    the dedup, nor of what the model reads; the latest each time the card folds (`dedup_of` kept when the
-    detection folded is no duplicate). None: no key — a card written before UND1 has none.
+    `rows`, `rows_omitted`, `rows_since`, `dedup_of` (UND1, #2040, glorfindel/card_rows.py): on a card
+    `undecided_detection`, its entries, one per address (source, attempts, VM, the login the correlation saw),
+    how many the bound left out, since when the watch holds them (its restart starts them again: a card whose
+    `first_seen` is before `rows_since` saw more), and the decision whose dedup's window held a duplicate. For
+    the console; display only. Never part of the dedup, nor of what the model reads; the latest each time the
+    card folds (`dedup_of` kept when the detection folded is no duplicate: the latest duplicate's, maybe not
+    the latest row's). None: no key — a card written before UND1 has none.
 
     `who` (WHO1, #1976, glorfindel/caller_who.py): on a card of the control plane, who made the operation —
     its name and where it was read, its ids, its address, its time, its status, its marks, whether it is a
@@ -863,6 +866,7 @@ def record(
                     e["who"] = dict(who)                        # WHO1: the latest caller, never the dedup's
                 if rows is not None:                            # UND1: the card's entries, the latest
                     e["rows"], e["rows_omitted"] = [dict(r) for r in rows], int(rows_omitted)
+                    e["rows_since"] = rows_since                # UND1: since the watch holds them
                 if dedup_of:
                     e["dedup_of"] = dict(dedup_of)              # UND1: the decision the latest duplicate followed
                 lines[i] = json.dumps(e, default=str)
@@ -931,6 +935,7 @@ def record(
         esc["who"] = dict(who)                          # WHO1: who made the operation, for the console
     if rows is not None:                                # UND1: one entry per address, for the console
         esc["rows"], esc["rows_omitted"] = [dict(r) for r in rows], int(rows_omitted)
+        esc["rows_since"] = rows_since
     if dedup_of:
         esc["dedup_of"] = dict(dedup_of)                # UND1: the decision whose window held it
     if enquete:
@@ -1849,6 +1854,8 @@ def to_judge(since: datetime | None = None, limit: int = 100) -> list[dict]:
             "attribution",
             # WHO1: who made a control-plane operation, for TO JUDGE (JUG8) — None on a card of before.
             "who",
+            # UND1: a card undecided_detection's entries and the decision it follows — None on a card of before.
+            "rows", "rows_omitted", "rows_since", "dedup_of",
             # JUG1: what the console opens a line on — the card's steps, and what an action taken
             # alone did and how it was checked.
             "suggested_steps", "executed", "run_id", "signal_id")}

@@ -5,11 +5,15 @@ a duplicate follows. Each mutant takes a piece back: logins read and none found 
 detection the correlation never read said none seen (M2371); what the correlation read never reaches the card
 (M2372); the decision's address lost (M2373); an address in the dedup key (M2374); an address that comes back takes
 a second entry (M2375); what the bound leaves out never counted (M2376); the label without its VM (M2377).
-M2370–M2377, measured by tests/unit/test_undecided_card.py."""
+After the review (r1): the decision's hour read from the window's monotonic count, a date of 1970 (M2390); TO JUDGE
+without the fields (M2391); a card folded after the watch's restart that never says since when its rows count
+(M2392); a fault in saying the decision that keeps the window shut (M2393).
+M2370–M2377, M2390–M2393, measured by tests/unit/test_undecided_card.py."""
 CR = "glorfindel/card_rows.py"
 DQ = "glorfindel/decision_queue.py"
 COR = "glorfindel/correlation.py"
 DR = "glorfindel/detection_rules.py"
+ESC = "glorfindel/escalations.py"
 _U = "tests/unit/test_undecided_card.py::"
 
 MUTANTS = [
@@ -37,6 +41,18 @@ MUTANTS = [
     ("M2377", "the label of a card's row names no VM (UND1)", DQ,
      '                parts.append(f"VM={vm}")\n',
      "                pass\n"),
+    ("M2390", "the decision's hour read from the window's monotonic clock (UND1, r1)", DQ,
+     "            return decided_of(data, state, self._wall())\n",
+     "            return decided_of(data, state, self._clock())\n"),
+    ("M2391", "TO JUDGE without the card's entries nor the decision it follows (UND1, r1)", ESC,
+     '            "rows", "rows_omitted", "rows_since", "dedup_of",\n',
+     "            # (none)\n"),
+    ("M2392", "a card folded after the watch's restart never says since when its rows count (UND1, r1)", ESC,
+     "                    e[\"rows_since\"] = rows_since                # UND1: since the watch holds them\n",
+     "                    pass\n"),
+    ("M2393", "a fault in saying the decision keeps the dedup's window shut (UND1, r1)", DQ,
+     '            log.debug("UND1: the decision of a window not said", exc_info=True)\n',
+     "            raise\n"),
 ]
 TESTS = {
     "M2370": _U + "test_logins_read_none_from_the_address_is_none_seen",
@@ -47,4 +63,8 @@ TESTS = {
     "M2375": _U + "test_an_address_that_comes_back_takes_the_place_of_its_entry",
     "M2376": _U + "test_the_rows_are_bounded_and_what_they_leave_out_is_counted",
     "M2377": _U + "test_row_label_names_the_vm_and_the_attempts",
+    "M2390": _U + "test_the_decision_s_hour_is_the_wall_clock_s_with_the_default_clocks",
+    "M2391": _U + "test_to_judge_gives_rows_rows_omitted_rows_since_and_dedup_of",
+    "M2392": _U + "test_after_a_restart_the_card_says_since_when_its_rows_count",
+    "M2393": _U + "test_a_fault_in_saying_the_decision_never_touches_the_window",
 }

@@ -10,7 +10,10 @@ place of the one before when the address comes back, never one more beside it; a
 newest first. `rows_omitted`: how many entries the card saw that `rows` does not hold — the addresses the
 bound pushed out (an address that comes back is in `rows` again, no longer omitted), and the lines a summary
 counted without carrying them (`OmittedCount` past its `OmittedRows`: their addresses unread, each counted).
-So a console that adds up `rows` never claims the total: `rows_omitted` says what is left out. A row without
+So a console that adds up `rows` never claims the total: `rows_omitted` says what is left out — since
+`rows_since`, the hour the watch began to hold the card's entries (`Kept`, in memory: they start again at the
+watch's restart). A card whose `first_seen` comes before `rows_since` saw detections before it that neither
+`rows` nor `rows_omitted` counts: the console says « since … » and never a total. A row without
 an address (another rule's: a command, a message) is an entry of its own, by its content. `CARD_ROWS` (20)
 bounds something else: the lines the card's text names (`reason`, « Most recent »), `glorfindel pending`'s.
 
@@ -40,6 +43,7 @@ from __future__ import annotations
 import hashlib
 import json
 from collections import OrderedDict
+from datetime import datetime, timezone
 
 from glorfindel.correlation import COMPROMISED, LOGINS_KEPT
 
@@ -172,9 +176,11 @@ def views(row, said: list | None, kind: str) -> tuple[list[tuple[str, dict]], in
 
 
 class Kept:
-    """A card's `rows` and `rows_omitted`, held by the watch (`decision_queue._SEEN`) — reset at its restart."""
+    """A card's `rows` and `rows_omitted`, held by the watch (`decision_queue._SEEN`) — reset at its restart;
+    `since`, when this began (ISO, UTC: `rows_since`), before the card's first write of this run."""
 
     def __init__(self) -> None:
+        self.since = datetime.now(timezone.utc).isoformat()
         self._rows: OrderedDict[str, dict] = OrderedDict()       # the newest first
         self._omitted: set[str] = set()
         self._beyond = 0
