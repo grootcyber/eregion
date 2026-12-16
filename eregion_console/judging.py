@@ -14,6 +14,8 @@ in Azure.
 """
 from __future__ import annotations
 
+import asyncio
+
 from fastapi import APIRouter
 
 router = APIRouter()
@@ -135,7 +137,7 @@ async def learned() -> dict:
     read only, for the human: the model is shown the seed (ENQ6b brings the rest, after its run)."""
     from glorfindel.enquiry import apprentissage
     try:
-        return apprentissage.vue_humaine()
+        return await asyncio.to_thread(apprentissage.vue_humaine)     # SEC-M r2: off the loop
     except Exception as exc:              # an unreadable store: said, never an empty base
         return {"error": f"the enquiry's base cannot be read ({type(exc).__name__})"}
 
@@ -149,7 +151,7 @@ async def thresholds() -> dict:
     """Each action's threshold as the gate applies it, its target, its minimal count, its bands — read only."""
     from glorfindel import learned_threshold
     try:
-        return learned_threshold.state()
+        return await asyncio.to_thread(learned_threshold.state)     # SEC-M r2: off the loop
     except Exception as exc:              # never an empty state: said
         return {"error": f"the learned threshold cannot be read ({type(exc).__name__})"}
 
