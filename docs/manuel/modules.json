@@ -7024,6 +7024,19 @@
    "doc": "docs/design/console.md"
   },
   {
+   "id": "k-judge-card-reads",
+   "composant": "console",
+   "poste": "k-juger",
+   "nom": "A card to judge that reads: unfolded, Glorfindel first; Happened the fact first, then the watch's notes one a line, two lines each, in full on ▸ all; folded, the fact; the dossier folded in the card; ▾ less at the top too; the operator's fold kept whatever the way back (To judge unfolds only a card never folded); mutants M2252-M2259 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "JUG10"
+   ],
+   "issue": 2028,
+   "doc": "docs/design/console.md"
+  },
+  {
    "id": "k-dossier-card",
    "composant": "console",
    "poste": "k-juger",
