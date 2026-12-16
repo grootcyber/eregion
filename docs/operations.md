@@ -4642,10 +4642,19 @@ disjoncteur est donc juste en `loop` : aucune correction du code. Les ordres de 
     part d'une VM ; un réel abaissé à la réserve des graves plus 1 $ ou moins l'ouvrait déjà : 2 $ sans objet
     essentiel, 2,50 $, 3 $ et 3,50 $ avec un, deux, puis trois objets essentiels ou plus, `reserve_of`). Aucune
     détection n'est perdue, et les graves gardent leur réserve ;
-  - **les graves** : le réel entier (5 $ ; moins la part des objets essentiels, pour une grave d'une VM qui ne
-    l'est pas) ; au moins la réserve, même quand les ordinaires ont pris le reste,
+  - **les graves** : ensemble, le réel entier (5 $ ; moins la part des objets essentiels, pour une grave d'une VM
+    qui ne l'est pas) ; au moins la réserve, même quand les ordinaires ont pris le reste,
     soit au moins 7 à 9 décisions graves par jour sur le plancher de 1 $ ; au-delà, le chemin du code
-    (l'instantané, sous le mode de la VM) ;
+    (l'instantané, sous le mode de la VM). **Chaque VM qui n'est pas essentielle n'y prend que sa part** (SEC-O,
+    #1998) : 3 $ par jour pour ses graves (`real/grave/vm/<vm>`), une part à elle, à part de celle de ses
+    ordinaires (`real/vm/<vm>`) — autant de décisions que ses ordinaires, ci-dessus ; au-delà, ses graves prennent le
+    chemin du code, sans appel, et les autres VM gardent l'enveloppe. **Une VM essentielle n'a pas cette part** :
+    ses graves puisent dans toute l'enveloppe, seul le disjoncteur général les arrête (décision de Jonathan du
+    24/11). **La levée d'isolement après une restauration** (`recovery_complete`) non plus (décision de Jonathan du
+    16/12, « Exempter la levée ») : la restauration vient toujours de l'opérateur, la boucle restauration → levée
+    autonome reste comme avant, bornée par l'enveloppe des graves et le disjoncteur général seuls. Une seule
+    variable règle les deux parts d'une VM, celle de ses ordinaires et celle de ses graves :
+    `GLORFINDEL_MODEL_VM_USD_PER_DAY` ;
   - **les exercices** : une campagne (2 $) tient environ 17 à 24 décisions, le jour (5 $) environ 48 à 69 ; le
     run de bout en bout de deux techniques, deux à trois décisions, environ 0,13 à 0,30 $.
 - **Ce que Jonathan vérifie, ou règle** :
@@ -4653,7 +4662,10 @@ disjoncteur est donc juste en `loop` : aucune correction du code. Les ordres de 
     `make imladris-status` (STB1, ci-dessous « Ce que la watch dit ») ; et les cartes `model_budget_tripped`, une
     par disjoncteur et par jour ;
   - la part d'une VM qui saute chaque jour : d'abord la cause (une règle bruyante, une exception de PRT3 après
-    trois fausses alertes) ; sinon `GLORFINDEL_MODEL_VM_USD_PER_DAY` (à 5 $, environ 48 à 69 décisions) ;
+    trois fausses alertes) ; sinon `GLORFINDEL_MODEL_VM_USD_PER_DAY` (à 5 $, environ 48 à 69 décisions), qui relève
+    aussi la part de ses graves. La part des graves d'une VM se dit à part, dans Guardrails (« vm-… spent its graves'
+    share: its grave detections go the code's path ») et dans `make imladris-status` (« model breaker on a graves'
+    share ») ;
   - la part des ordinaires (`real/rest`) qui saute : `GLORFINDEL_MODEL_REAL_USD_PER_DAY` ;
   - une campagne d'exercice de plus d'une vingtaine de décisions : `GLORFINDEL_MODEL_EXERCISE_USD_PER_CAMPAIGN` ;
   - `GLORFINDEL_MODEL_UNKNOWN_CALL_USD` reste à 0,05 $, environ quatre fois le prix d'un appel mesuré le 24/11 ; le
@@ -5929,7 +5941,7 @@ recommandée, ci-dessous (« Ce que le disjoncteur ne borne pas »).
 | Les exercices (Annatar, Gothmog, le drill), ensemble | 5 $ par jour | `GLORFINDEL_MODEL_EXERCISE_USD_PER_DAY` | l'exercice se met en pause (une carte, aucun appel) ; le réel continue |
 | Une campagne d'exercice (un run) | 2 $ | `GLORFINDEL_MODEL_EXERCISE_USD_PER_CAMPAIGN` | cette campagne en pause, les autres non |
 | Les ordinaires d'une VM, dans le réel | 3 $ par jour (MBC2 ; 1 $ avant) | `GLORFINDEL_MODEL_VM_USD_PER_DAY` | les détections ordinaires de cette VM en cartes |
-| Les graves d'une VM non essentielle, dans le réel (SEC-O) | 3 $ par jour, une part à elle, à part de celle des ordinaires | la même, `GLORFINDEL_MODEL_VM_USD_PER_DAY` | les détections graves de cette VM par le chemin du code (l'instantané, une carte), sans appel ; ses ordinaires, les autres VM et les VM essentielles continuent ; une VM essentielle n'a pas cette part |
+| Les graves d'une VM non essentielle, dans le réel (SEC-O) | 3 $ par jour, une part à elle, à part de celle des ordinaires | la même, `GLORFINDEL_MODEL_VM_USD_PER_DAY` | les détections graves de cette VM par le chemin du code (l'instantané, une carte), sans appel ; ses ordinaires, les autres VM et les VM essentielles continuent ; une VM essentielle n'a pas cette part, la levée après un restore n'y est pas soumise (16/12) |
 | Le prix d'un appel au coût inconnu | 0,05 $ | `GLORFINDEL_MODEL_UNKNOWN_CALL_USD` | — (jamais 0 : 0 est refusé, le défaut s'applique) |
 | L'option « modèle local » : N appels par jour au lieu de dollars (MBC3) | éteinte | `GLORFINDEL_MODEL_LOCAL_CALLS_PER_DAY` | — (chaque appel compte le réel ÷ N, quel que soit le prix lu ; mal formée, 0 ou moins, pas un entier, au-delà d'un milliard : éteinte, et dit au démarrage ; ne relève jamais le plafond par minute) |
 | La part du réel dans le plafond par minute (PRT3b) | 4 appels sur 10 | `GLORFINDEL_MODEL_REAL_CALLS_PER_MIN` | de 4 au plafond − 1 ; les exercices au plus le plafond (10, `GLORFINDEL_MODEL_CALLS_PER_MIN`) − la part ; au-delà, une détection d'exercice grave attend, une basse devient une carte ; le réel passe |
@@ -6152,7 +6164,9 @@ eregion_console.budget_status`), en lecture seule : la lecture de la console (`c
   plancher, ce qu'il en reste se dit quand même, « touched » ou « spent », « of at least » son plancher ;
 - les VM essentielles qui y ont droit : chaque entrée `priority: essential` et ce qu'elle désigne aujourd'hui ;
 - le disjoncteur : ouvert, depuis quand et ce qu'il tient (les ordinaires, tout sauf les graves des VM essentielles,
-  tout), une part de VM ou de campagne épuisée, un compte perdu compté plein ; la limite du fournisseur atteinte
+  tout), une part de VM ou de campagne épuisée, la part des graves d'une VM non essentielle épuisée (SEC-O, sa
+  ligne à elle : « model breaker on a graves' share, VM … : its grave detections go the code's path »), un compte
+  perdu compté plein ; la limite du fournisseur atteinte
   aujourd'hui, par sa carte : l'heure, le statut HTTP et le genre (`rate limit`, `quota`…), jamais le texte du
   fournisseur ; sinon « closed », et « not known » quand la dépense d'une enveloppe (`real`, `exercise`) ne se lit
   pas (le registre tient alors le compte pour perdu). **Une limite connue** : une valeur illisible ailleurs dans le
