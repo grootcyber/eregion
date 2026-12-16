@@ -9,13 +9,13 @@ _C = "tests/unit/test_console_judge_card.py::"
 
 MUTANTS = [
     ("M7953", "HAPPENED says a detection's words twice in its card (JUG9)", JC_JS,
-     "  const explanation = c.explanation && !String(c.reason || '').includes(c.explanation)\n",
+     "  const explanation = c.explanation && !String(c.reason || '').includes(String(c.explanation).trim())\n",
      "  const explanation = c.explanation && c.explanation !== c.reason\n"),
     ("M7954", "a tile's details say a detection's words twice (JUG9)", GF_JS,
-     "  const explanation = e.explanation && !String(e.reason || '').includes(e.explanation)\n",
+     "  const explanation = e.explanation && !String(e.reason || '').includes(String(e.explanation).trim())\n",
      "  const explanation = e.explanation && e.explanation !== e.reason\n"),
     ("M7955", "an explanation the reason does not hold never shown (JUG9)", JC_JS,
-     "  const explanation = c.explanation && !String(c.reason || '').includes(c.explanation)\n",
+     "  const explanation = c.explanation && !String(c.reason || '').includes(String(c.explanation).trim())\n",
      "  const explanation = false\n"),
 ]
 TESTS = {

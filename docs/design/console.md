@@ -2284,16 +2284,17 @@ décisions) :
   modèle, l'enquête ; depuis JUG9, #2026, l'explication seulement quand la raison ne la contient pas déjà : une carte du
   plan de contrôle ou d'identité écrit sa raison comme son explication suivie de sa sévérité, et la ligne grise répétait
   ses mots — Jonathan, le 16/12, sur « NSG changed outside Glorfindel » ; de même dans la fenêtre details, `_cardBody` ;
-  tests `tests/unit/test_console_judge_card.py`, mutants M7953–M7955, `scripts/mutants/JUG9.py`), Glorfindel (ce qu'il a fait seul et sa vérification ; l'action qu'il recommande et pourquoi elle
-  attend ; ou « Did nothing: this card only detects »), To check (ses étapes, ou le plan d'une carte d'identité ; sa
-  requête), Helps (l'exercice et son run, la même IP revue, le nombre de fois, **le bilan de sa règle** : « this rule so
-  far: 5 right · 1 wrong · 0 unsure », tel que `glorfindel report` le compte, exercices à part, `rule_record` de
-  `/api/to-judge`) ; le verdict proposé d'un exercice (VP1) au-dessus de **sa question** : « Was blocking it right? »,
-  « Was isolating it right? » après une action prise seule, « Was “Isolate VM” the right recommendation? » pour une action
-  retenue, « Was this a real threat, worth a card? » pour une détection ; puis **ses réponses**, la note sur sa ligne,
-  chacune avec son sens sous son nom (« real threat » ou « good call », « nothing happened », « real, but too much »,
-  « can't tell »), après un trait **⏸ Ack** (« seen, judge later » : elle reste à juger ; une carte déjà vue dit
-  « ✓ Acknowledged · still to judge » à sa place) et **↷ Skip** (« won't judge »). Les verdicts gardent leur nom partout.
+  tests `tests/unit/test_console_judge_card.py`, mutants M7953–M7955, `scripts/mutants/JUG9.py`), Glorfindel (ce qu'il a
+  fait seul et sa vérification ; l'action qu'il recommande et pourquoi elle attend ; ou « Did nothing: this card only
+  detects »), To check (ses étapes, ou le plan d'une carte d'identité ; sa requête), Helps (l'exercice et son run, la
+  même IP revue, le nombre de fois, **le bilan de sa règle** : « this rule so far: 5 right · 1 wrong · 0 unsure », tel
+  que `glorfindel report` le compte, exercices à part, `rule_record` de `/api/to-judge`) ; le verdict proposé d'un
+  exercice (VP1) au-dessus de **sa question** : « Was blocking it right? », « Was isolating it right? » après une action
+  prise seule, « Was “Isolate VM” the right recommendation? » pour une action retenue, « Was this a real threat, worth a
+  card? » pour une détection ; puis **ses réponses**, la note sur sa ligne, chacune avec son sens sous son nom (« real
+  threat » ou « good call », « nothing happened », « real, but too much », « can't tell »), après un trait **⏸ Ack**
+  (« seen, judge later » : elle reste à juger ; une carte déjà vue dit « ✓ Acknowledged · still to judge » à sa place)
+  et **↷ Skip** (« won't judge »). Les verdicts gardent leur nom partout.
 - **Une carte qui se lit** (JUG10, #2028 ; Jonathan, le 16/12, sur la carte « Create forensic snapshot 62% » : « sacrée
   longue carte », le « less » tout en bas, le dossier immense, Happened illisible ; tranché sur une maquette). Dépliée,
   **Glorfindel passe en premier**, puis Happened : une ligne de To judge ouvre la fenêtre sur ce que Glorfindel a fait.
@@ -2327,6 +2328,16 @@ décisions) :
   decision · … before », jamais « since »). Pas de dossier composé, pas de trou : pas de bloc. Le texte de la watch
   n'est jamais réécrit (`dossier_view.since`, le champ `since_decision` des cartes ; `_dossierSince`). La notice de
   Discord ne change pas. Tests `tests/unit/test_dossier_console.py` ; mutants M1471–M1478, `scripts/mutants/DOS11.py`.
+- **« ▸ all » seulement là où une note est coupée** (JUG11, #2032 ; les relectures de JUG9 et de JUG10). Deux lignes
+  dépendent de la largeur de la fenêtre (un 34 pouces, une moitié d'écran) : la page mesure les notes de la watch une
+  fois dessinées, une fois par image pour toutes les cartes dessinées ensemble, et de nouveau à chaque redimensionnement
+  (`_jcNotesFit`, `_jcFitSoon`). Une boîte dont chaque note tient dans ses deux lignes cache son « ▸ all », qui revient
+  si une note est coupée (une fenêtre rétrécie) ; en entier (« ▾ shorter ») ou pas encore posée (un onglet caché, sa
+  hauteur nulle), elle reste comme dessinée : au pire un bouton qui ne montre rien de plus, jamais une note coupée sans
+  lui. Une explication que la raison contient, avec une espace ou un saut de ligne au bord, n'est dite qu'une fois, dans
+  la carte et dans la fenêtre details (`_jcFact`, `_cardBody`). Limite figée par un test : une citation qui contient
+  « . — » suivi d'une majuscule est coupée là aussi, son texte entier et dans l'ordre. Tests
+  `tests/unit/test_console_judge_card.py` ; mutants M1602–M1605, `scripts/mutants/JUG11.py`.
 - **Le Skip** : vue, jamais jugée — acquittée, hors de To judge, jamais un verdict (`escalations.skip`, la route
   `POST /api/escalations/{id}/skip` dans `eregion_console/judging.py`, hors d'`api.py`, qui en descend de 29 lignes). Le
   rapport la compte non jugée et dit combien (`skipped`) ; la mémoire n'en lit rien. Dans Discord, **↷ Skip**

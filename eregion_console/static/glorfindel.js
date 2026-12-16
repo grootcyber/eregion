@@ -5415,8 +5415,9 @@ function _cardQuery(e) {
 // What a card says, the same wherever it is opened (a tile's details, TO JUDGE): what it is about,
 // its reason, the model's explanation, what an action taken alone did.
 function _cardBody(e, vmName) {
-  // JUG9: the explanation shown apart only when the reason does not already hold it (_jcKnown, judge_card.js).
-  const explanation = e.explanation && !String(e.reason || '').includes(e.explanation)
+  // JUG9: the explanation shown apart only when the reason does not already hold it (_jcFact, judge_card.js), its
+  // spaces on its edges aside (JUG11).
+  const explanation = e.explanation && !String(e.reason || '').includes(String(e.explanation).trim())
     ? `<div style="color:var(--dim);font-size:10px;line-height:1.5;margin-top:3px">${_attr(e.explanation)}</div>` : '';
   // ENQ5b: the enquiry's hypotheses (enquiry_card.js), when the cycle had one.
   const enquiry = typeof _enquiryNote === 'function' ? _enquiryNote(e) : '';
