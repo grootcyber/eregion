@@ -236,6 +236,32 @@ def test_to_judge_a_card_of_before_without_enquiry_nor_times_stays_as_it_was():
     assert by[b]["enquete"] is None and by[b]["timestamp"]
 
 
+def test_to_judge_carries_the_verdicts_given_on_the_hypotheses_of_its_enquiry():
+    """DOS12: a verdict given on a hypothesis is said in TO JUDGE as in its VM's window (« your verdict ») — read again
+    as hypothesis_verdict.of reads it: a hypothesis the enquiry shows, one of the three words. A card without an
+    enquiry: None. M4550, M4551."""
+    from glorfindel import hypothesis_verdict
+    enq = {**_ENQ, "hypotheses": [{"id": "T1486-H1", "verdict": "confirme"}, {"id": "T1486-H2", "verdict": "infirme"}]}
+    a = escalations.record(signal_id="rule-ransomware-disk-write-0123abcd", resource_id=VM.format("web"),
+                           action="isolate_vm", escalation_type="mode_hold", reason="r",
+                           rule_name="ransomware-disk-write", enquete=enq)
+    b = escalations.record(signal_id="rule-ransomware-disk-write-89abcdef", resource_id=VM.format("db"),
+                           action="isolate_vm", escalation_type="mode_hold", reason="r",
+                           rule_name="ransomware-disk-write", enquete=enq)
+    old = _card("app", signal_id="rule-ransomware-disk-write-4567cdef")
+    by = {c["id"]: c for c in escalations.to_judge()}
+    assert by[a]["hypothesis_verdicts"] == {} and by[old]["hypothesis_verdicts"] is None
+    hypothesis_verdict.set_hypothesis_verdict(a, "T1486-H2", "wrong", note="apt")
+    _rewrite(b, lambda e: e.update(hypothesis_verdicts={"T1486-H9": {"verdict": "right"},
+                                                        "T1486-H1": {"verdict": "maybe"}}))
+    _rewrite(old, lambda e: e.update(hypothesis_verdicts={"T1486-H1": {"verdict": "right"}}))
+    by = {c["id"]: c for c in escalations.to_judge()}
+    assert by[a]["hypothesis_verdicts"]["T1486-H2"]["verdict"] == "wrong"
+    assert list(by[a]["hypothesis_verdicts"]) == ["T1486-H2"]
+    assert by[b]["hypothesis_verdicts"] == {}                  # a hand-written line: not read
+    assert by[old]["hypothesis_verdicts"] is None              # no enquiry served, no verdicts
+
+
 def test_a_since_without_a_time_zone_is_refused_never_compared():
     with pytest.raises(ValueError):
         escalations.to_judge(datetime.now())

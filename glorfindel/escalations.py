@@ -1798,6 +1798,13 @@ def covered(cards: list[dict]) -> set[str]:
     return {i for i, e in by_id.items() if replaced_unjudged(e, by_id)}
 
 
+def _hypothesis_verdicts(e: dict) -> dict:
+    """DOS12: a card's verdicts per hypothesis as `hypothesis_verdict.of` reads them — imported here, that module
+    imports this one."""
+    from glorfindel import hypothesis_verdict
+    return hypothesis_verdict.of(e)
+
+
 def to_judge(since: datetime | None = None, limit: int = 100) -> list[dict]:
     """The decision cards still waiting for the operator's verdict, newest first — pending
     or acknowledged (a verdict is independent of the ack): what the War Room's "To judge"
@@ -1811,7 +1818,8 @@ def to_judge(since: datetime | None = None, limit: int = 100) -> list[dict]:
     ``time_unreadable``, first, where ``limit`` never cuts it — for the operator to judge all the same.
 
     DOS12 (#2036): each card carries its ``enquete``, ``timestamp`` and ``updated_at`` — what the console's block
-    « since the decision » reads (`eregion_console/dossier_view.since`), in TO JUDGE as in its VM's window."""
+    « since the decision » reads (`eregion_console/dossier_view.since`), in TO JUDGE as in its VM's window; with its
+    enquiry, its ``hypothesis_verdicts`` (None without an enquiry)."""
     since = _aware(since)
     out = []
     escs = all_escalations()
@@ -1844,6 +1852,9 @@ def to_judge(since: datetime | None = None, limit: int = 100) -> list[dict]:
         # DOS12: the cycle's enquiry as the watch wrote it (enquiry/decision.py `carte`, bounded there), served as
         # its VM's window serves it (`pending`), never rewritten; the console writes none of it raw. None: none.
         card["enquete"] = e.get("enquete") if isinstance(e.get("enquete"), dict) else None
+        # DOS12: the verdicts given on its hypotheses, read again (hypothesis_verdict.of: a hypothesis it shows, one of
+        # the three words) — the line says « your verdict » as its VM's window does. None: no enquiry served.
+        card["hypothesis_verdicts"] = _hypothesis_verdicts(e) if card["enquete"] is not None else None
         # HLD1: acknowledged, or closed by its action run on approval — the console's title says which.
         card["resolution"] = e.get("resolution")
         # VRD1: an action can have been too strong only after a gesture — what the console offers.
