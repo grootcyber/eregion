@@ -9106,8 +9106,8 @@ TESTS.update({"M2940": "tests/unit/test_annatar_wire.py", "M2941": "tests/unit/t
 # do not stay there.
 MUTANTS += [
     ("M2946", "a request played already plays again (R-11)", "eregion_core/exercise_runner.py",
-     '                        if json.loads(line).get("request") == req.id:\n',
-     "                        if False:\n"),
+     '                    if json.loads(line).get("request") == req.id:\n',
+     "                    if False:\n"),
     ("M2947", "a request is never written to the registry of the requests played (R-11)",
      "eregion_core/exercise_runner.py", "                self._played(req)\n", "                pass\n"),
     ("M2948", "a registry of the requests played that cannot be read plays on (R-11)",

@@ -458,6 +458,16 @@ briques:
     issue: 930
     doc: docs/glorfindel.md
 
+  - id: g-plan-controle-auteur
+    composant: glorfindel
+    poste: g-detecter
+    nom: "A control-plane card says who made the operation as a structured field: its name and where it was read, its object id and application in lower case, its address, time and status, its marks, and whether it is Glorfindel or the operator; a summary card names its caller when every operation has the same, else says several; display only, never in the dedup, a card of before read as it was; mutants M6208-M6216 caught, M6413-M6414 and M6474-M6475-M6480 re-anchored"
+    etat: main
+    release: "0.7"
+    lots: [WHO1]
+    issue: 1976
+    doc: docs/glorfindel.md
+
   - id: g-titre-regle
     composant: glorfindel
     poste: g-detecter
@@ -2246,8 +2256,9 @@ briques:
     composant: glorfindel
     poste: g-verifier
     nom: "A NIC's block rewritten under its other pair of names no longer takes off the old deny that still holds another NIC of the VM, given the old address (the nights' I5 from 11/12, red on v0.7.0 already); the pair rewritten in place on the NIC's addresses alone, a limit INV11 left, lifted by INV13 (#2009) for the block and the isolation, still a limit for the grouped pair (INV13b, to come); the sequence frozen, mutants M5842-M5843 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.7"
     lots: [INV11]
     issue: 2000
     doc: docs/design/blocage-groupe.md
@@ -2256,8 +2267,9 @@ briques:
     composant: glorfindel
     poste: g-verifier
     nom: "A block or an isolation written again in place keeps every address of the VM its deny held: another NIC given the NIC's old address stays behind it, never opened by the rewrite (I5, red on v0.5.0 already); the sequences frozen, mutants M5912-M5918 caught"
-    etat: main
+    etat: livree
     release: "0.x"
+    version: "0.8.7"
     lots: [INV13]
     issue: 2009
     doc: docs/design/blocage-groupe.md
@@ -3702,6 +3714,17 @@ briques:
     issue: 1918
     doc: docs/operations.md
 
+  - id: s-shd1-exacte
+    composant: socle
+    poste: s-signer
+    nom: "Both images install the two packages of shadow (passwd and its login defaults) at their exact fixed version 1:4.17.5-0+deb13u1, the epoch included (a High CVE in the base's 1:4.17.4-2, no base digest carrying the fix), in the one exception layer beside OpenSSL's and the libc's: the third exception written and dated, each with its own way out, the header naming the three, the release gate unchanged; mutants M7683-M7689 caught"
+    etat: livree
+    release: "0.7"
+    version: "0.8.7"
+    lots: [SHD1]
+    issue: 2019
+    doc: docs/operations.md
+
   - id: s-sec-e
     composant: socle
     poste: s-signer
@@ -3807,6 +3830,17 @@ briques:
     version: "0.7.6"
     lots: [SEC-A4c]
     issue: 1567
+    doc: SECURITY.md
+
+  - id: s-sec-n
+    composant: socle
+    poste: s-signer
+    nom: "Security hardening"
+    etat: main
+    release: "0.7"
+    lots: [SEC-N]
+    issue: 1994
+    pr: 1995
     doc: SECURITY.md
 
   - id: s-inf-fl
@@ -4399,8 +4433,9 @@ briques:
     composant: orodruin
     poste: o-armer
     nom: "An arming for Stratus announces only guarantees it read: without the dedicated subscription, its guarantee is said missing and the run stays passive; no Stratus phase runs outside the sandbox nor under the host's identity; mutants M2280-M2285 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.7"
     lots: [STG1]
     issue: 1980
     doc: docs/design/orodruin-contract.md
@@ -6553,6 +6588,16 @@ briques:
     issue: 1880
     doc: docs/operations.md
 
+  - id: c-banc-de-demain
+    composant: celebrimbor
+    poste: c-construire
+    nom: "Design: the bench of tomorrow. Three classes of targets (the persistent reference, the dated disposable target forged by the operator, the on-demand target forged by a machine identity, which does not exist), what each lets a report claim and what it costs in safety and money; the restore of an old recovery point, the parallel bench as a change to Orodruin's contract, the twin composed from the shapes discovery finds and its gap report, testing on events; every unmeasured statement about Azure a numbered hypothesis; nothing decided, eleven questions for the maintainer, then the lots that follow"
+    etat: main
+    release: "0.7"
+    lots: [CEL1]
+    issue: 1996
+    doc: docs/design/banc-de-demain.md
+
   - id: k-approuver-depuis-la-fenetre
     composant: console
     poste: k-juger
@@ -6748,8 +6793,9 @@ briques:
     composant: glorfindel
     poste: g-verifier
     nom: "The unblock of a VM whose NIC sits in quarantine, its original NSG unknown and its block placed by no entry, looks for that NIC's block by its hash on every NSG of the subscription, as a bare NIC's: its pair left on the VM's other NIC's NSG is taken off, or kept and said, never kept unsaid; the invariants' oracle of I3 also allows a verified check under an unknown precedence where each NIC is cut off with every service tag holding the attacker; the two counter-examples of the mutant tranches' unmutated machine (14/12, 15/12) shrunk and frozen, red from v0.7.6, their examples passing; mutants M5850-M5853 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.7"
     lots: [INV12]
     issue: 2007
     doc: docs/design/preuves.md
@@ -6882,6 +6928,15 @@ briques:
     lots: [SEC-A1b]
     issue: 642
 
+  - id: s-sec-m
+    composant: socle
+    poste: s-signer
+    nom: "Security hardening"
+    etat: main
+    release: "0.7"
+    lots: [SEC-M]
+    issue: 1990
+
   - id: s-sec-a1c
     composant: socle
     poste: s-signer
@@ -6891,6 +6946,15 @@ briques:
     version: "0.8.0"
     lots: [SEC-A1c]
     issue: 1695
+
+  - id: s-sec-l
+    composant: socle
+    poste: s-signer
+    nom: "Security hardening"
+    etat: main
+    release: "0.7"
+    lots: [SEC-L]
+    issue: 1985
 
   - id: s-sec-d
     composant: socle
@@ -7311,6 +7375,16 @@ briques:
     lots: [DOC22]
     issue: 1859
     doc: docs/design/contrats-publics.md
+
+  - id: s-doc-rattrapage-1112
+    composant: socle
+    poste: s-documenter
+    nom: "The architecture and the threat model catch up with the code: the B3a floor applied last, one card; the restore and identity executors, the read-only state of the console and the bot, who lifts under LEV3, the dedicated test tenant; the lesson that relaxes, the dossier posted to the channel, the HRN2 probe and the code owners' approval said as they are; no behaviour changes"
+    etat: main
+    release: "0.7"
+    lots: [DOC23]
+    issue: 1984
+    doc: docs/design/modele-de-menace.md
 
   - id: s-manuel-flux
     composant: socle

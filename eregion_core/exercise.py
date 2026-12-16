@@ -833,11 +833,11 @@ def _perimeter_reader(enrolled):
 
 def zone_allows(window: dict, resource_id: str, enrolled=None) -> bool:
     """The injectors' own guard, held by the reader before a window marks a VM (SEC-A1b;
-    eregion_core/inscription.py ``check_target``, ``TagEnrollment.perimeter``). A fault, or a
-    gesture not declared non-destructive: the VM inside the bench's perimeter (``Scope.check``:
-    the subscription, the bench's resource groups), as Gothmog and a destructive run are held. A
-    technique declared non-destructive: the perimeter Annatar gives itself for its target — the
-    subscription and the group its id names — and the tags decide the rest. Then, for every
+    eregion_core/inscription.py ``check_target``, ``TagEnrollment.perimeter``). Every window, a
+    fault or a technique, destructive or not: the VM inside the bench's perimeter (``Scope.check``:
+    the subscription, the bench's resource groups), the one every injector is held to when it runs
+    (``check_target``, its default scope) — a VM outside it, whatever its tags say, no injector
+    touches, so no window marks it (SEC-L). Then, for every
     window, the zone one of ``bench``, ``twin``, ``production`` exactly, where the window's kind
     may run (``check_zone``): in ``production`` (the sentinel), a technique declared
     non-destructive only (SEC5, V-20, the production rule of O0); a zone written otherwise
@@ -847,10 +847,9 @@ def zone_allows(window: dict, resource_id: str, enrolled=None) -> bool:
     reader = enrolled or is_enrolled
     perimeter = _perimeter_reader(reader)
     if perimeter is not None:
-        # A fault, or what nobody declared non-destructive: the bench's perimeter only.
-        on_bench = window.get("kind") != "technique" or window.get("destructive") is not False
+        # SEC-L: the bench's perimeter for every window — the injectors' own (``check_target``).
         try:
-            if perimeter(resource_id, bench=on_bench):
+            if perimeter(resource_id):
                 return False
         except Exception:
             return False
