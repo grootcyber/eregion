@@ -29,7 +29,7 @@ from glorfindel.detectors import (  # noqa: E402  (after optional deps)
     plane_of,
 )
 from glorfindel import auditd, card_target, correlation, expected_sudo, lateral, own_channel, read_budget, rule_ceiling  # noqa: E402
-from glorfindel import corroboration, corroboration_wait, rule_probation, rule_title  # noqa: E402
+from glorfindel import card_rows, corroboration, corroboration_wait, rule_probation, rule_title  # noqa: E402
 from glorfindel import dedicated_backends as dedicated  # noqa: E402
 from eregion_core import rule_routing  # noqa: E402
 
@@ -1680,6 +1680,14 @@ def _data_summary(rest: list[dict]) -> dict:
         for r in rest[:_SUMMARY_ROWS_MAX]]}
 
 
+def _summary(rest: list[dict], parts: dict[int, list[dict]]) -> dict:
+    """`_data_summary`, its rows as read kept by the summary's id (UND1): what the correlation read of each
+    is carried beside the signal for its card (glorfindel/card_rows.py), never in it."""
+    out = _data_summary(rest)
+    parts[id(out)] = rest[:_SUMMARY_ROWS_MAX]
+    return out
+
+
 def rulepoller_recently_matched(ttp: str, within_s: float) -> bool:
     """Return True if a RulePoller rule for this TTP had a match within `within_s` seconds.
 
@@ -2277,9 +2285,10 @@ class RulePoller:
         with self._lock:
             seen = {i for v in self._status.get(rule.name, {}).get("dispatched", {}).values()
                     if isinstance(v, dict) for i in v}
+        checked: set[int] = set()        # UND1: the rows whose logins were read, none from their address
         try:
             corr = correlation.settle(rule.ttp, routed, judged, self._detector(rule).run_query, seen,
-                                      _row_identity, window)                # COR1, outside the lock too
+                                      _row_identity, window, checked=checked)   # COR1, outside the lock too
         except Exception as exc:  # the correlation: a root shell pending stays a card
             for k in [k for k, e in judged.items() if "origins" in e]:
                 del judged[k]
@@ -2289,6 +2298,7 @@ class RulePoller:
             logger.warning("detection rule '%s': %s — the pass goes on, the rows as read", rule.name, fault)
         signals: list[dict] = []
         sent_ids: dict[str, list[str]] = {}
+        parts: dict[int, list[dict]] = {}      # UND1: a summary's rows, as read, for its card
         with self._lock:
             dispatched = self._status.setdefault(rule.name, {}).setdefault("dispatched", {})
             cutoff = time.time() - window
@@ -2364,7 +2374,7 @@ class RulePoller:
                     # the model, which sees the newest as before (glorfindel/decision_queue.py).
                     others = ordered[1:]
                     if others:
-                        extra.append(others[0] if len(others) == 1 else _data_summary(others))
+                        extra.append(others[0] if len(others) == 1 else _summary(others, parts))
                 # Capped per rule and poll (SEC2), as the control plane: the gravest rows
                 # first; the rest of this VM's in one card that names each of them.
                 send.sort(key=lambda r: (r.get("Correlation") == correlation.COMPROMISED, _gravity(r)), reverse=True)
@@ -2374,7 +2384,7 @@ class RulePoller:
                 if len(rest) == 1:
                     send.append(rest[0])
                 elif rest:
-                    send.append(_data_summary(rest))
+                    send.append(_summary(rest, parts))
                 plan.append((key, tgt, send, extra))
             if unreadable:
                 plan.append(("unreadable", None, [unreadable_card(unreadable)], []))
@@ -2397,6 +2407,7 @@ class RulePoller:
                 if card_only:
                     sig["context"]["card_only"] = card_only
                 sig = corroboration.carry(sig, verdicts.get(id(row)))
+                card_rows.carry(sig, card_rows.checks(parts.get(id(row), [row]), checked))   # UND1: its card's
                 signals.append(sig)
                 if not self._dry_run:
                     self._dispatch(sig)

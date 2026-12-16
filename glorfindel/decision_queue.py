@@ -508,7 +508,8 @@ class DecisionGate:
                             if low_per_min is None else low_per_min)
         self._clock = clock
         self._lock = threading.Lock()
-        self._decided: dict[tuple, float] = {}
+        # key → (when, the decision that opened the window: `decided_of`, UND1 — the card's alone)
+        self._decided: dict[tuple, tuple[float, dict]] = {}
         self._floored: dict[tuple, float] = {}
         # SEC-E: (VM, source) → {address: moment} of the critical detections admitted in a window.
         self._addresses: dict[tuple, dict[str, float]] = {}
@@ -761,7 +762,7 @@ class DecisionGate:
         exercise = exercise_of(data)        # PRT3b: the real's part of the minute never taken
         with self._lock:
             if from_rulepoller(data):
-                at = self._decided.get(key)
+                at, _of = self._decided.get(key) or (None, None)
                 if at is not None and now - at < self.window_s:
                     return "dedup", (
                         f"Duplicate detection: rule {key[1]} already received a model decision on this VM "
@@ -840,16 +841,40 @@ class DecisionGate:
             if exercise is not None:        # PRT3b: the calls it made, in the exercises' part
                 self._ex_calls.extend([now] * used)
             if key is not None:
-                self._decided[key] = now
-                for k in [k for k, t in self._decided.items() if now - t >= self.window_s]:
+                self._decided[key] = (now, decided_of(data, state, now))
+                for k in [k for k, (t, _of) in self._decided.items() if now - t >= self.window_s]:
                     del self._decided[k]
+
+    def followed(self, data: dict) -> dict | None:
+        """UND1: the decision whose window holds this detection (`decided_of`), for its card — None when none
+        does. Read only: never the dedup's key, nor its window."""
+        now = self._clock()
+        with self._lock:
+            at, of = self._decided.get(self._key(data)) or (None, None)
+        return dict(of) if at is not None and now - at < self.window_s else None
+
+
+def decided_of(data: dict, state, at: float) -> dict:
+    """UND1 (#2040): the decision that opened a dedup's window, as its cards say it — its signal, when it
+    ended (UTC), its action, whether it ran, the address its row named. The key stays (VM, rule, gravity,
+    source): a second address in the window is deduplicated all the same (SEC-E, V-02), and its card says
+    which address the decision was about."""
+    from datetime import datetime, timezone
+    from glorfindel.card_rows import source_of
+    state = state if isinstance(state, dict) else {}
+    out = state.get("outcome") if isinstance(state.get("outcome"), dict) else {}
+    return {"signal_id": str(data.get("signal_id") or "")[:200],
+            "at": datetime.fromtimestamp(at, timezone.utc).isoformat(timespec="seconds"),
+            "action": str(state.get("action") or "")[:64], "executed": bool(out.get("executed")),
+            "address": source_of(_row(data))}
 
 
 # ── The card without a decision of the model ──────────────────────────────────────────────────
 
 _SEEN_LOCK = threading.Lock()
-# (vm, rule, source) → the latest detections without a decision, and the count of each reason.
-_SEEN: dict[tuple, tuple[deque, dict]] = {}
+# (vm, rule, source) → the latest detections without a decision, the count of each reason, and the card's
+# entries, one per address (UND1, `rows`, `card_rows.Kept`).
+_SEEN: dict[tuple, tuple] = {}
 _KIND_WORD = {"dedup": "duplicates", "same_pass": "same pass", "ceiling": "over the limit",
               "full": "queue full", "addresses": "addresses over the limit",
               # PRT2: the budget in dollars (glorfindel/model_budget.py).
@@ -859,18 +884,26 @@ _KIND_WORD = {"dedup": "duplicates", "same_pass": "same pass", "ceiling": "over 
               "exercise_share": "exercise beyond its part of the ceiling"}
 
 _LABEL_COLUMNS = ("SourceIP", "CallerIpAddress", "IPAddress", "LoginAccount", "Account", "TargetAccount",
-                  "UserName", "AuditCommand", "SyslogMessage", "_ResourceId")
+                  "UserName", "AuditCommand", "SyslogMessage")
 
 
 def row_label(row: dict) -> str:
-    """One line for a row on a card: its time and the columns that tell it apart, cut short."""
+    """One line for a row on a card: its time and the columns that tell it apart, cut short. UND1: its
+    attempts (`FailedAttempts=`) and its VM's name (`VM=`, `card_rows.vm_name`) after the addresses — never
+    the `_ResourceId` cut at 120 characters, which ended before the name."""
     if not isinstance(row, dict):
         return ""
+    from glorfindel.card_rows import attempts_of, vm_name
     parts = [str(row.get("TimeGenerated") or "")] if row.get("TimeGenerated") else []
     for col in _LABEL_COLUMNS:
         v = row.get(col)
         if isinstance(v, str) and v:
             parts.append(f"{col}={v[:120]}")
+        if col == "IPAddress":
+            if (n := attempts_of(row)) is not None:
+                parts.append(f"FailedAttempts={n}")
+            if vm := vm_name(row):
+                parts.append(f"VM={vm}")
     if not parts:
         parts = [f"{k}={v[:60]}" for k, v in sorted(row.items())
                  if isinstance(v, str) and v][:4]
@@ -971,23 +1004,35 @@ def say_exercise_held(why: str, *, dry_run: bool = False, clock: Callable[[], fl
         suggested_steps=list(_SHARE_STEPS))
 
 
-def record_undecided(data: dict, kind: str, why: str, *, dry_run: bool = False) -> str:
+def record_undecided(data: dict, kind: str, why: str, *, dry_run: bool = False,
+                     dedup_of: dict | None = None) -> str:
     """A detection that does not call the model (dedup, ceiling, queue full): a card
     `undecided_detection`, no action — one per VM and rule, naming its latest detections
-    (`CARD_ROWS`) and how many there are for each reason. Its id, or "" in dry-run."""
+    (`CARD_ROWS`) and how many there are for each reason. Its id, or "" in dry-run.
+
+    UND1 (#2040), for the console, display only — never the dedup's key, never what the model reads: the
+    card's `rows`, one entry per address, its latest detection as `card_rows.view` says it (its source,
+    attempts, VM, and the login the correlation saw, `login` written plain), at most `card_rows.ROWS_MAX`, the
+    newest first, and `rows_omitted`, what the bound left out (`card_rows.Kept`); and `dedup_of`, the decision
+    whose window held a duplicate (`DecisionGate.followed`), when there is one. `CARD_ROWS` bounds the text."""
     ctx = _context(data)
     rule = str(ctx.get("rule_name") or "")
     raw = data.get("raw_signal") if isinstance(data.get("raw_signal"), dict) else {}
-    labels, n = row_labels(raw.get("first_result_row") or raw.get("detected_data") or {})
+    row = raw.get("first_result_row") or raw.get("detected_data") or {}
+    labels, n = row_labels(row)
+    from glorfindel import card_rows
+    entries, unread = card_rows.views(row, card_rows.carried(data), kind)
     from glorfindel.agent import _card_attribution, _card_target, _cycle_source
     source, exercise_run = _cycle_source(data)
     key = (str(data.get("resource_id") or "").lower(), rule, source)
     with _SEEN_LOCK:
-        latest, counts = _SEEN.setdefault(key, (deque(maxlen=CARD_ROWS + 1), {}))
+        latest, counts, kept = _SEEN.setdefault(key, (deque(maxlen=CARD_ROWS + 1), {}, card_rows.Kept()))
         for label in reversed(labels or [""]):
             latest.appendleft(f"[{_KIND_WORD.get(kind, kind)}] {label}".strip())
+        kept.add(entries, unread)
         counts[kind] = counts.get(kind, 0) + n
         named = list(latest)
+        shown, omitted = kept.rows(), kept.omitted
         said = ", ".join(f"{n} {_KIND_WORD.get(k, k)}" for k, n in sorted(counts.items()))
     if dry_run:
         return ""
@@ -1013,6 +1058,7 @@ def record_undecided(data: dict, kind: str, why: str, *, dry_run: bool = False) 
         exercise_run=exercise_run,
         target=_card_target(data),
         attribution=_card_attribution(data),        # SLF1: a detection attributed to no VM says so
+        rows=shown, rows_omitted=omitted, dedup_of=dedup_of,     # UND1: for the console, display only
     )
 
 
@@ -1112,7 +1158,8 @@ def _decide(data: dict, respond: Callable[[dict], dict], gate: DecisionGate, *, 
             return None, why, gate.room_in()
         if kind == "order":
             return None, why, ORDER_RECHECK_S      # PRT3: behind a graver, or a better ranked, one
-        record_undecided(data, kind, why, dry_run=dry_run)
+        # UND1: a duplicate's card names the decision it follows — its address, maybe another one.
+        record_undecided(data, kind, why, dry_run=dry_run, dedup_of=gate.followed(data) if kind == "dedup" else None)
         return None, why, 0.0
     if verdict is not None:
         respond = budget.bound(verdict, respond)    # PRT2: its share given back at its end, raised or not

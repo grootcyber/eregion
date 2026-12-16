@@ -80,9 +80,9 @@ MUTANTS = [
      '    if str(data.get("severity") or "").lower() == "critical":\n'),
     ("M5736", "the pair of B3a lifts the dedup too: its exemption never ends once the floor played (SEC-E, "
      "#644 point 2)", QUEUE,
-     "            if from_rulepoller(data):\n                at = self._decided.get(key)\n",
+     "            if from_rulepoller(data):\n                at, _of = self._decided.get(key) or (None, None)\n",
      "            if from_rulepoller(data) and not _FLOOR_PAIR <= set(confirmed or []) | set(facts_of(data)):\n"
-     "                at = self._decided.get(key)\n"),
+     "                at, _of = self._decided.get(key) or (None, None)\n"),
     ("M5737", "the floor's card never written beside the model's own action run alone (SEC-E)", AGENT,
      "    _record_floor_card(state, source, exercise_run)\n", ""),
     ("M5738", "the floor's card filed as a mode hold in human_only: read as a policy hold of the model's "

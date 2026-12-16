@@ -630,8 +630,17 @@ def record(
     forensic: dict | None = None,
     audit_hint: dict | None = None,
     who: dict | None = None,
+    rows: list[dict] | None = None,
+    rows_omitted: int = 0,
+    dedup_of: dict | None = None,
 ) -> str:
     """Append an escalation and return its id.
+
+    `rows`, `rows_omitted`, `dedup_of` (UND1, #2040, glorfindel/card_rows.py): on a card `undecided_detection`,
+    its entries, one per address (source, attempts, VM, the login the correlation saw), how many the bound left
+    out, and the decision whose dedup's window held a duplicate. For the console; display only. Never part of
+    the dedup, nor of what the model reads; the latest each time the card folds (`dedup_of` kept when the
+    detection folded is no duplicate). None: no key — a card written before UND1 has none.
 
     `who` (WHO1, #1976, glorfindel/caller_who.py): on a card of the control plane, who made the operation —
     its name and where it was read, its ids, its address, its time, its status, its marks, whether it is a
@@ -852,6 +861,10 @@ def record(
                     e["audit_hint"] = dict(audit_hint)          # SEC-A3e: the latest hint, never a proof
                 if who:
                     e["who"] = dict(who)                        # WHO1: the latest caller, never the dedup's
+                if rows is not None:                            # UND1: the card's entries, the latest
+                    e["rows"], e["rows_omitted"] = [dict(r) for r in rows], int(rows_omitted)
+                if dedup_of:
+                    e["dedup_of"] = dict(dedup_of)              # UND1: the decision the latest duplicate followed
                 lines[i] = json.dumps(e, default=str)
                 _write_lines(_followed(lines, replaces, now, e["id"]))
                 return e["id"]
@@ -916,6 +929,10 @@ def record(
         esc["audit_hint"] = dict(audit_hint)            # SEC-A3e: a hint, never a proof
     if who:
         esc["who"] = dict(who)                          # WHO1: who made the operation, for the console
+    if rows is not None:                                # UND1: one entry per address, for the console
+        esc["rows"], esc["rows_omitted"] = [dict(r) for r in rows], int(rows_omitted)
+    if dedup_of:
+        esc["dedup_of"] = dict(dedup_of)                # UND1: the decision whose window held it
     if enquete:
         esc["enquete"] = dict(enquete)              # ENQ5b: the enquiry's hypotheses, for the console
     if gate_exception:
