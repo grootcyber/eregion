@@ -1104,7 +1104,9 @@ def test_two_hosts_an_unblock_behind_the_quarantine_finds_the_block_on_x(monkeyp
     the NIC (tag: X). Host 1 unblocks: its state's "none" hid X, `not_found` was answered
     while the IP stayed blocked on X, put back with X at the release (ISU, #264; I8S). The
     tag that names X wins, as at the release; a tag that can't be read is
-    `unblock_partial`, never "none" on a guess — and the retry unblocks."""
+    `unblock_partial`, never "none" on a guess. Since INV12 (#2007), the block of a NIC whose
+    original is unknown is looked for by its hash on every NSG: found on X, it goes, the
+    partial still said — and the retry finds nothing left."""
     import shutil
 
     invariant_env(monkeypatch)
@@ -1132,10 +1134,10 @@ def test_two_hosts_an_unblock_behind_the_quarantine_finds_the_block_on_x(monkeyp
                 out = m.connector.unblock_ip(ATTACKER, WEB1)
             finally:
                 m.chaos.arm(None)
-            assert out["status"] == "unblock_partial" and on_x(), out
+            assert out["status"] == "unblock_partial" and not on_x(), out
             assert any("NSG d'origine" in e for e in out["failed"]), out
         out = c.unblock_ip(ATTACKER, WEB1)
-        assert out["status"] == "unblocked" and not on_x(), out
+        assert out["status"] == ("unblocked" if tag == "readable" else "not_found") and not on_x(), out
     finally:
         _set_host_dirs(host1)
         shutil.rmtree(m.home, ignore_errors=True)
@@ -1358,7 +1360,8 @@ def test_an_unblock_of_a_bare_nic_takes_the_block_or_says_it(monkeypatch, known_
     """The same, said (U3F): the NIC's own NSG known by the state, or by our tag (the
     state lost), the block on it goes — `unblocked`. Known by nothing (state and tags
     lost before a re-isolation, Q7), the NSG the block may lie on can't be named: never
-    `not_found` — `unblock_partial`, the NIC named, the rules as they were."""
+    `not_found` — `unblock_partial`, the NIC named. Since INV12 (#2007), its block is looked
+    for by its hash on every NSG, as a bare NIC's: found on its own NSG, it goes."""
     import shutil
 
     from glorfindel import actions
@@ -1388,7 +1391,7 @@ def test_an_unblock_of_a_bare_nic_takes_the_block_or_says_it(monkeypatch, known_
         if known_by == "nothing":
             assert out["status"] == "unblock_partial", out
             assert any(e.startswith("api-nic") and "inconnu" in e for e in out["failed"]), out
-            assert left == ours
+            assert {r.lower() for r in out["deleted_rules"]} == ours and not left, out
         else:
             assert out["status"] == "unblocked" and {r.lower() for r in out["deleted_rules"]} == ours, out
             assert not left
@@ -12214,6 +12217,135 @@ def test_b4c_i7_a_bare_cards_grouped_pair_is_found_on_an_nsg_taken_off_its_subne
     (unblock_away.py). Red under M5690."""
     from .test_invariants_grouped import GroupedIsolationMachine
     _replay(monkeypatch, _b4c_i7_net(), *_B4C_I7, machine=GroupedIsolationMachine)
+
+
+# INV12 (#2007): the two I3 of the mutant tranches' unmutated machine (blobs of the 11/12 nights, seeds 773729937
+# and 637057342), each shrunk by hand from the sequence Hypothesis printed (ddmin, every invariant after each step).
+_INV12_NSG = "/subscriptions/s/resourcegroups/{rg}/providers/microsoft.network/networksecuritygroups/{n}"
+_INV12_NIC = "/subscriptions/s/resourcegroups/rg-app1/providers/microsoft.network/networkinterfaces/{}"
+
+
+def _inv12_net(subnet_nsg, tier_rules, nics, config, legacy, shared, tag_allow) -> dict:
+    def rules(*named):
+        return [_rule(n, p, _TEMPLATES[n]) for n, p in named]
+    return {"subnet_nsg": rules(*subnet_nsg) if subnet_nsg is not None else None, "edge_nsg": None,
+            "tier_rules": rules(*tier_rules),
+            "nics": {n: {"own": own, "rules": rules(*r), "policy": policy} for n, (own, r, policy) in nics.items()},
+            "windows": "Db--01", "config": {"forensic": ["10.9.0.0/16"], "readable": True, **config},
+            "legacy": legacy, "data_subnet": None, "data_primary": False, "data_shared": shared,
+            "tag_allow": tag_allow}
+
+
+# I3 (said), a product's. Db--01's two cards on nsg-tier; db-nic-1's block moved there (`bypass` past the allow by
+# the AzureCloud tag, its deny at 210); then db-nic-1 isolated and released bare under a 429, its original NSG known
+# to neither its state nor its tag, and in our quarantine again; then its inbound deny turned into an allow, its
+# address given to a new VM, the block's entry lost, and the unblock under a list that always answers 429. The
+# unblock read nsg-tier for db-nic-0's names alone: db-nic-1's original unknown, its block was looked for nowhere —
+# the pair named for it stood on an NSG the unblock read, the allow kept unsaid, `kept: []`. Its block lies on the NSG
+# it carried, unknown: looked for by its hash on every NSG, as a bare card's (`_unplaced_blocks`, unblock.py).
+_INV12_KEPT = (
+    ("said_then_back_after_a_full_disk", "bypass", DB, DB.lower(), None, False, None,
+     (210, _INV12_NSG.format(rg="rg-net", n="nsg-tier")), "allow-azurecloud"),
+    ("bare_with_an_unknown_original", DB, DB.lower(), ("rule.list", "always-429"), _INV12_NIC.format("db-nic-1"),
+     "isolate+release", (6, "before-429")),
+    ("kept_at_the_lift", DB, DB, ("rule.list", "always-429"), "unblock", 22,
+     (_INV12_NSG.format(rg="rg-net", n="nsg-tier"), "glorfindel-block-192-31-196-7-db--01-1226071a55648029598364adf7c4dd07"),
+     _INV12_NIC.format("db-nic-1"), 0, 4, "rg-new", "api",
+     "/subscriptions/s/resourceGroups/rg-net/providers/Microsoft.Network/networkSecurityGroups/nsg-tier", "Linux", True),
+)
+
+
+def test_inv12_the_block_of_a_card_whose_original_is_unknown_is_looked_for_by_its_hash(monkeypatch):
+    """INV12, I3 (said) (#2007, seed 773729937). Red on `origin/main` 2d9a6a7f1: « I3 (said): unblock said
+    unblock_partial […] kept without saying so ». Red under M5850 (the card whose original is unknown not looked
+    for by its hash)."""
+    net = _inv12_net(
+        None, [("allow-lateral-out", 100), ("deny-lateral-in", 1300)],
+        {"web-nic": ("dedicated", [("allow-https", 110), ("allow-lateral-out", 120)], False),
+         "db-nic-0": ("tier", [("allow-ssh", 101), ("allow-https", 100), ("allow-lateral-out", 100)], True),
+         "db-nic-1": ("tier", [("allow-ssh", 150), ("allow-lateral-out", 120)], False),
+         "api-nic": (None, [], False)},
+        {"rg": "", "quarantine": True}, ("web-nic", False), True, ("AzureCloud", "Inbound", 105))
+    _replay(monkeypatch, net, *_INV12_KEPT)
+
+
+# I3, an oracle's. db-nic-0 on nsg-tier, db-nic-1 behind its own NSG; nsg-subnet (the app subnet's) holds a
+# customer's allow out by the AzureCloud tag at 105. rg-app2/web blocked, its pair on nsg-subnet; Db--01 isolated
+# (db-nic-1 in our quarantine), its block's entry gone; web's address 10.0.0.5 given to db-nic-0. Db--01 blocked: its
+# deny on nsg-tier at 210 holds 10.0.0.5 both ways, nothing before it; it says its precedence unknown
+# (`allow-azurecloud`): right, an allow by tag before a deny of ours that holds the card's address on its subnet's
+# NSG — web's. Its check says `verified: True`: right too — Azure wants the subnet's NSG and the card's to let the
+# flow through, and the card's denies the attacker in each direction, whatever the tag holds; db-nic-1 cut off by the
+# quarantine, intact. The oracle allowed a `True` where each card sat in our intact quarantine or had no allow by tag
+# before a deny of ours on its way (INV9): it allows it now where the card is cut off with every tag holding the
+# attacker (`_tags_hold_the_attacker`, the fake's rules, A0) — never where the attacker reaches the VM.
+_INV12_SEALED = (
+    ("a_deny_made_a_group", WEB2, WEB2, (12, "before-429"), "block", 22,
+     (_INV12_NSG.format(rg="rg-net", n="nsg-subnet"), "glorfindel-block-192-31-196-7-web-web-nic-02f385c8928d26d4248239ce6a9ddf29"),
+     "destination", "/subscriptions/s/resourceGroups/rg-net/providers/Microsoft.Network/applicationSecurityGroups/asg-nobody",
+     "non_disruptive"),
+    ("customer_removes_rule", _INV12_NSG.format(rg="rg-net", n="nsg-tier"), "allow-azurecloud"),
+    ("a_hold_moved_under_it", DB, DB.lower(), (15, "after-429"), "gone", None, _INV12_NSG.format(rg="rg-net", n="nsg-tier"),
+     "human_only"),
+    ("customer_changes_ip", "/subscriptions/s/resourcegroups/rg-app2/providers/microsoft.network/networkinterfaces/web-nic",
+     0, 20),
+    ("address_reused_under_a_turned_rule", DB, DB.lower(), None, 22,
+     (_INV12_NSG.format(rg="rg-net", n="nsg-tier"), "glorfindel-block-192-31-196-7-db--01-e32fe72f7817b0335a307de03b7b14fc-out"),
+     _INV12_NIC.format("db-nic-0"), 0, 4, "rg-app1", "api", None, "Linux"),
+)
+
+
+def test_inv12_a_block_unsure_of_its_precedence_is_verified_where_each_card_is_cut_off_whatever_the_tag(monkeypatch):
+    """INV12, I3 (#2007, seed 637057342). Red on `origin/main` 2d9a6a7f1: « I3: block unsure, its check verified:
+    {'verified': True, …} ». Red under M5851 (the third way to be sealed taken away)."""
+    net = _inv12_net(
+        [("allow-https", 110), ("deny-lateral-in", 1300)], [],
+        {"web-nic": (None, [("allow-ssh", 150), ("allow-https", 1100), ("allow-lateral-out", 100)], False),
+         "db-nic-0": ("tier", [("allow-lateral-out", 1200)], True),
+         "db-nic-1": ("dedicated", [("allow-ssh", 1000), ("allow-https", 100)], False),
+         "api-nic": (None, [("allow-https", 110)], False)},
+        {"rg": "rg-sec", "quarantine": True}, ("web-nic", True), False, ("AzureCloud", "Outbound", 105))
+    _replay(monkeypatch, net, *_INV12_SEALED)
+
+
+def _inv12_world(own_denies: bool) -> dict:
+    ip, deny = "10.0.0.4", {"access": "Deny", "direction": "Outbound", "priority": 210, "protocol": "*",
+                            "source_port_range": "*", "source_address_prefix": "10.0.0.4",
+                            "destination_address_prefix": ATTACKER, "destination_port_range": "*"}
+    return {
+        "vms": {"/vm": {"nics": ["/nic"]}},
+        "nics": {"/nic": {"id": "/nic", "ips": [ip], "subnet": "/subnet", "nsg": "/own" if own_denies else None}},
+        "subnets": {"/subnet": {"nsg": "/sub"}},
+        "nsgs": {"/sub": {"rules": {
+                     "allow-storage": {"access": "Allow", "direction": "Outbound", "priority": 105, "protocol": "*",
+                                       "source_port_range": "*", "source_address_prefix": "*",
+                                       "destination_address_prefix": "Storage", "destination_port_range": "*"},
+                     "allow-internet": {"access": "Allow", "direction": "Inbound", "priority": 106, "protocol": "*",
+                                        "source_port_range": "*", "source_address_prefix": "Internet",
+                                        "destination_address_prefix": "*", "destination_port_range": "443"},
+                     "glorfindel-block-x-out": deny}},
+                 "/own": {"rules": {"glorfindel-block-y-out": {**deny, "priority": 100}}}},
+    }
+
+
+def test_inv12_every_tag_holds_the_attacker_in_the_worst_world():
+    """INV12 (#2007), the oracle's worst world: an allow's service tag on its far side holds the attacker as well (the
+    fake's Storage doesn't; its AzureCloud does) —
+    the attacker reaches the card out past it where nothing else denies, never where the card's own NSG does; the
+    world itself unchanged, an allow by `Internet` left as it is. Red under M5852 (the world given back as it is)."""
+    from .fake_azure import ATTACKER_WAYS, open_flows
+    from .test_invariants import _tags_hold_the_attacker
+
+    def out(world) -> set:
+        return {f for f in open_flows(world, "/vm", ATTACKER_WAYS) if f[2] == "out" and f[3] == ATTACKER}
+    bare, cut = _inv12_world(False), _inv12_world(True)
+    assert not out(bare), "the world: our deny cuts the attacker off, the tag not holding it"
+    assert out(_tags_hold_the_attacker(bare)), "the tag holding it: the allow before our deny lets it out"
+    assert not out(_tags_hold_the_attacker(cut)), "the card's own NSG denies it, whatever the tag holds"
+    worst = _tags_hold_the_attacker(bare)["nsgs"]["/sub"]["rules"]
+    assert worst["allow-internet"] == bare["nsgs"]["/sub"]["rules"]["allow-internet"]
+    assert worst["glorfindel-block-x-out"] == bare["nsgs"]["/sub"]["rules"]["glorfindel-block-x-out"]
+    assert "destination_address_prefixes" not in bare["nsgs"]["/sub"]["rules"]["allow-storage"]
 
 
 def _inv11_net() -> dict:
