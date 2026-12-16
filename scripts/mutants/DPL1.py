@@ -18,7 +18,7 @@ MUTANTS = [
      "  const open = id && _enquiryOpen.has(id) ? ' open' : '';\n",
      "  const open = _enquiryOpen.has(id) ? ' open' : '';\n"),
     ("M4557", "the fold gone from the page's table of actions (DPL1)", GF_JS,
-     "  enquiryFold(id) { if (typeof id === 'string' && typeof _enquiryFold === 'function') _enquiryFold(id); },",
+     "  enquiryFold(id) { if (typeof id === 'string' && typeof _enquiryFold === 'function') _enquiryFold(id, _foldTo()); },",
      "  enquiryFold(id) { },"),
 ]
 

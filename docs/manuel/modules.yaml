@@ -5504,20 +5504,20 @@ briques:
   - id: k-contain-time-said
     composant: console
     poste: k-suivre
-    nom: "The time to contain never says a time nobody counted: detect and decide said only for a median there is (every T0 refused: no time counted, never detect 0s); what was contained alone without a time counted and said; nothing contained alone only when none was, in Dagorlad's Runs, on the overview's real tile and on a campaign's RESPONSE line; its reason T0 not believed only where it is sure: in Runs every detected run's T0 refused, on RESPONSE every incident without a time, never on the real tile (its T0 is the detection's time); mutants M1606-M1609 caught"
+    nom: "The time to contain never says a time nobody counted: detect and decide said only for a median there is (every T0 refused: no time counted, never detect 0s); what was contained alone without a time counted and said; nothing contained alone only when none was, in Dagorlad's Runs, on the overview's real tile and on a campaign's RESPONSE line; its reason T0 not believed only where it is sure: in Runs every run contained alone without a time has its T0 refused, as the server counts them (a host from before: every detected run's T0 refused), on RESPONSE every incident contained alone without a time has its T0 refused, counted there with or without a median, never on the real tile (its T0 is the detection's time); mutants M1606-M1609 and M2983-M2986 caught"
     etat: main
     release: "0.7"
-    lots: [DAG1]
+    lots: [DAG1, JUG12]
     issue: 2034
     doc: docs/dagorlad.md
 
   - id: k-judge-card-reads
     composant: console
     poste: k-juger
-    nom: "A card to judge that reads: unfolded, Glorfindel first; Happened the fact first, then the watch's notes one a line, two lines each, in full on ▸ all; folded, the fact; the dossier folded in the card; ▾ less at the top too; the operator's fold kept whatever the way back (To judge unfolds only a card never folded); mutants M2252-M2259 caught"
+    nom: "A card to judge that reads: unfolded, Glorfindel first; Happened the fact first, then the watch's notes one a line, two lines each, in full on ▸ all; folded, the fact; the dossier folded in the card; ▾ less at the top too; the operator's fold kept whatever the way back (To judge unfolds only a card never folded); the dossier's fold set to what the click makes it, read from the page, never a flip that a lost click leaves crossed; mutants M2252-M2259 and M2399 caught"
     etat: main
     release: "0.7"
-    lots: [JUG10]
+    lots: [JUG10, JUG12]
     issue: 2028
     doc: docs/design/console.md
 
@@ -5534,10 +5534,10 @@ briques:
   - id: k-judge-notes-fit
     composant: console
     poste: k-juger
-    nom: "The watch's notes measured on the card: ▸ all only where a note is cut at the window's width, measured once drawn and on a resize, hidden where every note holds in its two lines; an explanation with spaces on its edges that the reason holds said once, in the card and in a tile's details; mutants M1602-M1605 caught"
+    nom: "The watch's notes measured on the card: ▸ all only where a note is cut at the window's width, measured once drawn and on a resize, hidden where every note holds in its two lines; an explanation with spaces on its edges that the reason holds said once, in the card and in a tile's details; every box read before any ▸ all is written, the To judge list and the details window observed, so a width changed without the window's measures them again; mutants M1602-M1605, M4558 and M4559 caught"
     etat: main
     release: "0.7"
-    lots: [JUG11]
+    lots: [JUG11, JUG12]
     issue: 2032
     doc: docs/design/console.md
 
@@ -5554,30 +5554,30 @@ briques:
   - id: k-enquiry-kept-open
     composant: console
     poste: k-juger
-    nom: "The enquiry keeps its unfolding from one redraw to the next, as the dossier does: kept by the card's id, changed by its summary's click alone, the same in TO JUDGE and in the VM's details window; an enquiry never unfolded is drawn folded; mutants M4554-M4557 caught"
+    nom: "The enquiry keeps its unfolding from one redraw to the next, as the dossier does: kept by the card's id, changed by its summary's click alone, set to what the click makes it, read from the page, never a flip that a lost click leaves crossed; the same in TO JUDGE and in the VM's details window; an enquiry never unfolded is drawn folded; mutants M4554-M4557 and M3344 caught"
     etat: main
     release: "0.7"
-    lots: [DPL1]
+    lots: [DPL1, JUG12]
     issue: 2046
     doc: docs/design/console.md
 
   - id: k-judge-source-first
     composant: console
     poste: k-juger
-    nom: "A card of the control plane says its source first: folded, Who (the caller as Azure wrote it, its address, the operation's time), What (the status read, the target), Does (nothing taken, nothing proposed) and DETECT ONLY; operator account in blue when the watch matched the operator's object id, never green; new address in amber when this caller and this address are on none of the cards of the 30 days before, the last 24 hours aside, exercises and cards judged a real threat or unsure never counted, an address not compared said in its title; a group of To judge says its authors, its addresses, its new ones and its hours; a card without who unchanged; mutants M6202-M6207 and M7957 caught"
+    nom: "A card of the control plane says its source first: folded, Who (the caller as Azure wrote it, its address, the operation's time), What (the status read, the target), Does (nothing taken, nothing proposed) and DETECT ONLY; operator account in blue when the watch matched the operator's object id, never green; new address in amber when this caller and this address are on none of the cards of the 30 days before, the last 24 hours aside (a card exactly a day before still of the burst), exercises and cards judged a real threat or unsure never counted, as its title says, an address not compared said in its title; a group of To judge says its authors, its addresses, its new ones and its hours; a card without who unchanged; the store read once a request for who and the duplicates; mutants M6202-M6207, M7957, M2987 and M2988 caught"
     etat: main
     release: "0.7"
-    lots: [JUG8]
+    lots: [JUG8, JUG12]
     issue: 1977
     doc: docs/design/console.md
 
   - id: k-judge-duplicate
     composant: console
     poste: k-juger
-    nom: "A duplicate judged without opening it: under the head of a card not decided by the model, source (its address, its failed attempts, the login the correlation saw: red when seen, amber when not checked, grey when none) and decided (when, for which address, its action, done or not, its card and its verdict, another address in amber); several addresses summed up in one line, each on its line unfolded, the graver first; its card found on the page or in the store, else not found, never a link; a time outside the day before the latest detection not placed, a watch restarted since, never a total; a card from before UND1 unchanged; mutants M2378-M2381 and M2395 caught"
+    nom: "A duplicate judged without opening it: under the head of a card not decided by the model, source (its address, its failed attempts, the login the correlation saw: red when seen, amber when not checked, grey when none) and decided (when, for which address, its action, done or not, its card and its verdict, another address in amber, maybe another address when the card left entries aside); several addresses summed up in one line, each on its line unfolded, the graver first; its card found on the page or in the store, else not found, never a link; a time outside the day before the latest detection not placed, a watch restarted since, never a total; a card from before UND1 unchanged; mutants M2378-M2381, M2395 and M2989 caught"
     etat: main
     release: "0.7"
-    lots: [UND2]
+    lots: [UND2, JUG12]
     issue: 2044
     doc: docs/design/console.md
 

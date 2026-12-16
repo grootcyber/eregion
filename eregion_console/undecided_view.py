@@ -65,6 +65,17 @@ def decided(card: dict, by: dict[str, list[dict]]) -> dict | None:
     return {"id": _text(e.get("id")), "verdict": verdict or None, "status": _text(e.get("status")) or None}
 
 
+def store_once(cards: list[dict]) -> list[dict]:
+    """The store, read once for both views of /api/state and To judge (JUG12, UND2's relecture): only when a card
+    carries `who` (JUG8's `who_seen`) or `dedup_of` (this `dedup_card`), passed to both; [] when none does — neither
+    then reads it."""
+    from eregion_console import who_view
+    if not any(_of(c) is not None or who_view._who(c) is not None for c in cards):
+        return []
+    from glorfindel import escalations
+    return escalations.all_escalations()
+
+
 def with_decided(cards: list[dict], store: list[dict] | None = None) -> list[dict]:
     """Each card with its `dedup_card` (None where nothing is said), from every card of the store — read only when a
     card carries `dedup_of` (/api/state asks every few seconds)."""

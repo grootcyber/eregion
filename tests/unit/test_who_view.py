@@ -51,6 +51,14 @@ def test_an_address_seen_only_in_the_last_day_is_new_on_each_card_of_the_burst()
     assert _seen(store[-2], store)["address_cards"] == 2
 
 
+def test_a_card_exactly_a_day_before_is_still_of_the_burst():
+    """M2987 (JUG12, JUG8's relecture): « older than a day » — exactly 24 hours before, the address still new; a second
+    more, seen."""
+    for before, new in ((timedelta(hours=24), True), (timedelta(hours=24, seconds=1), False)):
+        store = [_card("a", T - before), _card("now", T)]
+        assert _seen(store[-1], store) == {"address_cards": 1, "new_address": new}, before
+
+
 def test_another_caller_or_another_address_is_new_the_key_is_the_watchs():
     """M6203: the address seen for any caller — a stolen token from an address the team uses looks known.
     The key is the watch's: object id, else application, else name, in lower case."""

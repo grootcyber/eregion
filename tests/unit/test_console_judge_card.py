@@ -421,3 +421,42 @@ frames[1](); _jcOpen.add('w|cp1'); _jcHtml(cp, 'w', {}); const without = frames.
 emit(JSON.stringify([together, next, without]));""")
     assert got == [1, 2, 2]
     assert "  window.addEventListener('resize', _jcFitSoon);\n" in JC
+
+
+def test_every_box_read_before_any_all_is_written():
+    """M4558 (JUG12, the relecture of JUG11): a write between two reads lays the page out again, box by box, in a long To
+    judge list. Each read of a note's height and each write of a « ▸ all » noted in order: every read comes first."""
+    got = _run(r"""
+const log = [];
+const note = (c, s) => ({ get clientHeight() { log.push('r'); return c; }, get scrollHeight() { log.push('r'); return s; } });
+const box = hs => {
+  const more = {}; Object.defineProperty(more, 'hidden', { set(v) { log.push('w'); }, get() { return false; } });
+  const notes = hs.map(([c, s]) => note(c, s));
+  return { classList: { contains: () => false }, querySelector: () => more, querySelectorAll: () => notes };
+};
+const boxes = [box([[30, 30]]), box([[30, 62]]), box([[15, 15], [30, 30]])];
+_jcNotesFit({ querySelectorAll: () => boxes });
+emit(JSON.stringify(log.join('')));""")
+    assert got.count("w") == 3 and got.rstrip("w") == got.replace("w", "")
+
+
+def test_the_list_and_the_vms_window_observed_a_width_changed_measures_again():
+    """M4559 (JUG12): a width that changes without the window's (the VM's window zoomed, a scroll bar) measured again: the two
+    places that draw the cards observed, one frame asked on a change; without ResizeObserver, nothing observed."""
+    # The page's script in a scope of the test's: Chromium's own document and ResizeObserver are not replaceable.
+    def run(observer: str) -> dict:
+        return json.loads(js_engine.run(_HELPERS + r"""
+const observed = [], frames = [];
+let callback = null;
+class FakeObserver { constructor(cb) { callback = cb; } observe(el) { observed.push(el.id); } }
+const fakeDoc = { getElementById: id => ({ id }), querySelectorAll: () => [] };
+(function (document, ResizeObserver, requestAnimationFrame) {
+""" + JC + r"""
+if (callback) { callback([]); callback([]); }
+const one = frames.length;
+if (callback) { frames[0](); callback([]); }
+emit(JSON.stringify({ observed, one, two: frames.length }));
+})(fakeDoc, """ + observer + """, f => { frames.push(f); return frames.length; });"""))
+
+    assert run("FakeObserver") == {"observed": ["judge-list", "modal-body"], "one": 1, "two": 2}
+    assert run("undefined") == {"observed": [], "one": 0, "two": 0}

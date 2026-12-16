@@ -102,7 +102,8 @@ def seen(card: dict, by: dict) -> dict | None:
     k, ip, t = p
     own = str(card.get("id") or "")
     before = [u for u, i in by.get((k, ip), []) if (i != own or not own) and t - WINDOW <= u < t]
-    return {"address_cards": len(before), "new_address": not any(u <= t - RECENT for u in before)}
+    # JUG12 (JUG8's relecture): « older than a day » — a card exactly 24 hours before is still of the burst.
+    return {"address_cards": len(before), "new_address": not any(u < t - RECENT for u in before)}
 
 
 def with_seen(cards: list[dict], store: list[dict] | None = None) -> list[dict]:

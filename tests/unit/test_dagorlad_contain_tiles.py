@@ -11,7 +11,8 @@ contained alone giving no time since its T0 is not believed. Now:
 
 The page's own functions run (`tests/unit/js_engine.py`): `renderIndicators`, `renderContainment` (injector.js),
 `indicators` (overview.js), with `dur` (exercises.js) as the pages load it. Mutants M1606–M1609
-(`scripts/mutants/DAG1.py`). No network, no Azure, no model.
+(`scripts/mutants/DAG1.py`); JUG12's (DAG1's relecture), M2983–M2986: Runs reads the server's count of the runs
+contained alone without a time whose T0 is refused (`untimed_refused`), and RESPONSE counts them without a median. No network, no Azure, no model.
 """
 from __future__ import annotations
 
@@ -120,6 +121,19 @@ def test_contained_without_a_time_some_t0_believed_gives_no_reason_it_cannot_be_
     assert "nothing contained alone" not in tile
 
 
+def test_the_reason_read_from_the_servers_count_of_the_runs_contained_without_a_time():
+    """M2985 (JUG12, DAG1's relecture): two T0 refused of five, the one run contained alone without a time among them —
+    the server counts it (`untimed_refused`), so Runs says why, as RESPONSE does; one of two without a time not refused:
+    no reason. A host from before the count: the rule of before (every detected run's T0 refused)."""
+    sure = _exercises_tile(_contain(detect_s=30, t0_refused=2, untimed_refused=1), _alone(contained=1))
+    assert '<span class="val">— no time counted: T0 not believed</span>' in sure
+    assert "1 contained alone without a time" in sure
+    half = _exercises_tile(_contain(detect_s=30, t0_refused=2, untimed_refused=1), _alone(contained=2))
+    assert '<span class="val">— no time counted</span>' in half and "2 contained alone without a time" in half
+    before = _exercises_tile(_contain(detect_s=30, t0_refused=2), _alone(contained=1))
+    assert '<span class="val">— no time counted</span>' in before
+
+
 def test_nothing_contained_says_so():
     tile = _exercises_tile(_contain(detect_s=30, decide_s=40), _alone())
     assert '<span class="val">— nothing contained alone</span>' in tile
@@ -184,7 +198,20 @@ def test_a_campaign_with_every_containment_untimed_by_a_refused_t0_says_so():
 def test_a_campaign_untimed_for_another_reason_sends_to_each_incident():
     line = _response({"incidents": 2, "contained": 1, "median_s": None},
                      [_incident("r1", "contained_alone", None), _incident("r2", "escalated", None)])
-    assert "time to contain — no time counted (each incident says why)" in line
+    assert "time to contain — no time counted (1 contained alone without a time, each incident says why)" in line
+
+
+def test_a_campaign_without_a_median_counts_those_contained_without_a_time():
+    """M2983, M2984 (JUG12, DAG1's relecture): without a median, RESPONSE counts them as beside one; « T0 not believed »
+    only when every one has its T0 refused — one of two refused, each incident says why."""
+    two = [_incident("r1", "contained_alone", None, "window refused"), _incident("r2", "contained_alone", None, "late")]
+    both = _response({"incidents": 2, "contained": 2, "median_s": None}, two)
+    assert "time to contain — no time counted: T0 not believed (2 contained alone without a time)" in both
+    one = _response({"incidents": 2, "contained": 2, "median_s": None},
+                    [two[0], _incident("r2", "contained_alone", None)])
+    assert "time to contain — no time counted (2 contained alone without a time, each incident says why)" in one
+    bare = _response({"incidents": 1, "contained": 1, "median_s": None}, [])
+    assert "time to contain — no time counted (each incident says why)" in bare
 
 
 def test_a_campaign_median_says_those_left_without_a_time():

@@ -135,15 +135,19 @@ function _jcHappened(c) {
 // screen, half of it), so the page measures them once drawn: a box whose every note holds in its two lines hides its
 // « ▸ all », shown again when one is cut (a window narrowed). In full (« ▾ shorter »), as drawn; a note not laid out
 // (a tab hidden, its height 0), as drawn: a button that shows nothing more, never a note cut without one.
+// JUG12: every box read, then every « ▸ all » written — a write between two reads would lay the page out again for
+// each box (a long To judge list).
 function _jcNotesFit(root) {
   if (!root || typeof root.querySelectorAll !== 'function') return;
+  const fits = [];
   for (const box of root.querySelectorAll('.jc-notes')) {
     const more = box.querySelector('.jc-notes-h .jc-more');
     if (!more || box.classList.contains('full')) continue;
     const notes = [...box.querySelectorAll('.jc-note')];
     if (!notes.length || notes.some(n => !n.clientHeight)) continue;
-    more.hidden = notes.every(n => n.scrollHeight <= n.clientHeight + 1);
+    fits.push([more, notes.every(n => n.scrollHeight <= n.clientHeight + 1)]);
   }
+  for (const [more, hide] of fits) more.hidden = hide;
 }
 // Once per frame, after the page drew its cards (To judge, a VM's window, whichever way), and on a resize.
 let _jcFitRaf = 0;
@@ -156,6 +160,16 @@ function _jcFitSoon() {
 }
 if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
   window.addEventListener('resize', _jcFitSoon);
+}
+// JUG12: the two places that draw the cards, observed — a width that changes without the window's (the VM's window
+// zoomed, a scroll bar that comes) measures them again. Without ResizeObserver (an old browser), the window's resize.
+if (typeof ResizeObserver === 'function' && typeof document !== 'undefined'
+    && typeof document.getElementById === 'function') {
+  const _jcSeen = new ResizeObserver(() => _jcFitSoon());
+  for (const id of ['judge-list', 'modal-body']) {
+    const el = document.getElementById(id);
+    if (el) _jcSeen.observe(el);
+  }
 }
 function _jcKnown(c, vmName, oor) {
   const enquiry = typeof _enquiryNote === 'function' ? _enquiryNote(c) : '';

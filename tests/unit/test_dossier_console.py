@@ -578,8 +578,27 @@ def test_the_folded_dossier_of_a_cards_details_stays_open_across_the_redraws():
     assert tag + " open" not in got["before"] and tag + " open" not in got["closed"]
     assert tag + " open" in got["again"] and tag + " open" in got["twice"]           # drawn again: still open
     assert 'data-on-click="dossierFold" data-click-args="[&quot;c1&quot;]"' in got["before"]
-    assert ("  dossierFold(id) { if (typeof id === 'string' && typeof _dossierFold === 'function') _dossierFold(id); },"
+    assert ("  dossierFold(id) { if (typeof id === 'string' && typeof _dossierFold === 'function') _dossierFold(id, _foldTo()); },"
             in _GF)                                                                  # the page's action, in its table
+
+
+def test_the_dossier_folds_to_what_the_click_makes_it_read_from_the_page():
+    """M2399 (JUG12, the relecture of DPL1): the set flipped on each click, never the page read — a set and a page that
+    disagreed (a click lost in a redraw) stayed crossed: the dossier shown open, kept closed, and the other way.
+    Set to what the click makes it: its <details> open before the click (the actions run in capture) closes it."""
+    got = _run(r"""
+let _target = null;
+""" + js_engine.take(_GF, "_foldTo") + r"""
+const click = (open, tag = 'DETAILS') => { _target = { parentElement: { tagName: tag, open } };
+  const to = _foldTo(); _dossierFold('c1', to); _target = null; return [to, _dossierOpen.has('c1')]; };
+_dossierOpen.add('c1');
+const crossed = click(false);               // the set says open, the page shows it closed: the click opens it
+const again = click(false);                 // clicked again while the page shows it closed (a redraw): still open
+const closes = click(true);
+const outside = click(true, 'DIV');         // not a summary's: as before, flipped
+emit(JSON.stringify({ crossed, again, closes, outside, none: (() => { _target = null; return _foldTo() === undefined; })() }));""", "")
+    assert got == {"crossed": [True, True], "again": [True, True], "closes": [False, False],
+                   "outside": [None, True], "none": True}
 
 
 _JC_HELPERS = js_engine.take(_GF, "ACTION_LABELS", "ACTION_LABELS_VERB", "actionLabelVerb", "ESC_LABELS", "escLabel",

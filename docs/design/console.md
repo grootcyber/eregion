@@ -295,7 +295,7 @@ latence, Annatar l'a mesurée sur ce même enregistrement.
 
 | Indicateur | Ce qui s'affiche | En observation (`human_only`) |
 |---|---|---|
-| Temps pour contenir | de l'attaque à l'action vérifiée — sa relecture sur Azure, `outcome.verified_at` depuis BL1 —, médiane de ce que Glorfindel a contenu seul ; à côté, les médianes de la détection et de la décision, sur les attaques détectées ; une médiane n'est dite que si elle existe. Contenu seul mais sans temps (un T0 non retenu, une relecture sans heure) : compté, « N contained alone without a time », et sans aucune médiane « — no time counted ». Sa raison, « T0 not believed », seulement là où elle est sûre : dans Runs, tous les T0 des runs détectés refusés ; sur la ligne RESPONSE d'une campagne, qui lit les incidents, tous ceux contenus seuls sans temps à T0 refusé (sinon « each incident says why ») ; jamais sur la tuile REAL, dont le T0 est l'heure de la détection (DAG1, #2034) | « — nothing contained alone », avec la détection et la décision |
+| Temps pour contenir | de l'attaque à l'action vérifiée — sa relecture sur Azure, `outcome.verified_at` depuis BL1 —, médiane de ce que Glorfindel a contenu seul ; à côté, les médianes de la détection et de la décision, sur les attaques détectées ; une médiane n'est dite que si elle existe. Contenu seul mais sans temps (un T0 non retenu, une relecture sans heure) : compté, « N contained alone without a time », et sans aucune médiane « — no time counted ». Sa raison, « T0 not believed », seulement là où elle est sûre : dans Runs, tous les runs contenus seuls sans temps à T0 refusé, comptés par le serveur (`untimed_refused`, JUG12 ; un hôte d'avant garde l'ancienne règle, tous les T0 des runs détectés refusés) ; sur la ligne RESPONSE d'une campagne, qui lit les incidents, tous ceux contenus seuls sans temps à T0 refusé (sinon « each incident says why »), le compte écrit aussi sans médiane (JUG12) ; jamais sur la tuile REAL, dont le T0 est l'heure de la détection (DAG1, #2034) | « — nothing contained alone », avec la détection et la décision |
 | Part contenue seule | les isolations et blocages exécutés dans le cycle, vérifiés et qui ont tenu (la définition de BL1, `analysis/containment.py`), parmi les attaques détectées ; à côté, la part **shadow** : les attaques où Glorfindel a recommandé d'isoler ou de bloquer au-dessus du seuil de confiance, sans verdict « wrong » ; le nombre de runs d'attaque de la période, ratés compris ; les pannes prises pour une attaque (une décision d'isoler ou de bloquer sur la VM d'une panne, pendant elle), en rouge | « 0 of N », et « shadow: K of N would have been » |
 | Actions disruptives à tort | isolations et blocages jugés faux parmi ceux jugés, sur le trafic réel, exercices écartés (`observation_report`) ; 30 jours, les 7 jours du résumé du lundi à côté | — |
 | Couverture | les techniques détectées par un run d'attaque, sur les implémentées, puis sur tout le catalogue (prévues comprises) ; les pannes à part (runs, PASS) | — |
@@ -2384,7 +2384,9 @@ décisions) :
   un clic sur son résumé le change (`enquiryFold`, dans la table `ACTIONS` de `glorfindel.js`). TO JUDGE et la
   fenêtre « details » dessinent l'enquête par la même fonction, par l'id de la même carte : dépliée dans l'une, elle
   l'est dans l'autre. Une enquête jamais ouverte reste repliée ; une carte sans id n'est jamais gardée ouverte. Tests
-  `tests/unit/test_enquiry_learning.py` ; mutants M4554–M4557, `scripts/mutants/DPL1.py`.
+  `tests/unit/test_enquiry_learning.py` ; mutants M4554–M4557, `scripts/mutants/DPL1.py`. Depuis JUG12 (#2047),
+  comme le dossier, l'état suit ce que le clic fait de la page (`_foldTo`, le `<details>` lu avant que le navigateur
+  le replie), jamais une bascule de l'ensemble qu'un clic perdu dans un redessin laissait croisée ; mutant M3344.
 - **« ▸ all » seulement là où une note est coupée** (JUG11, #2032 ; les relectures de JUG9 et de JUG10). Deux lignes
   dépendent de la largeur de la fenêtre (un 34 pouces, une moitié d'écran) : la page mesure les notes de la watch une
   fois dessinées, une fois par image pour toutes les cartes dessinées ensemble, et de nouveau à chaque redimensionnement
@@ -2394,7 +2396,12 @@ décisions) :
   lui. Une explication que la raison contient, avec une espace ou un saut de ligne au bord, n'est dite qu'une fois, dans
   la carte et dans la fenêtre details (`_jcFact`, `_cardBody`). Limite figée par un test : une citation qui contient
   « . — » suivi d'une majuscule est coupée là aussi, son texte entier et dans l'ordre. Tests
-  `tests/unit/test_console_judge_card.py` ; mutants M1602–M1605, `scripts/mutants/JUG11.py`.
+  `tests/unit/test_console_judge_card.py` ; mutants M1602–M1605, `scripts/mutants/JUG11.py`. **Depuis JUG12** (#2047,
+  la relecture de JUG11) : toutes les boîtes sont lues, puis tous les « ▸ all » écrits, car une écriture entre deux
+  lectures reposait la page à chaque boîte d'une longue liste To judge. La liste To judge et le corps de la fenêtre
+  details sont observés (`ResizeObserver`) : une largeur qui change sans celle de la fenêtre (la fenêtre d'une VM
+  agrandie, une barre de défilement qui vient) les fait mesurer de nouveau. Sans `ResizeObserver` (un vieux
+  navigateur), seul le redimensionnement de la fenêtre le fait. Mutants M4558 et M4559, `scripts/mutants/JUG12.py`.
 - **La source en tête** (JUG8, #1977 ; Jonathan, le 11/12, sur la maquette « La source en tête », quatre questions).
   Sur une carte « Azure role assigned » ou « NSG changed outside Glorfindel », l'appelant, son adresse et « Detection
   only » étaient noyés dans une phrase grise de 10 px, coupée à deux lignes. Une carte qui porte le champ `who` de la
@@ -2425,9 +2432,10 @@ décisions) :
   rafale dure 24 heures. Un attaquant qui reste plus d'un jour sur la même adresse, ses cartes pas jugées, la rend
   « vue » sur ses cartes suivantes. Une carte jugée `right` (ou `unsure`) ne compte plus, elle seule : l'adresse
   reste vue sur une carte tant qu'une autre carte du même appelant et de la même adresse, pas jugée ou jugée `wrong`,
-  la précède de plus d'un jour. Le title de Helps (« Its other cards of the 30 days, the same caller from the same address (exercises apart) ») ne dit pas
-  non plus les cartes jugées `right` ou `unsure` : l'adresse d'un attaquant déjà jugé y est dite nouvelle, le sens sûr
-  (une suite pourrait dire « N× judged a real threat »). Une adresse
+  la précède de plus d'un jour ; une carte d'exactement un jour avant est encore de la rafale (JUG12, la relecture de
+  JUG8 : `<`, plus `<=`). L'adresse d'un attaquant déjà jugé `right` ou `unsure` y est dite nouvelle, le sens sûr ;
+  depuis JUG12, le title de Helps le dit : « Its other cards of the 30 days, the same caller from the same address
+  (exercises and the cards judged a real threat or unsure apart) ». Une adresse
   que la console n'a pas comparée (`who_seen` nul : une carte qu'on ne peut placer dans le temps, ou plusieurs
   appelants) ne prend jamais le gris d'une adresse vue sans le dire : son title dit « not compared ». Un nom très long
   est coupé (en entier dans son title), pour que « new address » ne sorte jamais des deux lignes ; dans la liste
@@ -2453,9 +2461,15 @@ décisions) :
   (« 93 s before » la dernière détection quand c'était un doublon, sinon l'heure), pour quelle adresse (« for this
   address » quand c'est la seule), son action et si elle a été faite, « ▸ its card » (la fenêtre de sa VM, sur elle)
   et son verdict ; « another address » en ambre quand la décision portait sur une autre adresse, « N other
-  addresses » quand elle n'en couvrait qu'une. La carte décidée se trouve par son id ou son signal parmi celles de la
-  page, sinon par le serveur dans le magasin (`eregion_console/undecided_view.py`, le champ `dedup_card` de
-  `/api/to-judge` et de `/api/state`, le magasin lu seulement quand une carte porte `dedup_of`) ; nulle part — une
+  addresses » quand elle n'en couvrait qu'une. **Depuis JUG12** (la relecture d'UND2) : quand la carte a laissé des
+  entrées de côté (`rows_omitted`), ses dix lignes ne disent pas tout. L'adresse décidée peut être parmi celles
+  qu'elle n'a pas gardées, et chacune d'elles peut l'être. Le chip le dit donc : « maybe another address », « other
+  addresses » (sans nombre), et « maybe other addresses » quand la seule adresse gardée est celle de la décision. Son
+  title dit pourquoi. Plusieurs connexions pas vérifiées : « N logins not checked ». La carte décidée se trouve par
+  son id ou son signal parmi celles de la page, sinon par le serveur dans le magasin
+  (`eregion_console/undecided_view.py`, le champ `dedup_card` de
+  `/api/to-judge` et de `/api/state`, le magasin lu seulement quand une carte porte `dedup_of`, et une seule fois
+  par requête pour `who_seen` et `dedup_card`, `undecided_view.store_once`, depuis JUG12) ; nulle part — une
   décision sans action n'en écrit pas, une carte repliée sur une plus ancienne garde son signal, un magasin purgé —
   « its card: not found », en gris, jamais un lien. **Ce qui n'est jamais un nombre faux** : une heure de décision qui
   ne tombe pas dans la journée qui précède la dernière détection (une autre horloge, un champ forgé) dit « at a time

@@ -13,7 +13,7 @@ _W = "tests/unit/test_console_judge_who.py::"
 
 MUTANTS = [
     ("M6202", "the last 24 hours counted as seen: a burst said new on its first card only (JUG8)", WV,
-     '    return {"address_cards": len(before), "new_address": not any(u <= t - RECENT for u in before)}\n',
+     '    return {"address_cards": len(before), "new_address": not any(u < t - RECENT for u in before)}\n',
      '    return {"address_cards": len(before), "new_address": not before}\n'),
     ("M6203", "an address seen for any caller (JUG8)", WV,
      "    return (k, ip, t) if k and ip and t is not None else None\n",
@@ -22,8 +22,8 @@ MUTANTS = [
      '        if not isinstance(e, dict) or e.get("source") == "exercise":\n',
      "        if not isinstance(e, dict):\n"),
     ("M6205", "/api/to-judge without who_seen (JUG8)", API,
-     "lambda: _with_watch_titles(with_seen(with_dossiers(esc_module.to_judge(start))))",
-     "lambda: _with_watch_titles(with_dossiers(esc_module.to_judge(start)))"),
+     "        return with_decided(_with_watch_titles(with_seen(c, s)), s)\n",
+     "        return with_decided(_with_watch_titles(c), s)\n"),
     ("M6206", "the line Who taken from under a card's head (JUG8)", JC_JS,
      "${head}${who ? _whoLine(c) : (o.line ? _jcTarget(c) : '')}",
      "${head}${o.line ? _jcTarget(c) : ''}"),

@@ -123,7 +123,7 @@ function _whoRow(label, html, target) {
 function _whoHelps(c) {
   const s = _whoOf(c) && c.who_seen && typeof c.who_seen === 'object' ? c.who_seen : null;
   if (!s) return '';
-  const n = Number(s.address_cards) || 0, tip = "Its other cards of the 30 days, the same caller from the same address (exercises apart)";
+  const n = Number(s.address_cards) || 0, tip = "Its other cards of the 30 days, the same caller from the same address (exercises and the cards judged a real threat or unsure apart)";
   if (s.new_address === true) {
     return `<span class="jc-hint jw-amb" title="${_attr(tip)}">this caller, this address: new in 30 days${n ? ` · ${n}× in the last 24 h` : ''}</span>`;
   }

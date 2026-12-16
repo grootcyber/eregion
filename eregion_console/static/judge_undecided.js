@@ -119,7 +119,7 @@ function _undSum(rows, omitted, since) {
   const open = said.filter(r => _undRank(r) > 0 && _undRank(r) < 4);
   const none = said.filter(r => _undLoginOf(r) === 'none_seen');
   if (seen.length) out.push(`<span class="jw-crit">${Number(seen.length)} logged in ${_undNamed(seen)}</span> ${_UND_COMPROMISED}`);
-  if (open.length) out.push(`<span class="jw-amb" title="Not checked: the watch could not read the logins, or never ran on these rows">${Number(open.length)} login not checked ${_undNamed(open)}</span>`);
+  if (open.length) out.push(`<span class="jw-amb" title="Not checked: the watch could not read the logins, or never ran on these rows">${_undN(open.length, 'login not checked', 'logins not checked')} ${_undNamed(open)}</span>`);
   if (none.length) out.push(`<span class="jw-dim">${Number(none.length)} with no login seen</span>`);
   return out.join(' · ');
 }
@@ -184,6 +184,7 @@ function _undLink(c, d) {
   return ` · <span class="jw-dim" title="${_attr(_UND_LOST)}">its card: not found</span>`;
 }
 // The line decided: when, for which address, its action, done or not, its card; amber when it was about another.
+const _UND_MAYBE = 'The card keeps ten entries, the newest: the address decided may be among those not kept, or every one not kept may be it — the rows kept cannot tell';
 function _undDecided(c) {
   const rows = _undOf(c), d = c && c.dedup_of;
   if (!rows || !d || typeof d !== 'object' || Array.isArray(d)) return '';
@@ -192,10 +193,13 @@ function _undDecided(c) {
   const covered = !!addr && sources.includes(addr);
   const whom = !addr ? '' : covered && sources.length === 1 && rows.length === 1 && !omitted ? ', for this address' : `, for ${_undAddr(addr)}`;
   const what = action ? `${_attr(actionLabelVerb(action))} — ${d.executed === true ? 'done' : 'not done'}` : 'no action';
-  const others = sources.length - 1 + (omitted ? 1 : 0);
+  // JUG12 (UND2's relecture): with entries not kept, a badge says « maybe » where the rows kept cannot settle it — the
+  // address decided may be among those left out (« another »), or all of those left out may be it (« others »).
   const chip = !addr || !sources.length ? ''
-    : !covered ? '<span class="jw-badge jw-amb" title="The decision of before was about another address: nothing was decided for this one">another address</span>'
-    : others > 0 ? `<span class="jw-badge jw-amb" title="The decision of before was about one of these addresses: nothing was decided for the others">${omitted ? 'other addresses' : _undN(others, 'other address', 'other addresses')}</span>`
+    : !covered ? (omitted ? `<span class="jw-badge jw-amb" title="${_UND_MAYBE}">maybe another address</span>`
+      : '<span class="jw-badge jw-amb" title="The decision of before was about another address: nothing was decided for this one">another address</span>')
+    : sources.length > 1 ? `<span class="jw-badge jw-amb" title="The decision of before was about one of these addresses: nothing was decided for the others">${omitted ? 'other addresses' : _undN(sources.length - 1, 'other address', 'other addresses')}</span>`
+    : omitted ? `<span class="jw-badge jw-amb" title="${_UND_MAYBE}">maybe other addresses</span>`
     : '';
   return `<div class="judge-why jw-line und-line"><span class="jw-lab">decided</span>${_undBefore(c, rows, d)}${whom}: ${what}${_undLink(c, d)}${chip ? ' ' + chip : ''}</div>`;
 }

@@ -641,10 +641,29 @@ def test_the_fold_is_the_pages_action_kept_by_the_card_in_to_judge_and_in_its_wi
     (judge_card.js) and the window « details » (glorfindel.js) — unfolded in one, unfolded in the other. M4557."""
     gf = (STATIC / "glorfindel.js").read_text(encoding="utf-8")
     jc = (STATIC / "judge_card.js").read_text(encoding="utf-8")
-    assert ("  enquiryFold(id) { if (typeof id === 'string' && typeof _enquiryFold === 'function') _enquiryFold(id); },"
-            in gf)
+    assert ("  enquiryFold(id) { if (typeof id === 'string' && typeof _enquiryFold === 'function') "
+            "_enquiryFold(id, _foldTo()); }," in gf)
     assert "_enquiryNote(c)" in jc and "_enquiryNote(e)" in gf
 
+
+
+def test_the_enquiry_folds_to_what_the_click_makes_it_read_from_the_page():
+    """M3344 (JUG12, the relecture of DPL1): the set flipped on each click, never the page read — a set and a page that
+    disagreed (a click lost in a redraw) stayed crossed: the enquiry shown open, kept closed, and the other way. Set to
+    what the click makes it, as the dossier's (_dossierFold): its <details> open before the click (the page's actions
+    run in capture, before the browser folds it) closes it."""
+    gf = (STATIC / "glorfindel.js").read_text(encoding="utf-8")
+    got = json.loads(js_engine.run(_enquiry_js() + "\nlet _target = null;\n" + js_engine.take(gf, "_foldTo") + r"""
+const click = (open, tag = 'DETAILS') => { _target = { parentElement: { tagName: tag, open } };
+  const to = _foldTo(); _enquiryFold('c1', to); _target = null; return [to, _enquiryOpen.has('c1')]; };
+_enquiryOpen.add('c1');
+const crossed = click(false);               // the set says open, the page shows it closed: the click opens it
+const again = click(false);                 // clicked again while the page shows it closed (a redraw): still open
+const closes = click(true);
+const outside = click(true, 'DIV');         // not a summary's: as before, flipped
+emit(JSON.stringify({ crossed, again, closes, outside, other: _enquiryOpen.has('c2') }));"""))
+    assert got == {"crossed": [True, True], "again": [True, True], "closes": [False, False],
+                   "outside": [None, True], "other": False}
 
 def test_an_enquiry_with_an_entry_that_is_no_object_is_drawn_without_it_never_a_throw():
     """DOS12: `null` (or a word) among the hypotheses or the reads — a line of the store written by hand — is not drawn;

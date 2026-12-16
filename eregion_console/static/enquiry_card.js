@@ -115,9 +115,11 @@ function _enquiryRead(x) {
 // _dossierOpen): by the card's id, set by its summary's click alone (enquiryFold, glorfindel.js's ACTIONS), drawn back
 // as `open` — in TO JUDGE as in the window « details », the same card's. Never unfolded, it is drawn folded.
 const _enquiryOpen = new Set();
-function _enquiryFold(id) {
+// JUG12: set to what the click makes it, read from the page (_foldTo, glorfindel.js), as the dossier's _dossierFold —
+// never a flip of the set's, which a click lost in a redraw left crossed. Without the page's word (a test), flipped.
+function _enquiryFold(id, open) {
   const k = String(id);
-  if (_enquiryOpen.has(k)) _enquiryOpen.delete(k); else _enquiryOpen.add(k);
+  if (typeof open === 'boolean' ? open : !_enquiryOpen.has(k)) _enquiryOpen.add(k); else _enquiryOpen.delete(k);
 }
 function _enquiryNote(e) {
   if (e && e.lecon) return _lessonNote(e);

@@ -111,7 +111,7 @@ def test_a_detected_attack_gives_its_times_and_its_proof(runs):
     out = _compute(runs)
     assert out["contain"] == {"detect_s": 100.0, "decide_s": 125.0, "contain_s": None,
                               "detected": 1, "decided": 1, "contained": 0, "t0_refused": 0,
-                              "t0_purged": 0, "t0_request_unread": 0, "t0_confronted": False}
+                              "t0_purged": 0, "t0_request_unread": 0, "untimed_refused": 0, "t0_confronted": False}
     assert out["last_proof"]["run_id"] == "r1" and out["last_proof"]["ttp"] == "T1110.001"
     assert out["alone"] == {"contained": 0, "shadow": 1, "of": 1, "threshold": 0.7, "attacks": 1,
                             "faults_mistaken": 0, "disruptive_on_faults": 0, "faults_unchecked": 0}
@@ -439,6 +439,7 @@ def test_an_exercise_runs_t0_is_confronted_refused_never_counted_and_said(runs, 
     _cycle(runs, seen, "T1110.001", "isolate_vm", 0.95, executed=True, verified=True)
     ex = console().get("/api/dagorlad/indicators").json()
     assert ex["alone"]["contained"] == 1 and ex["contain"]["t0_refused"] == (1 if why else 0)
+    assert ex["contain"]["untimed_refused"] == (1 if why else 0)      # JUG12: contained alone, untimed, T0 refused
     assert ex["contain"]["t0_purged"] == (1 if window == "purged" else 0)
     times = (ex["contain"]["detect_s"], ex["contain"]["decide_s"], ex["contain"]["contain_s"])
     assert times == ((None, None, None) if why else (60.0, 80.0, 80.0))
@@ -447,6 +448,21 @@ def test_an_exercise_runs_t0_is_confronted_refused_never_counted_and_said(runs, 
     refused, unread = ind.t0_confronted(found[0], ind.decision_of(found[0], ind.detections(cycles)),
                                         api._held_windows().get("r1"), cycles)
     assert why in refused and bool(refused) == bool(why) and unread == ""
+
+
+def test_untimed_refused_counts_only_the_runs_contained_alone_without_a_time(runs):
+    """M2986 (JUG12, DAG1's relecture): Runs says « T0 not believed » when every run contained alone without a time
+    has its T0 refused — counted by the server, never every T0 refused: a run refused but not contained alone (the mode
+    held it) is no reason for those contained. The run held comes first (earlier, and first by its id): a count of
+    every refusal so far, read at the run contained, says 2."""
+    for rid, ttp, executed, a in (("r0", "T1486", False, NOW - timedelta(days=1, hours=1)),
+                                  ("r1", "T1110.001", True, NOW - timedelta(days=1))):
+        _window(rid, a - timedelta(minutes=1), a + timedelta(minutes=5))
+        _received(runs, rid, a)
+        _report(runs, rid, ttp, a + timedelta(seconds=50), latency=10.0)          # after what the watch received
+        _cycle(runs, a + timedelta(seconds=60), ttp, "isolate_vm", 0.95, executed=executed, verified=executed)
+    ex = console().get("/api/dagorlad/indicators").json()
+    assert (ex["contain"]["t0_refused"], ex["alone"]["contained"], ex["contain"]["untimed_refused"]) == (2, 1, 1)
 
 
 @pytest.mark.parametrize("known, refused", [("injector", False), ("operator", True), ("", True), (None, True)])
