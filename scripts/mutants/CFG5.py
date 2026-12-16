@@ -98,11 +98,12 @@ MUTANTS += [
      "        if at.tzinfo is not None and timedelta(0) <= now - at <= CONFIRM_MAX_AGE:\n",
      "        if at.tzinfo is not None and now - at <= CONFIRM_MAX_AGE:\n"),
     # re-anchored by FSD1 (#1597): the one flag written 11 is gone with the « 1:1 » test; re-anchored by FS1f
-    # (#1600): Make no longer decides the mounts — compose's default for the console, read-only
-    ("M8583", "the console's mount of the file writable by default: a second writer of glorfindel-config.yaml "
-              "(CFG5 review, FSD1, FS1f)", "docker-compose.yml",
-     ":/app/glorfindel-config.yaml:${EREGION_CONFIG_CONSOLE_MOUNT:-ro}\n",
-     ":/app/glorfindel-config.yaml:${EREGION_CONFIG_CONSOLE_MOUNT:-rw}\n"),
+    # (#1600): Make no longer decides the mounts — compose's default for the console, read-only; re-anchored by
+    # SEC-Ja (#1986): the console's mount is read-only, fixed, no variable left
+    ("M8583", "the console's mount of the file writable: a second writer of glorfindel-config.yaml "
+              "(CFG5 review, FSD1, FS1f, SEC-Ja)", "docker-compose.yml",
+     "still refuses `rw`).\n      - ${EREGION_CONFIG:-./glorfindel-config.yaml}:/app/glorfindel-config.yaml:ro\n",
+     "still refuses `rw`).\n      - ${EREGION_CONFIG:-./glorfindel-config.yaml}:/app/glorfindel-config.yaml:rw\n"),
     ("M8584", "the CLI's confirmation written without the applied digest: the gesture never applied (CFG5 review)",
      CLIC, "applied=(state.get(\"applied\") or {}).get(\"digest\", \"\")", "applied=\"\""),
 ]

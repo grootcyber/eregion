@@ -4866,6 +4866,19 @@
    "issue": 850
   },
   {
+   "id": "s-sec-ja",
+   "composant": "socle",
+   "poste": "s-signer",
+   "nom": "Security hardening",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "SEC-Ja"
+   ],
+   "issue": 1986,
+   "doc": "SECURITY.md"
+  },
+  {
    "id": "s-sec-a3a",
    "composant": "socle",
    "poste": "s-signer",
@@ -5399,6 +5412,19 @@
    ],
    "issue": 1457,
    "doc": "docs/operations.md"
+  },
+  {
+   "id": "a-stratus-executeur-durci",
+   "composant": "annatar",
+   "poste": "a-attaquer",
+   "nom": "The Stratus subprocess inherits a closed list of names and the sandbox container a filtered env file, never the model key; only a ready catalog entry runs; the group path is validated and the target must sit in the subscription the subprocess acts on; mutants M2292-M2299 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "V31"
+   ],
+   "issue": 889,
+   "doc": "docs/design/stratus-cible.md"
   },
   {
    "id": "a-pendant-panne",
@@ -7021,6 +7047,19 @@
     "JUG9"
    ],
    "issue": 2026,
+   "doc": "docs/design/console.md"
+  },
+  {
+   "id": "k-judge-card-reads",
+   "composant": "console",
+   "poste": "k-juger",
+   "nom": "A card to judge that reads: unfolded, Glorfindel first; Happened the fact first, then the watch's notes one a line, two lines each, in full on ▸ all; folded, the fact; the dossier folded in the card; ▾ less at the top too; the operator's fold kept whatever the way back (To judge unfolds only a card never folded); mutants M2252-M2259 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "JUG10"
+   ],
+   "issue": 2028,
    "doc": "docs/design/console.md"
   },
   {
@@ -9608,6 +9647,19 @@
    ],
    "issue": 1984,
    "doc": "docs/design/modele-de-menace.md"
+  },
+  {
+   "id": "s-doc-suites-1612",
+   "composant": "socle",
+   "poste": "s-documenter",
+   "nom": "The docs take up the reviews' notes of INV11 to INV13: the grouped-block note's §5 and the design notes' NSG references recalibrated on main, function name first; the in-place rewrite named where the I4D guard does not look, for a block and an isolation; what the address kept cuts said (R-A08); the cost of the expiry lift's fallback said (a NIC with an unknown original held before any unblock); the I3 oracle's tag denies read as the fake holds them; no behaviour changes",
+   "etat": "main",
+   "release": "0.x",
+   "lots": [
+    "DOC24"
+   ],
+   "issue": 2013,
+   "doc": "docs/design/blocage-groupe.md"
   },
   {
    "id": "s-manuel-flux",

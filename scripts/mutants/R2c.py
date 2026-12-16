@@ -267,8 +267,8 @@ MUTANTS = [
      "nothing in the sandbox and the run times out (R2c, pièce 4)",
      MAKEFILE,
      "$(ORO_RUN_DETONATOR) python -m annatar.executors.stratus_detonator $(ORO_IPC_MOUNT) "
-     "$(SCENARIO) &&",
-     "true &&"),
+     "$(SCENARIO);",
+     "true;"),   # re-anchored (V31, review: the filtered file dropped right after)
     ("M6649", "the detonator is never torn down after the run — it leaks on the host and the next "
      "run reuses a stale container (R2c, pièce 4)",
      MAKEFILE, "rc=$$?; docker rm -f eregion-stratus-detonator >/dev/null 2>&1; exit $$rc",

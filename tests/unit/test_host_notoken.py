@@ -282,6 +282,23 @@ def test_the_service_lays_the_rule_as_root_from_the_root_owned_copy_after_docker
     assert s["WantedBy"] == ["multi-user.target"]                    # at the host's start
 
 
+def test_the_service_runs_root_with_the_firewalls_capabilities_alone():
+    """SEC-Ja (#1986, V-29): root for iptables, and nothing more — the firewall's capabilities, the system read-only
+    but /run (its proof, iptables' lock), no home, no namespace of its own on the network (the rule is the host's)."""
+    s = _unit("eregion-notoken.service")
+    assert s["CapabilityBoundingSet"] == ["CAP_NET_ADMIN CAP_NET_RAW"]
+    assert s["ProtectSystem"] == ["strict"] and s["ReadWritePaths"] == ["/run"] and s["ProtectHome"] == ["yes"]
+    for key in ("NoNewPrivileges", "PrivateTmp", "PrivateDevices", "ProtectKernelTunables", "ProtectKernelModules",
+                "ProtectKernelLogs", "ProtectControlGroups", "ProtectClock", "ProtectHostname", "RestrictNamespaces",
+                "RestrictRealtime", "RestrictSUIDSGID", "LockPersonality", "MemoryDenyWriteExecute"):
+        assert s.get(key) == ["yes"], key
+    assert s["SystemCallArchitectures"] == ["native"]
+    assert set(s["RestrictAddressFamilies"][0].split()) == {"AF_UNIX", "AF_NETLINK", "AF_INET", "AF_INET6"}
+    assert "PrivateNetwork" not in s and "ReadOnlyPaths" not in s
+    proof = NOTOKEN.read_text(encoding="utf-8").split("\nPROOF=", 1)[1].split("\n", 1)[0]
+    assert proof.startswith("/run/")                                   # what it writes is under ReadWritePaths
+
+
 def test_the_timer_lays_it_again_every_minute_within_the_proofs_age():
     t = _unit("eregion-notoken.timer")
     assert t == {"OnBootSec": ["15s"], "OnUnitActiveSec": ["60s"], "AccuracySec": ["5s"],
