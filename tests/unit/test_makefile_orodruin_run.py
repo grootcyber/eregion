@@ -90,13 +90,15 @@ def _make_var(name: str) -> str:
 
 
 def _expand(value: str) -> str:
-    """Expand the ``$(ORO_DETONATOR_*)`` references recursively, then ``$$`` → ``$`` (the shell)."""
+    """Expand the ``$(ORO_DETONATOR_*)``, ``$(ORO_IPC_*)`` and ``$(ORO_DIRS)`` references
+    recursively, then ``$$`` → ``$`` (the shell)."""
     for _ in range(10):
-        new = re.sub(r"\$\((ORO_DETONATOR_[A-Z_]+)\)", lambda m: _make_var(m.group(1)), value)
+        new = re.sub(r"\$\((ORO_DETONATOR_[A-Z_]+|ORO_IPC_[A-Z_]+|ORO_DIRS)\)",
+                     lambda m: _make_var(m.group(1)), value)
         if new == value:
             break
         value = new
-    assert "$(" not in value, f"unexpanded make reference left: {value}"
+    assert not re.search(r"(?<!\$)\$\(", value), f"unexpanded make reference left: {value}"
     return value.replace("$$", "$")
 
 
@@ -161,8 +163,9 @@ def test_detonators_never_get_the_whole_orodruin_env():
         value = _make_var(var)
         assert "--env-file orodruin.env" not in value, f"{var} hands all of orodruin.env"
         assert "--env-file $(ORO_DETONATOR_ENV)" in value
-    assert _make_var("ORO_RUN_DETONATOR").startswith("$(ORO_DETONATOR_ENVFILE) ")
-    assert _make_var("ORO_RUN_DETONATOR_DIR").startswith("$(ORO_DETONATOR_ENVFILE_DIR) ")
+    # IPC1: written after the guard of ~/runs, never before it (a guard that stops writes nothing)
+    assert _make_var("ORO_RUN_DETONATOR").startswith("$(ORO_DIRS) $(ORO_DETONATOR_ENVFILE) docker run ")
+    assert _make_var("ORO_RUN_DETONATOR_DIR").startswith("$(ORO_DIRS) $(ORO_DETONATOR_ENVFILE_DIR) docker run ")
     # the derived file lives outside ~/runs, which the other containers mount read-write
     assert "/runs" not in _expand(_make_var("ORO_DETONATOR_ENV"))
 
@@ -197,3 +200,119 @@ def test_both_stratus_recipes_drop_the_file_right_after_the_detonator(target, de
     recipe = "\n".join(_recipe(target))
     assert (f"$({detonator}) python -m annatar.executors.stratus_detonator $(ORO_IPC_MOUNT) "
             "$(SCENARIO); $(ORO_DETONATOR_ENV_DROP) {") in recipe
+
+
+# IPC1 (#1981, inherited from V31): the guard of ~/runs (ORO_DIRS) stops a run with exit 1 before
+# ORO_DETONATOR_ENV_DROP: the filtered file is written after it, so a guard that stops leaves none.
+
+def _before_docker(var: str) -> str:
+    """What runs on the host before the detonator's ``docker run``, expanded for the shell."""
+    head, sep, _ = _make_var(var).partition(" docker run ")
+    assert sep, f"{var} launches no docker run"
+    return _expand(head)
+
+
+@pytest.mark.parametrize("var", ["ORO_RUN_DETONATOR", "ORO_RUN_DETONATOR_DIR"])
+def test_a_dirs_guard_that_stops_leaves_no_filtered_file(tmp_path, var):
+    (tmp_path / "orodruin.env").write_text(
+        "EREGION_STRATUS_DIR_CLIENT_SECRET=value-of-the-secret\nEREGION_TENANT_ID=t\n", encoding="utf-8")
+    (tmp_path / "elsewhere").mkdir()
+    (tmp_path / "runs").mkdir()
+    (tmp_path / "runs" / "annatar").symlink_to(tmp_path / "elsewhere")   # SEC18: the guard stops
+    proc = subprocess.run(["sh", "-c", f"{_before_docker(var)} echo started"], cwd=tmp_path,
+                          env=_shell_env(tmp_path), capture_output=True, text=True)
+    assert proc.returncode == 1 and "started" not in proc.stdout
+    assert "SEC18" in proc.stderr
+    assert not (tmp_path / ".eregion-detonator" / "detonator.env").exists(), "the guard left the file"
+
+
+@pytest.mark.parametrize("var", ["ORO_RUN_DETONATOR", "ORO_RUN_DETONATOR_DIR"])
+def test_a_dirs_guard_that_passes_writes_the_filtered_file(tmp_path, var):
+    (tmp_path / "orodruin.env").write_text("EREGION_TENANT_ID=t\n", encoding="utf-8")
+    proc = subprocess.run(["sh", "-c", f"{_before_docker(var)} echo started"], cwd=tmp_path,
+                          env=_shell_env(tmp_path), capture_output=True, text=True)
+    assert proc.returncode == 0 and "started" in proc.stdout
+    assert (tmp_path / ".eregion-detonator" / "detonator.env").read_text(encoding="utf-8") == "EREGION_TENANT_ID=t\n"
+
+
+# --- IPC1 (#1981) : la boîte du run, hors de ~/runs, montée dans ce run seul ----------------------
+
+_IPC_BOX = _expand(_make_var("ORO_IPC_BOX")).rstrip()
+
+
+def _in_box(tmp_path, command: str) -> subprocess.CompletedProcess:
+    """ORO_IPC_BOX, then ``command`` with the box in ``$ipc``, as the remote shell runs them."""
+    assert _IPC_BOX.endswith("&&")
+    return subprocess.run(["sh", "-c", f"{_IPC_BOX} {command}"], cwd=tmp_path,
+                          env=_shell_env(tmp_path), capture_output=True, text=True)
+
+
+def test_the_box_lives_outside_runs():
+    root = _expand(_make_var("ORO_IPC_ROOT"))
+    assert root == "$HOME/.eregion-ipc"
+    assert "/runs" not in root and "/runs" not in _IPC_BOX
+    assert _make_var("ORO_IPC_HOST") == "$$ipc"
+    assert "stratus-ipc" not in _make_var("ORO_IPC_ROOT")
+    assert "runs/orodruin/stratus-ipc" not in MAKEFILE
+
+
+def test_the_box_is_a_new_private_directory_for_each_run(tmp_path):
+    proc = _in_box(tmp_path, 'echo "$ipc" > where; stat -c %a "$ipc" > mode; ls -A "$ipc" > content; exit 0')
+    assert proc.returncode == 0, proc.stderr
+    box = Path((tmp_path / "where").read_text(encoding="utf-8").strip())
+    assert box.parent == tmp_path / ".eregion-ipc" and box.name.startswith("run.")
+    assert (tmp_path / "mode").read_text(encoding="utf-8").strip() == "700"
+    assert (tmp_path / "content").read_text(encoding="utf-8") == ""          # empty when the run starts
+    assert stat.S_IMODE((tmp_path / ".eregion-ipc").stat().st_mode) == 0o700
+    assert not box.exists(), "the box outlives its run"
+    again = _in_box(tmp_path, 'echo "$ipc" > where2')
+    assert again.returncode == 0
+    assert (tmp_path / "where2").read_text(encoding="utf-8").strip() != str(box)   # one box per run
+
+
+@pytest.mark.parametrize("rc", [0, 7])
+def test_the_box_is_removed_and_its_journal_shown_whatever_the_run_returns(tmp_path, rc):
+    proc = _in_box(tmp_path, f'echo "$ipc" > where; printf "a line \\033[31m\\n" > "$ipc/detonator.log"; '
+                             f'echo request > "$ipc/request.json"; exit {rc}')
+    assert proc.returncode == rc
+    assert not Path((tmp_path / "where").read_text(encoding="utf-8").strip()).exists()
+    assert "a line ^[[31m" in proc.stdout            # shown, its control characters made visible
+    assert "\033" not in proc.stdout
+
+
+@pytest.mark.parametrize("what", ["link", "file"])
+def test_the_box_root_that_is_not_a_directory_stops_the_run(tmp_path, what):
+    root = tmp_path / ".eregion-ipc"
+    if what == "link":
+        (tmp_path / "elsewhere").mkdir()
+        root.symlink_to(tmp_path / "elsewhere")
+    else:
+        root.write_text("", encoding="utf-8")
+    proc = _in_box(tmp_path, "echo started")
+    assert proc.returncode == 1 and "started" not in proc.stdout and "SEC18" in proc.stderr
+    if what == "link":
+        assert list((tmp_path / "elsewhere").iterdir()) == []      # nothing made through the link
+
+
+def test_the_box_is_mounted_in_the_engine_and_the_detonator_alone():
+    holders = sorted(m.group(1) for m in re.finditer(r"^([A-Z_]+)\s*=.*\$\(ORO_IPC_HOST\)", MAKEFILE, re.M))
+    assert holders == ["ORO_RUN_DETONATOR", "ORO_RUN_DETONATOR_DIR", "ORO_RUN_ENGINE", "ORO_RUN_ENGINE_DIR"]
+    for var in holders:
+        assert "-v $(ORO_IPC_HOST):$(ORO_IPC_MOUNT) " in _make_var(var)
+    recipes = [ln for ln in MAKEFILE.splitlines() if "$(ORO_IPC_HOST)" in ln and not ln.startswith("ORO_")]
+    assert recipes == [], recipes
+
+
+@pytest.mark.parametrize("target, detonator, engine", [
+    ("orodruin-stratus", "ORO_RUN_DETONATOR", "ORO_RUN_ENGINE"),
+    ("orodruin-stratus-dir", "ORO_RUN_DETONATOR_DIR", "ORO_RUN_ENGINE_DIR")])
+def test_both_stratus_recipes_make_the_box_before_the_detonator(target, detonator, engine):
+    recipe = "\n".join(_recipe(target))
+    assert f"$(ORO_IPC_BOX) $({detonator}) python -m annatar.executors.stratus_detonator" in recipe
+    assert recipe.index("$(ORO_IPC_BOX)") < recipe.index(f"$({engine}) ")
+    assert recipe.count("$(ORO_IPC_BOX)") == 1
+
+
+def test_only_the_stratus_recipes_make_a_box():
+    users = [ln.strip()[:60] for ln in MAKEFILE.splitlines() if "$(ORO_IPC_BOX)" in ln]
+    assert len(users) == 2, users

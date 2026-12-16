@@ -41,10 +41,15 @@ RED_IMAGE = "eregion-annatar"   # the injectors' image: Annatar and Gothmog, on 
 # What a red container may write: its directories of runs/ (each one's writer: test_runs_mounts.py),
 # on the workstation (the clone's runs/) and on Orodruin (~/runs), and the shell's history: that one
 # file, never ~/.annatar (where the red would leave what the shell runs next).
+RUN_BOX = "~/.eregion-ipc/run.XXXXXX"   # IPC1: the box of one Stratus run, `$ipc` in the Makefile
 WRITABLE = {"runs/annatar", "runs/gothmog", "runs/orodruin", "~/runs/annatar", "~/runs/gothmog",
-            "~/runs/orodruin", "~/runs/orodruin/stratus-ipc", "~/.annatar/.bash_history"}
+            "~/runs/orodruin", RUN_BOX, "~/.annatar/.bash_history"}
 # R2c pièce 4 (sidecar): the shared IPC directory between the engine (bridge) and the detonator
-# (sandbox) — request/response files, both sides read and write it. Under ~/runs/orodruin.
+# (sandbox) — request/response files, both sides read and write it. IPC1: no longer under ~/runs
+# (where every other red run mounts its directories), but a box of its own for each run,
+# ~/.eregion-ipc/run.XXXXXX, that ORO_IPC_BOX makes in the target's command line (mktemp -d) and
+# names `$ipc` — the one shell variable this reader reads as a mount's source
+# (test_the_run_box_is_the_one_shell_variable_read_as_a_source).
 # The migration of the former layout, once, at `make orodruin-push` (ORO_MIGRATE): ~/runs whole —
 # data, never run; the one run whose command is the migration.
 MIGRATION = {"~/runs"}
@@ -77,8 +82,9 @@ INVENTORY = {
     # R2c pièce 4 (sidecar): the detonator writes only the IPC channel (the Stratus state lives in
     # its tmpfs HOME, not a bind); the engine keeps the journal (~/runs/orodruin) and run report
     # (~/runs/annatar) and shares the IPC. Orodruin's run mounts never enter the detonator.
-    "ORO_RUN_DETONATOR": {"~/runs/orodruin/stratus-ipc"},
-    "ORO_RUN_ENGINE": {"~/runs/annatar", "~/runs/orodruin", "~/runs/orodruin/stratus-ipc"},
+    # IPC1: the box of the run, mounted in these two alone.
+    "ORO_RUN_DETONATOR": {RUN_BOX},
+    "ORO_RUN_ENGINE": {"~/runs/annatar", "~/runs/orodruin", RUN_BOX},
     "ORO_RUN_REQUEST": {"~/runs/annatar", "~/runs/gothmog", "~/runs/orodruin"},   # it launches both
     "ORO_MIGRATE": {"~/runs"},
     "ORO_CHECK_RUN": set(),   # OI2: the image received, run once without network before its tag; no mount
@@ -95,6 +101,8 @@ class Mount(NamedTuple):
 
 def _path(src: str) -> str:
     s = src.strip("'\"")
+    if s in ("$$ipc", "$ipc", "${ipc}", "$${ipc}"):    # IPC1: the box of the run (ORO_IPC_BOX)
+        return RUN_BOX
     for home in ("${HOME}", "$(HOME)", "$$HOME", "$HOME", "~"):
         if s == home:
             return "~"
@@ -151,11 +159,12 @@ _MOUNTS = {"-v": "volume", "--volume": "volume", "--mount": "mount", "--volumes-
 _MOUNT_KEYS = {"type": "type", "source": "src", "src": "src", "target": "dst", "destination": "dst",
                "dst": "dst", "readonly": "ro", "ro": "ro"}
 # What a word of a launch's options may be: plain text, and three references — the home and the
-# clone. Any other is a reference this reader leaves unexpanded (a variable of a `define` or of an
+# clone —, and, as a volume's source alone, the box of the Stratus run (`$$ipc`, IPC1: made by
+# ORO_IPC_BOX alone, test_the_run_box_is_the_one_shell_variable_read_as_a_source). Any other is a reference this reader leaves unexpanded (a variable of a `define` or of an
 # included file, `$(shell …)`, a variable of the shell): what make or the shell would make of it,
 # a mount among others, is never seen.
 _PLAIN = re.compile(r"[\w./:,=@+%-]*")
-_ALLOWED_REFS = re.compile(r"\$\((?:HOME|PWD)\)|\$\$HOME(?!\w)")
+_ALLOWED_REFS = re.compile(r"\$\((?:HOME|PWD)\)|\$\$HOME(?!\w)|^\$\$ipc(?=:)")
 
 
 class Launch(NamedTuple):
@@ -648,6 +657,20 @@ def test_a_red_container_writes_only_its_runs_and_the_shells_history():
         allowed = WRITABLE | (MIGRATION if _migrates(who) else set())
         for m in mounts:
             assert m.ro or m.src in allowed, f"{who} mounts {m.src or 'the repository whole'} read-write"
+
+
+def test_the_run_box_is_the_one_shell_variable_read_as_a_source():
+    """IPC1: `$ipc` is read as ~/.eregion-ipc/run.XXXXXX because the Makefile gives it no other
+    value — set once, by ORO_IPC_BOX, to a directory mktemp makes under ~/.eregion-ipc — and
+    names it nowhere else than as the source of the box's mounts."""
+    assigned = [line for line in MAKE.lines if re.search(r"(?<![\w$])ipc=", line)]
+    assert len(assigned) == 1 and assigned[0].startswith("ORO_IPC_BOX ="), assigned
+    assert "ipc=$$(mktemp -d $(ORO_IPC_ROOT)/run.XXXXXX)" in assigned[0]
+    assert MAKE.values["ORO_IPC_ROOT"] == ["$$HOME/.eregion-ipc"]
+    assert MAKE.values["ORO_IPC_HOST"] == ["$$ipc"]
+    used = [line for line in MAKE.lines if not line.lstrip().startswith("#")
+            and re.search(r"\$\$\{?ipc\b", line) and not line.startswith("ORO_IPC_BOX =")]
+    assert used == ["ORO_IPC_HOST = $$ipc"], used
 
 
 def test_the_inventory_of_the_reds_writes():
