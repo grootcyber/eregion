@@ -114,8 +114,9 @@ def _warmup_group(stdout, subscription: str) -> str:
     subscription by its ARM path (a valid name, ``group_path``) — else "": unknown, never guessed.
 
     The capture can take the punctuation that follows the name: a final ``.`` (a group name never
-    ends with one) is a sentence's, so it goes; a final ``)`` goes only when the path itself opens
-    after a ``(`` and the name holds more ``)`` than ``(`` — else it is the name's own, kept."""
+    ends with one) is a sentence's, so it goes; a final ``)`` goes when it closes a ``(`` right
+    before the path. A name that still holds more ``)`` than ``(`` is not read at all: whose
+    parenthesis it is, is never guessed (Stratus' own groups hold none)."""
     text = stdout if isinstance(stdout, str) else ""
     for m in _GROUP_IN_OUTPUT.finditer(text):
         if not subscription or m.group(1).lower() != subscription:
@@ -124,6 +125,8 @@ def _warmup_group(stdout, subscription: str) -> str:
         if (name.endswith(")") and name.count(")") > name.count("(")
                 and m.start() > 0 and text[m.start() - 1] == "("):
             name = name[:-1]
+        if name.count(")") > name.count("("):
+            continue
         try:
             return group_path(subscription, name).rsplit("/", 1)[1]
         except ValueError:

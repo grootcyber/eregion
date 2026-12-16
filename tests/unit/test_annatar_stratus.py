@@ -1611,14 +1611,19 @@ _DEDICATED_RG = f"/subscriptions/{DEDICATED_SUB}/resourceGroups"
     (f"created {_DEDICATED_RG}/stratus-red-team-abc1.\n", "stratus-red-team-abc1"),    # a final full stop
     (f"created ({_DEDICATED_RG}/stratus-red-team-abc1).", "stratus-red-team-abc1"),    # both
     (f"created ({_DEDICATED_RG}/rg(x)) here", "rg(x)"),     # the name's own parens, then the closing one
-    (f"created {_DEDICATED_RG}/rg-x) here", "rg-x)"),        # a legal name ending in ')', no '(' before
     (f"created {_DEDICATED_RG}/rg(x) here", "rg(x)"),
     (f"created ({_DEDICATED_RG}/...)", ""),                  # nothing left once the punctuation goes
+    # A ')' left over that closes no '(' right before the path: whose it is, is never guessed.
+    (f"created {_DEDICATED_RG}/rg-x) here", ""),
+    (f"created (id: {_DEDICATED_RG}/stratus-red-team-abc1)\n", ""),
+    (f"created (group {_DEDICATED_RG}/stratus-red-team-abc1).", ""),
+    (f"created (({_DEDICATED_RG}/stratus-red-team-abc1))\n", ""),
+    (f"created ((({_DEDICATED_RG}/abc1)))\n", ""),
 ])
 def test_the_warmup_group_stops_at_the_punctuation_after_its_name(said, group):
     """STS1 (review): the punctuation that follows a group's path is not its name — the right
-    group, or "" — and a legal name ending in ')' outside a parenthesis is taken as written, never
-    cut into another group."""
+    group, or "" — and a ')' that closes no '(' right before the path makes the match unread,
+    never a guessed group."""
     from annatar.runner.engine import _warmup_group
     assert _warmup_group(said, DEDICATED_SUB) == group
 
