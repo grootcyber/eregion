@@ -152,12 +152,13 @@ _MOUNT = _MEASURING + r"""
   // Several satellites to a module (r1 of SKY17): three VMs, each its workspace, its NSG, its vault — the words of any
   // length (what matters is their width), the satellites placed in their order (DETECT's, PROTECT's, RECOVER's).
   // SKY20: that order, side by side as what each serves stands (vm-0, vm-1, vm-2 from the left of the top round), one
-  // that serves none at the end — the places of SKY17's crowd, each satellite at its own.
+  // that serves none at the end — the places of SKY17's crowd, each satellite at its own. SKY22: RECOVER's that serves
+  // none (rsv) where the others' lines do not go, at the start: rsv first, vault-backup-1 serving vm-2, the places kept.
   const B = (m, list) => list.map(([name, sub], i) => ({ id: 'nb-' + m + i, name, sub }));
   const crowd = () => ({ d: B('d', [['workspace-0', '12 watched · logs silent 3h'], ['workspace-1', ''], ['law', '1 watched'], ['ops', '12 watched · logs silent 3h']]),
                          p: B('p', [['nsg-prod-eu', NSG], ['nsg-backend-01', NSG]]),
                          r: B('r', [['rsv', ''], ['rsv-prod-eu', '1 restore'], ['vault-backup-1', '12 protected · 1 to restore'], ['bkp', '1 restore']]) });
-  const served = [['d3', 'p0', 'r2'], ['d3', 'p1', 'r3'], ['d0', 'p1', 'r0']].map(([d, p, r], i) => T('vm-' + i, 'nb-' + d, 'nb-' + p, 'nb-' + r));
+  const served = [['d3', 'p0', 'r3'], ['d3', 'p1', 'r1'], ['d0', 'p1', 'r2']].map(([d, p, r], i) => T('vm-' + i, 'nb-' + d, 'nb-' + p, 'nb-' + r));
   out.crowd = once(served, 'none', {}, crowd);
   // At each draw: the same sky, its NSG's line written, then cleared, then written again.
   const s = sky(vms(8), 'none');
@@ -235,7 +236,9 @@ def test_a_satellite_s_words_keep_clear_of_another_s_ring(kept):
     assert (nx, sx, nan, san) == (cx, cx, "middle", "middle")
     assert ny < sy < cy - r                                    # over its ring, its line under its name
     rx, ry, rr = crowd["ring"]["nb-r0"]
-    assert abs(rx - cx) < 60 and ry - rr < cy + r + 30        # under its ring, its line would be on rsv's ring
+    # Under its ring, its line (baseline cy + r + 30, its text below it) would be on rsv's ring — rsv serving none
+    # since SKY22, its ring the smallest: its top on that baseline.
+    assert abs(rx - cx) < 60 and ry - rr <= cy + r + 30
 
 
 def test_the_satellites_words_keep_clear_of_each_other_in_their_order(kept, drawn):
