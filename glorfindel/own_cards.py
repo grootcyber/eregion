@@ -24,6 +24,7 @@ NAME = "own_cards.json"
 KEPT = 8192                  # the latest written; an older one evicted: its next detection makes a card anew
 _IDS: dict[str, None] = {}
 _ON = False
+_ADOPT: list = []           # SEC-M r3: the store's reader while its cards wait to be adopted
 
 
 def _file() -> Path:
@@ -45,16 +46,29 @@ def _write() -> None:
 
 def start(store_ids) -> None:
     """The watch's start: its register read back — or, absent, `store_ids()` (the store's cards) taken as
-    its own and written. An unreadable register: the store's cards again, never every card refused."""
+    its own and written. An unreadable register: the store's cards again, never every card refused.
+    SEC-M r2: the store itself refused (`store_ids` raises): nothing adopted, the register left unwritten — an
+    empty register written now would make every card in it another hand's: a second card beside each, once
+    repaired. SEC-M r3: the adoption waits — the next card the watch writes (`add`) adopts the store's cards first,
+    once the store reads, and only then writes the register; else the next start does. Said on the watch's stderr."""
     global _ON
     _IDS.clear()
+    _ADOPT.clear()
     try:
         raw = json.loads(_file().read_text(encoding="utf-8"))
         ids = [str(i) for i in raw if isinstance(i, str) and i] if isinstance(raw, list) else None
     except (OSError, ValueError):
         ids = None
     adopted = ids is None
-    for cid in (ids if ids is not None else [str(i) for i in store_ids() if i]):
+    if ids is None:
+        try:
+            ids = [str(i) for i in store_ids() if i]
+        except OSError as exc:                   # the store refused (escalations.StoreUnreadable): adopt nothing
+            print(f"⚠ own cards: the cards' store cannot be read ({str(exc)[:200]}) — its cards not adopted, "
+                  "the register not written: the next start adopts them", file=sys.stderr)
+            ids, adopted = [], False
+            _ADOPT.append(store_ids)
+    for cid in ids:
         _IDS[cid] = None
     while len(_IDS) > KEPT:
         _IDS.pop(next(iter(_IDS)))
@@ -68,6 +82,7 @@ def stop() -> None:
     global _ON
     _ON = False
     _IDS.clear()
+    _ADOPT.clear()
 
 
 def owns(cid: object) -> bool:
@@ -80,6 +95,25 @@ def add(cid: str) -> None:
     if not _ON or not cid or cid in _IDS:
         return
     _IDS[cid] = None
+    if not _adopted():               # SEC-M r3: the store still refused — kept here, the register never written
+        return
     while len(_IDS) > KEPT:
         _IDS.pop(next(iter(_IDS)))
     _write()
+
+
+def _adopted() -> bool:
+    """SEC-M r3: the store's cards a start could not read, adopted now that it reads — before this card, the
+    oldest first. False while the store is still refused: the register is then never written."""
+    if not _ADOPT:
+        return True
+    try:
+        ids = [str(i) for i in _ADOPT[0]() if i]
+    except OSError:
+        return False
+    _ADOPT.clear()
+    merged = dict.fromkeys(ids)
+    merged.update(_IDS)
+    _IDS.clear()
+    _IDS.update(merged)
+    return True

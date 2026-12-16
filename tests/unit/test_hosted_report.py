@@ -73,6 +73,7 @@ def hermetic(monkeypatch):
     monkeypatch.delenv("EREGION_EXERCISES_DIR", raising=False)
     monkeypatch.setattr(hr, "_failures", {})
     monkeypatch.setattr(hr, "_said", {})
+    monkeypatch.setattr(hr, "_today", {})
 
 
 @pytest.fixture
@@ -1011,3 +1012,67 @@ def test_the_second_campaign_on_h0_says_what_changed_since_the_first(tmp_path, i
     assert ("| `chg-1` | T1136.001 | vm-bench-01 | detected → detected | — → — "
             "| block_suspicious_ip → isolate_vm | 80% → 78% (−2 pts) | escaladé → escaladé |") in md
     assert "Seulement dans celle-ci (1) : `chg-2` T1041 sur vm-bench-01 (run `S2`)." in md
+
+
+# ── SEC-L (#1985): what the channel triggers is bounded ─────────────────────────────────────────
+
+def test_past_the_day_s_reports_no_model_is_called_said_once(tmp_path, index, monkeypatch):
+    """M5328: at most MAX_REPORTS_PER_DAY reports attempted a day (UTC) — past it, the report waits
+    for the next day, no model called, said once; the count is kept beside the campaigns, a restart
+    (this process's count lost) never resets it; a day of before counts nothing."""
+    monkeypatch.setattr(hr, "MAX_REPORTS_PER_DAY", 1)
+    cdir, _ = _h0(tmp_path, watch=[_decision(at=T + timedelta(minutes=3))])
+    root, day = cdir.parent, hr._day()
+    (root / hr.REPORTS_TODAY).write_text(json.dumps({"day": day, "attempts": 1}))
+    model, said = _Model(CLAIMS), []
+    kw = {"model": "fake/model", "llm": model, "index_path": tmp_path / "idx", "say": said.append}
+    assert hr.write_report(cdir, **kw) == "waiting"
+    assert hr.write_report(cdir, **kw) == "waiting"
+    assert model.calls == [] and not (cdir / hr.REPORT).exists() and hr.attempts(cdir) == 0
+    assert said == ["1 campaign reports attempted today (UTC): the others wait for tomorrow"]
+    (root / hr.REPORTS_TODAY).write_text(json.dumps({"day": "2000-01-01", "attempts": 9}))
+    assert hr.write_report(cdir, **kw) == "written" and len(model.calls) == 1
+    assert json.loads((root / hr.REPORTS_TODAY).read_text()) == {"day": day, "attempts": 1}
+
+
+def test_the_day_s_count_holds_without_its_file(tmp_path, index, monkeypatch):
+    """M5328: the file gone (or unwritable), this process's own count still holds the cap."""
+    monkeypatch.setattr(hr, "MAX_REPORTS_PER_DAY", 1)
+    cdir, _ = _h0(tmp_path, watch=[_decision(at=T + timedelta(minutes=3))])
+    model = _Model(tool=False)                       # an attempt that fails: counted
+    kw = {"model": "fake/model", "llm": model, "index_path": tmp_path / "idx", "say": lambda m: None}
+    assert hr.write_report(cdir, **kw).startswith("failed: ")
+    (cdir.parent / hr.REPORTS_TODAY).unlink()
+    assert hr.write_report(cdir, **kw) == "waiting" and len(model.calls) == 1
+
+
+def test_a_report_call_is_the_exercises_and_a_refusal_is_no_attempt(tmp_path, index, monkeypatch):
+    """M5327 (the watch's side: tests/unit/test_model_budget.py): the report's call is made under the
+    campaign's exercise charge; refused by the budget (never made), the report waits — no attempt
+    counted, neither the campaign's nor the day's —, said once."""
+    from eregion_core import llm_call
+
+    cdir, _ = _h0(tmp_path, watch=[_decision(at=T + timedelta(minutes=3))])
+    charged = []
+
+    class _Guard:
+        def before(self, model):
+            charged.append(llm_call.charge())
+            raise llm_call.Refused("budget du modèle épuisé, exemple")
+
+        def after(self, *a):
+            raise AssertionError("a call refused is never counted")
+
+    previous = llm_call.set_guard(_Guard())
+    try:
+        model, said = _Model(CLAIMS), []
+        kw = {"model": "fake/model", "llm": model, "index_path": tmp_path / "idx", "say": said.append}
+        assert hr.write_report(cdir, **kw) == "waiting"
+        assert hr.write_report(cdir, **kw) == "waiting"
+    finally:
+        llm_call.set_guard(previous)
+    assert charged == [cdir.name, cdir.name] and model.calls == []
+    assert hr.attempts(cdir) == 0 and not (cdir / hr.ERROR).exists()
+    assert hr._attempts_today(cdir.parent, hr._day()) == 0
+    assert len(said) == 1 and said[0].startswith(f"{cdir.name}: report waits, its call refused by the model budget")
+    assert llm_call.charge() is None

@@ -26,6 +26,7 @@ from __future__ import annotations
 import os
 import re
 import stat
+import threading
 from collections import OrderedDict
 from datetime import datetime, timezone
 from pathlib import Path
@@ -70,6 +71,9 @@ PROPOSAL_BEFORE_S = 24 * 3600             # an isolation approved from its card:
 CACHE_MAX = 2000
 FILE_MAX = 1_000_000
 _CACHE: OrderedDict[str, tuple[tuple, dict | None]] = OrderedDict()
+# SEC-M r2: the console's routes read off its loop, in several threads at once — the cache held under this lock (a
+# name evicted between `get` and `move_to_end` was a KeyError, a 500); the file itself read outside it.
+_CACHE_LOCK = threading.Lock()
 
 
 def _text(value, n: int) -> str:
@@ -242,16 +246,19 @@ def _doc(path: Path) -> tuple[bool, dict | None, str]:
     if st.st_size > FILE_MAX:
         return True, None, f"larger than {FILE_MAX // 1_000_000} MB ({st.st_size} bytes): not read"
     key, name = (st.st_mtime_ns, st.st_size, st.st_ino), str(path)
-    hit = _CACHE.get(name)
+    with _CACHE_LOCK:
+        hit = _CACHE.get(name)
+        if hit and hit[0] == key:
+            _CACHE.move_to_end(name)
     if hit and hit[0] == key:
-        _CACHE.move_to_end(name)
         doc = hit[1]
     else:
         doc = dossier._read(path)
-        _CACHE[name] = (key, doc)
-        _CACHE.move_to_end(name)
-        while len(_CACHE) > CACHE_MAX:
-            _CACHE.popitem(last=False)      # the least recently used: never the whole cache at once
+        with _CACHE_LOCK:
+            _CACHE[name] = (key, doc)
+            _CACHE.move_to_end(name)
+            while len(_CACHE) > CACHE_MAX:
+                _CACHE.popitem(last=False)      # the least recently used: never the whole cache at once
     return True, doc, "" if doc is not None else "not a dossier (unreadable JSON, or of another shape)"
 
 

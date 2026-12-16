@@ -59,6 +59,7 @@ import yaml
 
 from analysis import campaign_report as cr
 from analysis import separation
+from eregion_core import channel_reader
 
 REPO = Path(__file__).resolve().parents[1]
 CATALOG = REPO / "technique_catalog.yaml"
@@ -210,7 +211,7 @@ def _yaml(path: Path) -> tuple[dict, str]:
     """A layer's YAML as a dict, read as the watch reads it (glorfindel/detection_rules.py
     ``_read_layer``: the environment's ``$VARS`` expanded first)."""
     try:
-        data = yaml.safe_load(os.path.expandvars(Path(path).read_text(encoding="utf-8")))
+        data = yaml.safe_load(os.path.expandvars(channel_reader.read_text(Path(path))))   # SEC-M: bounded
     except FileNotFoundError:
         return {}, ""
     except (OSError, UnicodeDecodeError, yaml.YAMLError) as e:
@@ -796,7 +797,7 @@ def load(campaign_dir: Path) -> Triage | None:
     read back, never a trace."""
     path = _out(campaign_dir) / JSON_NAME
     try:
-        return from_json(json.loads(path.read_text(encoding="utf-8")))
+        return from_json(json.loads(channel_reader.read_text(path)))     # SEC-M: bounded, never a link nor a pipe
     except FileNotFoundError:
         return None
     except (OSError, ValueError, TypeError, AttributeError, KeyError) as e:   # JSONDecodeError is a ValueError

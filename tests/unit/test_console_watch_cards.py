@@ -89,7 +89,7 @@ def test_the_node_shows_the_watch_s_cards_and_opens_them():
     node = _fn(JS, "_renderAgentNode")
     assert "    ${_watchBand()}\n  </div>`;" in node
     band = _fn(JS, "_watchBand")
-    assert "if (!cards.length) return '';" in band
+    assert "if (!cards.length) return refused;" in band            # SEC-M: a store refused said, even without a card
     assert "`MODEL BREAKER ×${Number(breakers)}`" in band
     assert "<button type=\"button\" class=\"node-watch\" ${_on('click', 'openWatchCards')}" in band   # a key opens it too
     assert "  openWatchCards, ackWatchCards,  " in JS

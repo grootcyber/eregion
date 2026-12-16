@@ -94,7 +94,7 @@ def test_the_texts_read_back_are_still_there_and_not_counted():
     for rel, text in [("glorfindel/escalations.py", "Compte peut-être compromis"),       # COMPROMISE_MARK
                       ("glorfindel/response/policy.py", "zone exposée"),
                       ("glorfindel/exposed_zone.py", "adresse réservée par Azure"),
-                      ("eregion_console/api.py", "(?i)(?:étape|step)\\s+\\d+\\s*[–\\-:]"),
+                      ("eregion_console/reasoning_text.py", "(?i)(?:étape|step)\\s+\\d+\\s*[–\\-:]"),
                       ("scripts/bench_preflight.py", "référence déployée :"),
                       ("scripts/notify_discord.py", "[^\\w .,:;!?'’«»“”/=+-]|_"),
                       ("infra/glorfindel-host/cd/eregion_cd.py", "[^\\w .,:;!?'’«»“”()/=+-]")]:

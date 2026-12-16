@@ -148,7 +148,7 @@ async def lift(vm_name: str) -> dict:
     from eregion_console import api
     from glorfindel import lift_door, probation_view
     try:
-        resource_id = api._find_resource_id(vm_name)
+        resource_id = await api._resource_of(vm_name)       # SEC-M r2: off the loop
     except Exception as exc:                                 # noqa: BLE001 — two VMs of one name: said
         return {"error": str(exc)[:300]}
     if not resource_id:
