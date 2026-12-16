@@ -9,6 +9,7 @@ import pytest
 from annatar.campaign.scope import Budget
 from eregion_core.inscription import (
     Scope,
+    StratusScope,
     check_target,
     check_zone,
     enrollment,
@@ -294,3 +295,101 @@ def test_legacy_flag_reaches_the_caller():
 @pytest.fixture(autouse=True)
 def _bench_subscription(monkeypatch):
     monkeypatch.setenv("AZURE_SUBSCRIPTION_ID", "sub-1")
+
+
+# ── STS1 (#1993): the Stratus scope — the dedicated subscription, the whole of it ─────────────
+
+STRATUS_SUB = "33333333-3333-3333-3333-333333333333"
+OWN_SUB = "44444444-4444-4444-4444-444444444444"     # Orodruin's own (AZURE_SUBSCRIPTION_ID)
+IN_STRATUS = f"/subscriptions/{STRATUS_SUB}/resourceGroups/stratus-red-team-abc1/providers/Microsoft.Network/bastionHosts/b"
+VM_IN_STRATUS = (f"/subscriptions/{STRATUS_SUB}/resourceGroups/rg-celebrimbor/providers/"
+                 "Microsoft.Compute/virtualMachines/vm-celebrimbor-gondolin")
+
+
+@pytest.fixture
+def stratus_env(monkeypatch):
+    monkeypatch.setenv("EREGION_STRATUS_SUBSCRIPTION", STRATUS_SUB)
+    monkeypatch.setenv("AZURE_SUBSCRIPTION_ID", OWN_SUB)
+    monkeypatch.delenv("EREGION_PROTECTED_SUBSCRIPTIONS", raising=False)
+    monkeypatch.setenv("EREGION_BENCH", "celebrimbor")
+
+
+def test_the_stratus_scope_accepts_its_subscription_and_anything_under_it(stratus_env):
+    scope = StratusScope.for_stratus()
+    assert scope.target == f"/subscriptions/{STRATUS_SUB}" and not scope.refusal
+    for rid in (scope.target, scope.target.upper(), IN_STRATUS, VM_IN_STRATUS):
+        verdict = scope.check(rid)
+        assert verdict.allowed and verdict.zone == "bench", rid
+
+
+@pytest.mark.parametrize("rid", [
+    f"/subscriptions/{OWN_SUB}",
+    f"/subscriptions/{OWN_SUB}/resourceGroups/rg-celebrimbor",
+    f"/subscriptions/{STRATUS_SUB}0",                         # a prefix is not the subscription
+    f"/subscriptions/{STRATUS_SUB}x/resourceGroups/rg",
+    f"/subscriptions/{STRATUS_SUB}/resourceGroups/../../{OWN_SUB}",
+    f"/subscriptions/{STRATUS_SUB}/./resourceGroups/rg",
+    f"/subscriptions/{STRATUS_SUB}//x",
+    f"/subscriptions/{STRATUS_SUB}/resourceGroups/rg?api-version=1",
+    f"/subscriptions/{STRATUS_SUB}#x",
+    f"subscriptions/{STRATUS_SUB}",
+    "", None,
+])
+def test_the_stratus_scope_refuses_anything_outside_its_subscription(stratus_env, rid):
+    assert not StratusScope.for_stratus().check(rid).allowed
+
+
+def test_the_stratus_scope_never_reads_azure_subscription_id(monkeypatch, stratus_env):
+    """Unset, the Stratus subscription is not AZURE_SUBSCRIPTION_ID's: the scope refuses all."""
+    monkeypatch.delenv("EREGION_STRATUS_SUBSCRIPTION")
+    scope = StratusScope.for_stratus()
+    assert scope.subscription_id == "" and "is not set" in scope.refusal
+    for rid in (f"/subscriptions/{OWN_SUB}", f"/subscriptions/{STRATUS_SUB}", IN_STRATUS):
+        assert not scope.check(rid).allowed
+
+
+@pytest.mark.parametrize("value, protected, said", [
+    ("", "", "is not set"),
+    ("   ", "", "is not set"),
+    ("sub-123", "", "not a subscription GUID"),
+    (f"{STRATUS_SUB}/x", "", "not a subscription GUID"),
+    (OWN_SUB, "", "protected subscription"),
+    (STRATUS_SUB, f"{OWN_SUB},{STRATUS_SUB.upper()}", "protected subscription"),
+])
+def test_the_stratus_scope_refuses_an_unusable_subscription(monkeypatch, stratus_env, value, protected, said):
+    monkeypatch.setenv("EREGION_STRATUS_SUBSCRIPTION", value)
+    monkeypatch.setenv("EREGION_PROTECTED_SUBSCRIPTIONS", protected)
+    scope = StratusScope.for_stratus()
+    assert said in scope.refusal and scope.target == ""
+    verdict = scope.check_target(IN_STRATUS, kind="technique", destructive=False)
+    assert not verdict.allowed and said in verdict.reason
+
+
+def test_the_stratus_scope_takes_an_explicit_environment(stratus_env):
+    env = {"EREGION_STRATUS_SUBSCRIPTION": STRATUS_SUB.upper(), "AZURE_SUBSCRIPTION_ID": OWN_SUB}
+    assert StratusScope.for_stratus(env).subscription_id == STRATUS_SUB
+    env["AZURE_SUBSCRIPTION_ID"] = STRATUS_SUB
+    assert "protected" in StratusScope.for_stratus(env).refusal
+
+
+def test_the_stratus_scope_runs_techniques_only_in_zone_bench(stratus_env):
+    scope = StratusScope.for_stratus()
+    for destructive in (True, False, None):
+        verdict = scope.check_target(scope.target, kind="technique", destructive=destructive)
+        assert verdict.allowed and verdict.zone == "bench"
+    for kind in ("fault", "", "Technique"):
+        verdict = scope.check_target(scope.target, kind=kind, destructive=False)
+        assert not verdict.allowed and "never runs in the Stratus subscription" in verdict.reason
+    assert not scope.check_target(f"/subscriptions/{OWN_SUB}", kind="technique",
+                                  destructive=False).allowed
+
+
+def test_the_vm_path_keeps_the_bench_scope_in_the_stratus_subscription(stratus_env):
+    """STS1: the VM path (check_target, Scope.for_bench) is unchanged — a VM in the dedicated
+    Stratus subscription, enrolled by its tags, is refused: the bench's scope is
+    AZURE_SUBSCRIPTION_ID's, never EREGION_STRATUS_SUBSCRIPTION's."""
+    assert Scope.for_bench().subscription_id == OWN_SUB
+    verdict = check_target(VM_IN_STRATUS, BENCH, BENCH, kind="technique", destructive=False)
+    assert not verdict.allowed and "outside the scope's subscription" in verdict.reason
+    # and the Stratus scope is no bench scope: it carries no sandbox to enrol by tag
+    assert not hasattr(StratusScope.for_stratus(), "sandbox")
