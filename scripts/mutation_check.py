@@ -5483,8 +5483,8 @@ MUTANTS += [
      "                                                           list(guard.get(\"vm_nics\") or {})):\n",
      "                                                           t[\"private_ips\"]):\n"),
     ("M2073", "the block's guard reads this NIC's addresses only (I4D, second review)", BLK,
-     "                                                           list(holders.get(\"vm_nics\") or {})):\n",
-     "                                                           t[\"private_ips\"]):\n"),
+     "                                                           list(holders.get(\"vm_nics\") or {}),\n",
+     "                                                           t[\"private_ips\"],\n"),   # INV11: re-anchored
     ("M2074", "a kept deny says another NIC of the same VM as another VM (I4D, second review)", "glorfindel/providers/azure/block_holders.py",
      "            if addr in vm_nics:\n                said.append(",
      "            if False:\n                said.append("),
