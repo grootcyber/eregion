@@ -17,6 +17,11 @@ and noted — the watch never stops for a report. A report that fails is noted b
 manifest (``report.error``, with its attempts) and in the thread's memory, and tried again
 at the next pulls, at most MAX_ATTEMPTS times in all, then given up and said so — never an
 endless series of calls to the model, even when ``report.error`` cannot be written or read.
+Whoever can write in the channel can publish campaigns (SEC-L): each report's call is counted in
+the exercises' envelope of the watch's budget, never the real's (``llm_call.exercise_charge``,
+glorfindel/model_budget.py) — refused there, the report waits, no attempt counted —, and at
+most MAX_REPORTS_PER_DAY reports are attempted a day (UTC), the count kept beside the campaigns
+(REPORTS_TODAY) across a restart; past it, the reports wait for the next day, said once.
 A campaign is due only once its manifest and the report of each executed run are here, and
 not at a pull that failed for it (eregion_core/exercise_channel.py ``pull_campaigns``) — and
 only a campaign pulled from the channel (its ``.pulled`` marker), never one of a local run
@@ -54,7 +59,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from analysis import campaign_schema
-from eregion_core import channel_reader, exercise_channel
+from eregion_core import channel_reader, exercise_channel, llm_call
 from eregion_core.exercise import GRACE_AFTER_S, MAX_DURATION_S
 
 MAX_ATTEMPTS = 3
@@ -72,6 +77,10 @@ MAX_WAIT_S = MAX_DURATION_S + GRACE_AFTER_S + DECISION_LAG_S
 REPORT = "report.md"
 ERROR = "report.error"
 LOCK = ".report.lock"
+# SEC-L: the reports attempted a day (UTC) — each one a call to the model, whatever the channel
+# publishes. Counted before the call, beside the campaigns: a restart never resets it.
+MAX_REPORTS_PER_DAY = 20
+REPORTS_TODAY = ".reports-today.json"
 
 # The failures this process counted, by campaign directory: ``report.error`` may be neither
 # writable (a full disk, a read-only mount) nor readable — the attempts still end.
@@ -80,6 +89,9 @@ _failures_lock = threading.Lock()
 # What the thread last said of a campaign, by sort of message (a run id refused, the wait
 # for the decisions): said again only when it changes.
 _said: dict[tuple[str, str], str] = {}
+# SEC-L: the reports this process attempted, by campaigns' directory: (day, how many) — the file
+# may be neither writable nor readable, the cap still holds.
+_today: dict[str, tuple[str, int]] = {}
 
 
 def _say(message: str) -> None:
@@ -291,11 +303,40 @@ def _note_failure(cdir: Path, error: Exception) -> int:
     return n
 
 
+def _day() -> str:
+    return datetime.now(timezone.utc).strftime("%Y-%m-%d")
+
+
+def _attempts_today(root: Path, day: str) -> int:
+    """How many reports were attempted today: the larger of the file's count (of today) and this process's."""
+    try:
+        noted = channel_reader.read_json(root / REPORTS_TODAY, 4096)
+        noted = int(noted.get("attempts") or 0) if noted.get("day") == day else 0
+    except (OSError, ValueError, TypeError, AttributeError):
+        noted = 0
+    with _failures_lock:
+        kept_day, kept = _today.get(_key(root), ("", 0))
+    return max(noted, kept if kept_day == day else 0)
+
+
+def _count_attempt(root: Path, day: str, step: int = 1) -> None:
+    """One more report attempted today, counted before its call — or given back (``step=-1``): its call
+    refused by the budget, never made."""
+    n = max(0, _attempts_today(root, day) + step)
+    with _failures_lock:
+        _today[_key(root)] = (day, n)
+    try:
+        channel_reader.write_file(root / REPORTS_TODAY, json.dumps({"day": day, "attempts": n}))   # SEC16
+    except OSError:
+        pass  # not kept on disk: this process's count still holds the cap
+
+
 def write_report(cdir: Path, *, model: str | None = None, llm=None,
                  index_path: Path | None = None, say=_say) -> str:
     """Write ``cdir/report.md`` once: ``written``, ``exists`` (already there), ``without`` (no
     report, by choice — V1: a campaign run --without-glorfindel), ``busy``
-    (another pass holds the campaign) or ``failed: …``. Never raises."""
+    (another pass holds the campaign), ``waiting`` (SEC-L: the day's reports all attempted, or the
+    exercises' budget refused the call — no attempt counted) or ``failed: …``. Never raises."""
     cdir = Path(cdir)
     try:
         fd = channel_reader.open_lock(cdir / LOCK)   # SEC16: a regular file, never through a link
@@ -317,11 +358,24 @@ def write_report(cdir: Path, *, model: str | None = None, llm=None,
             if why := cr.no_report(cdir):   # V1: no report by choice — no attempt counted
                 _say_once(cdir, "without", f"{cdir.name}: {why}", say)
                 return "without"
+            day = _day()
+            if _attempts_today(cdir.parent, day) >= MAX_REPORTS_PER_DAY:   # SEC-L: no call past it
+                _say_once(cdir.parent, "today", f"{MAX_REPORTS_PER_DAY} campaign reports attempted today "
+                                                f"(UTC): the others wait for tomorrow", say, key=day)
+                return "waiting"
+            _count_attempt(cdir.parent, day)
             # strict: an answer without the tool's call is a failed attempt, never an
-            # empty report written for good.
-            report = cr.build(cdir, model=model, llm=llm, index_path=index_path, strict=True)
+            # empty report written for good. SEC-L: its call is the exercises', never the real's.
+            with llm_call.exercise_charge(cdir.name):
+                report = cr.build(cdir, model=model, llm=llm, index_path=index_path, strict=True)
             # SEC16: written beside it in a new file, renamed over it — a link never followed.
             channel_reader.write_file(cdir / REPORT, cr.render(report))
+        except llm_call.Refused as e:   # SEC-L: the budget refused, never made — no attempt counted
+            _count_attempt(cdir.parent, day, -1)
+            _say_once(cdir, "refused", f"{cdir.name}: report waits, its call refused by the model budget "
+                                       f"({str(e)[:160]}) — tried again at the next pull", say,
+                      key=type(e).__name__)
+            return "waiting"
         except Exception as e:  # the model, the index, the files: noted, tried again later
             n = _note_failure(cdir, e)
             if n >= MAX_ATTEMPTS:
