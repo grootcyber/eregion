@@ -635,7 +635,8 @@ def record(
 
     `who` (WHO1, #1976, glorfindel/caller_who.py): on a card of the control plane, who made the operation —
     its name and where it was read, its ids, its address, its time, its status, its marks, whether it is a
-    known caller (an operator, Glorfindel). For the console; display only. Never part of the dedup: two
+    known caller (an operator, Glorfindel, an injector: WHO2) and, in an exercise window, why the card is real
+    all the same (`window`, WHO2). For the console; display only. Never part of the dedup: two
     rows that fold today fold still. None: no key, the card as it was; a card written before WHO1 has none.
 
     `forensic` (ISO10c, #1698): on a card that proposes `isolate_vm`, the signal's sources within a declared

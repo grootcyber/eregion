@@ -596,6 +596,19 @@
    "doc": "docs/glorfindel.md"
   },
   {
+   "id": "g-plan-controle-injecteur",
+   "composant": "glorfindel",
+   "poste": "g-detecter",
+   "nom": "A control-plane card knows Orodruin as the injector, by its object id or application (EREGION_INJECTOR_OBJECT_ID, lower case): it says by Orodruin (injector host, <id>), known injector, after Glorfindel and the operator; in an exercise window, the card is an exercise only when Orodruin made the operation, else real with why (not_injector, no_caller, several_callers, injector_unset, injector_unreadable) and the mark not_by_injector; it can only tighten, the breaker, the budget and the queue read the same source; a signal from inside the VM unchanged; the variable reaches the watch only, checked by host_env; mutants M6122-M6131 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "WHO2"
+   ],
+   "issue": 2021,
+   "doc": "docs/glorfindel.md"
+  },
+  {
    "id": "g-titre-regle",
    "composant": "glorfindel",
    "poste": "g-detecter",

@@ -166,6 +166,9 @@ def fake_anthropic_key(monkeypatch):
     monkeypatch.delenv("EREGION_ENTRA_MSI_ACTOR_ID", raising=False)
     # SLF2: Orodruin's identity, which the watch reads to set its writes in the exercise channel aside.
     monkeypatch.delenv("EREGION_ORODRUIN_PRINCIPAL_ID", raising=False)
+    # WHO2: the injectors' identities (glorfindel/injector_identity.py), whose operations alone make an
+    # exercise of the control plane — never the developer's shell; a test sets them itself.
+    monkeypatch.delenv("EREGION_INJECTOR_OBJECT_ID", raising=False)
     # FS1d: the console's and the bot's principals (GLORFINDEL_SERVICE_PRINCIPALS), which the watch reads for its
     # marks and never_target — never the developer's shell; a test sets them itself.
     monkeypatch.delenv("GLORFINDEL_SERVICE_PRINCIPALS", raising=False)
