@@ -256,7 +256,7 @@ def test_the_satellites_words_keep_clear_of_each_other_in_their_order(kept, draw
 _ZOOM = r"""
 let full = true, _skyLayout = { zoom: 1.5 };
 const _skyFull = () => full;
-const modal = { style: {}, classList: { remove() {} } }, outer = { classList: { remove() {} }, dataset: { owner: 'x' } };
+const modal = { style: {}, dataset: {}, classList: { remove() {} } }, outer = { classList: { remove() {} }, dataset: { owner: 'x' } };
 const confirm = { style: { display: 'none' }, disabled: true };
 (function (document) {
   ZOOM_CLOSE
@@ -266,22 +266,70 @@ const confirm = { style: { display: 'none' }, disabled: true };
   _skyLayout = { zoom: 1.5 }; full = false; out.lists = z();
   full = true; _skyLayout = null; out.early = z();
   _skyLayout = { zoom: 1.5 }; z(); closeModal(); out.closed = [modal.style.zoom, modal.style.maxHeight];
+  out.unmarked = 'lists' in modal.dataset;
+  // SKY23: open, it follows each resize — the 34″ at ×1.5, half of it at 1, out of the full sky at 1, back at ×1.5.
+  const r = () => { _detailsRezoom(); return [modal.style.zoom, modal.style.maxHeight]; };
+  z(); _skyLayout = { zoom: 1 }; out.half = r();
+  _skyLayout = { zoom: 1.5 }; out.big = r();
+  full = false; out.narrow = r();
+  full = true; out.again = r();
+  // closed, or a window never at the lists' zoom: a resize leaves it as it is.
+  closeModal(); out.closedThen = r();
+  modal.style.zoom = '2'; out.other = r();
   emit(JSON.stringify(out));
 })({ getElementById: id => id === 'modal' ? outer : confirm, querySelector: () => modal });
 """
 
 
 def test_the_details_window_at_the_lists_zoom_its_bound_its_own():
-    got = json.loads(js_engine.run(_ZOOM.replace("ZOOM_CLOSE", js_engine.take(JS, "_detailsZoom", "closeModal"))))
+    got = json.loads(js_engine.run(_ZOOM.replace(
+        "ZOOM_CLOSE", js_engine.take(JS, "_detailsZoom", "_detailsRezoom", "closeModal"))))
     zoom, bound = got["wide"]
     assert zoom == "1.5" and bound.endswith("vh") and abs(float(bound[:-2]) * 1.5 - 92) < 1e-9   # 92vh on the screen
     assert got["fhd"] == ["", ""] and got["lists"] == ["", ""] and got["early"] == ["", ""]
-    assert got["closed"] == ["", ""]                                                          # closed: ×1 again
+    assert got["closed"] == ["", ""] and got["unmarked"] is False                             # closed: ×1, unmarked
+
+
+def test_the_details_window_open_follows_each_resize():
+    """SKY23 (Jonathan 16/12): from the 34″ to half of it and back, the details window open takes the lists' zoom
+    again — its bound with it; out of the full sky, 1. Closed, or a window never at the lists' zoom, a resize leaves it."""
+    got = json.loads(js_engine.run(_ZOOM.replace(
+        "ZOOM_CLOSE", js_engine.take(JS, "_detailsZoom", "_detailsRezoom", "closeModal"))))
+    assert got["half"] == ["", ""]                                                            # half the 34″: 1
+    zoom, bound = got["big"]
+    assert zoom == "1.5" and abs(float(bound[:-2]) * 1.5 - 92) < 1e-9                         # back on it: ×1.5
+    assert got["narrow"] == ["", ""] and got["again"][0] == "1.5"
+    assert got["closedThen"] == ["", ""] and got["other"] == ["2", ""]
+
+
+_RESIZE = r"""
+let full = false, rezoomed = 0, placed = 0, frame = null;
+const _skyFull = () => full, _skyLists = () => {}, _skyPlaceAll = () => { placed++; };
+const _detailsRezoom = () => { rezoomed++; };
+const cancelAnimationFrame = () => {}, requestAnimationFrame = f => { frame = f; return 1; };
+const handlers = {};
+(function (window) {
+  RESIZE
+  handlers.resize(); frame(); const narrow = [rezoomed, placed];
+  full = true; handlers.resize(); frame();
+  emit(JSON.stringify({ narrow, full: [rezoomed, placed] }));
+})({ addEventListener: (type, f) => { handlers[type] = f; } });
+"""
+
+
+def test_a_resize_takes_the_details_window_again_out_of_the_full_sky_too():
+    """The resize handler itself: out of the full sky, the lists are not placed again, the details window is."""
+    start = JS.index("let _skyResizeRaf = 0;")
+    handler = JS[start:JS.index("\n});\n", start) + 5]
+    got = json.loads(js_engine.run(_RESIZE.replace("RESIZE", handler)))
+    assert got["narrow"] == [1, 0] and got["full"] == [2, 1]
 
 
 def test_only_the_details_window_the_bubble_at_one():
     calls = [m.start() for m in re.finditer(r"_detailsZoom\(", JS)]
-    assert len(calls) == 2                                   # its definition, one call
+    assert len(calls) == 3                                   # its definition, its opening, a resize (SKY23)
+    rezoom = JS[JS.index("function _detailsRezoom("):].split("\n}\n", 1)[0]
+    assert "_detailsZoom(m)" in rezoom and "m.dataset.lists" in rezoom
     body = JS[JS.index("function showEscModal("):].split("\n}\n", 1)[0]
     assert "_detailsZoom(document.querySelector('.modal'));" in body
     bubble = JS[JS.index("function _skyPlaceBubble("):].split("\n}\n", 1)[0]

@@ -2146,7 +2146,8 @@ quatrième, le tenant d'une carte (ci-dessus, SKY12), a suivi IR1ca sans questio
   bouge.
 - **La fenêtre details au facteur des listes.** Dans le ciel, la fenêtre details d'une VM prend le zoom des listes
   (SKY15 : jusqu'à ×1,5 sur un grand écran, 1 en FHD). Sa hauteur reste bornée à 92vh de l'écran : la borne est
-  divisée par le facteur (`_detailsZoom`). Les autres fenêtres ne changent pas, sauf celles qu'on ouvre depuis
+  divisée par le facteur (`_detailsZoom`). Depuis SKY23 (ci-dessous), elle le reprend à chaque redimensionnement.
+  Les autres fenêtres ne changent pas, sauf celles qu'on ouvre depuis
   details (voir les limites ci-dessous). À la fermeture, la fenêtre revient
   à ×1 (`closeModal`), pour que la fenêtre suivante, une confirmation par exemple, ne garde pas ce zoom. La bulle
   reste à ×1 : mesuré sur la maquette, à ×1,25 ou ×1,5 elle ne tient plus à droite de la VM, passe dessous et ne montre
@@ -2160,12 +2161,32 @@ Mesuré sur la maquette : 1 chevauchement avant, 0 après, au 34" comme en FHD, 
   tournent (90 s). Une sonde de la relecture (36 rafraîchissements sur 180 s, 12 VM par abonnement, mouvement actif)
   n'a trouvé ni chevauchement ni changement de côté.
 - Une fenêtre ouverte depuis details (« 📋 Cmd », « ⚡ Review & turn on ») reprend la même `.modal` sans la fermer.
-  Elle garde ×1,5 et la borne de 92vh jusqu'à sa fermeture. Avant SKY17, elle héritait déjà de sa largeur.
+  Elle garde le facteur de details et sa borne jusqu'à sa fermeture, et les suit, depuis SKY23, quand la fenêtre du
+  navigateur change de taille. Avant SKY17, elle héritait déjà de sa largeur.
 
 Tests : `tests/unit/test_console_sky_labels.py` (le dessin exécuté sur un DOM qui mesure ; une foule de trois VM,
 plusieurs satellites par module, tient les anneaux et les mots des satellites entre eux),
 `tests/unit/test_console_judge_group.py`, `tests/unit/test_console_sky_judged.py` ; mutants M5552–M5559 et
 M5603–M5604 (`scripts/mutants/SKY17.py`).
+
+**La fenêtre details suit la fenêtre du navigateur (SKY23, #2023, 16/12).** Jonathan, deux captures, la fenêtre
+details ouverte pendant un passage du 34" au demi-écran puis retour : « pas de rescaling des modales ? ». Elle ne lisait
+le facteur des listes qu'à son ouverture (`showEscModal`). Ouverte à ×1,5 sur le 34" puis passée en demi-écran, elle
+gardait ×1,5 et couvrait tout ; ouverte à 1 en demi-écran, elle restait petite sur le 34". Et le redimensionnement
+sortait tout de suite hors du ciel plein.
+- **À chaque redimensionnement**, la fenêtre details ouverte reprend le facteur des listes, sa borne de 92vh avec
+  (`_detailsRezoom`, appelée par le gestionnaire de resize, ciel plein ou non). Hors du ciel plein, 1. Les listes,
+  elles, ne se replacent toujours que dans le ciel plein.
+- **Seule details suit.** `_detailsZoom` marque la fenêtre (`data-lists`), `closeModal` retire la marque. Une fenêtre
+  fermée, ou qui n'a jamais pris le facteur des listes (une confirmation depuis le tableau), ne change pas. Une fenêtre
+  ouverte depuis details reprend la même `.modal`, marque comprise : elle suit aussi (limites de SKY17, ci-dessus).
+
+Mesuré dans Chromium, sur le jeu d'exemple, details de vm-celebrimbor-gondolin ouverte : au 34" (3 423 × 1 260) ×1,5,
+872 px de haut ; en demi-écran (1 711 × 1 260) 1, 586 px ; de retour au 34", ×1,5 ; en 1 920 × 1 080, 1 ; à 700 px de
+large, hors du ciel plein, 1. Avant, ouverte au même 34", elle gardait son facteur d'ouverture à chacune de ces tailles.
+Fermée, puis au 34", aucun zoom. Aucune erreur JS. Tests : `tests/unit/test_console_sky_labels.py` (la fenêtre au fil
+des tailles ; le gestionnaire de resize lui-même, hors du ciel plein et dedans) ; mutants M7949–M7952
+(`scripts/mutants/SKY23.py`).
 
 **Les cartes de la watch depuis le ciel, la santé d'une tuile surveillée (SKY16, #1854, 07/12).** Au banc le 07/12,
 la watch disait AADServicePrincipalSignInLogs muette (sa carte `logs_silent`) et la tuile « Entra ID — identities » du
