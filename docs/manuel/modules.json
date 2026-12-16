@@ -7075,6 +7075,19 @@
    "doc": "docs/design/console.md"
   },
   {
+   "id": "k-contain-time-said",
+   "composant": "console",
+   "poste": "k-suivre",
+   "nom": "The time to contain never says a time nobody counted: detect and decide said only for a median there is (every T0 refused: no time counted, never detect 0s); what was contained alone without a time counted and said; nothing contained alone only when none was, in Dagorlad's Runs, on the overview's real tile and on a campaign's RESPONSE line; its reason T0 not believed only where it is sure: in Runs every detected run's T0 refused, on RESPONSE every incident without a time, never on the real tile (its T0 is the detection's time); mutants M1606-M1609 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "DAG1"
+   ],
+   "issue": 2034,
+   "doc": "docs/dagorlad.md"
+  },
+  {
    "id": "k-judge-card-reads",
    "composant": "console",
    "poste": "k-juger",
@@ -7098,6 +7111,19 @@
     "DOS11"
    ],
    "issue": 2030,
+   "doc": "docs/design/console.md"
+  },
+  {
+   "id": "k-judge-notes-fit",
+   "composant": "console",
+   "poste": "k-juger",
+   "nom": "The watch's notes measured on the card: ▸ all only where a note is cut at the window's width, measured once drawn and on a resize, hidden where every note holds in its two lines; an explanation with spaces on its edges that the reason holds said once, in the card and in a tile's details; mutants M1602-M1605 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "JUG11"
+   ],
+   "issue": 2032,
    "doc": "docs/design/console.md"
   },
   {

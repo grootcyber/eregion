@@ -98,29 +98,58 @@ function _jcGlorfindel(c, oor) {
 // What happened, said apart from the watch's notes: the explanation, when the reason does not hold it. JUG9 (Jonathan
 // 16/12, « NSG changed outside Glorfindel »: HAPPENED said the same words twice, white then grey): a card of the
 // control plane or of an identity writes its reason as its explanation followed by its severity (glorfindel/agent.py);
-// nothing apart when the reason already holds it, not only when it is the same text.
+// nothing apart when the reason already holds it, not only when it is the same text — its spaces on its edges aside
+// (JUG11).
 function _jcFact(c) {
-  const explanation = c.explanation && !String(c.reason || '').includes(c.explanation)
-    ? String(c.explanation) : '';
+  const explanation = c.explanation && !String(c.reason || '').includes(String(c.explanation).trim())
+    ? String(c.explanation).trim() : '';
   return explanation;
 }
 // The watch's notes, one by one: its reason, where it glued them (« . — » then a capital: glorfindel/agent.py's
-// guards, each its sentence). A « — » inside a note never cuts it; a reason without the glue is one note.
+// guards, each its sentence). A « — » inside a note never cuts it; a reason without the glue is one note. A limit:
+// a quotation holding « . — » then a capital is cut there too — its text whole and in order, never rewritten (JUG11).
 function _jcNotes(reason) {
   const parts = String(reason || '').split(/\. — (?=\p{Lu})/u);
   return parts.map((p, i) => (i < parts.length - 1 ? p + '.' : p).trim()).filter(Boolean);
 }
 // Happened: the fact first, as the reader reads it; then the watch's notes, two lines each, all in full on « ▸ all ».
-// Without a fact apart, the reason as it is.
+// Without a fact apart, the reason as it is. Drawn, its notes are measured (_jcFitSoon).
 function _jcHappened(c) {
   const fact = _jcFact(c);
   if (!fact) return `<div>${_attr(c.reason || '')}</div>`;
   const notes = _jcNotes(c.reason), id = String(c.id || ''), full = _jcNotesOpen.has(id);
   if (!notes.length) return `<div class="jc-fact">${_attr(fact)}</div>`;
+  _jcFitSoon();
   const toggle = `<button type="button" class="jc-more" ${_on('click', 'judgeNotes', id)} aria-expanded="${full}">${full ? '▾ shorter' : '▸ all'}</button>`;
   return `<div class="jc-fact">${_attr(fact)}</div>`
     + `<div class="jc-notes${full ? ' full' : ''}"><div class="jc-notes-h">the watch's ${notes.length > 1 ? 'notes' : 'note'} · ${Number(notes.length)}${toggle}</div>`
     + notes.map(n => `<div class="jc-note">${_attr(n)}</div>`).join('') + '</div>';
+}
+// JUG11 (the relecture of JUG10): « ▸ all » only where a note is cut. Two lines depend on the window's width (a 34"
+// screen, half of it), so the page measures them once drawn: a box whose every note holds in its two lines hides its
+// « ▸ all », shown again when one is cut (a window narrowed). In full (« ▾ shorter »), as drawn; a note not laid out
+// (a tab hidden, its height 0), as drawn: a button that shows nothing more, never a note cut without one.
+function _jcNotesFit(root) {
+  if (!root || typeof root.querySelectorAll !== 'function') return;
+  for (const box of root.querySelectorAll('.jc-notes')) {
+    const more = box.querySelector('.jc-notes-h .jc-more');
+    if (!more || box.classList.contains('full')) continue;
+    const notes = [...box.querySelectorAll('.jc-note')];
+    if (!notes.length || notes.some(n => !n.clientHeight)) continue;
+    more.hidden = notes.every(n => n.scrollHeight <= n.clientHeight + 1);
+  }
+}
+// Once per frame, after the page drew its cards (To judge, a VM's window, whichever way), and on a resize.
+let _jcFitRaf = 0;
+function _jcFitSoon() {
+  if (_jcFitRaf || typeof requestAnimationFrame !== 'function') return;
+  _jcFitRaf = requestAnimationFrame(() => {
+    _jcFitRaf = 0;
+    if (typeof document !== 'undefined') _jcNotesFit(document);
+  });
+}
+if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+  window.addEventListener('resize', _jcFitSoon);
 }
 function _jcKnown(c, vmName, oor) {
   const enquiry = typeof _enquiryNote === 'function' ? _enquiryNote(c) : '';

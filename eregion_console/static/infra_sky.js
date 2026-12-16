@@ -344,12 +344,13 @@ const InfraSky = (() => {
   // By size, the watch's workspace, which serves nearly all, went on the left and a directory's own (SKY12) on the
   // right, over their tiles of Entra ID the other way round: their lines crossed. Size still chooses who goes into the
   // « +N » (satellites). Where a satellite's tiles stand: the mean of their bodies' angles (`bodyOf`, the draw's), from
-  // its module's; two at one place, their order as given (never at the top of its arc).
+  // its module's; two at one place, their order as given.
   // SKY22 (Jonathan 16/12, on the sky: the workspace on the left, its lines over the directory to its VMs at the bottom
-  // right): one that serves no body on the side the others' lines leave free — at the start when more of their lines
-  // go to the right (each tile served, where it stands, never its satellite's mean), at the end otherwise (as before:
-  // when more go to the left, as many each way, or none serves one). At the end always, a directory that served
-  // nothing (« 0 watched ») pushed the workspace to the left, away from all it serves: its lines crossed the directory.
+  // right): those that serve no body together at one end of the arc, on the side the others' lines leave free — at the
+  // start when more of their lines go to the right (each tile served, where it stands, never its satellite's mean), at
+  // the end otherwise (as before: when more go to the left, as many each way, or none serves one). At the end always, a
+  // directory that served nothing (« 0 watched ») pushed the workspace to the left, away from all it serves: its lines
+  // crossed the directory.
   // A tile's side, seen from its arc: the sign of the sine of its angle from it — right +1, left -1, straight ahead 0.
   const FIELD = { d: 'law', p: 'nsg', r: 'vault' };
   function facing(mods, tiles, bodyOf) {
