@@ -206,11 +206,12 @@ def test_verify_binary_refuses_a_missing_binary(tmp_path):
 
 
 def test_repo_pin_records_the_stratus_binary():
-    """The committed PIN carries the digest of the binary we BUILD from the pinned submodule +
-    our patch (R2BW) — the one the adapter re-checks before every phase."""
+    """The committed PIN carries the digest of the binary we BUILD from the pinned submodule
+    (R2BW; v2.39.0 with no patch and go1.27.5 since SPN1) — the one the adapter re-checks before
+    every phase."""
     digests = pinned_digests(STRATUS_DIR)
     assert digests.get(BINARY_LABEL) == \
-        "834976c9df9584c8d02e9559139cc4ca9a46af658134c160b2b1205d0d8db21e"
+        "ad5b7052dd38eeca8dee031e1cb6a1632864e78327fd2e4304f0c16522f6cd81"
 
 
 # ── A resolved technique carries its phases, verified binary and probe ────────────────

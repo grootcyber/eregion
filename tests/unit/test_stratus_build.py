@@ -1,11 +1,13 @@
 """R2BW (#608): `make stratus-build` (scripts/stratus_build.py) — build the control-plane injector
 FROM the vendored submodule (the OFFICIAL DataDog/stratus-red-team at a pinned commit) with our
-in-repo patch, instead of downloading the official binary (that was R2BS/R2BV). Hermetic: a fake
-submodule (a tiny git tree carrying the version sources), an injected ``build_binary`` and an
-injected ``fetch`` — nothing reaches the network and no real ``go build`` runs. Terraform + the
+in-repo patches (none since SPN1, #2005), instead of downloading the official binary (that was
+R2BS/R2BV). Hermetic: a fake submodule (a tiny git tree carrying the version sources), an injected
+``build_binary``, a fake local ``go`` and an injected ``fetch`` — nothing reaches the network and
+no real ``go build`` runs. Terraform + the
 providers stay verified against a PIN fixture before they are laid out (verify + fail-closed, the
 R2BS invariants, preserved by this lot).
 """
+import difflib
 import hashlib
 import importlib.util
 import io
@@ -226,3 +228,122 @@ def test_build_refuses_when_the_pin_has_no_checksum(tmp_path):
     with pytest.raises(SystemExit, match="no sha256"):
         build(tmp_path / "staged", fetch=fetch, build_binary=build_binary, pin=pin,
               submodule=submodule)
+
+
+# ── SPN1 (#2005): v2.39.0, no patch, go1.27.5 ─────────────────────────────────────────
+
+def test_go_image_matches_the_required_version():
+    """GO_VERSION (what the build requires, of the image as of a local EREGION_GO) and GO_IMAGE stay
+    in agreement, and the PIN's header says the same toolchain (M7578)."""
+    tag, digest = stratus_build.GO_IMAGE.split("@sha256:")
+    assert tag == "golang:" + stratus_build.GO_VERSION.removeprefix("go")
+    assert len(digest) == 64
+    header = stratus_build.PIN.read_text(encoding="utf-8")
+    assert f"Go      : {stratus_build.GO_VERSION} " in header
+    assert f"{tag}@sha256:{digest[:8]}" in header
+
+
+def _fake_go(tmp_path: Path, version: str) -> Path:
+    """A local `go` that says ``version`` and, on `build -o <out>`, writes the (patched) technique
+    main.tf it finds in the source as the « binary » — so its sha says what was built."""
+    go = tmp_path / "bin" / "go"
+    go.parent.mkdir(parents=True)
+    go.write_text(
+        "#!/bin/sh\n"
+        f'if [ "$1" = version ]; then echo "go version {version} linux/amd64"; exit 0; fi\n'
+        'while [ $# -gt 0 ]; do if [ "$1" = -o ]; then out="$2"; fi; shift; done\n'
+        'cat internal/attacktechniques/azure/persistence/fic/main.tf > "$out"\n',
+        encoding="utf-8")
+    go.chmod(0o755)
+    return go
+
+
+_TECH = "v2/internal/attacktechniques/azure/persistence/fic/main.tf"
+
+
+def _patch(before: str, old: str, new: str) -> str:
+    """A unified diff of the technique's main.tf, ``old`` → ``new`` (``before`` its text so far)."""
+    assert old in before
+    return "".join(difflib.unified_diff(
+        before.splitlines(keepends=True), before.replace(old, new).splitlines(keepends=True),
+        fromfile=f"a/{_TECH}", tofile=f"b/{_TECH}"))
+
+
+def _two_patches(tmp_path: Path, submodule: Path) -> tuple[Path, str]:
+    """A patches directory holding two patches, the second applying only over the first, plus a
+    README that is not a patch. Returns ``(directory, the technique's text once both applied)``."""
+    patches = tmp_path / "patches"
+    patches.mkdir()
+    text = (submodule / _TECH).read_text(encoding="utf-8")
+    first = text.replace('"4.81.0"', '"4.81.1"')
+    (patches / "01-first.patch").write_text(
+        _patch(text, '"4.81.0"', '"4.81.1"'), encoding="utf-8")
+    (patches / "02-second.patch").write_text(
+        _patch(first, '"4.81.1"', '"4.81.2"'), encoding="utf-8")
+    (patches / "README.md").write_text("not a patch\n", encoding="utf-8")
+    return patches, first.replace('"4.81.1"', '"4.81.2"')
+
+
+def test_prepare_source_applies_every_patch_of_the_directory(tmp_path):
+    """Every *.patch of the directory, in name order, applied to the COPY; the submodule stays the
+    official source, untouched (M7581)."""
+    submodule = _fake_submodule(tmp_path)
+    official = (submodule / _TECH).read_text(encoding="utf-8")
+    patches, want = _two_patches(tmp_path, submodule)
+    src = tmp_path / "src"
+    applied = stratus_build.prepare_source(src, submodule, patches)
+    assert applied == ["01-first.patch", "02-second.patch"]
+    assert (src / _TECH).read_text(encoding="utf-8") == want
+    assert (submodule / _TECH).read_text(encoding="utf-8") == official
+    assert not (src / ".git").exists()
+
+
+def test_prepare_source_accepts_zero_patches(tmp_path):
+    """No patch (SPN1: upstream took ours): the copy is the official source, as is."""
+    submodule = _fake_submodule(tmp_path)
+    for patches in (tmp_path / "absent", tmp_path / "empty"):
+        if patches.name == "empty":
+            patches.mkdir()
+        src = tmp_path / f"src-{patches.name}"
+        assert stratus_build.prepare_source(src, submodule, patches) == []
+        assert (src / _TECH).read_bytes() == (submodule / _TECH).read_bytes()
+
+
+def test_prepare_source_refuses_a_patch_that_does_not_apply(tmp_path):
+    submodule = _fake_submodule(tmp_path)
+    patches, _ = _two_patches(tmp_path, submodule)
+    (patches / "01-first.patch").unlink()   # the second no longer applies on its own
+    with pytest.raises(subprocess.CalledProcessError):
+        stratus_build.prepare_source(tmp_path / "src", submodule, patches)
+
+
+def test_repo_builds_the_official_commit_with_no_patch():
+    """SPN1: the pinned tag carries our former patch upstream; the repo's directory holds none, as
+    the PIN says. A patch added there changes the sha: record it, and name it in the PIN."""
+    assert stratus_build.patch_files() == []
+    assert "patchs  : AUCUN" in stratus_build.PIN.read_text(encoding="utf-8")
+
+
+def test_check_local_go_refuses_another_version(tmp_path):
+    """EREGION_GO must be GO_VERSION: another Go builds another sha (M7579)."""
+    stratus_build.check_local_go(str(_fake_go(tmp_path / "ok", stratus_build.GO_VERSION)))
+    with pytest.raises(SystemExit, match="refused"):
+        stratus_build.check_local_go(str(_fake_go(tmp_path / "old", "go1.26.11")))
+
+
+def test_default_build_with_a_local_go_applies_the_patches(tmp_path):
+    submodule = _fake_submodule(tmp_path)
+    patches, want = _two_patches(tmp_path, submodule)
+    go = _fake_go(tmp_path, stratus_build.GO_VERSION)
+    sha = stratus_build._default_build(tmp_path / "staged", submodule, patches, go=str(go))
+    assert sha == _sha(want.encode())
+    assert (tmp_path / "staged" / "stratus").read_text(encoding="utf-8") == want
+
+
+def test_default_build_refuses_a_local_go_of_another_version(tmp_path):
+    """The check runs before anything is built (M7580)."""
+    submodule = _fake_submodule(tmp_path)
+    go = _fake_go(tmp_path, "go1.26.11")
+    with pytest.raises(SystemExit, match="needs go1"):
+        stratus_build._default_build(tmp_path / "staged", submodule, tmp_path / "none", go=str(go))
+    assert not (tmp_path / "staged" / "stratus").exists()

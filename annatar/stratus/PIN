@@ -1,35 +1,38 @@
 # Stratus Red Team — SOURCE épinglée (submodule OFFICIEL) + provenance du binaire CONSTRUIT (R2BW)
 #
 # Modèle de provenance : le binaire de l'injecteur est CONSTRUIT PAR NOUS depuis le submodule
-# vendoré (le dépôt OFFICIEL DataDog/stratus-red-team, commit épinglé) avec notre patch en repo,
-# il n'est PAS téléchargé. Provenance = le commit officiel épinglé + notre patch
-# (annatar/stratus/patches/) + un build reproductible (Go épinglé, -trimpath, CGO off) -> le sha256
-# ci-dessous, enregistré ici et re-vérifié AVANT CHAQUE PHASE par l'adaptateur
-# (annatar/engines/stratus.py, SEC5, inchangé). Quiconque rebuild le commit + le patch avec le même
-# Go obtient le même sha (vérifiable — pas un acte de foi). Terraform + les providers restent des
+# vendoré (le dépôt OFFICIEL DataDog/stratus-red-team, commit épinglé) avec nos patchs relus en
+# repo (aucun depuis SPN1), il n'est PAS téléchargé. Provenance = le commit officiel épinglé + les
+# patchs de annatar/stratus/patches/ (tous, par ordre de nom ; zéro aujourd'hui) + un build
+# reproductible (Go épinglé, -trimpath, CGO off) -> le sha256 ci-dessous, enregistré ici et
+# re-vérifié AVANT CHAQUE PHASE par l'adaptateur (annatar/engines/stratus.py, SEC5, inchangé).
+# Quiconque rebuild le commit (+ les patchs) avec le même Go obtient le même sha (vérifiable — pas
+# un acte de foi). Terraform + les providers restent des
 # downloads HashiCorp OFFICIELS, vérifiés, leurs versions LUES dans le submodule.
 # `make stratus-build` (scripts/stratus_build.py, le seul pas avec réseau) fait tout ; le binaire
 # n'est jamais committé (annatar/stratus/staged/ gitignoré ; l'image le COPY, make orodruin-push ;
 # le submodule est un intrant de build, exclu de l'image par .dockerignore).
 #
-# ── Source (submodule OFFICIEL) + patch dans eregion ────────────────────────────────────
+# ── Source (submodule OFFICIEL), sans patch (SPN1, #2005) ───────────────────────────────
 # submodule : annatar/stratus/stratus-red-team   (dépôt OFFICIEL DataDog/stratus-red-team)
-#   commit  : db3085f6837ee05f498ed56482feb4969c9a91e9   (= tag v2.38.1)
-#   patch   : annatar/stratus/patches/bastion-sku.patch   (create-bastion-shareable-link :
-#             Standard_F2 -> Standard_D2as_v7 + image Gen2 2022-datacenter-g2 ; SEULEMENT des SKU de
-#             gabarit cible, aucune logique offensive modifiée — l'invariant « pas de logique
-#             offensive maison, bibliothèque publique » tient. vm-run-command a déjà le SKU corrigé
-#             en amont à v2.38.1, DataDog #1016.)
-#   Go      : go1.26.11   (repro stricte : construire avec go1.26.11 exactement ; un autre Go -> un
-#             autre sha, alors le build refuse contre ce PIN). Par défaut le build tourne dans le
-#             CONTENEUR golang épinglé PAR DIGEST (GO_IMAGE dans scripts/stratus_build.py :
-#             golang:1.26@sha256:4165ee6b…45ff8f, = go1.26.11) -> aucun Go local requis (R2BX).
-#             EREGION_GO=<chemin> force un go local (qui doit être go1.26.11).
+#   commit  : 2b63bed6d0d976b03e5124011ac9d53a9e6ecdf2   (= tag v2.39.0, 14/12)
+#   patchs  : AUCUN (annatar/stratus/patches/ ne tient que son README). Notre ancien patch
+#             bastion-sku.patch (create-bastion-shareable-link : Standard_F2 -> Standard_D2as_v7 +
+#             image Gen2 2022-datacenter-g2, seulement le gabarit de la cible) est repris en amont,
+#             DataDog/stratus-red-team#1044, publié dans v2.39.0 : le binaire est le commit officiel
+#             tel quel. vm-run-command a le SKU corrigé en amont depuis v2.38.1, DataDog #1016.
+#   Go      : go1.27.5   (v2.39.0 exige `go 1.27.0`, v2/go.mod ; repro stricte : construire avec
+#             go1.27.5 exactement ; un autre Go -> un autre sha, alors le build refuse contre ce
+#             PIN). Par défaut le build tourne dans le CONTENEUR golang épinglé PAR DIGEST
+#             (GO_IMAGE dans scripts/stratus_build.py : golang:1.27.5@sha256:69a66737…551deb,
+#             `go version` = go1.27.5) -> aucun Go local requis (R2BX). EREGION_GO=<chemin> force un
+#             go local, refusé s'il n'est pas GO_VERSION (go1.27.5).
 #
 # ── Le binaire QUE NOUS CONSTRUISONS (vérifié au run, BINARY_LABEL = "stratus") ─────────
-#   834976c9df9584c8d02e9559139cc4ca9a46af658134c160b2b1205d0d8db21e  stratus
+#   ad5b7052dd38eeca8dee031e1cb6a1632864e78327fd2e4304f0c16522f6cd81  stratus
 #
 # ── Chaîne de provisioning (HashiCorp OFFICIEL, versions lues dans le submodule) ────────
+# (inchangés de v2.38.1 à v2.39.0, relus du submodule par SPN1)
 # Terraform (TerraformVersion = "1.3.10", v2/pkg/stratus/runner/terraform.go) :
 #       2e3931c3db6999cdd4c7e55227cb877c6946d1f52923d7d057036d2827311402  terraform_1.3.10_linux_amd64.zip
 # providers (required_providers des techniques azure, lus du submodule) :
@@ -41,6 +44,6 @@
 #
 # Pour upgrader (« quand on veut ») : bumper le submodule sur un nouveau commit/tag officiel
 # (`git -C annatar/stratus/stratus-red-team fetch && checkout <tag>` ; `git add` le submodule),
-# vérifier que le patch s'applique (l'ajuster sinon, 2 lignes), relancer `make stratus-build`
+# vérifier que les patchs de annatar/stratus/patches/ s'appliquent (s'il y en a), relancer `make stratus-build`
 # (enregistre le nouveau sha construit + les versions), re-stage, re-build l'image, ID1.
 # Option v2 : signer le binaire construit par cosign (clé dédiée, comme SEC19).

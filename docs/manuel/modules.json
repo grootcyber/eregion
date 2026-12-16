@@ -5268,6 +5268,19 @@
    "issue": 608
   },
   {
+   "id": "a-injecteur-v2390",
+   "composant": "annatar",
+   "poste": "a-attaquer",
+   "nom": "The control-plane injector built from the official v2.39.0 release as is: upstream took our only patch, the build still applies every reviewed patch of its directory and accepts none, Go 1.27 pinned by digest and a local Go of another version refused; two clean builds give the pinned sha; mutants M7578-M7581 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "SPN1"
+   ],
+   "issue": 2005,
+   "doc": "docs/design/stratus-cible.md"
+  },
+  {
    "id": "a-injecteur-host-exec",
    "composant": "annatar",
    "poste": "a-attaquer",
