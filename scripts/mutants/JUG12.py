@@ -3,8 +3,8 @@ a time, its reason only when every one has its T0 refused (M2983, M2984); Runs r
 (M2985), counted on the runs contained alone without a time only (M2986); a card exactly a day before is still of the
 burst (M2987); the store read once a request (M2988); « maybe » where a card's kept entries cannot settle it (M2989);
 the watch's notes all read before any « ▸ all » is written (M4558), measured again on a width that changes without the
-window's (M4559); the dossier's fold read from the page, never a flip (M2399).
-M2983–M2989, M4558, M4559, M2399."""
+window's (M4559); the dossier's fold read from the page, never a flip (M2399), and the enquiry's (M3344).
+M2983–M2989, M4558, M4559, M2399, M3344."""
 INJ = "eregion_console/static/injector.js"
 IND = "eregion_console/indicators.py"
 WV = "eregion_console/who_view.py"
@@ -12,6 +12,7 @@ API = "eregion_console/api.py"
 UND = "eregion_console/static/judge_undecided.js"
 JC = "eregion_console/static/judge_card.js"
 DOS = "eregion_console/static/dossier_card.js"
+ENQ = "eregion_console/static/enquiry_card.js"
 _D = "tests/unit/test_dagorlad_contain_tiles.py::"
 _C = "tests/unit/test_console_judge_card.py::"
 
@@ -46,6 +47,9 @@ MUTANTS = [
     ("M2399", "the dossier's fold flipped, never read from the page (JUG12)", DOS,
      "  if (typeof open === 'boolean' ? open : !_dossierOpen.has(k)) _dossierOpen.add(k); else _dossierOpen.delete(k);\n",
      "  if (!_dossierOpen.has(k)) _dossierOpen.add(k); else _dossierOpen.delete(k);\n"),
+    ("M3344", "the enquiry's fold flipped, never read from the page (JUG12)", ENQ,
+     "  if (typeof open === 'boolean' ? open : !_enquiryOpen.has(k)) _enquiryOpen.add(k); else _enquiryOpen.delete(k);\n",
+     "  if (!_enquiryOpen.has(k)) _enquiryOpen.add(k); else _enquiryOpen.delete(k);\n"),
 ]
 TESTS = {
     "M2983": _D + "test_a_campaign_without_a_median_counts_those_contained_without_a_time",
@@ -58,4 +62,5 @@ TESTS = {
     "M4558": _C + "test_every_box_read_before_any_all_is_written",
     "M4559": _C + "test_the_list_and_the_vms_window_observed_a_width_changed_measures_again",
     "M2399": "tests/unit/test_dossier_console.py::test_the_dossier_folds_to_what_the_click_makes_it_read_from_the_page",
+    "M3344": "tests/unit/test_enquiry_learning.py::test_the_enquiry_folds_to_what_the_click_makes_it_read_from_the_page",
 }

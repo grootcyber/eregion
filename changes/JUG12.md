@@ -16,10 +16,11 @@
   - **The watch's notes measured** (JUG11's relecture). Every box is read before any `▸ all` is written: a write
     between two reads laid the page out again for each box of a long To judge list. The To judge list and the
     details window are observed (`ResizeObserver`), so a width that changes without the window's is measured again.
-  - **The dossier's fold** (DPL1's relecture). Set to what the click makes it, read from the page (the page's
-    actions run in capture, before the browser folds it), never a flip of the console's set, which a lost click left
-    crossed with the page.
+  - **The dossier's fold, and the enquiry's** (DPL1's relecture). Set to what the click makes it, read from the page
+    (the page's actions run in capture, before the browser folds it), never a flip of the console's set, which a
+    lost click left crossed with the page.
   - Tests: `tests/unit/test_console_judge_undecided.py`, `tests/unit/test_undecided_view.py`,
     `tests/unit/test_who_view.py`, `tests/unit/test_indicators.py`, `tests/unit/test_dagorlad_contain_tiles.py`,
-    `tests/unit/test_console_judge_card.py`, `tests/unit/test_dossier_console.py`; mutants M2983–M2989, M4558,
-    M4559 and M2399 (`scripts/mutants/JUG12.py`).
+    `tests/unit/test_console_judge_card.py`, `tests/unit/test_dossier_console.py`,
+    `tests/unit/test_enquiry_learning.py`; mutants M2983–M2989, M4558, M4559, M2399 and M3344
+    (`scripts/mutants/JUG12.py`).

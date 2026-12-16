@@ -2384,7 +2384,9 @@ décisions) :
   un clic sur son résumé le change (`enquiryFold`, dans la table `ACTIONS` de `glorfindel.js`). TO JUDGE et la
   fenêtre « details » dessinent l'enquête par la même fonction, par l'id de la même carte : dépliée dans l'une, elle
   l'est dans l'autre. Une enquête jamais ouverte reste repliée ; une carte sans id n'est jamais gardée ouverte. Tests
-  `tests/unit/test_enquiry_learning.py` ; mutants M4554–M4557, `scripts/mutants/DPL1.py`.
+  `tests/unit/test_enquiry_learning.py` ; mutants M4554–M4557, `scripts/mutants/DPL1.py`. Depuis JUG12 (#2047),
+  comme le dossier, l'état suit ce que le clic fait de la page (`_foldTo`, le `<details>` lu avant que le navigateur
+  le replie), jamais une bascule de l'ensemble qu'un clic perdu dans un redessin laissait croisée ; mutant M3344.
 - **« ▸ all » seulement là où une note est coupée** (JUG11, #2032 ; les relectures de JUG9 et de JUG10). Deux lignes
   dépendent de la largeur de la fenêtre (un 34 pouces, une moitié d'écran) : la page mesure les notes de la watch une
   fois dessinées, une fois par image pour toutes les cartes dessinées ensemble, et de nouveau à chaque redimensionnement
