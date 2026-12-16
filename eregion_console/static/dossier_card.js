@@ -52,7 +52,7 @@ function _dossierGlance(d) {
 }
 // DOS11: since the decision — beside each read the card's enquiry left open, what the dossier read of the same
 // source since (the server pairs them: dossier_view.since). The watch's words stay as written, above it.
-const _DOSSIER_SINCE_COLORS = { lu: 'var(--text)', vide: 'var(--text)', en_attente: 'var(--cyan)' };
+const _DOSSIER_SINCE_COLORS = { lu: 'var(--text)', vide: 'var(--text)', en_attente: 'var(--cyan)', sans_objet: 'var(--dim)' };
 function _dossierSince(c) {
   const s = c && c.since_decision;
   const rows = s && typeof s === 'object' && Array.isArray(s.rows) ? s.rows.filter(r => r && typeof r === 'object').slice(0, 10) : [];

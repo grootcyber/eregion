@@ -229,6 +229,10 @@ def glance(facts: list[dict], t: datetime | None, now: datetime) -> list[dict]:
 SINCE = {"vault_jobs": "backup_job",                # the vault's jobs of the VM (ARM): T − 30 → T + 10 min ⊇ T − 30 → T
          "perf_minute_series": "guest_series",      # the same read (glorfindel/dossier_guest.py, its SERIE)
          "successful_auth_from_ip": "ssh_accepted"}  # sshd's « Accepted » lines in Syslog: 24 h ⊇ the 5 min of the IP
+# A pair whose fact reads more than the enquiry's read — every address, where the enquiry kept the detection's (the
+# relecture of DOS11): its fact empty answers (no « Accepted » at all, so none from the IP); read, it is no answer — its
+# reach said in its place, never « the IP logged in » (its addresses, cut on the line, stay in the dossier's fact).
+WIDER = {"successful_auth_from_ip": "dossier: 'Accepted' lines over 24 h from every address — the IP's not told apart"}
 # Left out, « not read by the dossier »: vault_activity (the dossier reads the VM's activity log, never the vault's),
 # heartbeat_gap (no Heartbeat), top_write_processes and backup_agent_check (the Process counter), root_commands (sudo;
 # guest_context reads the agent, cron, the updates), disk_write_after_escalation (Perf over T − 10 → T + 5 min: the
@@ -238,11 +242,14 @@ NOT_READ = "not read by the dossier"
 SINCE_MAX = 10
 
 
-def _since_said(f: dict | None) -> tuple[str, str]:
-    """(the dossier's state, what it says) of the fact that faces a gap: its first sentence when read or empty; its
-    state when it is still missing, never an absence; none, « not read by the dossier »."""
+def _since_said(gap: str, f: dict | None) -> tuple[str, str]:
+    """(the dossier's state, what it says) of the fact that faces a gap: its first sentence when read or empty — read
+    on a wider reach (WIDER), that reach; its state when it is still missing, never an absence; none, « not read by
+    the dossier »."""
     if f is None:
         return "", NOT_READ
+    if f["state"] == LU and gap in WIDER:
+        return f["state"], WIDER[gap]
     if f["state"] in (LU, VIDE):
         return f["state"], _text(_sentence(f["said"]), LEAD_MAX) or WORDS[f["state"]]
     if f["state"] == EN_ATTENTE:
@@ -252,7 +259,8 @@ def _since_said(f: dict | None) -> tuple[str, str]:
 
 def since(card: dict, d: dict | None) -> dict | None:
     """What the dossier read since the decision of each read the card's enquiry left open — None without a gap,
-    without a dossier composed. Its header says when the dossier settled, against the card's time."""
+    without a dossier composed. Its header says when the dossier settled, against the card's time: its last
+    decision's, on a card fired again that replaced its reason and its enquiry (updated_at), else its first."""
     q = card.get("enquete")
     gaps = q.get("trous") if isinstance(q, dict) else None
     if not isinstance(d, dict) or d.get("status") != "composed" or not isinstance(gaps, list) or not gaps:
@@ -262,11 +270,11 @@ def since(card: dict, d: dict | None) -> dict | None:
     rows = []
     for gap in gaps[:SINCE_MAX]:
         gap = _text(gap, 60)
-        state, said = _since_said(by_id.get(SINCE.get(gap, "")))
+        state, said = _since_said(gap, by_id.get(SINCE.get(gap, "")))
         was = states.get(gap, "")
         rows.append({"id": gap, "was": WAS.get(was, f"{_text(was or '?', 20)} at the decision"), "state": state,
                      "said": said})
-    settled, decided = _when(d.get("settled_at")), _when(card.get("timestamp"))
+    settled, decided = _when(d.get("settled_at")), _when(card.get("updated_at") or card.get("timestamp"))
     if settled is None:
         head = "since the decision · the dossier, not settled yet"
     elif decided is None:

@@ -348,12 +348,37 @@ def test_since_the_decision_each_gap_faces_the_dossiers_fact_of_the_same_source(
                         "successful_auth_from_ip": "ssh_accepted"}
 
 
+def test_since_a_fact_that_reads_wider_answers_empty_and_says_its_reach_when_read():
+    """M1479 (the relecture of DOS11): the enquiry kept the « Accepted » lines of the detection's address over 5 min,
+    the dossier's fact counts those of every address over 24 h — read, never said as « the IP logged in »."""
+    card = {"timestamp": (T + timedelta(seconds=40)).isoformat(),
+            "enquete": {"trous": ["successful_auth_from_ip"], "lectures": [{"id": "successful_auth_from_ip",
+                                                                           "etat": "en_attente"}]}}
+    empty = _settled(16, faits=[_f("F4a", "ssh_accepted", "vide", "no 'Accepted' line of sshd in Syslog from T - 24 h "
+                                                                  "to T - not 'nobody logged in'")])
+    assert dv.since(card, empty)["rows"][0]["said"] == ("no 'Accepted' line of sshd in Syslog from T - 24 h to T - not "
+                                                        "'nobody logged in'")
+    read = _settled(16, faits=[_f("F4a", "ssh_accepted", "lu", "3 'Accepted' line(s) of sshd in Syslog over the last "
+                                                                "24 h, accounts ops, from 2 address(es) (192.0.2.7, "
+                                                                "198.51.100.9)")])
+    assert dv.since(card, read)["rows"] == [
+        {"id": "successful_auth_from_ip", "was": "pending at the decision", "state": "lu",
+         "said": "dossier: 'Accepted' lines over 24 h from every address — the IP's not told apart"}]
+    # Its reach, only on the pair that reads wider: the vault's jobs read still say their fact.
+    assert set(dv.WIDER) <= set(dv.SINCE) and "vault_jobs" not in dv.WIDER
+
+
 def test_since_said_when_the_dossier_settled_against_the_cards_time_never_since_when_before():
     card = {"timestamp": (T + timedelta(minutes=20)).isoformat(), "enquete": ENQ}
     assert dv.since(card, _settled(5))["head"] == "beside the decision · the dossier, settled 15 min before"
     assert dv.since(card, _settled(20))["head"] == "since the decision · the dossier, settled 0 min later"
     unsettled = dv.view(_bree(), now=NOW)
     assert dv.since(card, unsettled)["head"] == "since the decision · the dossier, not settled yet"
+    # A card fired again replaced its reason and its enquiry (glorfindel/escalations.py): its last decision's time,
+    # never its first (the relecture of DOS11).
+    again = {**card, "timestamp": (T + timedelta(seconds=40)).isoformat(),
+             "updated_at": (T + timedelta(minutes=30)).isoformat()}
+    assert dv.since(again, _settled(16))["head"] == "beside the decision · the dossier, settled 14 min before"
     untimed = dv.since({"enquete": ENQ}, _settled(16))
     assert untimed["head"] == f"since the decision · the dossier, settled {(T + timedelta(minutes=16)).isoformat()}"
 
@@ -501,7 +526,8 @@ _SINCE = {"head": "since the decision · the dossier, settled 15 min later", "ro
     {"id": "vault_activity", "was": "pending at the decision", "state": "", "said": "not read by the dossier"},
     {"id": "perf_minute_series", "was": "failed at the decision", "state": "en_attente",
      "said": "dossier: still waiting"},
-    {"id": "x", "was": "w", "state": "illisible", "said": "dossier: unreadable"}]}
+    {"id": "x", "was": "w", "state": "illisible", "said": "dossier: unreadable"},
+    {"id": "y", "was": "w", "state": "sans_objet", "said": "dossier: not applicable"}]}
 
 
 def test_since_the_decision_drawn_one_row_per_gap_each_in_its_state():
@@ -514,7 +540,8 @@ def test_since_the_decision_drawn_one_row_per_gap_each_in_its_state():
     assert '<span style="color:var(--dim)">not read by the dossier</span>' in got
     assert '<span style="color:var(--cyan)">dossier: still waiting</span>' in got
     assert '<span style="color:var(--yellow)">dossier: unreadable</span>' in got
-    assert got.count('class="dossier-since-r"') == 4
+    assert '<span style="color:var(--dim)">dossier: not applicable</span>' in got     # never the alert's yellow
+    assert got.count('class="dossier-since-r"') == 5
 
 
 def test_since_the_decision_writes_everything_through_its_escape_and_never_breaks():

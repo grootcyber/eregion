@@ -3,8 +3,9 @@ the backup — no job of the vault at T; on a mockup, « Ce que le dossier a lu 
 under the notes). Each mutant takes a piece back: an empty lead excluded, the unreadable one speaking again (M1471); a
 fact further on speaking for a lead that is missing (M1472); the lead said whole, not its first sentence (M1473); what
 the family lacks dropped after its lead (M1474) or never drawn (M1475); since the decision, a fact still missing said as
-the dossier's answer (M1476); the vault's activity paired with its jobs (M1477); the block written raw (M1478).
-M1471–M1478, measured by tests/unit/test_dossier_console.py."""
+the dossier's answer (M1476); the vault's activity paired with its jobs (M1477); the block written raw (M1478); a fact
+read on a wider reach said as the answer, « the IP logged in » (M1479, the relecture). M1471–M1479, measured by
+tests/unit/test_dossier_console.py."""
 VIEW = "eregion_console/dossier_view.py"
 DC_JS = "eregion_console/static/dossier_card.js"
 _D = "tests/unit/test_dossier_console.py::"
@@ -34,6 +35,9 @@ MUTANTS = [
     ("M1478", "since the decision written raw (DOS11)", DC_JS,
      "    return `<span style=\"color:${color}\">${_attr(r.said || _DOSSIER_UNKNOWN)}</span>`;\n",
      "    return `<span style=\"color:${color}\">${r.said || _DOSSIER_UNKNOWN}</span>`;\n"),
+    ("M1479", "a fact read on a wider reach said as the answer: « the IP logged in » (DOS11, the relecture)", VIEW,
+     '    if f["state"] == LU and gap in WIDER:\n',
+     '    if False:\n'),
 ]
 TESTS = {
     "M1471": _D + "test_a_lead_empty_speaks_its_fact_first_sentence_then_what_lacks_named",
@@ -44,4 +48,5 @@ TESTS = {
     "M1476": _D + "test_since_the_decision_each_gap_faces_the_dossiers_fact_of_the_same_source",
     "M1477": _D + "test_since_the_decision_each_gap_faces_the_dossiers_fact_of_the_same_source",
     "M1478": _D + "test_since_the_decision_writes_everything_through_its_escape_and_never_breaks",
+    "M1479": _D + "test_since_a_fact_that_reads_wider_answers_empty_and_says_its_reach_when_read",
 }
