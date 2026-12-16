@@ -1,0 +1,102 @@
+"""JUG8 (#1977; Jonathan 11/12, on a mockup, « La source en tête »): what the console says beside a card's caller —
+the address the operation came from, seen before on this caller's cards, or new.
+
+The watch writes who made an operation of the control plane (`who`, WHO1: glorfindel/caller_who.py); the console
+never reads the card's phrase, nor a name to say who it is (`known` is the watch's). Here, from every card of the
+store, judged or not, each card that carries `who` gets `who_seen`:
+
+    address_cards   the cards of the same caller, from the same address, in the 30 days before this one
+    new_address     none of them older than a day: an address on none of this caller's cards of the 30 days, the
+                    last 24 hours aside. A token used from elsewhere looks like its owner, and comes in a burst: each
+                    card of the burst says « new address », not its first only
+
+The caller's key is the watch's (`caller_who._key`): its object id, else its application, else its name, lower case.
+A card's time: its operation's (`who.at`), else when the watch wrote it (`first_seen`); a time without a zone is never
+placed (VP1c): a card that cannot be placed says nothing, never a guess.
+
+What never makes an address seen, the safe way (a claim may say more is new, never less):
+- an exercise card (`source: exercise`): a window is the injectors' host's claim (H-1);
+- a card whose lines name several callers (`several_callers`, AL1d): the caller named is the last line's, perhaps
+  not the one the address is of. Its own address is not said either: the card says « several callers », in amber.
+
+`None` for a card without `who`, without a key, without an address, or without a time. Display only: nothing here is
+written, judged, or read by a guard; out of `eregion_console/api.py`, which holds its ceiling (WCH1).
+"""
+from __future__ import annotations
+
+from datetime import datetime, timedelta
+
+FIELD = "who_seen"
+WINDOW = timedelta(days=30)
+RECENT = timedelta(hours=24)
+
+
+def _who(card) -> dict | None:
+    w = card.get("who") if isinstance(card, dict) else None
+    return w if isinstance(w, dict) else None
+
+
+def _text(value) -> str:
+    return value.strip() if isinstance(value, str) else ""
+
+
+def key(who: dict) -> str:
+    """The caller's key, as the watch keys it: its object id, else its application, else its name — lower case."""
+    return (_text(who.get("oid")) or _text(who.get("app")) or _text(who.get("name"))).lower()
+
+
+def _aware(value) -> datetime | None:
+    try:
+        t = datetime.fromisoformat(_text(value))
+    except ValueError:
+        return None
+    return t if t.tzinfo is not None else None
+
+
+def at(card: dict) -> datetime | None:
+    """When a card's operation was made (`who.at`), else when the watch wrote it; None when neither can be placed."""
+    return _aware((_who(card) or {}).get("at")) or _aware(card.get("first_seen"))
+
+
+def _placed(card) -> tuple[str, str, datetime] | None:
+    """A card's caller, its address and its time — None when one is missing, or its lines name several callers."""
+    w = _who(card)
+    if w is None or "several_callers" in (w.get("marks") if isinstance(w.get("marks"), list) else []):
+        return None
+    k, ip, t = key(w), _text(w.get("ip")), at(card)
+    return (k, ip, t) if k and ip and t is not None else None
+
+
+def index(store: list[dict]) -> dict[tuple[str, str], list[tuple[datetime, str]]]:
+    """The store's cards by caller and address: their times and ids — the exercises left out."""
+    out: dict[tuple[str, str], list[tuple[datetime, str]]] = {}
+    for e in store:
+        if not isinstance(e, dict) or e.get("source") == "exercise":
+            continue
+        p = _placed(e)
+        if p is not None:
+            out.setdefault((p[0], p[1]), []).append((p[2], str(e.get("id") or "")))
+    return out
+
+
+def seen(card: dict, by: dict) -> dict | None:
+    """`who_seen` of one card, from the store's `index`."""
+    p = _placed(card)
+    if p is None:
+        return None
+    k, ip, t = p
+    own = str(card.get("id") or "")
+    before = [u for u, i in by.get((k, ip), []) if (i != own or not own) and t - WINDOW <= u < t]
+    return {"address_cards": len(before), "new_address": not any(u <= t - RECENT for u in before)}
+
+
+def with_seen(cards: list[dict], store: list[dict] | None = None) -> list[dict]:
+    """Each card with its `who_seen` (None where nothing is said), from every card of the store — read only when a
+    card carries `who` (/api/state asks every few seconds)."""
+    if not any(_who(c) is not None for c in cards):
+        return [{**c, FIELD: None} for c in cards]
+    if store is None:
+        from glorfindel import escalations
+        store = escalations.all_escalations()
+    by = index(store)
+    return [{**c, FIELD: seen(c, by)} for c in cards]

@@ -7024,6 +7024,19 @@
    "doc": "docs/design/console.md"
   },
   {
+   "id": "k-judge-source-first",
+   "composant": "console",
+   "poste": "k-juger",
+   "nom": "A card of the control plane says its source first: folded, Who (the caller as Azure wrote it, its address, the operation's time), What (the status read, the target), Does (nothing taken, nothing proposed) and DETECT ONLY; operator account in blue when the watch matched the operator's object id, never green; new address in amber when this caller and this address are on none of the cards of the 30 days before, the last 24 hours aside, exercises never counted; a group of To judge says its authors, its addresses, its new ones and its hours; a card without who unchanged; mutants M6202-M6207 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "JUG8"
+   ],
+   "issue": 1977,
+   "doc": "docs/design/console.md"
+  },
+  {
    "id": "k-dossier-card",
    "composant": "console",
    "poste": "k-juger",

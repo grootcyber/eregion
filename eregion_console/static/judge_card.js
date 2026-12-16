@@ -13,8 +13,13 @@
 // JUG10 (Jonathan 16/12, on a mockup, « Une carte qui se lit »): unfolded, Glorfindel first (a line of To judge opens
 // on what it did); Happened says the fact, then the watch's notes one by one, two lines each; the dossier folded, as
 // everywhere else; « ▾ less » at the top too; a card the operator folded stays folded, whatever the way back to it.
+// JUG8 (#1977; Jonathan 11/12, on a mockup, « La source en tête »): a card of the control plane with its caller (`who`,
+// WHO1) says its source first — judge_who.js: Who under its head, What and Does folded, « DETECT ONLY »; unfolded,
+// What, Does, the Activity Log's phrase in « Line ». A card without `who` drawn as before.
 
 const _jcOpen = new Set();      // « where|id »: the cards unfolded, kept across renders
+// JUG8: its caller, when judge_who.js says it (a card of the control plane that only detects, with `who`).
+function _jcWho(c) { return typeof _whoOf === 'function' ? _whoOf(c) : null; }
 const _jcFolded = new Set();    // « where|id »: the cards the operator folded (« ▾ less »), kept folded (JUG10)
 const _jcNotesOpen = new Set(); // the cards (by id) whose notes are shown in full (« ▸ all », JUG10), wherever drawn
 
@@ -77,7 +82,8 @@ function _jcRecord(r) {
 }
 // What helps answer — facts on the card, never a verdict given for the operator.
 function _jcHelps(c) {
-  const out = [];
+  const out = [], who = _jcWho(c) ? _whoHelps(c) : '';     // JUG8: this caller from this address
+  if (who) out.push(who);
   if (c.exercise) out.push(`<span class="jc-hint jc-ex" title="An injector's exercise window covered this VM at that time. A window is the injectors' claim: check the run before trusting it.">⚑ exercise${c.exercise_run ? ` · run <a href="/runs/${encodeURIComponent(c.exercise_run)}" ${_on('click', 'stop')}>${_attr(c.exercise_run)}</a> — check the run ▸` : ' — check the run'}</span>`);
   if (c.recurrence) out.push(`<span class="jc-hint" title="An earlier card on the same IP: in observation nothing is blocked, so a scanner comes back">↻ same IP seen ${Number(c.recurrence.previous)}× in 7 days${c.recurrence.last_seen ? ', last ' + _attr(_relTime(c.recurrence.last_seen)) : ''}${c.recurrence.last_verdict ? ', judged ' + _attr(c.recurrence.last_verdict) : ''}</span>`);
   if (Number(c.occurrences) > 1) out.push(`<span class="jc-hint">↻ fired ${Number(c.occurrences)}×</span>`);
@@ -160,9 +166,14 @@ function _jcKnown(c, vmName, oor) {
   const dossier = typeof _dossierNote === 'function' ? _dossierNote(c, true) : '';
   // DOS11: under the watch's notes, what the dossier read since the decision of each read they left open.
   const since = typeof _dossierSince === 'function' ? _dossierSince(c) : '';
-  return '<dl class="jc-kv">'
-    + `<dt>Glorfindel</dt><dd>${_jcGlorfindel(c, oor)}</dd>`
-    + `<dt>Happened</dt><dd>${_targetNote(c, vmName)}${_jcHappened(c)}${since}${enquiry}</dd>`
+  // JUG8: a card with its caller — What (its status, what it is about), Does, the Activity Log's phrase in « Line ».
+  const head = _jcWho(c)
+    ? `<dt>What</dt><dd>${_whoWhat(c, false)}${_targetNote(c, vmName)}</dd>`
+      + `<dt>Does</dt><dd>${_whoDoes(c, {})}${_ceilingNote(c)}</dd>`
+      + `<dt>Line</dt><dd><div class="jw-text">${_attr(c.reason || '')}</div>${since}${enquiry}</dd>`
+    : `<dt>Glorfindel</dt><dd>${_jcGlorfindel(c, oor)}</dd>`
+      + `<dt>Happened</dt><dd>${_targetNote(c, vmName)}${_jcHappened(c)}${since}${enquiry}</dd>`;
+  return '<dl class="jc-kv">' + head
     + (check.trim() ? `<dt>To check</dt><dd>${check}</dd>` : '')
     + (helps ? `<dt>Helps</dt><dd>${helps}</dd>` : '')
     + (dossier ? `<dt>Dossier</dt><dd>${dossier}</dd>` : '')
@@ -195,7 +206,9 @@ function _jcHtml(c, where, o) {
   // Judge on the evidence (JUG1's line): the IP a block targets, the model's confidence.
   const ap = c.action_params || {}, target = ap.ip ? ` ${ap.ip}${ap.port ? ':' + ap.port : ''}` : '';
   const pct = c.confidence ? ` ${Math.round(Number(c.confidence) * 100)}%` : '';
+  const who = _jcWho(c);     // JUG8: its source first — the operation's time in its head
   const when = c.time_unreadable ? '' : (c.first_seen ? _relTime(c.first_seen) : '');
+  const at = who && !c.time_unreadable ? _whoWhen(c) : '';     // « 10:58 UTC · 27m ago », else its own as before
   // Its box: the list's (pickJudge) or its VM's window's (pickGroup), each action written out.
   const pick = o.pick === 'pickGroup' ? _on('change', 'pickGroup', id) : _on('change', 'pickJudge', id);
   const box = o.pick ? `<label class="judge-pick" ${_on('click', 'stop')} title="Check it, to judge several cards at once"><input type="checkbox" aria-label="Check this card"${o.picked ? ' checked' : ''} ${pick}></label>` : '';
@@ -204,19 +217,22 @@ function _jcHtml(c, where, o) {
   const meta = o.line ? '' : [String(id).slice(0, 8), c.ttp || '', c.severity || ''].filter(Boolean).map(w => _attr(w)).join(' · ');
   const head = `<div class="judge-head">${box}<span class="judge-what" style="color:${disruptive ? 'var(--red)' : 'var(--orange)'}">${_attr(title + target + pct)}</span>`
     + (c.exercise || c.source === 'exercise' ? '<span class="chip-exercise">EXERCISE</span>' : '')
-    + `<span style="flex:1"></span><span class="judge-ts">${_attr(when)}${meta ? ' · ' + meta : ''}</span></div>`;
+    + (who ? _WHO_DETECT : '')
+    + `<span style="flex:1"></span><span class="judge-ts">${_attr(at || when)}${meta ? ' · ' + meta : ''}</span></div>`;
   const untimed = c.time_unreadable ? `<div class="judge-why judge-untimed" style="color:var(--yellow)" title="${_attr(_UNTIMED)}">⚠ time unreadable — judge it all the same</div>` : '';
   // Folded, the fact when said apart (JUG10: the watch's first note before, a rule's ceiling), else the reason.
   const fact = _jcFact(c), gist = fact || c.reason || c.explanation || '';
   const body = open ? _jcKnown(c, o.vmName || '', !!o.oor)
+    : who ? _whoRow('what', _whoWhat(c, true)) + _whoRow('does', _whoDoes(c, o))     // JUG8: its source, folded
+      + (typeof _dossierLine === 'function' ? _dossierLine(c) : '')
     : `<div class="judge-why jc-gist" title="${_attr(fact ? c.reason || '' : c.explanation || c.reason || '')}">${_attr(gist)}</div>`
       + (typeof _dossierLine === 'function' ? _dossierLine(c) : '');     // DOS6: its dossier at a glance, folded
   // Out of To judge (judged, skipped, older than 7 days): said in place of the answers — its Ack still, while it waits.
   const answers = o.judged ? `<div class="jc-judged">${_attr(o.judged)}${c.status === 'pending' ? ` <button type="button" class="action" ${_on('click', 'ackIn', where, id)}>✓ Ack</button>` : ''}</div>`
     : `${_proposedLine(c, where)}<div class="jc-q">${_attr(_jcQuestion(c))}</div>${_jcAnswers(c, where)}`;
-  const more = `<button type="button" class="jc-more" ${_on('click', 'judgeMore', where, id)} aria-expanded="${open}">${open ? '▾ less' : '▸ more'}</button>`;
+  const more = `<button type="button" class="jc-more" ${_on('click', 'judgeMore', where, id)} aria-expanded="${open}">${open ? '▾ less' : '▸ more'}${!open && who ? '<span class="jw-dim"> — the Activity Log line, what to check</span>' : ''}</button>`;
   const line = o.line ? ` ${_on('click', 'openJudgeLine', id)} title="Open its VM's details, on this card"` : '';
   const cls = `judge-item jc${disruptive ? ' disruptive' : ''}${o.picked ? ' picked' : ''}${o.focus ? ' focus' : ''}`;
   // Unfolded, « ▾ less » at the top too, under what the card is about (JUG10: at the bottom only, far down).
-  return `<div class="${cls}" id="${where === 'list' ? 'judge-' : 'jc-'}${_attr(id)}"${line}>${head}${o.line ? _jcTarget(c) : ''}${open ? more : ''}${untimed}${body}${more}${answers}</div>`;
+  return `<div class="${cls}" id="${where === 'list' ? 'judge-' : 'jc-'}${_attr(id)}"${line}>${head}${who ? _whoLine(c) : (o.line ? _jcTarget(c) : '')}${open ? more : ''}${untimed}${body}${more}${answers}</div>`;
 }

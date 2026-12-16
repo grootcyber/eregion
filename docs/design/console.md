@@ -91,6 +91,10 @@ tourne.
 | Le texte des listes sur un grand écran (SKY15, #1846, 07/12, sur un 34" puis sur maquette) | **un facteur, ×1,5 au plus, qui suit la fenêtre** : dans la disposition « sides », le texte des quatre listes (To judge, le fil, GUARDRAILS, la légende) grandit avec la place à côté du cercle — 1 sous 440 px, puis la place ÷ 440, au plus ×1,5 ; leurs colonnes suivent le texte (440 px de leur texte, 660 px à ×1,5). La fenêtre du navigateur décide, jamais l'écran | ×1,25 ou ×1,75 ; des colonnes plus larges au texte inchangé (avant : texte de 11 px, 667 px vides entre To judge et le cercle sur un 34") ; le Ctrl + du navigateur (il rapetisse aussi le cercle et grossit l'en-tête) |
 | Le texte des listes face aux noms du cercle (SKY22, #2016, 16/12, sur une capture du 34") | **jamais plus grand que le cercle** : le facteur des listes (SKY15) ne dépasse plus l'échelle du cercle (la hauteur de la boîte ÷ 920). ×1,26 sur le 34" au lieu de ×1,5, colonnes à 554 px ; rien ne change en FHD (« to judge et live feed écrits trop gros […] ça fait tache comparé aux noms dans la constellation ») | ×1,5 gardé ; un facteur plus petit, fixe |
 | Un satellite qui ne sert rien (SKY22, #2016, 16/12, sur une capture) | **du côté que les lignes des autres laissent libre** : chaque tuile servie par un satellite du module compte du côté de l'arc où elle se tient. S'il y en a plus du côté du bout, il se range en tête, sinon au bout, comme avant ; les autres gardent leur ordre (« ça passe au-dessus de l'autre nœud ») | toujours au bout (SKY20) |
+| La source d'une carte du plan de contrôle (JUG8, #1977, 11/12, sur maquette) | **la ligne Who, carte repliée** : sous la tête, trois lignes courtes — Who (qui, d'où, quand), What (le statut lu, la cible), Does (rien de pris, rien de proposé) — et DETECT ONLY dans la tête ; la phrase de l'Activity Log passe en « Line », carte dépliée | Who seulement dépliée (il fallait ouvrir chaque carte pour juger) ; les trois lignes et la phrase grise gardée dessous (une carte plus haute dans To judge) |
+| « C'est toi » sur une carte (JUG8 et WHO1, #1977, 11/12, sur maquette) | **par l'object id** : la watch compare l'oid de la ligne d'Azure à celui de l'opérateur (WHO1, `known`), jamais le nom ; la carte dit « operator account » en bleu, jamais en vert : un fait, pas un verdict | le nom seul, sans comparaison |
+| Une adresse nouvelle (JUG8, #1977, 11/12, sur maquette) | **dans JUG8** : « new address » en ambre quand l'adresse ne paraît sur aucune carte de cet appelant des 30 jours d'avant ; le contrepoids du badge (un jeton volé ressemble à son propriétaire) | dans un lot suivant (le badge seul en attendant) |
+| La ligne d'un groupe de To judge (JUG8, #1977, 11/12, sur maquette) | **elle dit l'auteur** : les auteurs et leur nombre, les adresses, « ⚠ N new address » en ambre, DETECT ONLY et la plage d'heures de ses cartes ; affichage seul, le groupe reste par règle, chaque carte garde son verdict | inchangée (déplier le groupe pour voir l'auteur) |
 | Les cartes répétées de To judge (JUG7, #1817, 07/12, sur maquette) | **par règle** : les cartes d'une même action, d'un même type d'escalade et d'une même règle tiennent sur une ligne, le réel et les exercices à part | par règle et par adresse (deux fois plus de lignes, des groupes de deux) ; rien (avant : huit blocages d'un même brute force, huit lignes) |
 | Le seuil d'un groupe (JUG7, 07/12, sur maquette) | **dès 2 cartes** ; une carte seule ne change pas | dès 3 cartes |
 | Un groupe à l'ouverture (JUG7, 07/12, sur maquette) | **replié, le dépli gardé** aux rafraîchissements, en mémoire de la page | déplié ; replié à chaque rafraîchissement |
@@ -2342,6 +2346,36 @@ décisions) :
   la carte et dans la fenêtre details (`_jcFact`, `_cardBody`). Limite figée par un test : une citation qui contient
   « . — » suivi d'une majuscule est coupée là aussi, son texte entier et dans l'ordre. Tests
   `tests/unit/test_console_judge_card.py` ; mutants M1602–M1605, `scripts/mutants/JUG11.py`.
+- **La source en tête** (JUG8, #1977 ; Jonathan, le 11/12, sur la maquette « La source en tête », quatre questions).
+  Sur une carte « Azure role assigned » ou « NSG changed outside Glorfindel », l'appelant, son adresse et « Detection
+  only » étaient noyés dans une phrase grise de 10 px, coupée à deux lignes. Une carte qui porte le champ `who` de la
+  watch (WHO1, `glorfindel/caller_who.py`) dit, **repliée, sous sa tête** : **Who** — le nom de l'appelant tel
+  qu'Azure l'écrit (à défaut « object 1a2b3c4d… » ou « application … », sans rien « ? unknown caller » en ambre), son
+  adresse, l'heure de l'opération en UTC ; **What** — le statut lu sur la ligne (lu à Start : en ambre, « may have
+  failed after » ; absent : « no status on the row »), la cible ; **Does** — « nothing taken, nothing proposed », sa
+  technique, critique s'il y a lieu ; et **DETECT ONLY** dans la tête, à côté de l'heure de l'opération. Dépliée :
+  What, Does, puis **Line**, la phrase de l'Activity Log telle que la watch l'écrit, avec le bloc « since the decision »
+  et l'enquête ; Does tient la place de la ligne Glorfindel, qui n'a rien pris ni proposé. **Les badges** : « operator
+  account » en bleu quand la watch a reconnu l'object id de l'opérateur (`known: operator`, une comparaison exacte,
+  jamais le nom), jamais en vert, c'est un fait et pas un verdict ; « ⚠ Glorfindel's identity » en rouge, une fois,
+  quand la watch la reconnaît (`known: glorfindel`) ou la marque ; « ⚠ a rule Glorfindel manages » en rouge ;
+  « several callers » en ambre ; « incomplete telemetry » brut. Un `known` ou une marque que la console ne connaît
+  pas s'affichent bruts et échappés, jamais en vert (`eregion_console/static/judge_who.js`). **L'adresse nouvelle** :
+  « new address » en ambre quand cet appelant et cette adresse ne paraissent ensemble sur aucune carte des 30 jours
+  d'avant, les dernières 24 heures mises à part : un jeton volé ressemble à son propriétaire et vient en rafale,
+  chaque carte de la rafale le dit, pas seulement la première. Sinon « Helps » dit « this caller, this address: N× in
+  30 days ». La clé de l'appelant est celle de la watch (son object id, sinon son application, sinon son nom, en
+  minuscules) ; l'heure d'une carte, celle de son opération, sinon celle où la watch l'a écrite, et une heure sans
+  fuseau ne se place jamais. Ne rendent jamais une adresse connue, du côté sûr : une carte d'exercice (H-1) et une
+  carte dont les lignes nomment plusieurs appelants (`several_callers`, AL1d), qui ne dit pas non plus sa propre
+  adresse. Le calcul est fait sur toutes les cartes du store, jugées ou non (`eregion_console/who_view.py`, le champ
+  `who_seen` de `/api/to-judge` et de `/api/state`, le store lu seulement quand une carte porte `who`). **La ligne
+  d'un groupe** de To judge (JUG7) dit ses auteurs et leur nombre (trois au plus, puis « and N more »), ses adresses,
+  « ⚠ N new address » en ambre ou « seen before », « N from before » pour des cartes sans `who`, DETECT ONLY et la plage
+  d'heures de ses cartes ; affichage seul, le groupe reste par règle et chaque carte garde son verdict. Une carte
+  sans `who` (une carte d'avant WHO1, une autre famille) est dessinée comme avant, à l'octet ; tout ce qui vient
+  d'Azure passe par `_attr`. Tests `tests/unit/test_who_view.py`, `tests/unit/test_console_judge_who.py` ; mutants
+  M6202–M6207, `scripts/mutants/JUG8.py`.
 - **Le Skip** : vue, jamais jugée — acquittée, hors de To judge, jamais un verdict (`escalations.skip`, la route
   `POST /api/escalations/{id}/skip` dans `eregion_console/judging.py`, hors d'`api.py`, qui en descend de 29 lignes). Le
   rapport la compte non jugée et dit combien (`skipped`) ; la mémoire n'en lit rien. Dans Discord, **↷ Skip**

@@ -275,6 +275,23 @@
     color: var(--purple); border: 1px solid color-mix(in srgb, var(--purple) 40%, transparent);
     margin-left: 6px; vertical-align: middle;
   }
+  /* JUG8: a card of the control plane says its source first (judge_who.js) — Who, What, Does under its head; blue for
+     the operator's account (a fact, never green), red for Glorfindel's own, amber for what to look at. */
+  .chip-detect { font-size: 8px; font-weight: 700; letter-spacing: .5px; padding: 1px 5px; border-radius: 3px; flex-shrink: 0;
+                 color: var(--dim); border: 1px solid var(--border); margin-left: 6px; vertical-align: middle; }
+  .jw-line { -webkit-line-clamp: 1; color: var(--text); }
+  .jw-lab { display: inline-block; min-width: 34px; color: var(--dim); font-size: 8px; letter-spacing: 1px; text-transform: uppercase; margin-right: 4px; }
+  .jw-badge { display: inline-block; font-size: 9px; font-weight: 700; border-radius: 8px; padding: 0 6px; margin-right: 5px; border: 1px solid currentColor; }
+  .jw-me { color: var(--blue); background: color-mix(in srgb, var(--blue) 12%, transparent); }
+  .jw-grave { color: var(--red); background: color-mix(in srgb, var(--red) 12%, transparent); }
+  .jw-badge.jw-amb { background: color-mix(in srgb, var(--yellow) 12%, transparent); }
+  .jw-raw { color: var(--dim); }
+  .jw-name { color: var(--text); }
+  .jw-dim { color: var(--dim); font-weight: 400; }
+  .jw-amb { color: var(--yellow); }
+  .jw-new { color: var(--yellow); border: 1px solid var(--yellow); border-radius: 4px; padding: 0 4px; }
+  .jw-crit { color: var(--red); }
+  .jw-text { font-family: var(--font); color: var(--dim); overflow-wrap: anywhere; }
 
   /* ── Incidents column (RIGHT, flex:1) ── */
   #incidents-col {
@@ -1141,6 +1158,7 @@
 <script src="/static/threshold_card.js"></script>
 <script src="/static/dossier_card.js"></script>
 <script src="/static/vm_card.js"></script>
+<script src="/static/judge_who.js"></script>
 <script src="/static/judge_card.js"></script>
 <script src="/static/judge_group.js"></script>
 <script src="/static/guardrails.js"></script>

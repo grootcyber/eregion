@@ -7,6 +7,9 @@
 // is unfolded stays so across the redraws (this page's memory, never localStorage). Its box checks its cards for the
 // batch bar (JUG3); its ▸ (a button: the keyboard reaches it) or a click on the line unfolds it, its cards drawn under
 // it, in a margin, by judge_card.js as they are (their click opens their VM's window, their box checks them).
+// JUG8 (#1977; Jonathan 11/12, on a mockup): a group of cards of the control plane says who made them (judge_who.js's
+// _whoGroup): its authors and their count, their addresses, « ⚠ N new address »; « DETECT ONLY », its cards' hours,
+// « nothing proposed ». Display only: grouped by rule still, each card its verdict.
 
 const _judgeGroupOpen = new Set();
 
@@ -78,10 +81,11 @@ function _judgeGroupHead(k, cs, picked) {
   const title = c.action ? actionLabelVerb(c.action) : escTitle(c);
   const ips = [...new Set(cs.map(x => (x.action_params || {}).ip).filter(Boolean))];
   const ttps = [...new Set(cs.map(x => x.ttp).filter(Boolean))];
-  const when = c.time_unreadable ? '' : (c.first_seen ? _relTime(c.first_seen) : '');
+  const who = typeof _whoGroup === 'function' ? _whoGroup(cs) : null;      // JUG8: who made them
+  const when = (who && who.range) || (c.time_unreadable ? '' : (c.first_seen ? _relTime(c.first_seen) : ''));
   const untimed = cs.filter(x => x.time_unreadable).length;
   const spread = [ips.length > 1 ? `${ips.length} addresses` : (ips[0] || ''), _judgeGroupTargets(cs),
-    c.rule_name ? `rule ${c.rule_name}` : 'no rule', ttps.join(', ')].filter(Boolean).join(' · ');
+    c.rule_name ? `rule ${c.rule_name}` : 'no rule', ttps.join(', '), who ? 'nothing proposed' : ''].filter(Boolean).join(' · ');
   const tip = [...new Set(cs.map(x => _judgeGroupTarget(x).name + ((x.action_params || {}).ip ? ' ← ' + x.action_params.ip : '')))].join('\n');
   const box = `<label class="judge-pick" ${_on('click', 'stop')} title="Check its ${Number(cs.length)} cards, to judge them at once">`
     + `<input type="checkbox" aria-label="Check the ${Number(cs.length)} cards of this group"${n === cs.length ? ' checked' : ''}${n && n < cs.length ? ' data-some="1"' : ''} ${_on('change', 'pickJudgeGroup', k)}></label>`;
@@ -92,7 +96,9 @@ function _judgeGroupHead(k, cs, picked) {
     + `<span class="grp-n">${Number(cs.length)} cards</span>`
     + (cs.some(x => x.severity === 'critical') ? '<span class="grp-crit">critical</span>' : '')
     + (c.exercise || c.source === 'exercise' ? '<span class="chip-exercise">EXERCISE</span>' : '')
+    + (who ? _WHO_DETECT : '')
     + `<span style="flex:1"></span><span class="judge-ts">${_attr(when)}</span></div>`
+    + (who ? who.line : '')
     + `<div class="judge-why judge-target" style="-webkit-line-clamp:1;color:var(--text)">`
     + (n && n < cs.length ? `<b style="color:var(--blue)">${Number(n)} checked</b> · ` : '') + _attr(spread)
     + (untimed ? ` · <span style="color:var(--yellow)">⚠ ${Number(untimed)} time unreadable</span>` : '') + '</div></div>';
