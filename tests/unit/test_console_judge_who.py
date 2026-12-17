@@ -109,7 +109,7 @@ emit(JSON.stringify({
     assert "jw-me" in got["managed"] and "jw-grave" in got["managed"] and "a rule Glorfindel manages" in got["managed"]
     assert 'jw-badge jw-amb' in got["several"] and "several callers" in got["several"]
     assert 'jw-badge jw-raw' in got["incomplete"] and "incomplete telemetry" in got["incomplete"]
-    assert 'jw-badge jw-raw' in got["injector"] and ">injector</span>" in got["injector"]     # WHO2's, raw till then
+    assert 'jw-badge jw-inj' in got["injector"] and ">injector</span>" in got["injector"]     # WHO3: named, purple
     assert got["none"] == ""
     assert "--green" not in JW and not re.search(r"\.jw-[\w-]+ \{[^}]*--green", HTML)
     css = {k: re.search(r"\." + k + r" \{([^}]*)\}", HTML).group(1) for k in ("jw-me", "jw-grave", "jw-amb", "jw-new")}

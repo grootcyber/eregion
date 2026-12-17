@@ -615,7 +615,9 @@ NEEDED = {
                  "AZURE_SUBSCRIPTION_ID", "GLORFINDEL_READ_ONLY",
                  "GLORFINDEL_LLM_MODEL", "GLORFINDEL_APPROVAL_MAX_AGE_H", "GLORFINDEL_BACKUP_VAULT",
                  "EREGION_EXERCISE_CHANNEL", "EREGION_WATCH_CHANNEL", "DISCORD_CHANNEL_ID",
-                 "GLORFINDEL_DISCORD_BOT"},
+                 "GLORFINDEL_DISCORD_BOT",
+                 # STP3: the dedicated subscription held enrolled in Runs, as the watch reads it.
+                 "EREGION_STRATUS_SUBSCRIPTION", "EREGION_PROTECTED_SUBSCRIPTIONS"},
     "bot": {"DISCORD_BOT_TOKEN", "DISCORD_CHANNEL_ID", "DISCORD_PING_ROLE", "DISCORD_ALLOWED_USERS",
             "DISCORD_ALLOWED_ROLES", "AZURE_SUBSCRIPTION_ID", "GLORFINDEL_READ_ONLY"},
     # D1: the injectors read the watch's heartbeat on the return channel (V1) and publish their
@@ -1696,16 +1698,23 @@ _STRATUS_CASES = [
 ]
 
 
-def test_the_stratus_engine_s_variables_reach_the_watch_alone():
+# STP3 (#2060): the console reads the dedicated subscription and the protected ones too, by the watch's own code,
+# to hold that subscription enrolled in the Runs view; the engine's identities stay the watch's alone.
+_STRATUS_READERS = {"EREGION_STRATUS_SUBSCRIPTION": {"watch", "war-room"},
+                    "EREGION_PROTECTED_SUBSCRIPTIONS": {"watch", "war-room"}}
+
+
+def test_the_stratus_engine_s_variables_reach_the_watch_and_the_console_alone():
     """WSUB1: the watch reads them (glorfindel/engine_exercise.py, injector_identity.py) — copied into host.env
-    like the rest; no other service gets them; host.env.example carries them, empty."""
+    like the rest; host.env.example carries them, empty. STP3: the console the two subscriptions' lists, no other
+    service any; no new line of host.env."""
     operator = {"AZURE_SUBSCRIPTION_ID": _BENCH, "ANTHROPIC_API_KEY": "fake-key", **_STRATUS_OK}
     dotenv = host_env.host_env(operator)
     rendered = {s: {k: _interpolate(v, dotenv) for k, v in e.items()} for s, e in _compose_env().items()}
     example = (HOST / "host.env.example").read_text()
     for name, value in _STRATUS_OK.items():
         assert dotenv[name] == value and name in host_env.ADDABLE
-        assert {s for s, e in rendered.items() if e.get(name) == value} == {"watch"}
+        assert {s for s, e in rendered.items() if e.get(name) == value} == _STRATUS_READERS.get(name, {"watch"})
         assert f"\n{name}=\n" in example
 
 

@@ -85,15 +85,17 @@ function renderExercises() {
 
 // STP2 (#2057): a window's target as the server names it (`target_names`, board.stop_target, STP1) — « dedicated
 // subscription » for a run confined to its subscription —, else its last segment, as before. Its full id on hover
-// only when the name is that segment (a VM's); a target the server renamed is never said by its id.
+// only when the name is that segment (a VM's); a target the server renamed is never said by its id. STP3 (#2060):
+// the segment is read past a final slash, as the server reads it (`/…/vm-a/` is vm-a, its id on hover).
+const lastSegment = t => vmName(String(t ?? '').replace(/\/+$/, ''));
 function targetName(w, t) {
   const names = w && w.target_names && typeof w.target_names === 'object' ? w.target_names : {};
   const n = Object.hasOwn(names, t) ? names[t] : '';
-  return typeof n === 'string' && n ? n : vmName(t);
+  return typeof n === 'string' && n ? n : lastSegment(t);
 }
 function targetTip(w, t) {
   const n = targetName(w, t);
-  return n === vmName(t) ? String(t) : n;
+  return n === lastSegment(t) ? String(t) : n;
 }
 
 function renderWindow(w) {
@@ -216,6 +218,13 @@ function renderWindowDetail(w) {
   return `<div class="detail">${parts.join('')}</div>`;
 }
 
+// STP3 (#2060): a detection's resource as the server names it (`resource_name`, board.detection_target), as « Stop
+// all » names the run's target it is — « dedicated subscription », never its id —; else its last segment, as before.
+function detectionName(x) {
+  const n = x && x.resource_name;
+  return typeof n === 'string' && n ? n : lastSegment((x && x.detection || {}).resource_id);
+}
+
 // CON-S (#534): each detection of the return channel as the injectors judge it (SEC21) — signed by
 // the key pinned on this console, or refused with why, never counted. Without a key pinned, none
 // is shown as verified, whatever the server says of it.
@@ -236,7 +245,7 @@ function channelDetections(d) {
       ? '<span class="chip c-ok" title="signed by the pinned key, for this run and this signal: the run counts it">SIGNED</span>'
       : '<span class="chip c-bad" title="never counted by the run">REFUSED</span>';
     return `<tr${ok ? '' : ' style="color:var(--dim)"'}><td>${chip}</td><td>${hms(det.detected_at)}</td><td>${esc(det.ttp)}</td>` +
-      `<td>${esc(det.rule)}</td><td>${esc(vmName(det.resource_id))}</td><td>${ok ? '' : esc(x.why)}</td></tr>`;
+      `<td>${esc(det.rule)}</td><td>${esc(detectionName(x))}</td><td>${ok ? '' : esc(x.why)}</td></tr>`;
   }).join('');
   return `${head}<table class="t">${rows}</table>${refused > shown ? `<div style="color:var(--dim)">${refused - shown} more refused, counted only</div>` : ''}`;
 }

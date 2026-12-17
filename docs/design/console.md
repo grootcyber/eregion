@@ -97,6 +97,7 @@ tourne.
 | La ligne d'un groupe de To judge (JUG8, #1977, 11/12, sur maquette) | **elle dit l'auteur** : les auteurs et leur nombre, les adresses, « ⚠ N new address » en ambre, DETECT ONLY et la plage d'heures de ses cartes ; affichage seul, le groupe reste par règle, chaque carte garde son verdict | inchangée (déplier le groupe pour voir l'auteur) |
 | Un doublon jugé seul (UND2, #2044, 16/12, sur maquette) | **deux lignes sous la tête**, carte repliée ou dépliée : source (l'adresse, ses échecs, la connexion que la corrélation a vue) et decided (quand, pour quelle adresse, son action, faite ou non, « ▸ its card », son verdict) ; « another address » en ambre quand la décision portait sur une autre | carte dépliée seulement (la source en tête de Happened, la décision dans la ligne Glorfindel : ouvrir chaque carte pour juger) |
 | Plusieurs adresses sur un doublon (UND2, #2044, 16/12, sur maquette) | **une ligne qui résume** : combien, leurs échecs, les connexions vues (en rouge, nommées), pas vérifiées (en ambre, nommées), aucune (en gris, comptées) ; le détail, une adresse par ligne, la plus grave d'abord, dans Happened, carte dépliée | une ligne par adresse (au plus 3), la plus grave d'abord |
+| Qui a fait l'exercice (WHO3, #2063, 17/12, sur maquette) | **une ligne window sous who**, carte repliée : le run (un lien vers sa page) et la phrase de la watch telle qu'elle l'écrit ; les badges nommés (« injector » en violet, « ⚠ not the injector » et « ⚠ not the Stratus engine » en ambre) ; « ⚠ outside any window » en ambre quand un injecteur agit sans fenêtre | tout dans le badge (le run après le badge, la phrase en infobulle : illisible au toucher) ; les badges nommés seuls (ni run ni raison, pas de « outside any window ») |
 | Les cartes répétées de To judge (JUG7, #1817, 07/12, sur maquette) | **par règle** : les cartes d'une même action, d'un même type d'escalade et d'une même règle tiennent sur une ligne, le réel et les exercices à part | par règle et par adresse (deux fois plus de lignes, des groupes de deux) ; rien (avant : huit blocages d'un même brute force, huit lignes) |
 | Le seuil d'un groupe (JUG7, 07/12, sur maquette) | **dès 2 cartes** ; une carte seule ne change pas | dès 3 cartes |
 | Un groupe à l'ouverture (JUG7, 07/12, sur maquette) | **replié, le dépli gardé** aux rafraîchissements, en mémoire de la page | déplié ; replié à chaque rafraîchissement |
@@ -2479,6 +2480,32 @@ décisions) :
   (`eregion_console/static/judge_undecided.js`). Dans la liste étroite du ciel, la ligne source reste, comme la cible.
   Tests `tests/unit/test_console_judge_undecided.py`, `tests/unit/test_undecided_view.py` ; mutants M2378–M2381 et
   M2395, `scripts/mutants/UND2.py`.
+- **Qui a fait l'exercice** (WHO3, #2063 ; Jonathan, le 17/12, sur la maquette « Qui a fait l'exercice », A). Sur
+  une carte du plan de contrôle, la watch écrit qui a agi (`known: injector` depuis WHO2 : l'object id d'Orodruin,
+  `EREGION_INJECTOR_OBJECT_ID`, ou celui du moteur Stratus, `EREGION_STRATUS_OBJECT_ID` ou `_CLIENT_ID`) et, quand une
+  fenêtre d'exercice couvrait l'opération sans en faire un exercice, la fenêtre et pourquoi (`who.window` : `run`,
+  `why`, `said`, `glorfindel/caller_who.py` `with_window` ; marques `not_by_injector`, WHO2, et
+  `not_stratus_exercise`, WSUB1). La console les montrait en badges gris bruts, la raison seulement dans la phrase
+  grise. **Les badges nommés** : « injector » en violet, jamais en vert, un fait et pas un verdict (lequel, Orodruin
+  ou le moteur, la ligne de l'Activity Log le dit : la console ne lit aucun nom) ; « ⚠ not the injector » et « ⚠ not
+  the Stratus engine » en ambre, chacun avec son title. **La ligne window**, sous who, carte repliée, quand la watch a
+  écrit une fenêtre : le run, un lien vers sa page (`/runs/<id>`), et la phrase de la watch telle qu'elle l'écrit
+  (`said`, à défaut sa clé `why`, brute), jamais réécrite, coupée à deux lignes et entière dans son title ; rien
+  sans run ni phrase. La maquette ajoutait « · dedicated
+  subscription » au run d'une fenêtre du moteur : laissé de côté, la marque `not_stratus_exercise` vaut aussi pour une
+  fenêtre refusée (`not_the_dedicated_subscription`) et la phrase de la watch dit déjà « on its subscription » quand
+  c'est juste. **« ⚠ outside any window »**, en ambre : un injecteur a fait l'opération et aucune fenêtre ne la
+  couvrait, l'identité d'un injecteur utilisée hors de sa fenêtre. Deux faits de la watch, jamais une déduction de la
+  page : `known` vaut « injector » (un seul appelant, jamais avec `several_callers`) et la source du cycle vaut
+  `real` (WHO2 ne donne `exercise` que quand une fenêtre couvre l'opération *et* que son injecteur l'a faite), sans
+  `window` sur `who`. Une source illisible (`unknown`) ou absente ne dit rien. La source est celle de la carte
+  (`source`, `/api/state` sert les lignes du magasin), sinon celle de sa ligne dans le magasin, par son id : les
+  cartes de To judge portent `exercise`, pas `source` (`eregion_console/who_view.py`, le champ `who_outside` de
+  `/api/to-judge` et de `/api/state`, le magasin lu seulement quand une carte porte `who`). La ligne d'un groupe dit
+  « injector » comme auteur et, en ambre, « ⚠ N outside any window », ses cartes qui le disent (la relecture de WHO3 :
+  un groupe replié ne montrait que le violet). Aucun changement dans `glorfindel/`. Une carte sans `who` est dessinée comme avant, à
+  l'octet ; tout ce qui vient de la watch passe par `_attr` (`eregion_console/static/judge_who.js`). Tests
+  `tests/unit/test_console_who_window.py` ; mutants M2162–M2168, `scripts/mutants/WHO3.py`.
 - **Le Skip** : vue, jamais jugée — acquittée, hors de To judge, jamais un verdict (`escalations.skip`, la route
   `POST /api/escalations/{id}/skip` dans `eregion_console/judging.py`, hors d'`api.py`, qui en descend de 29 lignes). Le
   rapport la compte non jugée et dit combien (`skipped`) ; la mémoire n'en lit rien. Dans Discord, **↷ Skip**
@@ -3656,8 +3683,37 @@ Dagorlad » ; le pas à pas, dans [`docs/operations.md`](../operations.md).
   subscription » ; au survol, une VM garde son identifiant complet, à l'octet. Un nom absent, vide ou qui
   n'est pas une chaîne (un hôte d'avant) : le dernier segment, comme avant (`targetName`, `targetTip`). Le
   chip NOT ENROLLED lui-même vient du contrôle d'inscription de la console (`is_enrolled`, par tags) et
-  apparaît encore sur un tel run, alors que pour la watch l'abonnement dédié vaut inscription (STS1) : une
-  suite possible. Tests `tests/unit/test_console_exercises.py` ; mutants M2218–M2223, `scripts/mutants/STP2.py`.
+  apparaissait encore sur un tel run, alors que pour la watch l'abonnement dédié vaut inscription (STS1) :
+  STP3 le retire (ci-dessous). Tests `tests/unit/test_console_exercises.py` ; mutants M2218–M2223,
+  `scripts/mutants/STP2.py`.
+- **Les détections du canal de retour** le disent aussi **depuis STP3** (#2060) : l'API
+  (`GET /api/channel/detections/<run>`) donne à chacune `resource_name`, nommée par `board.detection_target`
+  comme « Stop all » nomme la cible de la fenêtre qu'elle est (la casse et une barre finale à part) :
+  « dedicated subscription » pour un run confiné à son abonnement dédié, sinon son propre dernier segment. Seule
+  une cible de la fenêtre peut être dite abonnement : une détection sur un autre abonnement, ou sans fenêtre lue
+  pour le run, garde son identifiant. Ce que la watch a signé n'est pas touché (`detection`). La page lit ce nom
+  (`detectionName`) ; sans lui (un hôte d'avant), le dernier segment. Le dernier segment d'une cible se lit
+  au-delà d'une barre finale, comme le serveur le lit (`lastSegment`) : une VM `/…/vm-a/` se dit vm-a, son
+  identifiant complet au survol. Tests `tests/unit/test_console_exercises.py`,
+  `tests/unit/test_console_signed_detections.py` ; mutants M2224–M2229, `scripts/mutants/STP3.py`.
+- **L'abonnement dédié vaut inscription** dans la vue Runs **depuis STP3** (#2060), comme pour la watch
+  (STS1) : la console reçoit `EREGION_STRATUS_SUBSCRIPTION` et `EREGION_PROTECTED_SUBSCRIPTIONS`, les mêmes
+  variables que la watch (`docker-compose.yml`, aucune ligne de `host.env` en plus), et appelle le code de la
+  watch sans le recopier (`board.dedicated_enrollment` : `engine_exercise.config()` puis `Enrollment`). Une
+  cible égale à l'abonnement dédié, la casse à part, est inscrite **dans un run confiné à son abonnement
+  dédié** (`confinement: stratus-subscription`), la même condition que son nom (`board.stop_target`) : une
+  fenêtre qui nomme l'abonnement dédié sans y être confinée (aucun confinement, ou `vm`) n'est pas un exercice
+  du moteur pour la watch (`window_not_stratus`) et reste Not enrolled (la relecture de STP3). Une VM garde son
+  contrôle par tags (`is_enrolled`). Une config absente, illisible ou refusée (pas un GUID, égale à
+  `AZURE_SUBSCRIPTION_ID` ou à un abonnement protégé, N8) n'inscrit rien : le chip NOT ENROLLED reste, le côté
+  sûr. Aucun des deux identifiants n'est rendu, ni par la page, ni par l'API, ni au survol. **La limite** : la
+  watch demande deux conditions de plus à la fenêtre du moteur (`engine_exercise._stratus`) : une seule cible,
+  et le kind `technique`. Le chip ne les lit pas : une fenêtre confinée à l'abonnement dédié qui a plusieurs
+  cibles, ou un autre kind, y est dite inscrite alors que la watch la rend `real`. Et la console compare la
+  cible à l'abonnement dédié la casse à part, la watch à l'égal exact (`window.get("targets") == [target]`).
+  Aucun écart en pratique : le runner du moteur n'ouvre que des fenêtres d'une cible, écrite en minuscules, de
+  kind `technique` (`annatar/runner/engine.py`, `open_window`). Tests `tests/unit/test_console_exercises.py`,
+  `tests/unit/test_glorfindel_host.py` ; mutants M2248, M2249, M2304.
 - **Le modèle de menace** : la frontière de la console et celle d'Orodruin
   ([`modele-de-menace.md`](modele-de-menace.md), pages 1 et 5).
 - **Mutants M2010–M2039**, tous attrapés. Tests :

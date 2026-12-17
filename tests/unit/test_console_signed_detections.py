@@ -217,10 +217,81 @@ def test_the_page_says_why_and_the_counts_escaped():
     numbers (#254). The whole page is read by tests/unit/test_console_escaping.py."""
     fn = _channel_detections()
     for said in ("esc(x.why)", "esc(key.fingerprint)", "esc(key.why)", "esc(det.ttp)", "esc(det.rule)",
-                 "esc(vmName(det.resource_id))"):
+                 "esc(detectionName(x))"):
         assert said in fn, said
     assert "Number(d.signed), refused = Number(d.refused), shown = Number(d.refused_shown)" in fn
     assert not re.search(r"\$\{(x|det|key)\.", fn)
+
+
+# ── STP3 (#2060): a detection named as « Stop all » names the run's target it is ─────────────
+SUB = "/subscriptions/00000000-0000-0000-0000-00000000abcd"
+
+
+def _window(tmp_path, monkeypatch, **over) -> None:
+    """The run's window, in the watch's directory (pulled from the channel)."""
+    monkeypatch.delenv("EREGION_EXERCISES_DIR", raising=False)
+    d = tmp_path / "runs" / "glorfindel" / "exercises"
+    d.mkdir(parents=True)
+    w = {"run_id": RUN, "injector": "annatar", "kind": "technique", "experiment": "T1098 x",
+         "targets": [SUB], "start": T0.isoformat(), "end": None,
+         "expires": (T0 + timedelta(hours=2)).isoformat(), **over}
+    (d / f"{RUN}.json").write_text(json.dumps(w))
+
+
+def _signed_on(rid: str) -> dict:
+    body = {"event": "detection", "signal_id": SID, "ttp": "T1098", "resource_id": rid,
+            "detected_at": (T0 + timedelta(minutes=2)).isoformat(), "rule": "t1098-v1",
+            "watch_run_id": "watch-t1098-x", "exercise_run": RUN}
+    return watch_key.sign_detection(body, WATCH)
+
+
+def test_a_detection_on_the_confined_run_s_subscription_is_named_dedicated_subscription(
+        channel, pinned, tmp_path, monkeypatch):
+    """The server names it with board.detection_target: the run's window confined to its subscription."""
+    _window(tmp_path, monkeypatch, confinement="stratus-subscription")
+    _file(channel, _signed_on(SUB.upper()))
+    [d] = _read()["detections"]
+    assert d["state"] == "signed" and d["resource_name"] == "dedicated subscription"
+    assert d["detection"]["resource_id"] == SUB.upper()      # what the watch signed, untouched
+
+
+def test_a_detection_on_a_vm_or_without_the_run_s_window_keeps_its_name(channel, pinned, tmp_path, monkeypatch):
+    _window(tmp_path, monkeypatch, confinement="stratus-subscription")
+    _file(channel, _body())
+    [d] = _read()["detections"]
+    assert d["resource_name"] == "vm-example"
+    _file(channel, _signed_on(SUB))
+    monkeypatch.setenv("EREGION_EXERCISES_DIR", str(tmp_path / "none"))      # no window read for the run
+    [d] = _read()["detections"]
+    assert d["resource_name"] == "00000000-0000-0000-0000-00000000abcd"
+
+
+def _page_row(x: dict) -> str:
+    """A detection's row, as channelDetections writes it (tests/unit/js_engine.py)."""
+    from tests.unit import js_engine
+    ex = (ROOT / "eregion_console" / "static" / "exercises.js").read_text(encoding="utf-8")
+    harness = ("const esc = s => String(s == null ? '' : s).replace(/[&<>\"']/g,\n"
+               "  ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '\"': '&quot;', \"'\": '&#39;' })[ch]);\n"
+               "const hms = v => String(v || '');\n")
+    d = {"key": {"pinned": True, "fingerprint": "f"}, "signed": 1, "refused": 0, "refused_shown": 0, "detections": [x]}
+    return js_engine.run(harness + js_engine.take(ex, "vmName") + js_engine.take(JS, "lastSegment", "detectionName",
+                                                                                "channelDetections")
+                         + f"emit(channelDetections({json.dumps(d)}));")
+
+
+def test_the_page_says_the_name_the_server_gave_never_the_subscription_s_id():
+    html = _page_row({"state": "signed", "resource_name": "dedicated subscription",
+                      "detection": {"ttp": "T1098", "rule": "r", "resource_id": SUB}})
+    assert "<td>dedicated subscription</td>" in html and "abcd" not in html
+
+
+@pytest.mark.parametrize("name", [None, "", 5, ["dedicated subscription"]])
+def test_the_page_without_a_name_from_the_server_says_the_last_segment_as_before(name):
+    """An older server, an empty name, or what is no string: the resource's last segment, past a final slash."""
+    x = {"state": "signed", "detection": {"ttp": "T1136.001", "rule": "r", "resource_id": VM + "/"}}
+    if name is not None:
+        x["resource_name"] = name
+    assert "<td>vm-example</td>" in _page_row(x)
 
 
 # ── The compose: the console receives the key it pins, and nothing more ──────────────

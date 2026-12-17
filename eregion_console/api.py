@@ -2709,10 +2709,11 @@ def _exercises(start: datetime | None, injector: str) -> dict:
                 "rule_title": esc_module.card_title(e)})
     reports = _run_reports()
     # Read as the watch reads it (TagEnrollment, cached): a target not enrolled is never in an
-    # exercise for Glorfindel (H-1).
+    # exercise for Glorfindel (H-1). STP3 (#2060): the engine's dedicated subscription by the watch's own code,
+    # only in a window confined to it, as its name (stop_target): the watch marks no other window there.
     shown = [w for w in windows if not injector or w.get("injector") == injector]
-    vms = sorted({t for w in shown for t in w["targets"]})
-    enrolled = {t: is_enrolled(t) for t in vms}
+    vms, dedicated = sorted({t for w in shown for t in w["targets"]}), board.dedicated_enrollment()
+    tagged = {t: is_enrolled(t) for t in vms}
     out = []
     for w in sorted(shown, key=lambda w: str(w.get("start")), reverse=True)[:200]:
         rid = str(w["run_id"])
@@ -2720,7 +2721,8 @@ def _exercises(start: datetime | None, injector: str) -> dict:
         out.append({
             **{k: w.get(k) for k in ("run_id", "injector", "kind", "experiment", "targets",
                                      "start", "end", "expires", "closed_by", "refusal")},
-            "enrolled": {t: enrolled.get(t, False) for t in w["targets"]},
+            "enrolled": {t: (board.stop_target(w, t) == board.DEDICATED_SUBSCRIPTION and dedicated(t))
+                         or tagged.get(t, False) for t in w["targets"]},
             "target_names": {t: board.stop_target(w, t) for t in w["targets"]},  # STP2 (#2057): as Stop all says it
             "experiment_id": str(w.get("experiment") or "").split(" ")[0],
             "state": _window_state(w, now),
@@ -3055,6 +3057,7 @@ async def delivered(run_id: str) -> dict:
     except Exception as exc:
         return {"error": f"return channel unreadable: {exc}"[:300]}
     key, no_key = watch_key.pinned()
+    window = next((w for w in await asyncio.to_thread(_read_windows) if w["run_id"] == run_id), None)
     shown, signed, refused = [], 0, 0
     for signal, record in named:
         why = no_key if key is None else watch_key.detection_refusal(
@@ -3066,7 +3069,8 @@ async def delivered(run_id: str) -> dict:
             if refused > watch_channel.MAX_REFUSED:
                 continue
         shown.append({"signal": signal, "state": "refused" if why else "signed", "why": why[:400],
-                      "detection": record if isinstance(record, dict) else None})
+                      "detection": record if isinstance(record, dict) else None,  # STP3: named as Stop all names it
+                      "resource_name": board.detection_target(window, record) if isinstance(record, dict) else ""})
     pin = ({"pinned": True, "fingerprint": watch_key.fingerprint(key)} if key is not None
            else {"pinned": False, "why": no_key})
     return {"configured": True, "key": pin, "detections": shown, "signed": signed,
@@ -3161,7 +3165,7 @@ def _bench() -> str:
 @app.get("/api/dagorlad/board")
 async def exercise_board() -> dict:
     """The board: the catalogue's entries (red), Glorfindel and the enrolled targets (blue)."""
-    from eregion_console import board, sections
+    from eregion_console import sections
     from eregion_core.exercise_plan import load_catalog
     try:
         catalog_ = load_catalog()
@@ -3237,7 +3241,6 @@ async def exercise_plan(wire: list[str] = Query(default=[])) -> dict:
 async def _judged(pairs: list[tuple[str, str]]) -> dict:
     """The wires judged now, as Orodruin would judge them (the shared core), with what to expect:
     the plan of phase (a), and what a request is judged by before it is written (phase b)."""
-    from eregion_console import board
     from eregion_core.exercise_plan import load_catalog
     from glorfindel.config import confidence_threshold
     try:
@@ -3301,7 +3304,6 @@ async def exercise_request_status(request_id: str) -> JSONResponse:
         req = None
     if req is not None and req.id != request_id:   # the file names the request it holds, or none
         req = None
-    from eregion_console import board
     followed = await asyncio.to_thread(_follow, request_id, req, status, unreadable)
     return JSONResponse({"request": request_id, "at": req.at if req else None,
                          "written_here": req is not None,
@@ -3357,7 +3359,6 @@ async def stop_all() -> dict:
     """« Stop all » (DG-b): the console revokes nothing and cannot — it gives Orodruin's emergency
     stop (``make orodruin-kill``), what it will stop (the live windows and their targets) and what
     stays in flight (M-1). Read only."""
-    from eregion_console import board
     now = datetime.now(timezone.utc)
     windows = await asyncio.to_thread(_read_windows)
     return board.stop_view(windows, {str(w["run_id"]): _window_state(w, now) for w in windows})
@@ -3371,7 +3372,6 @@ async def exercise_request(body: dict) -> JSONResponse:
     else; the wires are judged as the plan judges them, and a request with a refused wire is not written. The answer gives the
     command that carries it to Orodruin (``make orodruin-exercise REQUEST=<id>``) and what it will
     ask there: the page never takes a name typed."""
-    from eregion_console import board
     from eregion_core import exercise_request as xr
     wires = body.get("wires") if set(body) == {"wires"} else None
     if not isinstance(wires, list) or not 1 <= len(wires) <= xr.MAX_WIRES:
