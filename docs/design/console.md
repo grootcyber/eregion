@@ -3658,6 +3658,16 @@ Dagorlad » ; le pas à pas, dans [`docs/operations.md`](../operations.md).
   chip NOT ENROLLED lui-même vient du contrôle d'inscription de la console (`is_enrolled`, par tags) et
   apparaît encore sur un tel run, alors que pour la watch l'abonnement dédié vaut inscription (STS1) : une
   suite possible. Tests `tests/unit/test_console_exercises.py` ; mutants M2218–M2223, `scripts/mutants/STP2.py`.
+- **Les détections du canal de retour** le disent aussi **depuis STP3** (#2060) : l'API
+  (`GET /api/channel/detections/<run>`) donne à chacune `resource_name`, nommée par `board.detection_target`
+  comme « Stop all » nomme la cible de la fenêtre qu'elle est (la casse et une barre finale à part) :
+  « dedicated subscription » pour un run confiné à son abonnement dédié, sinon son propre dernier segment. Seule
+  une cible de la fenêtre peut être dite abonnement : une détection sur un autre abonnement, ou sans fenêtre lue
+  pour le run, garde son identifiant. Ce que la watch a signé n'est pas touché (`detection`). La page lit ce nom
+  (`detectionName`) ; sans lui (un hôte d'avant), le dernier segment. Le dernier segment d'une cible se lit
+  au-delà d'une barre finale, comme le serveur le lit (`lastSegment`) : une VM `/…/vm-a/` se dit vm-a, son
+  identifiant complet au survol. Tests `tests/unit/test_console_exercises.py`,
+  `tests/unit/test_console_signed_detections.py` ; mutants M2224–M2229, `scripts/mutants/STP3.py`.
 - **Le modèle de menace** : la frontière de la console et celle d'Orodruin
   ([`modele-de-menace.md`](modele-de-menace.md), pages 1 et 5).
 - **Mutants M2010–M2039**, tous attrapés. Tests :

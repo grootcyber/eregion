@@ -707,7 +707,7 @@ def test_console_deduplicates_link_refusals_in_either_language(runs, capsys, rea
     ]
 
 
-# STP2 (#…): Dagorlad's Runs names a run confined to its dedicated subscription as « Stop all » names it (STP1),
+# STP2 (#2057): Dagorlad's Runs names a run confined to its dedicated subscription as « Stop all » names it (STP1),
 # never by its id — its line, its NOT ENROLLED, its detail, their hovers. A VM's window unchanged: its name, its
 # full id on hover. The page's own functions run (tests/unit/js_engine.py). Mutants: scripts/mutants/STP2.py.
 _SUB = "/subscriptions/00000000-0000-0000-0000-00000000abcd"
@@ -738,7 +738,8 @@ def _runs_row(w: dict, *, open_: bool = False) -> str:
                f"const S = {{ open: new Set({json.dumps(['w:' + w['run_id']] if open_ else [])}), delivered: {{}} }};\n"
                "const response = () => ({ cls: 'x', text: 't' });\nconst runChip = () => '';\n")
     return js_engine.run(harness + js_engine.take(ex, "vmName", "toDate", "dur", "attackTime")
-                         + js_engine.take(inj, "rowId", "targetName", "targetTip", "renderWindowDetail", "renderWindow")
+                         + js_engine.take(inj, "rowId", "lastSegment", "targetName", "targetTip", "renderWindowDetail",
+                                          "renderWindow")
                          + f"emit(renderWindow({json.dumps(w)}));")
 
 
@@ -772,3 +773,43 @@ def test_runs_without_a_name_from_the_server_says_the_last_segment_as_before(nam
     html = _runs_row(w, open_=True)
     assert "→ 00000000-0000-0000-0000-00000000abcd" in html
     assert f'<span title="{_SUB}">00000000-0000-0000-0000-00000000abcd</span>' in html
+
+
+# STP3 (#2060): a detection of a run's return channel is named as « Stop all » names the run's target it is
+# (board.detection_target): « dedicated subscription » for a run confined to it, never its id; any other resource
+# by its own last segment. And a target's last segment is read past a final slash, as the server reads it (STP2's
+# hover). Mutants: scripts/mutants/STP3.py.
+def _confined(*targets) -> dict:
+    return {"run_id": "sub-1", "confinement": "stratus-subscription", "targets": [t.lower() for t in targets]}
+
+
+@pytest.mark.parametrize("rid", [_SUB, _SUB.upper(), _SUB + "/", _SUB.upper() + "//"])
+def test_a_detection_on_the_confined_run_s_subscription_is_said_dedicated_subscription(rid):
+    from eregion_console import board
+    assert board.detection_target(_confined(_SUB), {"resource_id": rid}) == "dedicated subscription"
+
+
+@pytest.mark.parametrize(("window", "rid", "said"), [
+    # A VM, in a confined window or out of it: its name, as written.
+    (_confined(_SUB), VM, "vm-a"),
+    (_confined(_SUB, VM), VM + "/", "vm-a"),
+    # Another subscription than the window's: never said the dedicated one.
+    (_confined(_SUB), "/subscriptions/00000000-0000-0000-0000-00000000ffff", "00000000-0000-0000-0000-00000000ffff"),
+    # The same scope, the window not confined: its last segment, as Stop all says it.
+    ({"run_id": "x", "targets": [_SUB]}, _SUB, "00000000-0000-0000-0000-00000000abcd"),
+    ({"run_id": "x", "confinement": "vm", "targets": [_SUB]}, _SUB, "00000000-0000-0000-0000-00000000abcd"),
+    # No window read for the run, or no resource: as before.
+    (None, _SUB, "00000000-0000-0000-0000-00000000abcd"),
+    (_confined(_SUB), "", ""),
+])
+def test_any_other_detection_keeps_its_own_last_segment(window, rid, said):
+    from eregion_console import board
+    assert board.detection_target(window, {"resource_id": rid}) == said
+
+
+def test_the_runs_hover_reads_a_target_s_last_segment_past_a_final_slash():
+    """STP2's minor: a VM written `/…/vm-a/` is vm-a, its full id on hover — never an empty name."""
+    vm = VM.lower() + "/"
+    html = _runs_row(_runs_window(run_id="vm-1", targets=[vm], enrolled={vm: True}, target_names={}), open_=True)
+    assert f'title="{vm}">→ vm-a</span>' in html
+    assert f'<b>targets</b> <span title="{vm}">vm-a</span>' in html
