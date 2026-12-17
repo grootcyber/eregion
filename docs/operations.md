@@ -5508,8 +5508,20 @@ du binaire, celui de Terraform et ceux des providers sont dans `annatar/stratus/
 ne les reproduit pas est refusé. Monter le pin : le submodule sur le commit du nouveau tag, la
 version de Go si son `v2/go.mod` l'exige, deux `make stratus-build` propres qui donnent le même sha,
 ce sha dans `PIN`, une PR ; puis, de la main de Jonathan, son propre `make stratus-build` (le même
-sha), `make orodruin-push` et le run de banc. Le détail : `docs/design/stratus-cible.md`, « La
+sha), `make orodruin-push-dev` et le run de banc. `make orodruin-push-dev` est le seul chemin qui
+porte Stratus jusqu'à Orodruin : il construit l'image sur le poste, avec le staging ; `make
+orodruin-push` charge l'image publiée par la CI, qui ne stage rien. Le détail : `docs/design/stratus-cible.md`, « La
 provenance du binaire ».
+
+**Le SBOM et le scan de la chaîne Stratus** (SBM1, #1982 ; local seulement, rien en CI).
+`make stratus-build` finit par `scripts/stratus_sbom.py prove` : le syft épinglé écrit
+`stratus-sbom.spdx.json`, le grype épinglé (sa base mise à jour dans un pas à part) écrit
+`stratus-scan.json`, à côté du staging. Une CVE élevée ou critique corrigée en amont dans le binaire
+que nous construisons fait échouer `make stratus-build`, nommée : monter le pin. Celles de
+Terraform 1.3.10 et des providers sont comptées et les plus graves nommées, jamais un refus.
+`make orodruin-push-dev` refuse avant son `docker build` sans un scan accepté de 7 jours au plus qui
+nomme le sha256 de chaque fichier du staging présent (`MAX_SCAN_AGE`) ; un staging vide passe. Un
+refus de la garde : relancer `make stratus-build`. Le détail : `annatar/stratus/README.md`.
 
 **Mettre à jour** (une PR, jamais directement sur Imladris) :
 
@@ -7503,6 +7515,9 @@ rafraîchissait). Deux pièces :
   une sévérité d'un autre mot que Negligible, Low, Medium, High, Critical ou Unknown (comparés sans tenir
   compte de la casse) non plus. **Limite** : une CVE que Debian note « Unknown » ou « Negligible » ne refuse
   pas l'image, même corrigée en amont — la porte suit la note de la distribution.
+  La lecture de chaque correspondance (`image_cves.readings` : sévérité valide, correctif publié,
+  « High ou Critical corrigée ») sert aussi au scan de la chaîne Stratus (SBM1, ci-dessus), sans copie ;
+  la règle de la porte reste celle-ci.
   Rouge : fusionner la PR de Dependabot (ou faire la montée à la main, ci-dessus), puis relancer la
   porte. **Ce job vient avec le patch de `release-gate.yml`, que Jonathan pousse** (l'App n'a pas le
   droit *Workflows*) : d'ici là, `python3 scripts/image_cves.py scan <image> --grype <chemin>` se lance
