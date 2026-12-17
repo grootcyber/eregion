@@ -3656,8 +3656,37 @@ Dagorlad » ; le pas à pas, dans [`docs/operations.md`](../operations.md).
   subscription » ; au survol, une VM garde son identifiant complet, à l'octet. Un nom absent, vide ou qui
   n'est pas une chaîne (un hôte d'avant) : le dernier segment, comme avant (`targetName`, `targetTip`). Le
   chip NOT ENROLLED lui-même vient du contrôle d'inscription de la console (`is_enrolled`, par tags) et
-  apparaît encore sur un tel run, alors que pour la watch l'abonnement dédié vaut inscription (STS1) : une
-  suite possible. Tests `tests/unit/test_console_exercises.py` ; mutants M2218–M2223, `scripts/mutants/STP2.py`.
+  apparaissait encore sur un tel run, alors que pour la watch l'abonnement dédié vaut inscription (STS1) :
+  STP3 le retire (ci-dessous). Tests `tests/unit/test_console_exercises.py` ; mutants M2218–M2223,
+  `scripts/mutants/STP2.py`.
+- **Les détections du canal de retour** le disent aussi **depuis STP3** (#2060) : l'API
+  (`GET /api/channel/detections/<run>`) donne à chacune `resource_name`, nommée par `board.detection_target`
+  comme « Stop all » nomme la cible de la fenêtre qu'elle est (la casse et une barre finale à part) :
+  « dedicated subscription » pour un run confiné à son abonnement dédié, sinon son propre dernier segment. Seule
+  une cible de la fenêtre peut être dite abonnement : une détection sur un autre abonnement, ou sans fenêtre lue
+  pour le run, garde son identifiant. Ce que la watch a signé n'est pas touché (`detection`). La page lit ce nom
+  (`detectionName`) ; sans lui (un hôte d'avant), le dernier segment. Le dernier segment d'une cible se lit
+  au-delà d'une barre finale, comme le serveur le lit (`lastSegment`) : une VM `/…/vm-a/` se dit vm-a, son
+  identifiant complet au survol. Tests `tests/unit/test_console_exercises.py`,
+  `tests/unit/test_console_signed_detections.py` ; mutants M2224–M2229, `scripts/mutants/STP3.py`.
+- **L'abonnement dédié vaut inscription** dans la vue Runs **depuis STP3** (#2060), comme pour la watch
+  (STS1) : la console reçoit `EREGION_STRATUS_SUBSCRIPTION` et `EREGION_PROTECTED_SUBSCRIPTIONS`, les mêmes
+  variables que la watch (`docker-compose.yml`, aucune ligne de `host.env` en plus), et appelle le code de la
+  watch sans le recopier (`board.dedicated_enrollment` : `engine_exercise.config()` puis `Enrollment`). Une
+  cible égale à l'abonnement dédié, la casse à part, est inscrite **dans un run confiné à son abonnement
+  dédié** (`confinement: stratus-subscription`), la même condition que son nom (`board.stop_target`) : une
+  fenêtre qui nomme l'abonnement dédié sans y être confinée (aucun confinement, ou `vm`) n'est pas un exercice
+  du moteur pour la watch (`window_not_stratus`) et reste Not enrolled (la relecture de STP3). Une VM garde son
+  contrôle par tags (`is_enrolled`). Une config absente, illisible ou refusée (pas un GUID, égale à
+  `AZURE_SUBSCRIPTION_ID` ou à un abonnement protégé, N8) n'inscrit rien : le chip NOT ENROLLED reste, le côté
+  sûr. Aucun des deux identifiants n'est rendu, ni par la page, ni par l'API, ni au survol. **La limite** : la
+  watch demande deux conditions de plus à la fenêtre du moteur (`engine_exercise._stratus`) : une seule cible,
+  et le kind `technique`. Le chip ne les lit pas : une fenêtre confinée à l'abonnement dédié qui a plusieurs
+  cibles, ou un autre kind, y est dite inscrite alors que la watch la rend `real`. Et la console compare la
+  cible à l'abonnement dédié la casse à part, la watch à l'égal exact (`window.get("targets") == [target]`).
+  Aucun écart en pratique : le runner du moteur n'ouvre que des fenêtres d'une cible, écrite en minuscules, de
+  kind `technique` (`annatar/runner/engine.py`, `open_window`). Tests `tests/unit/test_console_exercises.py`,
+  `tests/unit/test_glorfindel_host.py` ; mutants M2248, M2249, M2304.
 - **Le modèle de menace** : la frontière de la console et celle d'Orodruin
   ([`modele-de-menace.md`](modele-de-menace.md), pages 1 et 5).
 - **Mutants M2010–M2039**, tous attrapés. Tests :
