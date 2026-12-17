@@ -462,8 +462,9 @@ briques:
     composant: glorfindel
     poste: g-detecter
     nom: "A control-plane card says who made the operation as a structured field: its name and where it was read, its object id and application in lower case, its address, time and status, its marks, and whether it is Glorfindel or the operator; a summary card names its caller when every operation has the same, else says several; display only, never in the dedup, a card of before read as it was; mutants M6208-M6216 caught, M6413-M6414 and M6474-M6475-M6480 re-anchored"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.8"
     lots: [WHO1]
     issue: 1976
     doc: docs/glorfindel.md
@@ -472,8 +473,9 @@ briques:
     composant: glorfindel
     poste: g-detecter
     nom: "A control-plane card knows Orodruin as the injector, by its object id or application (EREGION_INJECTOR_OBJECT_ID, lower case): it says by Orodruin (injector host, <id>), known injector, after Glorfindel and the operator; in an exercise window, the card is an exercise only when Orodruin made the operation, else real with why (not_injector, no_caller, several_callers, injector_unset, injector_unreadable) and the mark not_by_injector; it can only tighten, the breaker, the budget and the queue read the same source; a signal from inside the VM unchanged; the variable reaches the watch only, checked by host_env; mutants M6122-M6131 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.8"
     lots: [WHO2]
     issue: 2021
     doc: docs/glorfindel.md
@@ -482,8 +484,9 @@ briques:
     composant: glorfindel
     poste: g-detecter
     nom: "The Stratus engine's window is read on its dedicated subscription: a control-plane operation filed on no VM is an exercise only when its subscription is the one held by the watch's configuration (EREGION_STRATUS_SUBSCRIPTION), an engine window covers it at the row's own time, and the engine made it (EREGION_STRATUS_OBJECT_ID, EREGION_STRATUS_CLIENT_ID, the object id read first); a dedicated subscription equal to the watch's own or a protected one is never believed (N8); else real with why and the mark not_stratus_exercise; it can only tighten; the card says by Stratus engine (dedicated-subscription injector, <id>); the variables reach the watch only, checked by host_env; a refused configuration is said in the watch's log from its start, not at the first signal, an error there said by its kind and the watch started (WSUB1b); the limit of N7 written: a row carrying only the application id lets any identity of the application pass for the engine, the shipped rules project Claims; saying the start's error can no longer stop the watch: a failed say gives the same line plain, a failed log lets the watch start, a Ctrl+C is never caught, and the runbook counts only once the watch says it is watching (WSUB1c); mutants M3345-M3349, M3095-M3099, M2238-M2243 and M2244-M2247 caught, WHO2's and two older ones re-anchored"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.8"
     lots: [WSUB1, WSUB1b, WSUB1c]
     issue: 2052
     doc: docs/glorfindel.md
@@ -1039,8 +1042,9 @@ briques:
     composant: glorfindel
     poste: g-porte
     nom: "The card of a detection the model did not decide carries fields, for display only: rows, one per source address, its latest detection (attempts, VM, and the login the correlation saw, written plain: seen, none_seen, unchecked, not_checked), at most ten and what the bound leaves out counted, since rows_since (the watch's restart starts them again), the card's alone (a card opened after one judged starts from its own detection; one thread at once writes a key's card); dedup_of, the decision a duplicate follows, its address maybe another one, its hour the wall clock's; TO JUDGE gives them; its line names the VM; nothing of it reaches the model; mutants M2370-M2377, M2390-M2394, M2396-M2398 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.8"
     lots: [UND1]
     issue: 2040
     doc: docs/glorfindel.md
@@ -1093,8 +1097,9 @@ briques:
     composant: socle
     poste: s-signer
     nom: "Security hardening"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.8"
     lots: [SEC-O]
     issue: 1998
 
@@ -3798,8 +3803,9 @@ briques:
     composant: socle
     poste: s-signer
     nom: "Security hardening"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.8"
     lots: [SEC-Ja]
     issue: 1986
     doc: SECURITY.md
@@ -3885,8 +3891,9 @@ briques:
     composant: socle
     poste: s-signer
     nom: "Security hardening"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.8"
     lots: [SEC-N]
     issue: 1994
     pr: 1995
@@ -4121,8 +4128,9 @@ briques:
     composant: annatar
     poste: a-attaquer
     nom: "The control-plane injector built from the official v2.39.0 release as is: upstream took our only patch, the build still applies every reviewed patch of its directory and accepts none, Go 1.27 pinned by digest and a local Go of another version refused; two clean builds give the pinned sha; mutants M7578-M7581 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.8"
     lots: [SPN1]
     issue: 2005
     doc: docs/design/stratus-cible.md
@@ -4234,8 +4242,9 @@ briques:
     composant: annatar
     poste: a-attaquer
     nom: "The Stratus subprocess inherits a closed list of names and the sandbox container a filtered env file, never the model key; only a ready catalog entry runs; the group path is validated and the target must sit in the subscription the subprocess acts on; mutants M2292-M2299 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.8"
     lots: [V31]
     issue: 889
     doc: docs/design/stratus-cible.md
@@ -4244,8 +4253,9 @@ briques:
     composant: annatar
     poste: a-attaquer
     nom: "The Stratus engine and its sandbox container talk through a private box of their own for each run, outside ~/runs; the sandbox side plays only the run's sequence of phases, each once, refuses the rest with an answer, and journals each phase played or refused; mutants M2286-M2291 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.8"
     lots: [IPC1]
     issue: 1981
     doc: docs/design/stratus-cible.md
@@ -4254,8 +4264,9 @@ briques:
     composant: annatar
     poste: a-attaquer
     nom: "A Stratus control-plane run acts in its dedicated subscription, the whole of it, never AZURE_SUBSCRIPTION_ID's nor a protected one; no tag read, zone bench imposed, techniques only; the target, the exercise window and the report name the subscription, with confinement stratus-subscription; mutants M6246-M6253 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.8"
     lots: [STS1]
     issue: 1993
     doc: docs/design/stratus-cible.md
@@ -4264,8 +4275,9 @@ briques:
     composant: annatar
     poste: a-attaquer
     nom: "The Stratus chain gets a SBOM and a dated scan on the workstation (make stratus-build); only the binary we build refuses a High or Critical fixed upstream, Terraform 1.3.10 and its providers are listed, never refused; make orodruin-push-dev refuses before docker build without a scan accepted, of 7 days at most, naming the staging's sha256; a dated acceptance of 30 days at most, for the Stratus binary alone, bound to the PIN sha256; whose binary a match is fails closed; local only, nothing in CI; mutants M2156-M2161 and M2306-M2310 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.8"
     lots: [SBM1]
     issue: 1982
     doc: annatar/stratus/README.md
@@ -5082,8 +5094,9 @@ briques:
     composant: console
     poste: k-suivre
     nom: "Stop all names a run confined to its dedicated subscription by the words dedicated subscription, never by its id: the window's confinement (read by confinement_of, an unknown value none) and the target exactly a subscription's scope decide together, the shape alone never; in such a window a VM keeps its name; a run without a confinement keeps its VM's name to the byte, open or in its grace; mutants M6254, M6255, M3124, M3125 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.8"
     lots: [STP1]
     issue: 2053
     doc: docs/dagorlad.md
@@ -5092,8 +5105,9 @@ briques:
     composant: console
     poste: k-suivre
     nom: "The Runs view names a run confined to its dedicated subscription by the words dedicated subscription, never by its id, as Stop all does: the API gives each window target_names from board.stop_target, and the window's line, the title of its NOT ENROLLED chip, its hover and its detail say it; a VM keeps its name and its full id on hover to the byte; a name missing, empty or not a string falls back to the last segment; mutants M2218 to M2223 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.8"
     lots: [STP2]
     issue: 2057
     doc: docs/dagorlad.md
@@ -5102,8 +5116,9 @@ briques:
     composant: console
     poste: k-suivre
     nom: "The Runs view names a detection of the return channel on a run's dedicated subscription by the words dedicated subscription, never by its id, as Stop all names the run's target: the API gives each detection resource_name from board.detection_target; any other resource keeps its last segment, read past a final slash; mutants M2224 to M2229 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.8"
     lots: [STP3]
     issue: 2060
     doc: docs/dagorlad.md
@@ -5112,8 +5127,9 @@ briques:
     composant: console
     poste: k-suivre
     nom: "The Runs view holds a run's dedicated subscription enrolled as the watch does: the console receives the same two variables (EREGION_STRATUS_SUBSCRIPTION, EREGION_PROTECTED_SUBSCRIPTIONS) and calls the watch's own code, only in a run confined to it; a configuration unset or refused leaves Not enrolled; neither id ever shown; mutants M2248, M2249 and M2304 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.8"
     lots: [STP3]
     issue: 2060
     doc: docs/design/console.md
@@ -5457,8 +5473,9 @@ briques:
     composant: console
     poste: k-voir
     nom: "The details window open takes the lists' zoom again at each resize of the browser's window, its 92vh bound with it, out of the full sky 1: from the 34-inch screen to half of it it no longer covers everything, back on it it no longer stays small; closed, or a window never at the lists' zoom, a resize leaves it; mutants M7949-M7952 and M7956 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.8"
     lots: [SKY23]
     issue: 2023
     doc: docs/design/console.md
@@ -5478,8 +5495,9 @@ briques:
     composant: console
     poste: k-voir
     nom: "On a wide screen, the sky's lists never grow past the circle's own scale: their text at the size of the names drawn in it, x1.26 on a 34-inch window, no longer x1.5; a satellite that serves nothing stands on the side the others' lines leave free, never across them"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.8"
     lots: [SKY22]
     issue: 2016
     doc: docs/design/console.md
@@ -5565,8 +5583,9 @@ briques:
     composant: console
     poste: k-juger
     nom: "HAPPENED says a detection's words once: the explanation the reason already holds (a card of the control plane or of an identity, its reason its explanation and its severity) no longer repeated in grey, in the card and in a tile's details; the model's explanation, which the reason does not hold, kept; mutants M7953-M7955 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.8"
     lots: [JUG9]
     issue: 2026
     doc: docs/design/console.md
@@ -5575,8 +5594,9 @@ briques:
     composant: console
     poste: k-suivre
     nom: "The time to contain never says a time nobody counted: detect and decide said only for a median there is (every T0 refused: no time counted, never detect 0s); what was contained alone without a time counted and said; nothing contained alone only when none was, in Dagorlad's Runs, on the overview's real tile and on a campaign's RESPONSE line; its reason T0 not believed only where it is sure: in Runs every run contained alone without a time has its T0 refused, as the server counts them (a host from before: every detected run's T0 refused), on RESPONSE every incident contained alone without a time has its T0 refused, counted there with or without a median, never on the real tile (its T0 is the detection's time); mutants M1606-M1609 and M2983-M2986 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.8"
     lots: [DAG1, JUG12]
     issue: 2034
     doc: docs/dagorlad.md
@@ -5585,8 +5605,9 @@ briques:
     composant: console
     poste: k-juger
     nom: "A card to judge that reads: unfolded, Glorfindel first; Happened the fact first, then the watch's notes one a line, two lines each, in full on ▸ all; folded, the fact; the dossier folded in the card; ▾ less at the top too; the operator's fold kept whatever the way back (To judge unfolds only a card never folded); the dossier's fold set to what the click makes it, read from the page, never a flip that a lost click leaves crossed; mutants M2252-M2259 and M2399 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.8"
     lots: [JUG10, JUG12]
     issue: 2028
     doc: docs/design/console.md
@@ -5595,8 +5616,9 @@ briques:
     composant: console
     poste: k-juger
     nom: "What the dossier read, said on the card: each family's lead fact first, read or empty, its first sentence, then what the family lacks counted and named; under Happened, a block since the decision faces each read the enquiry left open with what the dossier read of the same source since, or not read by the dossier, a fact that reads wider than the enquiry (every address over 24 h) answers when empty and says its reach when read; the watch's words never rewritten; mutants M1471-M1479 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.8"
     lots: [DOS11]
     issue: 2030
     doc: docs/design/console.md
@@ -5605,8 +5627,9 @@ briques:
     composant: console
     poste: k-juger
     nom: "The watch's notes measured on the card: ▸ all only where a note is cut at the window's width, measured once drawn and on a resize, hidden where every note holds in its two lines; an explanation with spaces on its edges that the reason holds said once, in the card and in a tile's details; every box read before any ▸ all is written, the To judge list and the details window observed, so a width changed without the window's measures them again; mutants M1602-M1605, M4558 and M4559 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.8"
     lots: [JUG11, JUG12]
     issue: 2032
     doc: docs/design/console.md
@@ -5615,8 +5638,9 @@ briques:
     composant: console
     poste: k-juger
     nom: "The block since the decision in TO JUDGE too: the list's cards carry the enquiry as the watch wrote it, the verdicts given on its hypotheses, the card's time and its last decision's, so a card shows the block and the enquiry in the list as in its VM's window; a card of before stays in its place, without the block; mutants M4546-M4553 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.8"
     lots: [DOS12]
     issue: 2036
     doc: docs/design/console.md
@@ -5625,8 +5649,9 @@ briques:
     composant: console
     poste: k-juger
     nom: "The enquiry keeps its unfolding from one redraw to the next, as the dossier does: kept by the card's id, changed by its summary's click alone, set to what the click makes it, read from the page, never a flip that a lost click leaves crossed; the same in TO JUDGE and in the VM's details window; an enquiry never unfolded is drawn folded; mutants M4554-M4557 and M3344 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.8"
     lots: [DPL1, JUG12]
     issue: 2046
     doc: docs/design/console.md
@@ -5635,8 +5660,9 @@ briques:
     composant: console
     poste: k-juger
     nom: "A card of the control plane says its source first: folded, Who (the caller as Azure wrote it, its address, the operation's time), What (the status read, the target), Does (nothing taken, nothing proposed) and DETECT ONLY; operator account in blue when the watch matched the operator's object id, never green; new address in amber when this caller and this address are on none of the cards of the 30 days before, the last 24 hours aside (a card exactly a day before still of the burst), exercises and cards judged a real threat or unsure never counted, as its title says, an address not compared said in its title; a group of To judge says its authors, its addresses, its new ones and its hours; a card without who unchanged; the store read once a request for who and the duplicates; mutants M6202-M6207, M7957, M2987 and M2988 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.8"
     lots: [JUG8, JUG12]
     issue: 1977
     doc: docs/design/console.md
@@ -5645,8 +5671,9 @@ briques:
     composant: console
     poste: k-juger
     nom: "A card of the control plane says who made the exercise: injector in purple when the watch matched an injector's id, never green; not the injector and not the Stratus engine in amber for WHO2's and WSUB1's marks; folded, a line window under who when the watch wrote one, its run a link to its page and the watch's phrase as written, kept in the sky's list; outside any window in amber when an injector made the operation, the cycle's source real and no window said, computed by the console from the store's line on To judge, nothing said for an exercise, a window or an unreadable source, and counted on To judge's group line; mutants M2162-M2168 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.8"
     lots: [WHO3]
     issue: 2063
     doc: docs/design/console.md
@@ -5655,8 +5682,9 @@ briques:
     composant: console
     poste: k-juger
     nom: "A duplicate judged without opening it: under the head of a card not decided by the model, source (its address, its failed attempts, the login the correlation saw: red when seen, amber when not checked, grey when none) and decided (when, for which address, its action, done or not, its card and its verdict, another address in amber, maybe another address when the card left entries aside); several addresses summed up in one line, each on its line unfolded, the graver first; its card found on the page or in the store, else not found, never a link; a time outside the day before the latest detection not placed, a watch restarted since, never a total; a card from before UND1 unchanged; mutants M2378-M2381, M2395 and M2989 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.8"
     lots: [UND2, JUG12]
     issue: 2044
     doc: docs/design/console.md
@@ -6084,8 +6112,9 @@ briques:
     composant: analyse
     poste: i-rapporter
     nom: "The T0's guard leaves the injector's own gestures out of the watch's first sight: a detection whose line carries WHO2's who with the injector as the one caller known (its preparation probes included) no longer refuses its T0; an operator, Glorfindel, an unknown caller, several callers or a line without who still count; the watch writes who on its debug line, the console keeps by_injector on its slim cycle; Dagorlad and a campaign's RESPONSE block say the refusal in English, the report keeps its French reason and no longer says no incident contained alone when only the time is missing; mutants M2382-M2389 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.8"
     lots: [T0I1]
     issue: 2039
     doc: docs/analysis.md
@@ -6861,8 +6890,9 @@ briques:
     composant: celebrimbor
     poste: c-construire
     nom: "Design: the bench of tomorrow. Three classes of targets (the persistent reference, the dated disposable target forged by the operator, the on-demand target forged by a machine identity, which does not exist), what each lets a report claim and what it costs in safety and money; the restore of an old recovery point, the parallel bench as a change to Orodruin's contract, the twin composed from the shapes discovery finds and its gap report, testing on events; every unmeasured statement about Azure a numbered hypothesis; nothing decided, eleven questions for the maintainer, then the lots that follow"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.8"
     lots: [CEL1]
     issue: 1996
     doc: docs/design/banc-de-demain.md
@@ -7072,8 +7102,9 @@ briques:
     composant: glorfindel
     poste: g-verifier
     nom: "The reset of a VM whose NIC it leaves in quarantine, its original NSG unreadable and its block placed by no entry, looks for that NIC's blocks by its hash on every NSG of the subscription, as a bare NIC's, never its isolation rules: its pair left on the VM's other NIC's NSG is taken off, or kept and said, never kept unsaid; a pair under an older name left and said; an unreadable listing said; the sequence frozen, red on v0.7.0, v0.8.0 and v0.8.5 (the gap is older than D80, v0.4.10, which searched bare NICs only); mutants M5981-M5985 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.8"
     lots: [INV14]
     issue: 2012
     doc: docs/azure.md
@@ -7201,8 +7232,9 @@ briques:
     composant: socle
     poste: s-signer
     nom: "Security hardening"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.8"
     lots: [SEC-M]
     issue: 1990
 
@@ -7220,8 +7252,9 @@ briques:
     composant: socle
     poste: s-signer
     nom: "Security hardening"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.8"
     lots: [SEC-L]
     issue: 1985
 
@@ -7649,8 +7682,9 @@ briques:
     composant: socle
     poste: s-documenter
     nom: "The architecture and the threat model catch up with the code: the B3a floor applied last, one card; the restore and identity executors, the read-only state of the console and the bot, who lifts under LEV3, the dedicated test tenant; the lesson that relaxes, the dossier posted to the channel, the HRN2 probe and the code owners' approval said as they are; no behaviour changes"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.8"
     lots: [DOC23]
     issue: 1984
     doc: docs/design/modele-de-menace.md
@@ -7659,8 +7693,9 @@ briques:
     composant: socle
     poste: s-documenter
     nom: "The docs take up the reviews' notes of INV11 to INV13: the grouped-block note's §5 and the design notes' NSG references recalibrated on main, function name first; the in-place rewrite named where the I4D guard does not look, for a block and an isolation; what the address kept cuts said (R-A08); the cost of the expiry lift's fallback said (a NIC with an unknown original held before any unblock); the I3 oracle's tag denies read as the fake holds them; no behaviour changes"
-    etat: main
+    etat: livree
     release: "0.x"
+    version: "0.8.8"
     lots: [DOC24]
     issue: 2013
     doc: docs/design/blocage-groupe.md
