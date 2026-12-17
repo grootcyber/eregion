@@ -2351,7 +2351,7 @@ def _bin() -> str:
 # SEC15: runs/ is read as the watch reads it — eregion_console/runs_reader.py, the one reader of
 # the console: a regular file only, never through a link, never blocking, a bounded read, a
 # refusal said once.
-from eregion_console import reasoning_text, runs_reader  # noqa: E402
+from eregion_console import board, reasoning_text, runs_reader  # noqa: E402
 _say_refused = runs_reader.say_refused
 _tail = runs_reader.tail
 
@@ -2721,6 +2721,7 @@ def _exercises(start: datetime | None, injector: str) -> dict:
             **{k: w.get(k) for k in ("run_id", "injector", "kind", "experiment", "targets",
                                      "start", "end", "expires", "closed_by", "refusal")},
             "enrolled": {t: enrolled.get(t, False) for t in w["targets"]},
+            "target_names": {t: board.stop_target(w, t) for t in w["targets"]},  # STP2 (#2057): as Stop all says it
             "experiment_id": str(w.get("experiment") or "").split(" ")[0],
             "state": _window_state(w, now),
             "last_moment": last.isoformat() if last else None,

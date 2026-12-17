@@ -55,8 +55,11 @@ Glorfindel voit », plus bas).
     médiane, elle les compte aussi (« — no time counted (2 contained alone without a time, each
     incident says why) »). La tuile REAL de l'accueil ne le dit jamais, son T0 étant l'heure de la
     détection (DAG1). L'accueil, lui, compte le trafic réel (OV1) ;
-  - les fenêtres d'exercice, et pour chacune ce que Glorfindel a fait pendant. « read the return
-    channel » montre les détections que la watch a déposées pour ce run. Chacune est marquée `SIGNED`
+  - les fenêtres d'exercice, et pour chacune ce que Glorfindel a fait pendant. Une cible s'y dit par
+    son nom de VM, son identifiant complet au survol ; un run confiné à son abonnement dédié dit
+    « dedicated subscription », sur sa ligne, dans son détail et au survol, jamais l'identifiant de
+    l'abonnement (STP2, comme « Stop all »). « read the return channel » montre les détections que la
+    watch a déposées pour ce run. Chacune est marquée `SIGNED`
     par la clé épinglée sur la console (`EREGION_WATCH_KEY`), ou `REFUSED` avec la raison, comme le
     run la juge : une détection refusée ne compte jamais. Sans clé épinglée, aucune n'est dite
     vérifiée, et la page donne le geste (CON-S, `design/console.md`) ;

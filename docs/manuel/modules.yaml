@@ -5078,6 +5078,16 @@ briques:
     issue: 2053
     doc: docs/dagorlad.md
 
+  - id: k-runs-subscription-said
+    composant: console
+    poste: k-suivre
+    nom: "The Runs view names a run confined to its dedicated subscription by the words dedicated subscription, never by its id, as Stop all does: the API gives each window target_names from board.stop_target, and the window's line, the title of its NOT ENROLLED chip, its hover and its detail say it; a VM keeps its name and its full id on hover to the byte; a name missing, empty or not a string falls back to the last segment; mutants M2218 to M2223 caught"
+    etat: main
+    release: "0.7"
+    lots: [STP2]
+    issue: 2057
+    doc: docs/dagorlad.md
+
   - id: k-verdicts
     composant: console
     poste: k-juger

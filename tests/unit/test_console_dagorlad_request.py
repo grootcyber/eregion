@@ -259,7 +259,6 @@ def test_stop_all_gives_the_kill_what_it_stops_and_what_stays_in_flight(client):
     assert len(s["in_flight"]) == 3 and "revokes nothing" in s["never"]
 
 
-
 _SUB = "/subscriptions/00000000-0000-0000-0000-00000000abcd"
 
 
@@ -300,6 +299,7 @@ def test_stop_all_names_the_subscription_by_the_confinement_and_the_scope_togeth
     target exactly ``/subscriptions/<id>``. M6254, M6255, M3124, M3125."""
     from eregion_console import board
     assert board.stop_target(window, target) == said
+
 
 def test_stop_all_is_a_read_the_console_revokes_nothing():
     [route] = [r for r in api.app.routes if getattr(r, "path", "") == "/api/dagorlad/stop"]

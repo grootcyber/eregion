@@ -83,6 +83,19 @@ function renderExercises() {
   scrollToFocus();
 }
 
+// STP2 (#2057): a window's target as the server names it (`target_names`, board.stop_target, STP1) — « dedicated
+// subscription » for a run confined to its subscription —, else its last segment, as before. Its full id on hover
+// only when the name is that segment (a VM's); a target the server renamed is never said by its id.
+function targetName(w, t) {
+  const names = w && w.target_names && typeof w.target_names === 'object' ? w.target_names : {};
+  const n = Object.hasOwn(names, t) ? names[t] : '';
+  return typeof n === 'string' && n ? n : vmName(t);
+}
+function targetTip(w, t) {
+  const n = targetName(w, t);
+  return n === vmName(t) ? String(t) : n;
+}
+
 function renderWindow(w) {
   const key = 'w:' + w.run_id, isOpen = S.open.has(key);
   const stateCls = 'c-' + esc(w.state || 'closed');
@@ -93,17 +106,17 @@ function renderWindow(w) {
   else if (w.state === 'lapsed') timing += ` → never closed, lapsed ${hms(w.expires)}`;
   if (w.state === 'grace' && toDate(w.last_moment)) timing += ` · grace ${dur((toDate(w.last_moment) - Date.now()) / 1000)} left`;
   const resp = response(w);
-  const targets = (w.targets || []).map(vmName).join(', ');
+  const targets = (w.targets || []).map(t => targetName(w, t)).join(', ');
   const cards = w.cards || [];
   return `<div class="row inj-${esc(w.injector)}" id="${rowId(key)}">
     <div class="row-head" data-toggle="${esc(key)}">
       <span class="twist">${isOpen ? '▾' : '▸'}</span>
       <span class="chip ${stateCls} ${w.state === 'open' ? 'pulse' : ''}">${esc(String(w.state || '').toUpperCase())}</span>
       ${w.refusal ? `<span class="chip c-bad" title="${esc(w.refusal)}">NOT BELIEVED</span>` : ''}
-      ${Object.values(w.enrolled || {}).some(e => !e) ? `<span class="chip c-warn" title="Not enrolled: ${esc(Object.keys(w.enrolled).filter(k => !w.enrolled[k]).map(vmName).join(', '))}">NOT ENROLLED</span>` : ''}
+      ${Object.values(w.enrolled || {}).some(e => !e) ? `<span class="chip c-warn" title="Not enrolled: ${esc(Object.keys(w.enrolled).filter(k => !w.enrolled[k]).map(t => targetName(w, t)).join(', '))}">NOT ENROLLED</span>` : ''}
       ${w.closed_by ? `<span class="chip c-bad" title="Closed by ${esc(w.closed_by)}, not by its injector: what was in flight may not have been cleaned up">${esc(w.closed_by)}</span>` : ''}
       <span class="exp" title="${esc(w.experiment)}">${esc(w.experiment)}</span>
-      <span class="meta tgt" title="${esc((w.targets || []).join('\n'))}">→ ${esc(targets)}</span>
+      <span class="meta tgt" title="${esc((w.targets || []).map(t => targetTip(w, t)).join('\n'))}">→ ${esc(targets)}</span>
       <span class="meta" style="margin-left:auto">${timing}</span>
     </div>
     <div class="row-sub">
@@ -147,8 +160,8 @@ function probeTable(m) {
 function renderWindowDetail(w) {
   const parts = [];
   // The VM's name, its full id on hover: the id carries the subscription (M-1 took it off the
-  // contract's display too).
-  const targets = (w.targets || []).map(t => `<span title="${esc(t)}">${esc(vmName(t))}</span>`).join(', ');
+  // contract's display too). A dedicated subscription by its name, on hover too (STP2: targetName).
+  const targets = (w.targets || []).map(t => `<span title="${esc(targetTip(w, t))}">${esc(targetName(w, t))}</span>`).join(', ');
   parts.push(`<div class="dsec ${w.injector === 'gothmog' ? 's-orange' : 's-purple'}"><div class="dtitle">WINDOW</div><div class="kv">
     <span><b>run</b> ${esc(w.run_id)}</span><span><b>kind</b> ${esc(w.kind)}</span>
     <span><b>start</b> ${hms(w.start)}</span><span><b>end</b> ${w.end ? hms(w.end) : '—'}</span>
