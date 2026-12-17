@@ -16,9 +16,9 @@ MUTANTS = [
      "        pass\n"),
     ("M2239", "the start's read of the engine's configuration not caught: an error stops the watch (WSUB1b)", ENG,
      "    except Exception as exc:\n"
-     "        _say(UNREAD_AT_START, type(exc).__name__)\n",
+     "        try:\n",
      "    except ValueError as exc:\n"
-     "        _say(UNREAD_AT_START, type(exc).__name__)\n"),
+     "        try:\n"),
     ("M2240", "the start's error said by its text: a value it holds in the log (WSUB1b)", ENG,
      "        _say(UNREAD_AT_START, type(exc).__name__)\n",
      "        _say(UNREAD_AT_START, str(exc))\n"),

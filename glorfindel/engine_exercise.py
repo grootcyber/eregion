@@ -38,6 +38,7 @@ the card says it (`caller_who.with_window`, the mark NOT_STRATUS).
 """
 from __future__ import annotations
 
+import contextlib
 import logging
 import os
 import re
@@ -129,11 +130,18 @@ def say_at_start() -> None:
     after its logs are set up): a refused one is said then — the same line, through `_say`, once, never the
     value; unset, nothing. Each signal still reads it (`source`): what the process's environment holds, changed
     only by a restart. Never raises: an error is said by its kind, never its text, and the watch starts —
-    nothing marked (a signal's read that fails is `unknown`, read real)."""
+    nothing marked (a signal's read that fails is `unknown`, read real). WSUB1c (#2061): saying it cannot stop
+    the start either — `_say` that fails, the same line said plain (its kind still, never a value), and if the
+    log itself fails, the watch starts all the same; a Ctrl+C (no `Exception`) is never caught."""
     try:
         config()
     except Exception as exc:
-        _say(UNREAD_AT_START, type(exc).__name__)
+        try:
+            _say(UNREAD_AT_START, type(exc).__name__)
+        except Exception:                          # WSUB1c: the saying failed, said plain
+            with contextlib.suppress(Exception):   # the log itself failed: nothing left to say it with
+                logger.warning("[exercise] the Stratus engine's window marks nothing: %s (%s)", UNREAD_AT_START,
+                               type(exc).__name__)
 
 
 def path(subscription: str) -> str:

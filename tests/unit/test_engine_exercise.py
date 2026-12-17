@@ -443,7 +443,8 @@ _SAID = "the Stratus engine's window marks nothing"
 
 def _start_the_watch(monkeypatch, order: list):
     """Watch.start run whole, every part of it a stand-in but the engine's read: what the start says of it,
-    in its order — `order` gets "agent" when the agent is made (the first of the slow parts)."""
+    in its order — `order` gets "agent" when the agent is made (the first of the slow parts). In dry run, as every
+    test (WSUB1c): the parts it changes are stand-ins, the order proved is the same."""
     from unittest.mock import MagicMock
 
     from glorfindel.enquiry import interrupteur
@@ -455,7 +456,7 @@ def _start_the_watch(monkeypatch, order: list):
     monkeypatch.setattr(interrupteur, "refuser", lambda console: None)
     monkeypatch.setattr(loop.Watch, "_start_services", staticmethod(lambda: None))
     monkeypatch.setattr(loop.Watch, "_first_pass", lambda self: None)
-    loop.Watch("runs", dry_run=False, model="m", memory_path=None, interval=0, rules_file=None,
+    loop.Watch("runs", dry_run=True, model="m", memory_path=None, interval=0, rules_file=None,
                mode_override=None, console=MagicMock(), show_signal=None, show_decision=None).start()
 
 
@@ -533,6 +534,45 @@ def test_the_start_read_that_fails_is_said_by_its_kind_and_the_watch_starts(env,
     assert engine_exercise.UNREAD_AT_START in said[0] and "RuntimeError" in said[0] and DEDICATED not in said[0]
     _windows(env, _stratus_window())
     assert agent._cycle_source(_control(_row()))[0] != "exercise"
+
+
+# ── WSUB1c (#2061): saying the start's error never stops the watch, nor hides what it says ─────────────
+
+def _saying_fails(env, raised: BaseException, *, log_fails: bool = False):
+    """The configuration refused (the bench's subscription as the dedicated one) and `_say` that fails saying it —
+    the value in its error's text —, then `raised` when the start says that error; with `log_fails`, the log
+    itself fails too."""
+    env.setenv("EREGION_STRATUS_SUBSCRIPTION", BENCH)
+
+    def broken(refusal, value):
+        raise raised if refusal == engine_exercise.UNREAD_AT_START else RuntimeError(f"cannot say {BENCH}")
+    env.setattr(engine_exercise, "_say", broken)
+    if log_fails:
+        from unittest.mock import MagicMock
+        env.setattr(engine_exercise, "logger", MagicMock(warning=MagicMock(side_effect=OSError("log full"))))
+
+
+def test_saying_the_start_s_error_that_fails_is_said_plain_and_the_watch_starts(env, started):
+    """`_say` raising never reaches Watch.start: the watch starts, and the line is still said, once — the
+    error's kind, never its text nor the value."""
+    _saying_fails(env, LookupError(f"cannot say {BENCH} either"))
+    order = started()
+    said = [m for m in order if _SAID in m]
+    assert order[-1] == "agent" and len(said) == 1 and order.index(said[0]) < order.index("agent")
+    assert engine_exercise.UNREAD_AT_START in said[0] and "RuntimeError" in said[0]
+    assert BENCH not in said[0] and "cannot say" not in said[0]
+
+
+def test_the_log_that_fails_too_never_stops_the_watch(env, started):
+    _saying_fails(env, RuntimeError("cannot say"), log_fails=True)
+    assert started() == ["agent"]
+
+
+def test_a_ctrl_c_while_saying_the_start_s_error_is_never_caught(env, started):
+    """Only `Exception`: a Ctrl+C during the start stops it, as ever."""
+    _saying_fails(env, KeyboardInterrupt())
+    with pytest.raises(KeyboardInterrupt):
+        started()
 
 
 def test_the_configuration_read_at_the_start_is_never_frozen(env, started):
