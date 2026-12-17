@@ -29,8 +29,12 @@ glorfindel/engine_exercise.py):
 
 N7, the engine's caller is not measured (ID1, #281): the row may carry its object id, its application id, or
 both — both are held, each from the watch's configuration, and read as every line is (`of`: the object id
-first, the application only when the row names no object id — a user's token through the engine's
-application names the user, never the engine).
+first, the application only when the row names no object id). A user's token through the engine's application
+names the user, never the engine — when the row carries the caller's object id. The limit (WSUB1b, #2056): if
+a row carries only the appid (a client's rule that projects `CallerAppId` alone, neither `CallerObjectId` nor
+`Claims`), any identity of the application, a delegated token included, passes for the engine; the shipped
+rules project `Claims`, so the case does not arise with them. The fallback by appid is to be withdrawn after
+the measure ID1 (#281) if the engine's rows carry its object id.
 
 Each line is read on its own (WSUB1): an entry that is no object id refuses its line (its UNREADABLE), none
 named its UNSET — never another line's: Orodruin's line is read as before whatever the engine's says.
