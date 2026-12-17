@@ -4,6 +4,7 @@ local seulement, seul le binaire que nous construisons refuse ; troisième déci
 datée. M2156–M2161 : le seuil limité à ce binaire, la fraîcheur en âge et en sha, le refus sans scan,
 le rapport illisible, la garde avant le docker build de make orodruin-push-dev. M2306–M2309 :
 l'acceptation qui expire, liée au sha du PIN, relue par la garde ; l'attribution qui échoue fermée.
+M2310 : une acceptation datée d'un jour à venir, qui porterait les 30 jours au-delà de leur borne.
 
 Forme chargée par scripts/mutation_check.py : MUTANTS (id, description, fichier, old, new) et TESTS
 (ses ids → le test qui l'attrape) ; chemins en chaînes.
@@ -44,6 +45,9 @@ MUTANTS = [
      "attribution no longer fails closed (SBM1)",
      SBOM, '    raise ic.Unreadable(f"a match in {path[:80]}, no piece of the chain: whose binary is unknown")',
      '    return "chain"'),
+    ("M2310", "an acceptance dated a day still to come reads: its 30 days start whenever the file says, the "
+     "bound no longer holds (SBM1)",
+     SBOM, '        if _day(e["accepted_on"]) > now:\n', "        if False:\n"),
 ]
 
 TESTS = {
@@ -60,4 +64,5 @@ TESTS = {
     "M2308": _T + "test_the_gate_refuses_once_an_acceptance_the_scan_relied_on_expires",
     "M2309": _T + "test_a_path_of_no_pinned_piece_never_passes_for_the_chain " + _T
     + "test_an_unreadable_report_refuses_and_leaves_no_scan",
+    "M2310": _T + "test_an_acceptance_file_that_does_not_read_refuses_before_any_tool",
 }

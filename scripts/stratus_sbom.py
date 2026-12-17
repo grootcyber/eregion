@@ -210,12 +210,13 @@ def sbom(raw: dict, pieces: list[dict]) -> dict:
     return doc
 
 
-def acceptances(path: Path, binary_sha: str) -> dict[tuple, dict]:
+def acceptances(path: Path, binary_sha: str, now: datetime) -> dict[tuple, dict]:
     """The reviewed acceptances, ``{(id, package, version): entry}``; none when the file is absent.
     Unreadable when the file is not one: an entry without each field (and nothing more), a day not
-    written YYYY-MM-DD, an expiry not after the acceptance or more than MAX_ACCEPTANCE after it, an
-    entry bound to another binary than the one pinned (moving the pin drops every acceptance), a
-    vulnerability accepted twice."""
+    written YYYY-MM-DD, an acceptance dated after the day of ``now`` (a day ahead would carry the
+    window of MAX_ACCEPTANCE past its bound), an expiry not after the acceptance or more than
+    MAX_ACCEPTANCE after it, an entry bound to another binary than the one pinned (moving the pin
+    drops every acceptance), a vulnerability accepted twice."""
     if not path.exists():
         return {}
     try:
@@ -237,6 +238,9 @@ def acceptances(path: Path, binary_sha: str) -> dict[tuple, dict]:
             span = _day(e["expires"]) - _day(e["accepted_on"])
         except ValueError as err:
             raise ic.Unreadable(f"{path.name}: {e['id'][:40]}: {err}") from None
+        if _day(e["accepted_on"]) > now:
+            raise ic.Unreadable(f"{path.name}: {e['id'][:40]} is accepted on {e['accepted_on'][:10]}, a day "
+                                "still to come")
         if not timedelta(0) < span <= MAX_ACCEPTANCE:
             raise ic.Unreadable(f"{path.name}: {e['id'][:40]} runs {span.days} days: at most "
                                 f"{MAX_ACCEPTANCE.days}, after the day it was accepted")
@@ -334,13 +338,13 @@ def prove(staged: Path = sb.STAGED, *, syft: Path, grype: Path, runner=_run, pin
     a scan that fails leaves none, never an older one."""
     for name in (SCAN_NAME, SBOM_NAME):
         (staged / name).unlink(missing_ok=True)
+    at = (now or datetime.now(timezone.utc)).astimezone(timezone.utc).replace(microsecond=0)
     try:
         pieces = inventory(staged, pin)
-        taken = acceptances(accepted, pieces[0]["sha256"])
+        taken = acceptances(accepted, pieces[0]["sha256"], at)
     except (Refused, OSError, ic.Unreadable) as e:
         print(f"✗ {e} — no SBOM, no scan", file=sys.stderr)
         return 1
-    at = (now or datetime.now(timezone.utc)).astimezone(timezone.utc).replace(microsecond=0)
     env = {**os.environ, "GRYPE_CHECK_FOR_APP_UPDATE": "false", "SYFT_CHECK_FOR_APP_UPDATE": "false"}
     if runner([str(grype), "db", "update"], env) != 0:
         print("✗ grype could not update its database — no scan", file=sys.stderr)

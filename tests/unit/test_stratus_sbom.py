@@ -552,30 +552,40 @@ def test_an_expired_acceptance_refuses_and_says_so(staged, capsys):
     assert report["refused"][0]["acceptance_expired"] == "2026-12-17" and report["accepted"] == []
     assert "its acceptance expired on 2026-12-17" in capsys.readouterr().out
     assert _prove(st, pin, Tools(real), accepted=acc, now=datetime(2026, 12, 16, 23, 59, 59, tzinfo=timezone.utc)) == 0
+    capsys.readouterr()
+    assert _prove(st, pin, Tools(real), accepted=acc, now=datetime(2026, 12, 17, tzinfo=timezone.utc)) == 1
+    assert _scan(st)["refused"][0]["acceptance_expired"] == "2026-12-17"
 
 
-@pytest.mark.parametrize("bad", [
-    {"sha": "0" * 64},
-    {"on": "2026-12-17", "expires": "2027-01-17"},
-    {"on": "2026-12-17", "expires": "2026-12-17"},
-    {"expires": "16/01/2027"},
-    {"reason": ""},
-    {"extra": "field"},
-], ids=["another-binary", "31-days", "no-span", "not-a-day", "no-reason", "a-field-more"])
-def test_an_acceptance_file_that_does_not_read_refuses_before_any_tool(staged, bad, capsys):
+@pytest.mark.parametrize("bad, says", [
+    ({"sha": "0" * 64}, "bound to another Stratus binary"),
+    ({"on": "2026-12-17", "expires": "2027-01-17"}, "runs 31 days"),
+    ({"on": "2026-12-17", "expires": "2026-12-17"}, "runs 0 days"),
+    ({"expires": "16/01/2027"}, "acc.json"),
+    ({"reason": ""}, "without exactly"),
+    ({"extra": "field"}, "without exactly"),
+    ({"on": "2030-01-01", "expires": "2030-01-31"}, "a day still to come"),
+], ids=["another-binary", "31-days", "no-span", "not-a-day", "no-reason", "a-field-more", "a-day-to-come"])
+def test_an_acceptance_file_that_does_not_read_refuses_before_any_tool(staged, bad, says, capsys):
     st, pin = staged
     acc = _acceptance(st.parent / "acc.json", **bad)
     tools = Tools(_real())
     assert _prove(st, pin, tools, accepted=acc) == 1
     assert tools.calls == [] and not (st / ss.SCAN_NAME).exists()
-    assert "acc.json" in capsys.readouterr().err
+    err = capsys.readouterr().err
+    assert "acc.json" in err and says in err, err
+
+
+def test_an_acceptance_dated_today_reads(tmp_path):
+    path = _acceptance(tmp_path / "acc.json", on="2026-12-17", expires="2027-01-16")
+    assert ss.acceptances(path, _sha(STRATUS), datetime(2026, 12, 17, tzinfo=timezone.utc))
 
 
 def test_thirty_days_exactly_is_the_longest_acceptance(tmp_path):
     assert ss.MAX_ACCEPTANCE == timedelta(days=30)
     path = _acceptance(tmp_path / "acc.json", on="2026-12-17", expires="2027-01-16")
-    assert list(ss.acceptances(path, _sha(STRATUS))) == [("GO-2026-7051", "golang.org/x/net", "v0.63.0")]
-    assert ss.acceptances(tmp_path / "absent.json", _sha(STRATUS)) == {}
+    assert list(ss.acceptances(path, _sha(STRATUS), NOW)) == [("GO-2026-7051", "golang.org/x/net", "v0.63.0")]
+    assert ss.acceptances(tmp_path / "absent.json", _sha(STRATUS), NOW) == {}
 
 
 def test_the_gate_refuses_once_an_acceptance_the_scan_relied_on_expires(staged, capsys):
@@ -604,7 +614,7 @@ def test_the_acceptances_of_17_12_are_the_two_of_the_binary_bound_to_the_pin():
     """The reviewed file: the two Highs of the measure of 17/12, nothing more (GO-2026-7052 came from
     go.mod alone, never from the binary), bound to the PIN's sha, running until 2027-01-16."""
     import stratus_build as sb
-    taken = ss.acceptances(ss.ACCEPTED, sb.pinned_checksums()["stratus"])
+    taken = ss.acceptances(ss.ACCEPTED, sb.pinned_checksums()["stratus"], NOW)
     assert set(taken) == {("GO-2026-7051", "golang.org/x/net", "v0.63.0"),
                           ("GHSA-fpmh-frq8-7rj8", "github.com/klauspost/compress", "v1.19.2")}
     assert {(e["accepted_on"], e["expires"]) for e in taken.values()} == {("2026-12-17", "2027-01-16")}
