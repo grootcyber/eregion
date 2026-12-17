@@ -2490,7 +2490,8 @@ décisions) :
   ou le moteur, la ligne de l'Activity Log le dit : la console ne lit aucun nom) ; « ⚠ not the injector » et « ⚠ not
   the Stratus engine » en ambre, chacun avec son title. **La ligne window**, sous who, carte repliée, quand la watch a
   écrit une fenêtre : le run, un lien vers sa page (`/runs/<id>`), et la phrase de la watch telle qu'elle l'écrit
-  (`said`, à défaut sa clé `why`, brute), jamais réécrite ; rien sans run ni phrase. La maquette ajoutait « · dedicated
+  (`said`, à défaut sa clé `why`, brute), jamais réécrite, coupée à deux lignes et entière dans son title ; rien
+  sans run ni phrase. La maquette ajoutait « · dedicated
   subscription » au run d'une fenêtre du moteur : laissé de côté, la marque `not_stratus_exercise` vaut aussi pour une
   fenêtre refusée (`not_the_dedicated_subscription`) et la phrase de la watch dit déjà « on its subscription » quand
   c'est juste. **« ⚠ outside any window »**, en ambre : un injecteur a fait l'opération et aucune fenêtre ne la
@@ -2501,9 +2502,10 @@ décisions) :
   (`source`, `/api/state` sert les lignes du magasin), sinon celle de sa ligne dans le magasin, par son id : les
   cartes de To judge portent `exercise`, pas `source` (`eregion_console/who_view.py`, le champ `who_outside` de
   `/api/to-judge` et de `/api/state`, le magasin lu seulement quand une carte porte `who`). La ligne d'un groupe dit
-  « injector » comme auteur. Aucun changement dans `glorfindel/`. Une carte sans `who` est dessinée comme avant, à
+  « injector » comme auteur et, en ambre, « ⚠ N outside any window », ses cartes qui le disent (la relecture de WHO3 :
+  un groupe replié ne montrait que le violet). Aucun changement dans `glorfindel/`. Une carte sans `who` est dessinée comme avant, à
   l'octet ; tout ce qui vient de la watch passe par `_attr` (`eregion_console/static/judge_who.js`). Tests
-  `tests/unit/test_console_who_window.py` ; mutants M2162–M2167, `scripts/mutants/WHO3.py`.
+  `tests/unit/test_console_who_window.py` ; mutants M2162–M2168, `scripts/mutants/WHO3.py`.
 - **Le Skip** : vue, jamais jugée — acquittée, hors de To judge, jamais un verdict (`escalations.skip`, la route
   `POST /api/escalations/{id}/skip` dans `eregion_console/judging.py`, hors d'`api.py`, qui en descend de 29 lignes). Le
   rapport la compte non jugée et dit combien (`skipped`) ; la mémoire n'en lit rien. Dans Discord, **↷ Skip**

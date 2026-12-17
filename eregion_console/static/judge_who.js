@@ -114,7 +114,7 @@ function _whoWindow(w) {
   const run = win ? _whoText(win.run) : '', said = win ? _whoText(win.said) || _whoText(win.why) : '';
   if (!run && !said) return '';
   const parts = [run ? `run <a href="/runs/${encodeURIComponent(run)}" ${_on('click', 'stop')}>${_attr(run)}</a>` : '',
-    said ? `<span class="jw-dim">${run ? '— ' : ''}${_attr(said)}</span>` : ''];
+    said ? `<span class="jw-dim" title="${_attr(said)}">${run ? '— ' : ''}${_attr(said)}</span>` : ''];   // cut, whole in its title
   return `<div class="judge-why judge-target jw-line jw-win"><span class="jw-lab">window</span>${parts.filter(Boolean).join(' ')}</div>`;
 }
 
@@ -164,8 +164,9 @@ function _whoWhen(c) {
 const _WHO_DETECT = '<span class="chip-detect" title="This card only detects: nothing taken, nothing proposed">DETECT ONLY</span>';
 
 // To judge's group line (JUG7): its authors (a badge if the watch knows them, else their name) and their count, three
-// at most; its addresses; « ⚠ N new address » in amber, else « seen before » when each card says it; the cards from
-// before WHO1 counted; its hours. null when none of its cards has `who`.
+// at most; its addresses; « ⚠ N new address » in amber, else « seen before » when each card says it; WHO3: « ⚠ N outside
+// any window » in amber, its cards that say it (who_outside, as each card says it); the cards from before WHO1 counted;
+// its hours. null when none of its cards has `who`.
 function _whoGroup(cs) {
   const ws = cs.map(c => [c, _whoOf(c)]).filter(([, w]) => w);
   if (!ws.length) return null;
@@ -187,9 +188,11 @@ function _whoGroup(cs) {
   const from = one ? `from ${_attr(one)}` : ips.size ? `${Number(ips.size)} addresses` : 'no address on the rows';
   const news = fresh.size ? ` <span class="jw-new">⚠ ${Number(fresh.size)} new address${fresh.size > 1 ? 'es' : ''}</span>`
     : (ips.size && seenAll ? ', seen before' : '');
+  const outside = ws.filter(([c]) => c.who_outside === true).length;
+  const away = outside ? ` <span class="jw-new" title="${_attr(_WHO_OUTSIDE[2])}">⚠ ${Number(outside)} outside any window</span>` : '';
   const before = cs.length - ws.length;
   const line = `<div class="judge-why judge-target jw-line jw-who"><span class="jw-lab">who</span>${named}`
-    + ` <span class="jw-dim">· ${from}</span>${news}${before ? ` <span class="jw-dim">· ${Number(before)} from before</span>` : ''}</div>`;
+    + ` <span class="jw-dim">· ${from}</span>${news}${away}${before ? ` <span class="jw-dim">· ${Number(before)} from before</span>` : ''}</div>`;
   return { line, range: _whoRange(cs) };
 }
 // An author of a group: a badge if the watch knows it, else its name, else its key shortened, else unknown.

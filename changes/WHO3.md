@@ -13,7 +13,7 @@
   identity used out of its window. The console computes it (`eregion_console/who_view.py`, `who_outside` on
   `/api/to-judge` and `/api/state`), from the card's own source or, on To judge, from its line in the store; an
   exercise, a window said or a source unreadable (`unknown`) say nothing. To judge's group line names an injector
-  the same way. Display only. The console does not say which injector (Orodruin or the Stratus engine): the name is
+  the same way, and says « ⚠ N outside any window » in amber, its cards that say it. Display only. The console does not say which injector (Orodruin or the Stratus engine): the name is
   only in the card's phrase, which it never reads; the window's phrase says « on its subscription » for the engine.
   - Tests: `tests/unit/test_console_who_window.py`, `tests/unit/test_console_judge_who.py`,
-    `tests/unit/test_who_view.py`; mutants M2162 to M2167 (`scripts/mutants/WHO3.py`).
+    `tests/unit/test_who_view.py`; mutants M2162 to M2168 (`scripts/mutants/WHO3.py`).

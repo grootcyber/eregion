@@ -63,12 +63,13 @@ emit(JSON.stringify({
     h = got["h"]
     win = re.search(r'<div class="judge-why judge-target jw-line jw-win"><span class="jw-lab">window</span>(.*?)</div>',
                     h).group(1)
+    said = "in an exercise window, not by the injector: real"
     assert win == ('run <a href="/runs/run-20261216-1840" data-on-click="stop">run-20261216-1840</a> '
-                   '<span class="jw-dim">— in an exercise window, not by the injector: real</span>')
+                   f'<span class="jw-dim" title="{said}">— {said}</span>')     # cut at two lines, whole in its title
     kept = re.findall(r'<div class="judge-why judge-target jw-line[^"]*"><span class="jw-lab">(\w+)</span>', h)
     assert kept == ["who", "window", "what"]
-    assert '<span class="jw-lab">window</span><span class="jw-dim">said only</span></div>' in got["noRun"]
-    assert '>r1</a> <span class="jw-dim">— not_engine</span></div>' in got["keyOnly"]       # its key, when no phrase
+    assert '<span class="jw-lab">window</span><span class="jw-dim" title="said only">said only</span></div>' in got["noRun"]
+    assert '>r1</a> <span class="jw-dim" title="not_engine">— not_engine</span></div>' in got["keyOnly"]   # its key
     for k in ("empty", "arr", "str", "none"):
         assert "jw-win" not in got[k] and "jw-who" in got[k], k
 
@@ -87,9 +88,25 @@ emit(JSON.stringify(out));""")
         assert "<img" not in h, h
     assert 'href="/runs/%3Cimg%20src%3Dx%20onerror%3Dalert(1)%3E"' in got[0]
     assert "&lt;img src=x onerror=alert(1)&gt;</a>" in got[0] and "— &lt;img src=x onerror=alert(1)&gt;</span>" in got[0]
-    assert '<span class="jw-dim">&lt;img src=x onerror=alert(1)&gt;</span>' in got[1]
+    assert '<span class="jw-dim" title="&lt;img src=x onerror=alert(1)&gt;">&lt;img src=x onerror=alert(1)&gt;</span>' \
+        in got[1]
     assert '<span class="jw-badge jw-inj">injector</span> ×2' in got[3]
+    assert '>⚠ 1 outside any window</span>' in got[3]                         # the review: the group says it too
 
+
+
+def test_a_group_line_says_how_many_of_its_cards_are_outside_any_window():
+    """M2168 (the review of WHO3): a folded group of real cards, an injector's out of any window, showed the purple
+    « injector ×2 » alone — the amber only inside. As « ⚠ N new address » (JUG8): counted, its cards that say it."""
+    got = _run(r"""
+const inj = (id, o) => CARD(Object.assign({ id }, o), { known: 'injector' });
+emit(JSON.stringify({
+  two: _judgeGroupHead('k', [inj('e1', { who_outside: true }), inj('e2', { who_outside: true })], new Set()),
+  one: _judgeGroupHead('k', [inj('e1', { who_outside: true }), inj('e2', { who_outside: null })], new Set()),
+  none: _judgeGroupHead('k', [inj('e1', { who_outside: 'yes' }), inj('e2', {})], new Set()) }));""")
+    assert '<span class="jw-new" title="An injector made it, and the watch says no exercise window covered it' in got["two"]
+    assert ">⚠ 2 outside any window</span>" in got["two"] and ">⚠ 1 outside any window</span>" in got["one"]
+    assert "outside any window" not in got["none"]                                          # True only
 
 # ── who_outside: the console's one deduction ──────────────────────────────────────────────────────────────
 
