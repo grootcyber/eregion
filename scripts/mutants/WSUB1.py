@@ -51,7 +51,8 @@ MUTANTS = [
     ("M3098", "the poller's hour read in place of the row's: a late poll leaves the window (WSUB1)", ENG,
      "    at = _when(op.get(\"TimeGenerated\")) or _when(at_default)\n",
      "    at = _when(at_default)\n"),
-    ("M3099", "a summary card read by its first operation only: another operation's caller unchecked (WSUB1)", ENG,
+    ("M3099", "a summary card read by its first operation only: another operation's subscription and hour "
+     "unchecked (WSUB1)", ENG,
      "    real = [s for s in each if s[0] != exercise.EXERCISE]\n",
      "    real = [s for s in each[:1] if s[0] != exercise.EXERCISE]\n"),
 ]

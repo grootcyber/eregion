@@ -319,6 +319,9 @@ def test_a_summary_card_is_an_exercise_only_when_every_operation_is(env):
     assert agent._cycle_source(_control({**summary, "OmittedOperations": [op, elsewhere]})) == REAL
     other = {**op, "CallerObjectId": OTHER}
     assert agent._cycle_source(_control({**summary, "OmittedOperations": [op, other]})) == REAL
+    # WSUB1b: another operation's hour is read too — one of before the window leaves the card real.
+    before = {**op, "TimeGenerated": (_now() - timedelta(hours=1)).isoformat()}
+    assert agent._cycle_source(_control({**summary, "OmittedOperations": [op, before]})) == REAL
 
 
 # ── Nothing marked before changes ─────────────────────────────────────────────────────────
