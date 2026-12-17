@@ -66,7 +66,8 @@ MUTANTS = [
      "        if severity.lower() not in SEVERITIES:\n            raise Unreadable(",
      "        if False:\n            raise Unreadable("),
     ("M5768", "the CVE gate reads the severity with its case: « HIGH » passes (SEC-G)", CVES,
-     "        if (severity.lower() in REFUSED_SEVERITIES and", "        if (severity in REFUSED_SEVERITIES and"),
+     "        serious = (severity.lower() in REFUSED_SEVERITIES and",
+     "        serious = (severity in REFUSED_SEVERITIES and"),
     ("M5778", "a report that saw no distribution passes the CVE gate: the system's packages never read (SEC-G)",
      CVES, "    if not name:\n        raise Unreadable(", "    if False:\n        raise Unreadable("),
 ]

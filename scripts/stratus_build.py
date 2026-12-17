@@ -13,8 +13,9 @@ rebuilding the pinned commit + the patches -> same sha. Terraform + the azurerm/
 stay OFFICIAL HashiCorp downloads, verified against PIN, their versions READ from the submodule
 source (single source of truth).
 
-Nothing is committed: the staged result (annatar/stratus/staged/) is gitignored; the image copies
-it (make orodruin-push). The submodule is a BUILD INPUT only, excluded from the image (.dockerignore).
+Nothing is committed: the staged result (annatar/stratus/staged/) is gitignored; the image built
+on this workstation copies it (make orodruin-push-dev — the published image never carries it: the
+CI stages nothing), once scripts/stratus_sbom.py has written its SBOM and an accepted scan (SBM1). The submodule is a BUILD INPUT only, excluded from the image (.dockerignore).
 The subprocess runner and the downloader are injected, so the tests drive a fake submodule + fake
 downloads with no network and no real `go build`."""
 from __future__ import annotations
@@ -270,4 +271,5 @@ def build(dest: Path = STAGED, *, fetch=_default_fetch, build_binary=_default_bu
 
 if __name__ == "__main__":
     build()
-    print(f"staged into {STAGED} — build the injector image to carry it (make orodruin-push)")
+    print(f"staged into {STAGED} — next its SBOM and scan (scripts/stratus_sbom.py prove), then "
+          "make orodruin-push-dev builds the image that carries it")
