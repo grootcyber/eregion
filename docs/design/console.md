@@ -2503,7 +2503,8 @@ décisions) :
   cartes de To judge portent `exercise`, pas `source` (`eregion_console/who_view.py`, le champ `who_outside` de
   `/api/to-judge` et de `/api/state`, le magasin lu seulement quand une carte porte `who`). La ligne d'un groupe dit
   « injector » comme auteur et, en ambre, « ⚠ N outside any window », ses cartes qui le disent (la relecture de WHO3 :
-  un groupe replié ne montrait que le violet). Aucun changement dans `glorfindel/`. Une carte sans `who` est dessinée comme avant, à
+  un groupe replié ne montrait que le violet), juste après ses auteurs et avant ses adresses, pour que les deux lignes
+  d'un groupe chargé ne le coupent jamais (WHO4, #2068, mutant M2311, `scripts/mutants/WHO4.py`). Aucun changement dans `glorfindel/`. Une carte sans `who` est dessinée comme avant, à
   l'octet ; tout ce qui vient de la watch passe par `_attr` (`eregion_console/static/judge_who.js`). Tests
   `tests/unit/test_console_who_window.py` ; mutants M2162–M2168, `scripts/mutants/WHO3.py`.
 - **Le Skip** : vue, jamais jugée — acquittée, hors de To judge, jamais un verdict (`escalations.skip`, la route

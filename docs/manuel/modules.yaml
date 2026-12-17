@@ -5678,6 +5678,16 @@ briques:
     issue: 2063
     doc: docs/design/console.md
 
+  - id: k-judge-group-outside-first
+    composant: console
+    poste: k-juger
+    nom: "On To judge's group line, outside any window right after its authors, the injector's purple and its amber side by side, before the addresses: a loaded group's two lines never cut it; the rest of the line unchanged; mutant M2311 caught"
+    etat: main
+    release: "0.7"
+    lots: [WHO4]
+    issue: 2068
+    doc: docs/design/console.md
+
   - id: k-judge-duplicate
     composant: console
     poste: k-juger
