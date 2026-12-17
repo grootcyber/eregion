@@ -4263,7 +4263,7 @@ briques:
   - id: a-stratus-sbom-scan
     composant: annatar
     poste: a-attaquer
-    nom: "The Stratus chain gets a SBOM and a dated scan on the workstation (make stratus-build); only the binary we build refuses a High or Critical fixed upstream, Terraform 1.3.10 and its providers are listed, never refused; make orodruin-push-dev refuses before docker build without a scan accepted, of 7 days at most, naming the staging's sha256; a dated acceptance of 30 days at most, for the Stratus binary alone, bound to the PIN sha256; whose binary a match is fails closed; local only, nothing in CI; mutants M2156-M2161 and M2306-M2309 caught"
+    nom: "The Stratus chain gets a SBOM and a dated scan on the workstation (make stratus-build); only the binary we build refuses a High or Critical fixed upstream, Terraform 1.3.10 and its providers are listed, never refused; make orodruin-push-dev refuses before docker build without a scan accepted, of 7 days at most, naming the staging's sha256; a dated acceptance of 30 days at most, for the Stratus binary alone, bound to the PIN sha256; whose binary a match is fails closed; local only, nothing in CI; mutants M2156-M2161 and M2306-M2310 caught"
     etat: main
     release: "0.7"
     lots: [SBM1]

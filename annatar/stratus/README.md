@@ -108,9 +108,11 @@ through while no Stratus release moves it. Each entry names one vulnerability id
 one version, the sha256 of the binary in the PIN, the reason, the day accepted and the day it
 expires, **30 days at most**. It holds for the Stratus binary alone (Terraform and the providers
 never refuse), for that sha only: a new pin drops every acceptance. A file that does not read
-(a field more or less, another sha, more than 30 days, an entry twice) refuses before any tool
+(a field more or less, another sha, more than 30 days, a day still to come, an entry twice) refuses before any tool
 runs. The scan lists what it accepted, with its expiry, apart from what refuses, and the gate
-refuses once an acceptance the scan relied on has expired, whatever the scan's age. The file is
+refuses once an acceptance the scan relied on has expired, whatever the scan's age. The gate reads
+the expiry copied into the scan, not the acceptances file: an acceptance a PR withdraws still holds
+until the next `prove`, 7 days at most. The file is
 reviewed as code: an acceptance that expires is met by moving the pin, or renewed by a reviewed
 PR, never extended in place. On 17/12: `GO-2026-7051` (`golang.org/x/net` v0.63.0) and
 `GHSA-fpmh-frq8-7rj8` (`github.com/klauspost/compress` v1.19.2), both until 2027-01-16.
