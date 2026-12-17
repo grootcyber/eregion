@@ -2800,7 +2800,9 @@ secret, jamais dans le dépôt ni affichés ; la valeur n'est jamais recopiée d
     refusée, parce que la watch ne l'a pas encore lue. D'abord attendre la ligne (cinq minutes au plus,
     sans rien afficher), puis compter (WSUB1c, #2061) :
     `timeout 300 sh -c 'until docker compose logs watch | grep -q "Glorfindel watching"; do sleep 5; done' && docker compose logs watch | grep -c "Stratus engine's window marks nothing"`
-    rend 0 ; s'il ne rend rien, la watch n'a pas démarré dans les cinq minutes : lire
+    rend 0 ; s'il ne rend rien, la watch n'a pas démarré dans les cinq minutes : compter sur tout
+    son journal, `docker compose logs watch | grep -c "Stratus engine's window marks nothing"` (la
+    ligne de refus sort dès les premières secondes, un `--tail 50` peut ne plus la montrer), puis lire
     `docker compose logs --tail 50 watch` avant de conclure ;
   - au run suivant du moteur, une carte de l'abonnement dédié dit « by Stratus engine
     (dedicated-subscription injector, … ) » et porte la source `exercise` — la mesure d'ID1 (#281) :

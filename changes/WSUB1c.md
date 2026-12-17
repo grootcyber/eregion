@@ -1,3 +1,3 @@
-### Changed
+### Fixed
 - **Saying a refused configuration of the Stratus engine at the watch's start can no longer stop it, and the runbook's log check waits for the watch to be up** (WSUB1c, #2061; `docs/operations.md`, « Le moteur Stratus et son abonnement dédié »). When the start's read of `EREGION_STRATUS_SUBSCRIPTION` fails and saying it fails too, the same line is said plain — the error's kind, never its text nor a value — and the watch starts; if the log itself fails, it starts all the same; a Ctrl+C is never caught. The runbook now says the `grep -c` check holds only once the watch's « Glorfindel watching » line is out (before, it gives 0 even for a refused configuration) and gives the command that waits for that line, five minutes at most. The test of the start runs in dry run, as every test; mutant M2239's anchor follows the code.
   - Tests: `tests/unit/test_engine_exercise.py`; mutants M2244–M2247 (`scripts/mutants/WSUB1c.py`).
