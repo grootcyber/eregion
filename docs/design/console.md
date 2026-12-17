@@ -3682,8 +3682,10 @@ Dagorlad » ; le pas à pas, dans [`docs/operations.md`](../operations.md).
   sûr. Aucun des deux identifiants n'est rendu, ni par la page, ni par l'API, ni au survol. **La limite** : la
   watch demande deux conditions de plus à la fenêtre du moteur (`engine_exercise._stratus`) : une seule cible,
   et le kind `technique`. Le chip ne les lit pas : une fenêtre confinée à l'abonnement dédié qui a plusieurs
-  cibles, ou un autre kind, y est dite inscrite alors que la watch la rend `real`. Le runner du moteur n'en
-  ouvre aucune : une cible, le kind `technique` (`annatar/runner/engine.py`, `open_window`). Tests `tests/unit/test_console_exercises.py`,
+  cibles, ou un autre kind, y est dite inscrite alors que la watch la rend `real`. Et la console compare la
+  cible à l'abonnement dédié la casse à part, la watch à l'égal exact (`window.get("targets") == [target]`).
+  Aucun écart en pratique : le runner du moteur n'ouvre que des fenêtres d'une cible, écrite en minuscules, de
+  kind `technique` (`annatar/runner/engine.py`, `open_window`). Tests `tests/unit/test_console_exercises.py`,
   `tests/unit/test_glorfindel_host.py` ; mutants M2248, M2249, M2304.
 - **Le modèle de menace** : la frontière de la console et celle d'Orodruin
   ([`modele-de-menace.md`](modele-de-menace.md), pages 1 et 5).
