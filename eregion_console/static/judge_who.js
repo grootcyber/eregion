@@ -8,7 +8,15 @@
 //   amber                   what to look at: an address new for this caller (eregion_console/who_view.py: on none of
 //                           its cards of the 30 days, the last 24 hours aside — a stolen token looks like its owner,
 //                           its address does not), an unknown caller, a status read at « Start », several callers
+//   « injector »            purple, never green: a fact, not a verdict (`known: injector`, WHO2) — which one (Orodruin,
+//                           the Stratus engine), the Activity Log line says: the console reads no name
 //   a `known` or a mark this page does not know: shown raw, grey, escaped — never green
+// WHO3 (#2063; Jonathan 17/12, on a mockup, « Qui a fait l'exercice », A): an exercise window that covered the
+// operation, and why the card is real all the same — the marks named (« ⚠ not the injector », « ⚠ not the Stratus
+// engine ») and, folded, a line Window under Who: the run (a link to its page) and the watch's phrase, as it wrote it
+// (`who.window`, glorfindel/caller_who.py `with_window`). « ⚠ outside any window », amber: an injector made it, and
+// the watch says no window covered it (`who_outside`, eregion_console/who_view.py) — an injector's identity used out
+// of its window.
 // To judge's group line (JUG7) says its authors, their addresses, « ⚠ N new address ». Display only: the question,
 // the answers, the grouping by rule unchanged; a card without `who` (before WHO1) drawn as before. Everything from the
 // store through _attr; the counts through Number. Plain functions on the page's globals (_attr, _relTime, _targetOf,
@@ -39,17 +47,24 @@ const _WHO_MARKS = {
   glorfindel_managed: ['jw-grave', '⚠ a rule Glorfindel manages', 'Written by another than Glorfindel: an isolation or a block of its own may be gone'],
   several_callers: ['jw-amb', '⚠ several callers', 'The lines of this operation name several callers: the one named is the last line\'s, perhaps not the one that succeeded'],
   incomplete: ['jw-raw', 'incomplete telemetry', 'The row did not say all the decision reads'],
+  // WHO3: the watch's marks of WHO2 and WSUB1 — the line Window says the run and why.
+  not_by_injector: ['jw-amb', '⚠ not the injector', "An exercise window covered it, but the injector did not make the operation: real — the line window says why"],
+  not_stratus_exercise: ['jw-amb', '⚠ not the Stratus engine', "A window of the Stratus engine named this subscription, but the operation is no exercise of the engine: real — the line window says why"],
 };
+const _WHO_INJECTOR = ['jw-inj', 'injector', "One of an injector's ids (EREGION_INJECTOR_OBJECT_ID: Orodruin; EREGION_STRATUS_OBJECT_ID or _CLIENT_ID: the Stratus engine): a fact, not a verdict — which one, the Activity Log line says"];
+const _WHO_OUTSIDE = ['jw-amb', '⚠ outside any window', "An injector made it, and the watch says no exercise window covered it: real — an injector's identity used out of its window"];
 function _whoBadge(cls, label, title) {
   return `<span class="jw-badge ${cls}"${title ? ` title="${_attr(title)}"` : ''}>${_attr(label)}</span>`;
 }
-function _whoBadges(w) {
+function _whoBadges(w, c) {
   const marks = _whoMarks(w), known = _whoText(w.known), out = [];
   const glorfindel = known === 'glorfindel' || marks.includes('glorfindel_identity');
   if (glorfindel) out.push(_whoBadge(..._WHO_MARKS.glorfindel_identity));
   if (marks.includes('glorfindel_managed')) out.push(_whoBadge(..._WHO_MARKS.glorfindel_managed));
   if (known === 'operator') out.push(_whoBadge('jw-me', 'operator account', "Its object id is the operator's (EREGION_OPERATOR_OBJECT_ID): a fact, not a verdict — a token of it, used elsewhere, would say the same"));
+  else if (known === 'injector') out.push(_whoBadge(..._WHO_INJECTOR));
   else if (known && known !== 'glorfindel') out.push(_whoBadge('jw-raw', known, 'Said by the watch, unknown to this page'));
+  if (c && c.who_outside === true) out.push(_whoBadge(..._WHO_OUTSIDE));      // WHO3: who_view.outside's, never guessed here
   for (const m of marks) {
     if (m === 'glorfindel_identity' || m === 'glorfindel_managed') continue;
     out.push(Object.hasOwn(_WHO_MARKS, m) ? _whoBadge(..._WHO_MARKS[m]) : _whoBadge('jw-raw', m, 'A mark of the watch, unknown to this page'));
@@ -82,13 +97,25 @@ function _whoFrom(c, w) {
     : "Not compared with this caller's other cards: this card cannot be placed in time, or its lines name several callers";
   return ` <span class="jw-dim${seen ? '' : ' jw-nc'}" title="${_attr(tip)}">· from ${_attr(ip)}</span>`;
 }
-// The line Who, under the head — kept in the sky's narrow list, as the target was (judge-target).
+// The line Who, under the head — kept in the sky's narrow list, as the target was (judge-target); WHO3: under it, the
+// line Window when the watch wrote one.
 function _whoLine(c) {
   const w = _whoOf(c);
   if (!w) return '';
   const at = _whoTime(w.at, true);
   return '<div class="judge-why judge-target jw-line jw-who"><span class="jw-lab">who</span>'
-    + `${_whoBadges(w)}${_whoName(w)}${_whoFrom(c, w)}${at ? ` <span class="jw-dim">· ${_attr(at)}</span>` : ''}</div>`;
+    + `${_whoBadges(w, c)}${_whoName(w)}${_whoFrom(c, w)}${at ? ` <span class="jw-dim">· ${_attr(at)}</span>` : ''}</div>`
+    + _whoWindow(w);
+}
+// WHO3: the exercise window that covered the operation, and why the card is real all the same — its run, a link to its
+// page, and the watch's phrase as it wrote it (`said`; else its key, raw). '' without one: no window, nothing said.
+function _whoWindow(w) {
+  const win = w.window && typeof w.window === 'object' && !Array.isArray(w.window) ? w.window : null;
+  const run = win ? _whoText(win.run) : '', said = win ? _whoText(win.said) || _whoText(win.why) : '';
+  if (!run && !said) return '';
+  const parts = [run ? `run <a href="/runs/${encodeURIComponent(run)}" ${_on('click', 'stop')}>${_attr(run)}</a>` : '',
+    said ? `<span class="jw-dim" title="${_attr(said)}">${run ? '— ' : ''}${_attr(said)}</span>` : ''];   // cut, whole in its title
+  return `<div class="judge-why judge-target jw-line jw-win"><span class="jw-lab">window</span>${parts.filter(Boolean).join(' ')}</div>`;
 }
 
 // What it is about, named as To judge names it: « NSG nsg-web », « the control plane », « user alice ».
@@ -137,8 +164,9 @@ function _whoWhen(c) {
 const _WHO_DETECT = '<span class="chip-detect" title="This card only detects: nothing taken, nothing proposed">DETECT ONLY</span>';
 
 // To judge's group line (JUG7): its authors (a badge if the watch knows them, else their name) and their count, three
-// at most; its addresses; « ⚠ N new address » in amber, else « seen before » when each card says it; the cards from
-// before WHO1 counted; its hours. null when none of its cards has `who`.
+// at most; its addresses; « ⚠ N new address » in amber, else « seen before » when each card says it; WHO3: « ⚠ N outside
+// any window » in amber, its cards that say it (who_outside, as each card says it); the cards from before WHO1 counted;
+// its hours. null when none of its cards has `who`.
 function _whoGroup(cs) {
   const ws = cs.map(c => [c, _whoOf(c)]).filter(([, w]) => w);
   if (!ws.length) return null;
@@ -160,9 +188,11 @@ function _whoGroup(cs) {
   const from = one ? `from ${_attr(one)}` : ips.size ? `${Number(ips.size)} addresses` : 'no address on the rows';
   const news = fresh.size ? ` <span class="jw-new">⚠ ${Number(fresh.size)} new address${fresh.size > 1 ? 'es' : ''}</span>`
     : (ips.size && seenAll ? ', seen before' : '');
+  const outside = ws.filter(([c]) => c.who_outside === true).length;
+  const away = outside ? ` <span class="jw-new" title="${_attr(_WHO_OUTSIDE[2])}">⚠ ${Number(outside)} outside any window</span>` : '';
   const before = cs.length - ws.length;
   const line = `<div class="judge-why judge-target jw-line jw-who"><span class="jw-lab">who</span>${named}`
-    + ` <span class="jw-dim">· ${from}</span>${news}${before ? ` <span class="jw-dim">· ${Number(before)} from before</span>` : ''}</div>`;
+    + ` <span class="jw-dim">· ${from}</span>${news}${away}${before ? ` <span class="jw-dim">· ${Number(before)} from before</span>` : ''}</div>`;
   return { line, range: _whoRange(cs) };
 }
 // An author of a group: a badge if the watch knows it, else its name, else its key shortened, else unknown.
@@ -170,6 +200,7 @@ function _whoAuthor(w, k) {
   const known = _whoText(w.known), name = _whoText(w.name);
   if (known === 'operator') return _whoBadge('jw-me', 'operator account', '');
   if (known === 'glorfindel') return _whoBadge('jw-grave', "⚠ Glorfindel's identity", '');
+  if (known === 'injector') return _whoBadge('jw-inj', 'injector', '');            // WHO3
   if (known) return _whoBadge('jw-raw', known, '');
   if (name) return `<b class="jw-name" title="${_attr(name)}">${_attr(name)}</b>`;
   if (k) return `<b class="jw-name">${_attr(k.length > 8 ? k.slice(0, 8) + '…' : k)}</b>`;

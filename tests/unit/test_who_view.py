@@ -132,8 +132,8 @@ def test_with_seen_reads_the_store_only_when_a_card_carries_who(monkeypatch):
     def refused():
         raise AssertionError("read")
     monkeypatch.setattr(escalations, "all_escalations", refused)
-    assert wv.with_seen([{"id": "a"}, {"id": "b", "who": None}]) == [{"id": "a", "who_seen": None},
-                                                                      {"id": "b", "who": None, "who_seen": None}]
+    assert wv.with_seen([{"id": "a"}, {"id": "b", "who": None}]) == [
+        {"id": "a", "who_seen": None, "who_outside": None}, {"id": "b", "who": None, "who_seen": None, "who_outside": None}]
     monkeypatch.setattr(escalations, "all_escalations", lambda: [_card("a", T - timedelta(days=2))])
     [c] = wv.with_seen([_card("now", T)])
     assert c["who_seen"] == {"address_cards": 1, "new_address": False}

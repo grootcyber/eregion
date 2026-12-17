@@ -7264,6 +7264,19 @@
    "doc": "docs/design/console.md"
   },
   {
+   "id": "k-judge-exercise-who",
+   "composant": "console",
+   "poste": "k-juger",
+   "nom": "A card of the control plane says who made the exercise: injector in purple when the watch matched an injector's id, never green; not the injector and not the Stratus engine in amber for WHO2's and WSUB1's marks; folded, a line window under who when the watch wrote one, its run a link to its page and the watch's phrase as written, kept in the sky's list; outside any window in amber when an injector made the operation, the cycle's source real and no window said, computed by the console from the store's line on To judge, nothing said for an exercise, a window or an unreadable source, and counted on To judge's group line; mutants M2162-M2168 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "WHO3"
+   ],
+   "issue": 2063,
+   "doc": "docs/design/console.md"
+  },
+  {
    "id": "k-judge-duplicate",
    "composant": "console",
    "poste": "k-juger",
