@@ -486,6 +486,11 @@ services:
       # CAN2 : comme la watch, pour montrer ses règles telles qu'elle les charge (la copie du banc
       # de nsg-change-outside-glorfindel, sinon montrée « base »). Un id, aucun secret.
       EREGION_RULE_CANARY_APPID: ${EREGION_RULE_CANARY_APPID:-}
+      # STP3 (#2060) : comme la watch (WSUB1), pour tenir l'abonnement dédié du moteur Stratus pour inscrit dans
+      # la vue Runs — le même code (glorfindel/engine_exercise.py) ; vide ou refusé, « Not enrolled ». Des ids,
+      # aucun secret, jamais affichés.
+      EREGION_STRATUS_SUBSCRIPTION: ${EREGION_STRATUS_SUBSCRIPTION:-}
+      EREGION_PROTECTED_SUBSCRIPTIONS: ${EREGION_PROTECTED_SUBSCRIPTIONS:-}
       # TOT1d (#1819) : la fenêtre du moment de restore de l'exécuteur (en jours, vide : 7), lue ici pour la
       # dire à côté du champ seulement — l'exécuteur seul la tient, avec sa propre copie (service restore).
       EREGION_RESTORE_WINDOW_DAYS: ${EREGION_RESTORE_WINDOW_DAYS:-}

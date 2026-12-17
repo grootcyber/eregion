@@ -5088,6 +5088,26 @@ briques:
     issue: 2057
     doc: docs/dagorlad.md
 
+  - id: k-runs-detection-named
+    composant: console
+    poste: k-suivre
+    nom: "The Runs view names a detection of the return channel on a run's dedicated subscription by the words dedicated subscription, never by its id, as Stop all names the run's target: the API gives each detection resource_name from board.detection_target; any other resource keeps its last segment, read past a final slash; mutants M2224 to M2229 caught"
+    etat: main
+    release: "0.7"
+    lots: [STP3]
+    issue: 2060
+    doc: docs/dagorlad.md
+
+  - id: k-runs-dedicated-enrolled
+    composant: console
+    poste: k-suivre
+    nom: "The Runs view holds a run's dedicated subscription enrolled as the watch does: the console receives the same two variables (EREGION_STRATUS_SUBSCRIPTION, EREGION_PROTECTED_SUBSCRIPTIONS) and calls the watch's own code, only in a run confined to it; a configuration unset or refused leaves Not enrolled; neither id ever shown; mutants M2248, M2249 and M2304 caught"
+    etat: main
+    release: "0.7"
+    lots: [STP3]
+    issue: 2060
+    doc: docs/design/console.md
+
   - id: k-verdicts
     composant: console
     poste: k-juger

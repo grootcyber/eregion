@@ -296,6 +296,31 @@ def stop_target(window: dict, target) -> str:
     return t.rsplit("/", 1)[-1]
 
 
+def dedicated_enrollment():
+    """STP3 (#2060): the dedicated subscription enrolled as the watch reads it — its own code, never a copy
+    (glorfindel/engine_exercise.py: ``config``, read from this process's environment, and ``Enrollment``, the
+    configured subscription alone, zone bench). A configuration unset, refused or unreadable enrolls nothing: its
+    window's target stays Not enrolled, as for the watch it marks nothing. A callable, resource id -> bool."""
+    from glorfindel import engine_exercise
+    try:
+        cfg = engine_exercise.config()
+    except Exception:
+        return lambda _rid: False
+    return (lambda _rid: False) if cfg.refusal else engine_exercise.Enrollment(cfg.subscription)
+
+
+def detection_target(window: dict | None, detection: dict) -> str:
+    """STP3 (#2060): how the Runs view names the resource of a detection on a run's return channel — as
+    « Stop all » names the run's window target it is (its case and a final slash aside): ``DEDICATED_SUBSCRIPTION``
+    for a run confined to its dedicated subscription; else its own last segment, as written. Only a target of
+    the run's window is ever said the subscription: a detection that names another resource keeps its name."""
+    rid = str(detection.get("resource_id") or "").rstrip("/")
+    for t in (window or {}).get("targets") or []:
+        if str(t).rstrip("/").lower() == rid.lower() and stop_target(window, t) == DEDICATED_SUBSCRIPTION:
+            return DEDICATED_SUBSCRIPTION
+    return rid.rsplit("/", 1)[-1]
+
+
 def stop_view(windows: list[dict], states: dict[str, str]) -> dict:
     """« Stop all »: the command, what it stops — each window still open, its injector, what it
     runs and its targets (the kill closes them) — what labels its targets still (in its grace),

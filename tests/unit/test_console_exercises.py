@@ -707,7 +707,7 @@ def test_console_deduplicates_link_refusals_in_either_language(runs, capsys, rea
     ]
 
 
-# STP2 (#…): Dagorlad's Runs names a run confined to its dedicated subscription as « Stop all » names it (STP1),
+# STP2 (#2057): Dagorlad's Runs names a run confined to its dedicated subscription as « Stop all » names it (STP1),
 # never by its id — its line, its NOT ENROLLED, its detail, their hovers. A VM's window unchanged: its name, its
 # full id on hover. The page's own functions run (tests/unit/js_engine.py). Mutants: scripts/mutants/STP2.py.
 _SUB = "/subscriptions/00000000-0000-0000-0000-00000000abcd"
@@ -738,7 +738,8 @@ def _runs_row(w: dict, *, open_: bool = False) -> str:
                f"const S = {{ open: new Set({json.dumps(['w:' + w['run_id']] if open_ else [])}), delivered: {{}} }};\n"
                "const response = () => ({ cls: 'x', text: 't' });\nconst runChip = () => '';\n")
     return js_engine.run(harness + js_engine.take(ex, "vmName", "toDate", "dur", "attackTime")
-                         + js_engine.take(inj, "rowId", "targetName", "targetTip", "renderWindowDetail", "renderWindow")
+                         + js_engine.take(inj, "rowId", "lastSegment", "targetName", "targetTip", "renderWindowDetail",
+                                          "renderWindow")
                          + f"emit(renderWindow({json.dumps(w)}));")
 
 
@@ -772,3 +773,116 @@ def test_runs_without_a_name_from_the_server_says_the_last_segment_as_before(nam
     html = _runs_row(w, open_=True)
     assert "→ 00000000-0000-0000-0000-00000000abcd" in html
     assert f'<span title="{_SUB}">00000000-0000-0000-0000-00000000abcd</span>' in html
+
+
+# STP3 (#2060): a detection of a run's return channel is named as « Stop all » names the run's target it is
+# (board.detection_target): « dedicated subscription » for a run confined to it, never its id; any other resource
+# by its own last segment. And a target's last segment is read past a final slash, as the server reads it (STP2's
+# hover). Mutants: scripts/mutants/STP3.py.
+def _confined(*targets) -> dict:
+    return {"run_id": "sub-1", "confinement": "stratus-subscription", "targets": [t.lower() for t in targets]}
+
+
+@pytest.mark.parametrize("rid", [_SUB, _SUB.upper(), _SUB + "/", _SUB.upper() + "//"])
+def test_a_detection_on_the_confined_run_s_subscription_is_said_dedicated_subscription(rid):
+    from eregion_console import board
+    assert board.detection_target(_confined(_SUB), {"resource_id": rid}) == "dedicated subscription"
+
+
+@pytest.mark.parametrize(("window", "rid", "said"), [
+    # A VM, in a confined window or out of it: its name, as written.
+    (_confined(_SUB), VM, "vm-a"),
+    (_confined(_SUB, VM), VM + "/", "vm-a"),
+    # Another subscription than the window's: never said the dedicated one.
+    (_confined(_SUB), "/subscriptions/00000000-0000-0000-0000-00000000ffff", "00000000-0000-0000-0000-00000000ffff"),
+    # The same scope, the window not confined: its last segment, as Stop all says it.
+    ({"run_id": "x", "targets": [_SUB]}, _SUB, "00000000-0000-0000-0000-00000000abcd"),
+    ({"run_id": "x", "confinement": "vm", "targets": [_SUB]}, _SUB, "00000000-0000-0000-0000-00000000abcd"),
+    # No window read for the run, or no resource: as before.
+    (None, _SUB, "00000000-0000-0000-0000-00000000abcd"),
+    (_confined(_SUB), "", ""),
+])
+def test_any_other_detection_keeps_its_own_last_segment(window, rid, said):
+    from eregion_console import board
+    assert board.detection_target(window, {"resource_id": rid}) == said
+
+
+def test_the_runs_hover_reads_a_target_s_last_segment_past_a_final_slash():
+    """STP2's minor: a VM written `/…/vm-a/` is vm-a, its full id on hover — never an empty name."""
+    vm = VM.lower() + "/"
+    html = _runs_row(_runs_window(run_id="vm-1", targets=[vm], enrolled={vm: True}, target_names={}), open_=True)
+    assert f'title="{vm}">→ vm-a</span>' in html
+    assert f'<b>targets</b> <span title="{vm}">vm-a</span>' in html
+
+
+# STP3 (#2060): Runs holds the engine's dedicated subscription enrolled as the watch does — its own code
+# (board.dedicated_enrollment: engine_exercise.config and Enrollment), never the tags; unset, refused: Not enrolled.
+_DEDICATED, _BENCH, _PROTECTED = "00000000-0000-0000-0000-00000000abcd", "00000000-0000-0000-0000-0000000000b1", \
+    "00000000-0000-0000-0000-0000000000b2"
+
+
+def _enrolled_of(runs, client, monkeypatch, env: dict, *, tags: bool = False) -> dict:
+    from eregion_core import exercise
+    monkeypatch.setattr(exercise, "_enrollment_check", lambda rid: tags)
+    for name, value in {"AZURE_SUBSCRIPTION_ID": _BENCH, "EREGION_PROTECTED_SUBSCRIPTIONS": _PROTECTED,
+                        **env}.items():
+        monkeypatch.setenv(name, value)
+    start = NOW - timedelta(minutes=5)
+    for run_id, target in (("sub-1", _SUB), ("sub-2", "/subscriptions/00000000-0000-0000-0000-00000000ffff")):
+        w = _window(runs, run_id, start=start, targets=(target,))
+        (runs / "exercises" / f"{run_id}.json").write_text(json.dumps({**w, "confinement": "stratus-subscription"}))
+    _window(runs, "vm-1", start=start - timedelta(minutes=1))
+    # Two windows on the dedicated subscription that are not the engine's (the watch: window_not_stratus).
+    _window(runs, "sub-none", start=start - timedelta(minutes=2), targets=(_SUB,))
+    w = _window(runs, "sub-vm", start=start - timedelta(minutes=3), targets=(_SUB,))
+    (runs / "exercises" / "sub-vm.json").write_text(json.dumps({**w, "confinement": "vm"}))
+    got = client.get("/api/exercises").json()
+    assert _BENCH not in json.dumps(got) and _PROTECTED not in json.dumps(got)     # the configuration never said
+    return {w["run_id"]: w["enrolled"] for w in got["exercises"]}
+
+
+def test_runs_holds_the_dedicated_subscription_enrolled_as_the_watch_does(runs, client, monkeypatch):
+    got = _enrolled_of(runs, client, monkeypatch, {"EREGION_STRATUS_SUBSCRIPTION": _DEDICATED.upper()})
+    assert got["sub-1"] == {_SUB: True}
+    assert got["sub-2"] == {"/subscriptions/00000000-0000-0000-0000-00000000ffff": False}   # another one: never
+    assert got["vm-1"] == {VM.lower(): False}                                              # a VM: its tags alone
+
+
+def test_runs_enrolls_the_dedicated_subscription_only_in_a_run_confined_to_it(runs, client, monkeypatch):
+    """STP3, the review: a window that names the dedicated subscription without being confined to it (none, or
+    `confinement: vm`) is no exercise of the engine for the watch (window_not_stratus) — Not enrolled, as its name
+    is the subscription's id, never « dedicated subscription »."""
+    got = _enrolled_of(runs, client, monkeypatch, {"EREGION_STRATUS_SUBSCRIPTION": _DEDICATED})
+    assert got["sub-1"] == {_SUB: True}
+    assert got["sub-none"] == {_SUB: False}
+    assert got["sub-vm"] == {_SUB: False}
+
+
+def test_runs_keeps_a_vm_s_enrollment_by_its_tags(runs, client, monkeypatch):
+    got = _enrolled_of(runs, client, monkeypatch, {"EREGION_STRATUS_SUBSCRIPTION": _DEDICATED}, tags=True)
+    assert got["vm-1"] == {VM.lower(): True}
+
+
+@pytest.mark.parametrize("env", [
+    {"EREGION_STRATUS_SUBSCRIPTION": ""},                                          # unset
+    {"EREGION_STRATUS_SUBSCRIPTION": "not-a-guid"},                                # unreadable
+    {"EREGION_STRATUS_SUBSCRIPTION": _DEDICATED, "AZURE_SUBSCRIPTION_ID": _DEDICATED},              # the bench's
+    {"EREGION_STRATUS_SUBSCRIPTION": _DEDICATED, "EREGION_PROTECTED_SUBSCRIPTIONS": _DEDICATED},    # protected
+    {"EREGION_STRATUS_SUBSCRIPTION": _DEDICATED, "EREGION_PROTECTED_SUBSCRIPTIONS": "rg-x"},        # no list of ids
+])
+def test_runs_says_not_enrolled_when_the_watch_s_configuration_marks_nothing(runs, client, monkeypatch, env):
+    assert _enrolled_of(runs, client, monkeypatch, env)["sub-1"] == {_SUB: False}
+
+
+def test_the_dedicated_enrollment_is_the_watch_s_own_code_never_a_copy(monkeypatch):
+    """The console calls engine_exercise.config and Enrollment; a read that fails enrolls nothing."""
+    from eregion_console import board
+    from glorfindel import engine_exercise
+    monkeypatch.setenv("EREGION_STRATUS_SUBSCRIPTION", _DEDICATED)
+    monkeypatch.setenv("AZURE_SUBSCRIPTION_ID", _BENCH)
+    assert isinstance(board.dedicated_enrollment(), engine_exercise.Enrollment)
+
+    def _fail(env=None):
+        raise RuntimeError("unreadable")
+    monkeypatch.setattr(engine_exercise, "config", _fail)
+    assert board.dedicated_enrollment()(_SUB) is False
