@@ -97,6 +97,7 @@ tourne.
 | La ligne d'un groupe de To judge (JUG8, #1977, 11/12, sur maquette) | **elle dit l'auteur** : les auteurs et leur nombre, les adresses, « ⚠ N new address » en ambre, DETECT ONLY et la plage d'heures de ses cartes ; affichage seul, le groupe reste par règle, chaque carte garde son verdict | inchangée (déplier le groupe pour voir l'auteur) |
 | Un doublon jugé seul (UND2, #2044, 16/12, sur maquette) | **deux lignes sous la tête**, carte repliée ou dépliée : source (l'adresse, ses échecs, la connexion que la corrélation a vue) et decided (quand, pour quelle adresse, son action, faite ou non, « ▸ its card », son verdict) ; « another address » en ambre quand la décision portait sur une autre | carte dépliée seulement (la source en tête de Happened, la décision dans la ligne Glorfindel : ouvrir chaque carte pour juger) |
 | Plusieurs adresses sur un doublon (UND2, #2044, 16/12, sur maquette) | **une ligne qui résume** : combien, leurs échecs, les connexions vues (en rouge, nommées), pas vérifiées (en ambre, nommées), aucune (en gris, comptées) ; le détail, une adresse par ligne, la plus grave d'abord, dans Happened, carte dépliée | une ligne par adresse (au plus 3), la plus grave d'abord |
+| Qui a fait l'exercice (WHO3, #2063, 17/12, sur maquette) | **une ligne window sous who**, carte repliée : le run (un lien vers sa page) et la phrase de la watch telle qu'elle l'écrit ; les badges nommés (« injector » en violet, « ⚠ not the injector » et « ⚠ not the Stratus engine » en ambre) ; « ⚠ outside any window » en ambre quand un injecteur agit sans fenêtre | tout dans le badge (le run après le badge, la phrase en infobulle : illisible au toucher) ; les badges nommés seuls (ni run ni raison, pas de « outside any window ») |
 | Les cartes répétées de To judge (JUG7, #1817, 07/12, sur maquette) | **par règle** : les cartes d'une même action, d'un même type d'escalade et d'une même règle tiennent sur une ligne, le réel et les exercices à part | par règle et par adresse (deux fois plus de lignes, des groupes de deux) ; rien (avant : huit blocages d'un même brute force, huit lignes) |
 | Le seuil d'un groupe (JUG7, 07/12, sur maquette) | **dès 2 cartes** ; une carte seule ne change pas | dès 3 cartes |
 | Un groupe à l'ouverture (JUG7, 07/12, sur maquette) | **replié, le dépli gardé** aux rafraîchissements, en mémoire de la page | déplié ; replié à chaque rafraîchissement |
@@ -2479,6 +2480,30 @@ décisions) :
   (`eregion_console/static/judge_undecided.js`). Dans la liste étroite du ciel, la ligne source reste, comme la cible.
   Tests `tests/unit/test_console_judge_undecided.py`, `tests/unit/test_undecided_view.py` ; mutants M2378–M2381 et
   M2395, `scripts/mutants/UND2.py`.
+- **Qui a fait l'exercice** (WHO3, #2063 ; Jonathan, le 17/12, sur la maquette « Qui a fait l'exercice », A). Sur
+  une carte du plan de contrôle, la watch écrit qui a agi (`known: injector` depuis WHO2 : l'object id d'Orodruin,
+  `EREGION_INJECTOR_OBJECT_ID`, ou celui du moteur Stratus, `EREGION_STRATUS_OBJECT_ID` ou `_CLIENT_ID`) et, quand une
+  fenêtre d'exercice couvrait l'opération sans en faire un exercice, la fenêtre et pourquoi (`who.window` : `run`,
+  `why`, `said`, `glorfindel/caller_who.py` `with_window` ; marques `not_by_injector`, WHO2, et
+  `not_stratus_exercise`, WSUB1). La console les montrait en badges gris bruts, la raison seulement dans la phrase
+  grise. **Les badges nommés** : « injector » en violet, jamais en vert, un fait et pas un verdict (lequel, Orodruin
+  ou le moteur, la ligne de l'Activity Log le dit : la console ne lit aucun nom) ; « ⚠ not the injector » et « ⚠ not
+  the Stratus engine » en ambre, chacun avec son title. **La ligne window**, sous who, carte repliée, quand la watch a
+  écrit une fenêtre : le run, un lien vers sa page (`/runs/<id>`), et la phrase de la watch telle qu'elle l'écrit
+  (`said`, à défaut sa clé `why`, brute), jamais réécrite ; rien sans run ni phrase. La maquette ajoutait « · dedicated
+  subscription » au run d'une fenêtre du moteur : laissé de côté, la marque `not_stratus_exercise` vaut aussi pour une
+  fenêtre refusée (`not_the_dedicated_subscription`) et la phrase de la watch dit déjà « on its subscription » quand
+  c'est juste. **« ⚠ outside any window »**, en ambre : un injecteur a fait l'opération et aucune fenêtre ne la
+  couvrait, l'identité d'un injecteur utilisée hors de sa fenêtre. Deux faits de la watch, jamais une déduction de la
+  page : `known` vaut « injector » (un seul appelant, jamais avec `several_callers`) et la source du cycle vaut
+  `real` (WHO2 ne donne `exercise` que quand une fenêtre couvre l'opération *et* que son injecteur l'a faite), sans
+  `window` sur `who`. Une source illisible (`unknown`) ou absente ne dit rien. La source est celle de la carte
+  (`source`, `/api/state` sert les lignes du magasin), sinon celle de sa ligne dans le magasin, par son id : les
+  cartes de To judge portent `exercise`, pas `source` (`eregion_console/who_view.py`, le champ `who_outside` de
+  `/api/to-judge` et de `/api/state`, le magasin lu seulement quand une carte porte `who`). La ligne d'un groupe dit
+  « injector » comme auteur. Aucun changement dans `glorfindel/`. Une carte sans `who` est dessinée comme avant, à
+  l'octet ; tout ce qui vient de la watch passe par `_attr` (`eregion_console/static/judge_who.js`). Tests
+  `tests/unit/test_console_who_window.py` ; mutants M2162–M2167, `scripts/mutants/WHO3.py`.
 - **Le Skip** : vue, jamais jugée — acquittée, hors de To judge, jamais un verdict (`escalations.skip`, la route
   `POST /api/escalations/{id}/skip` dans `eregion_console/judging.py`, hors d'`api.py`, qui en descend de 29 lignes). Le
   rapport la compte non jugée et dit combien (`skipped`) ; la mémoire n'en lit rien. Dans Discord, **↷ Skip**
