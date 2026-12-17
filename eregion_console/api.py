@@ -2709,10 +2709,11 @@ def _exercises(start: datetime | None, injector: str) -> dict:
                 "rule_title": esc_module.card_title(e)})
     reports = _run_reports()
     # Read as the watch reads it (TagEnrollment, cached): a target not enrolled is never in an
-    # exercise for Glorfindel (H-1). STP3 (#2060): the engine's dedicated subscription by the watch's own code.
+    # exercise for Glorfindel (H-1). STP3 (#2060): the engine's dedicated subscription by the watch's own code,
+    # only in a window confined to it, as its name (stop_target): the watch marks no other window there.
     shown = [w for w in windows if not injector or w.get("injector") == injector]
     vms, dedicated = sorted({t for w in shown for t in w["targets"]}), board.dedicated_enrollment()
-    enrolled = {t: dedicated(t) or is_enrolled(t) for t in vms}
+    tagged = {t: is_enrolled(t) for t in vms}
     out = []
     for w in sorted(shown, key=lambda w: str(w.get("start")), reverse=True)[:200]:
         rid = str(w["run_id"])
@@ -2720,7 +2721,8 @@ def _exercises(start: datetime | None, injector: str) -> dict:
         out.append({
             **{k: w.get(k) for k in ("run_id", "injector", "kind", "experiment", "targets",
                                      "start", "end", "expires", "closed_by", "refusal")},
-            "enrolled": {t: enrolled.get(t, False) for t in w["targets"]},
+            "enrolled": {t: (board.stop_target(w, t) == board.DEDICATED_SUBSCRIPTION and dedicated(t))
+                         or tagged.get(t, False) for t in w["targets"]},
             "target_names": {t: board.stop_target(w, t) for t in w["targets"]},  # STP2 (#2057): as Stop all says it
             "experiment_id": str(w.get("experiment") or "").split(" ")[0],
             "state": _window_state(w, now),

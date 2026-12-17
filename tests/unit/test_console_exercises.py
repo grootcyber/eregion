@@ -832,6 +832,10 @@ def _enrolled_of(runs, client, monkeypatch, env: dict, *, tags: bool = False) ->
         w = _window(runs, run_id, start=start, targets=(target,))
         (runs / "exercises" / f"{run_id}.json").write_text(json.dumps({**w, "confinement": "stratus-subscription"}))
     _window(runs, "vm-1", start=start - timedelta(minutes=1))
+    # Two windows on the dedicated subscription that are not the engine's (the watch: window_not_stratus).
+    _window(runs, "sub-none", start=start - timedelta(minutes=2), targets=(_SUB,))
+    w = _window(runs, "sub-vm", start=start - timedelta(minutes=3), targets=(_SUB,))
+    (runs / "exercises" / "sub-vm.json").write_text(json.dumps({**w, "confinement": "vm"}))
     got = client.get("/api/exercises").json()
     assert _BENCH not in json.dumps(got) and _PROTECTED not in json.dumps(got)     # the configuration never said
     return {w["run_id"]: w["enrolled"] for w in got["exercises"]}
@@ -842,6 +846,16 @@ def test_runs_holds_the_dedicated_subscription_enrolled_as_the_watch_does(runs, 
     assert got["sub-1"] == {_SUB: True}
     assert got["sub-2"] == {"/subscriptions/00000000-0000-0000-0000-00000000ffff": False}   # another one: never
     assert got["vm-1"] == {VM.lower(): False}                                              # a VM: its tags alone
+
+
+def test_runs_enrolls_the_dedicated_subscription_only_in_a_run_confined_to_it(runs, client, monkeypatch):
+    """STP3, the review: a window that names the dedicated subscription without being confined to it (none, or
+    `confinement: vm`) is no exercise of the engine for the watch (window_not_stratus) — Not enrolled, as its name
+    is the subscription's id, never « dedicated subscription »."""
+    got = _enrolled_of(runs, client, monkeypatch, {"EREGION_STRATUS_SUBSCRIPTION": _DEDICATED})
+    assert got["sub-1"] == {_SUB: True}
+    assert got["sub-none"] == {_SUB: False}
+    assert got["sub-vm"] == {_SUB: False}
 
 
 def test_runs_keeps_a_vm_s_enrollment_by_its_tags(runs, client, monkeypatch):

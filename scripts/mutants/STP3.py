@@ -5,8 +5,9 @@ the window's confinement unread (M2224); any detection on a confined run said th
 (M2225); the match by case (M2226); the API giving no name (M2227); the server's name never read by the page (M2228);
 the final slash kept, a VM's name empty and its hover the name (M2229). The dedicated subscription is enrolled in
 the Runs view as the watch reads it (board.dedicated_enrollment): the console's tags alone, the dedicated subscription
-Not enrolled again (M2248); a refused configuration's subscription enrolled all the same (M2249). M2224 to M2229,
-M2248 and M2249, measured by tests/unit/test_console_exercises.py and tests/unit/test_console_signed_detections.py."""
+Not enrolled again (M2248); a refused configuration's subscription enrolled all the same (M2249); and only in a window
+confined to it (the review): any window that names it enrolled, its confinement unread (M2304). M2224 to M2229, M2248,
+M2249 and M2304, measured by tests/unit/test_console_exercises.py and tests/unit/test_console_signed_detections.py."""
 BOARD = "eregion_console/board.py"
 API = "eregion_console/api.py"
 INJ = "eregion_console/static/injector.js"
@@ -33,11 +34,12 @@ MUTANTS = [
      "const lastSegment = t => vmName(String(t ?? '').replace(/\\/+$/, ''));\n",
      "const lastSegment = t => vmName(String(t ?? ''));\n"),
     ("M2248", "the dedicated subscription unread, a run confined to it Not enrolled again (STP3)", API,
-     "    enrolled = {t: dedicated(t) or is_enrolled(t) for t in vms}\n",
-     "    enrolled = {t: is_enrolled(t) for t in vms}\n"),
+     "{t: (board.stop_target(w, t) == board.DEDICATED_SUBSCRIPTION and dedicated(t))\n", "{t: (False)\n"),
     ("M2249", "a refused configuration's subscription enrolled all the same (STP3)", BOARD,
      "    return (lambda _rid: False) if cfg.refusal else engine_exercise.Enrollment(cfg.subscription)\n",
      "    return engine_exercise.Enrollment(cfg.subscription)\n"),
+    ("M2304", "any window that names the dedicated subscription enrolled, its confinement unread (STP3, the review)",
+     API, "{t: (board.stop_target(w, t) == board.DEDICATED_SUBSCRIPTION and dedicated(t))\n", "{t: (dedicated(t))\n"),
 ]
 
 TESTS = {
@@ -49,4 +51,5 @@ TESTS = {
     "M2229": _T + "test_the_runs_hover_reads_a_target_s_last_segment_past_a_final_slash",
     "M2248": _T + "test_runs_holds_the_dedicated_subscription_enrolled_as_the_watch_does",
     "M2249": _T + "test_runs_says_not_enrolled_when_the_watch_s_configuration_marks_nothing",
+    "M2304": _T + "test_runs_enrolls_the_dedicated_subscription_only_in_a_run_confined_to_it",
 }

@@ -3673,11 +3673,18 @@ Dagorlad » ; le pas à pas, dans [`docs/operations.md`](../operations.md).
   (STS1) : la console reçoit `EREGION_STRATUS_SUBSCRIPTION` et `EREGION_PROTECTED_SUBSCRIPTIONS`, les mêmes
   variables que la watch (`docker-compose.yml`, aucune ligne de `host.env` en plus), et appelle le code de la
   watch sans le recopier (`board.dedicated_enrollment` : `engine_exercise.config()` puis `Enrollment`). Une
-  cible égale à l'abonnement dédié, la casse à part, est inscrite ; une VM garde son contrôle par tags
-  (`is_enrolled`). Une config absente, illisible ou refusée (pas un GUID, égale à `AZURE_SUBSCRIPTION_ID` ou à
-  un abonnement protégé, N8) n'inscrit rien : le chip NOT ENROLLED reste, le côté sûr. Aucun des deux
-  identifiants n'est rendu, ni par la page, ni par l'API, ni au survol. Tests
-  `tests/unit/test_console_exercises.py`, `tests/unit/test_glorfindel_host.py` ; mutants M2248, M2249.
+  cible égale à l'abonnement dédié, la casse à part, est inscrite **dans un run confiné à son abonnement
+  dédié** (`confinement: stratus-subscription`), la même condition que son nom (`board.stop_target`) : une
+  fenêtre qui nomme l'abonnement dédié sans y être confinée (aucun confinement, ou `vm`) n'est pas un exercice
+  du moteur pour la watch (`window_not_stratus`) et reste Not enrolled (la relecture de STP3). Une VM garde son
+  contrôle par tags (`is_enrolled`). Une config absente, illisible ou refusée (pas un GUID, égale à
+  `AZURE_SUBSCRIPTION_ID` ou à un abonnement protégé, N8) n'inscrit rien : le chip NOT ENROLLED reste, le côté
+  sûr. Aucun des deux identifiants n'est rendu, ni par la page, ni par l'API, ni au survol. **La limite** : la
+  watch demande deux conditions de plus à la fenêtre du moteur (`engine_exercise._stratus`) : une seule cible,
+  et le kind `technique`. Le chip ne les lit pas : une fenêtre confinée à l'abonnement dédié qui a plusieurs
+  cibles, ou un autre kind, y est dite inscrite alors que la watch la rend `real`. Le runner du moteur n'en
+  ouvre aucune : une cible, le kind `technique` (`annatar/runner/engine.py`, `open_window`). Tests `tests/unit/test_console_exercises.py`,
+  `tests/unit/test_glorfindel_host.py` ; mutants M2248, M2249, M2304.
 - **Le modèle de menace** : la frontière de la console et celle d'Orodruin
   ([`modele-de-menace.md`](modele-de-menace.md), pages 1 et 5).
 - **Mutants M2010–M2039**, tous attrapés. Tests :

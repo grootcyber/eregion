@@ -5101,7 +5101,7 @@ briques:
   - id: k-runs-dedicated-enrolled
     composant: console
     poste: k-suivre
-    nom: "The Runs view holds a run's dedicated subscription enrolled as the watch does: the console receives the same two variables (EREGION_STRATUS_SUBSCRIPTION, EREGION_PROTECTED_SUBSCRIPTIONS) and calls the watch's own code; a configuration unset or refused leaves Not enrolled; neither id ever shown; mutants M2248 and M2249 caught"
+    nom: "The Runs view holds a run's dedicated subscription enrolled as the watch does: the console receives the same two variables (EREGION_STRATUS_SUBSCRIPTION, EREGION_PROTECTED_SUBSCRIPTIONS) and calls the watch's own code, only in a run confined to it; a configuration unset or refused leaves Not enrolled; neither id ever shown; mutants M2248, M2249 and M2304 caught"
     etat: main
     release: "0.7"
     lots: [STP3]
