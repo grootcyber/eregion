@@ -434,3 +434,123 @@ def test_a_reader_that_fails_is_never_an_exercise(env):
         raise RuntimeError("unread")
     env.setattr(exercise, "load_windows", boom)
     assert agent._cycle_source(_control(_row())) == ("unknown", "")
+
+
+# ── WSUB1b (#2056): a refused configuration said at the watch's start ─────────────────────
+
+_SAID = "the Stratus engine's window marks nothing"
+
+
+def _start_the_watch(monkeypatch, order: list):
+    """Watch.start run whole, every part of it a stand-in but the engine's read: what the start says of it,
+    in its order — `order` gets "agent" when the agent is made (the first of the slow parts)."""
+    from unittest.mock import MagicMock
+
+    from glorfindel.enquiry import interrupteur
+    from glorfindel.watch import loop
+    for name in ("_startup", "_beat", "_config_tasks", "_networks", "_rules", "_lift_note", "Dispatcher",
+                 "RunsChannel", "Housekeeping", "Heartbeat", "Rules"):
+        monkeypatch.setattr(loop, name, MagicMock())
+    monkeypatch.setattr(agent, "GlorfindelAgent", lambda **k: order.append("agent") or MagicMock())
+    monkeypatch.setattr(interrupteur, "refuser", lambda console: None)
+    monkeypatch.setattr(loop.Watch, "_start_services", staticmethod(lambda: None))
+    monkeypatch.setattr(loop.Watch, "_first_pass", lambda self: None)
+    loop.Watch("runs", dry_run=False, model="m", memory_path=None, interval=0, rules_file=None,
+               mode_override=None, console=MagicMock(), show_signal=None, show_decision=None).start()
+
+
+class _Order(logging.Handler):
+    def __init__(self, order):
+        super().__init__(logging.WARNING)
+        self.order = order
+
+    def emit(self, record):
+        self.order.append(record.getMessage())
+
+
+@pytest.fixture()
+def started(env, caplog):
+    """Start the watch, then return what its log said of the engine, in order with the agent's making."""
+    order: list = []
+    handler = _Order(order)
+    logging.getLogger("glorfindel.engine_exercise").addHandler(handler)
+
+    def start():
+        with caplog.at_level(logging.WARNING, logger="glorfindel.engine_exercise"):
+            _start_the_watch(env, order)
+        return order
+    yield start
+    logging.getLogger("glorfindel.engine_exercise").removeHandler(handler)
+
+
+@pytest.mark.parametrize("name, value, refusal", [
+    ("EREGION_STRATUS_SUBSCRIPTION", "not-a-subscription", engine_exercise.STRATUS_UNREADABLE),
+    ("EREGION_STRATUS_SUBSCRIPTION", BENCH, engine_exercise.STRATUS_FORBIDDEN),
+    ("EREGION_STRATUS_SUBSCRIPTION", IMLADRIS.upper(), engine_exercise.STRATUS_FORBIDDEN),
+    ("EREGION_PROTECTED_SUBSCRIPTIONS", f"{IMLADRIS},typo", engine_exercise.PROTECTED_UNREADABLE),
+    ("AZURE_SUBSCRIPTION_ID", None, engine_exercise.PROTECTED_UNREADABLE),
+])
+def test_a_refused_configuration_is_said_at_the_start_without_a_signal_once(env, started, name, value,
+                                                                             refusal):
+    """The modop's check (`docker compose logs watch | grep -c …` gives 0) holds from the start: a refused
+    configuration is in the log before the first signal — before the agent is even made — said once, even
+    when a signal follows, and never its value."""
+    if value is None:
+        env.delenv(name, raising=False)
+    else:
+        env.setenv(name, value)
+    order = started()
+    said = [m for m in order if _SAID in m]
+    assert len(said) == 1 and refusal in said[0]
+    assert order.index(said[0]) < order.index("agent")
+    for secret in (BENCH, IMLADRIS, IMLADRIS.upper(), "not-a-subscription", "typo"):
+        assert secret not in said[0]
+    # A signal follows, in the engine's window: read now, real, the line not said again.
+    _windows(env, _stratus_window(sub=BENCH if refusal == engine_exercise.STRATUS_FORBIDDEN and value == BENCH
+                                  else DEDICATED))
+    signal = _control(_row(BENCH if value == BENCH else DEDICATED))
+    assert agent._cycle_source(signal) == REAL and _why(signal)[0] == refusal
+    assert len([m for m in order if _SAID in m]) == 1
+
+
+@pytest.mark.parametrize("unset", [True, False])
+def test_a_configuration_unset_or_read_says_nothing_at_the_start(env, started, unset):
+    if unset:
+        env.delenv("EREGION_STRATUS_SUBSCRIPTION")
+    order = started()
+    assert order == ["agent"]
+
+
+def test_the_start_read_that_fails_is_said_by_its_kind_and_the_watch_starts(env, started):
+    """Never the start stopped by this read: an error is said (its kind, never its text, which may hold a
+    value), the watch starts, and nothing is marked — a signal's read that fails is `unknown`."""
+    def boom(env=None):
+        raise RuntimeError(f"unreadable {DEDICATED}")
+    env.setattr(engine_exercise, "config", boom)
+    order = started()
+    said = [m for m in order if _SAID in m]
+    assert order[-1] == "agent" and len(said) == 1
+    assert engine_exercise.UNREAD_AT_START in said[0] and "RuntimeError" in said[0] and DEDICATED not in said[0]
+    _windows(env, _stratus_window())
+    assert agent._cycle_source(_control(_row()))[0] != "exercise"
+
+
+def test_the_configuration_read_at_the_start_is_never_frozen(env, started):
+    """Each signal reads what the environment holds (a restart is the only way it changes): read at the start,
+    then changed, the signal reads the change."""
+    _windows(env, _stratus_window())
+    assert started() == ["agent"]
+    assert agent._cycle_source(_control(_row())) == EXERCISE
+    env.setenv("EREGION_PROTECTED_SUBSCRIPTIONS", DEDICATED)
+    assert agent._cycle_source(_control(_row())) == REAL
+    assert _why(_control(_row()))[0] == engine_exercise.STRATUS_FORBIDDEN
+
+
+def test_the_start_reads_the_engine_s_configuration_once_right_after_its_logs():
+    import inspect
+
+    from glorfindel.watch import loop
+    src = inspect.getsource(loop.Watch.start)
+    assert src.count("_engine_exercise.say_at_start()") == 1
+    assert src.index("_setup_logging()") < src.index("say_at_start()") < src.index("GlorfindelAgent(")
+    assert "say_at_start" not in inspect.getsource(loop.Watch).replace(src, "")

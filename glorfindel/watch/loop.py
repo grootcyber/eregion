@@ -11,6 +11,7 @@ import time
 
 from rich.markup import escape as _esc_markup
 
+from glorfindel import engine_exercise as _engine_exercise
 from glorfindel.terminal import one_line as _one_line, outside as _outside, say_failure as _say_failure
 from glorfindel.watch import beat as _beat, networks as _networks, rules as _rules, startup as _startup
 from glorfindel.watch import config_tasks as _config_tasks, lift_note as _lift_note
@@ -49,6 +50,7 @@ class Watch:
         from glorfindel.agent import GlorfindelAgent      # first, as ever: before the logs are set up
         console, dry_run = self.console, self.dry_run
         _startup._setup_logging()
+        _engine_exercise.say_at_start()                    # WSUB1b: the engine's config refused, said now
         _beat._make_injectors_dir(console)
         _startup._refuse_bad_config(console)
         _config_tasks.start_config(console)                # CFG5: the applied configuration, before any reader

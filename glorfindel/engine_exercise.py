@@ -17,7 +17,9 @@ What the watch holds from its own configuration, never from the window:
 Read strictly (`config`): the dedicated subscription unset — nothing is marked (STRATUS_UNSET); not a GUID,
 or a forbidden list that holds what is no subscription id (AZURE_SUBSCRIPTION_ID unset or malformed among
 them) — nothing is marked (STRATUS_UNREADABLE, PROTECTED_UNREADABLE); one of the forbidden — nothing is marked
-and the watch says it in its log, once (STRATUS_FORBIDDEN, N8). The unknown is real (A0).
+and the watch says it in its log, once (STRATUS_FORBIDDEN, N8). The unknown is real (A0). WSUB1b (#2056): the
+watch reads it once at its start too (`say_at_start`), so that a refused configuration is in its log from
+the start, not at the first signal; each signal still reads it (`source`), never frozen.
 
 A row is an exercise (`source`) only if every one of these holds:
   1. the row's subscription — read from its `_ResourceId` (or `ResourceId`) and its `SubscriptionId` when a
@@ -57,6 +59,7 @@ STRATUS_UNSET = "stratus_subscription_unset"
 STRATUS_UNREADABLE = "stratus_subscription_unreadable"
 PROTECTED_UNREADABLE = "protected_subscriptions_unreadable"
 STRATUS_FORBIDDEN = "stratus_subscription_forbidden"
+UNREAD_AT_START = "configuration_unread"     # the start's read failed (`say_at_start`); a signal's: `unknown`
 # Why a window covering the row's subscription marks it no exercise.
 NOT_DEDICATED = "not_the_dedicated_subscription"
 NOT_CONFINED = "window_not_stratus"
@@ -119,6 +122,18 @@ def config(env=None) -> Config:
         _say(STRATUS_FORBIDDEN, f"{STRATUS_SUB_ENV} is the bench's or a protected subscription")
         return Config(subscription=sub, refusal=STRATUS_FORBIDDEN)
     return Config(subscription=sub, refusal="")
+
+
+def say_at_start() -> None:
+    """WSUB1b (#2056): the configuration read once at the watch's start (glorfindel/watch/loop.py `start`, right
+    after its logs are set up): a refused one is said then — the same line, through `_say`, once, never the
+    value; unset, nothing. Each signal still reads it (`source`): what the process's environment holds, changed
+    only by a restart. Never raises: an error is said by its kind, never its text, and the watch starts —
+    nothing marked (a signal's read that fails is `unknown`, read real)."""
+    try:
+        config()
+    except Exception as exc:
+        _say(UNREAD_AT_START, type(exc).__name__)
 
 
 def path(subscription: str) -> str:

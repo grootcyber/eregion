@@ -2793,7 +2793,8 @@ secret, jamais dans le dépôt ni affichés ; la valeur n'est jamais recopiée d
     refusée en nommant la variable, jamais la valeur ;
   - sur Imladris, `docker compose exec watch sh -c 'test -n "$EREGION_STRATUS_SUBSCRIPTION" && echo posée'`
     rend « posée », et `docker compose logs watch | grep -c "Stratus engine's window marks nothing"`
-    rend 0 ;
+    rend 0 — un contrôle qui vaut dès le démarrage, sans attendre de signal : la watch lit cette config
+    juste après la mise en place de ses journaux et dit tout de suite une config refusée (WSUB1b, #2056) ;
   - au run suivant du moteur, une carte de l'abonnement dédié dit « by Stratus engine
     (dedicated-subscription injector, … ) » et porte la source `exercise` — la mesure d'ID1 (#281) :
     `docs/design/stratus-cible.md`, « À mesurer au banc ».

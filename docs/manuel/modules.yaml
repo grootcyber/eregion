@@ -481,10 +481,10 @@ briques:
   - id: g-fenetre-moteur-abonnement
     composant: glorfindel
     poste: g-detecter
-    nom: "The Stratus engine's window is read on its dedicated subscription: a control-plane operation filed on no VM is an exercise only when its subscription is the one held by the watch's configuration (EREGION_STRATUS_SUBSCRIPTION), an engine window covers it at the row's own time, and the engine made it (EREGION_STRATUS_OBJECT_ID, EREGION_STRATUS_CLIENT_ID, the object id read first); a dedicated subscription equal to the watch's own or a protected one is never believed (N8); else real with why and the mark not_stratus_exercise; it can only tighten; the card says by Stratus engine (dedicated-subscription injector, <id>); the variables reach the watch only, checked by host_env; mutants M3345-M3349 and M3095-M3099 caught, WHO2's and two older ones re-anchored"
+    nom: "The Stratus engine's window is read on its dedicated subscription: a control-plane operation filed on no VM is an exercise only when its subscription is the one held by the watch's configuration (EREGION_STRATUS_SUBSCRIPTION), an engine window covers it at the row's own time, and the engine made it (EREGION_STRATUS_OBJECT_ID, EREGION_STRATUS_CLIENT_ID, the object id read first); a dedicated subscription equal to the watch's own or a protected one is never believed (N8); else real with why and the mark not_stratus_exercise; it can only tighten; the card says by Stratus engine (dedicated-subscription injector, <id>); the variables reach the watch only, checked by host_env; a refused configuration is said in the watch's log from its start, not at the first signal, an error there said by its kind and the watch started (WSUB1b); the limit of N7 written: a row carrying only the application id lets any identity of the application pass for the engine, the shipped rules project Claims; mutants M3345-M3349, M3095-M3099 and M2238-M2243 caught, WHO2's and two older ones re-anchored"
     etat: main
     release: "0.7"
-    lots: [WSUB1]
+    lots: [WSUB1, WSUB1b]
     issue: 2052
     doc: docs/glorfindel.md
 
