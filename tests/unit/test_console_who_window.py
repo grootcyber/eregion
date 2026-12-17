@@ -94,10 +94,10 @@ emit(JSON.stringify(out));""")
     assert '>⚠ 1 outside any window</span>' in got[3]                         # the review: the group says it too
 
 
-
 def test_a_group_line_says_how_many_of_its_cards_are_outside_any_window():
     """M2168 (the review of WHO3): a folded group of real cards, an injector's out of any window, showed the purple
-    « injector ×2 » alone — the amber only inside. As « ⚠ N new address » (JUG8): counted, its cards that say it."""
+    « injector ×2 » alone — the amber only inside. As « ⚠ N new address » (JUG8): counted, its cards that say it.
+    M2311 (WHO4): right after the authors, before the addresses — a loaded group's two lines never cut it."""
     got = _run(r"""
 const inj = (id, o) => CARD(Object.assign({ id }, o), { known: 'injector' });
 emit(JSON.stringify({
@@ -107,6 +107,8 @@ emit(JSON.stringify({
     assert '<span class="jw-new" title="An injector made it, and the watch says no exercise window covered it' in got["two"]
     assert ">⚠ 2 outside any window</span>" in got["two"] and ">⚠ 1 outside any window</span>" in got["one"]
     assert "outside any window" not in got["none"]                                          # True only
+    assert re.search(r'<span class="jw-lab">who</span><span class="jw-badge jw-inj">injector</span> ×2 '
+                     r'<span class="jw-new" title="[^"]*">⚠ 2 outside any window</span> <span class="jw-dim">· ', got["two"])
 
 # ── who_outside: the console's one deduction ──────────────────────────────────────────────────────────────
 

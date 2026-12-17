@@ -2808,8 +2808,11 @@ secret, jamais dans le dépôt ni affichés ; la valeur n'est jamais recopiée d
     ligne de refus sort dès les premières secondes, un `--tail 50` peut ne plus la montrer), puis lire
     `docker compose logs --tail 50 watch` avant de conclure.
     La console appelle le même code (STP3) : une config refusée y écrit la même ligne dans ses propres
-    journaux, mais seulement à la première lecture de `/api/exercises` (la vue Runs, ou l'accueil quand
-    une section d'injecteur est active). Avant cette lecture, `docker compose logs war-room | grep -c
+    journaux, mais seulement à la première lecture de `/api/exercises` depuis son démarrage (la vue
+    Runs, ou l'accueil quand une section d'injecteur est active) qui trouve au moins une fenêtre
+    d'exercice (ouverte, dans sa grâce, ou commencée depuis le `since` demandé), quel que soit
+    l'injecteur filtré : sans aucune, la console rend la main avant de lire cette config (WHO4, #2068).
+    Avant une telle lecture, `docker compose logs war-room | grep -c
     "Stratus engine's window marks nothing"` à 0 ne prouve rien : le contrôle qui fait foi reste celui de
     la watch, ci-dessus ;
   - au run suivant du moteur, une carte de l'abonnement dédié dit « by Stratus engine
