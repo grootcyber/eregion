@@ -540,10 +540,15 @@ annatar-list:
 
 # R2BS (#841): stage the pinned control-plane injector tool + its offline provisioning toolchain
 # into annatar/stratus/staged/ (the only step with Internet; downloads are verified against
-# annatar/stratus/PIN). The injector image then carries them read-only at /opt/stratus/; build and
-# push it (make orodruin-push) so the execution host has them without egress.
+# annatar/stratus/PIN). SBM1 (#1982): then its SBOM (the pinned syft) and its dated scan (the pinned
+# grype, its database updated in a step of its own), written beside the staging; a High or Critical
+# vulnerability fixed upstream in the binary we build fails here (move the pin), Terraform and the
+# providers are listed, never refused. The image built here carries them read-only at /opt/stratus/
+# (make orodruin-push-dev, which refuses without a fresh accepted scan; the published image of
+# make orodruin-push never carries Stratus: the CI stages nothing).
 stratus-build:
 	$(PYTHON) scripts/stratus_build.py
+	$(PYTHON) scripts/stratus_sbom.py prove
 
 # The signals of a run in a temporary file, then `glorfindel respond <file> --dry-run` — not
 # runs/: the watch takes from there only what an injector emits (SEC3).
@@ -2256,10 +2261,13 @@ orodruin-push: orodruin-known
 	$(ORO_SSH) '$(ORO_MIGRATE)'
 
 # Le chemin de développement, dit comme tel : l'image construite sur ce poste, jamais vérifiée —
-# pour essayer une branche sur Orodruin avant sa fusion. ~/.eregion-image le dit (« dev »).
+# pour essayer une branche sur Orodruin avant sa fusion. ~/.eregion-image le dit (« dev »). Le seul
+# chemin qui porte Stratus (le staging, COPY par annatar/Dockerfile) : refusé avant le build sans un
+# scan frais et accepté de ce staging (SBM1, scripts/stratus_sbom.py gate).
 orodruin-push-dev: orodruin-known
 	@test -f infra/orodruin/orodruin.env || { echo "!! infra/orodruin/orodruin.env manquant (copier orodruin.env.example)"; exit 1; }
 	@echo "  ⚠ image construite ici, NON vérifiée (développement) — make orodruin-push pour l'image publiée"
+	@python3 scripts/stratus_sbom.py gate
 	docker build -f annatar/Dockerfile --build-arg UID=1000 --build-arg GID=1000 -t $(ORO_IMAGE) .
 	docker save $(ORO_IMAGE) | gzip | $(ORO_SSH) 'gunzip | docker load'
 	echo "dev $$(git rev-parse HEAD)" | $(ORO_SSH) 'cat > .eregion-image'

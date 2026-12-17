@@ -10,8 +10,10 @@
 # un acte de foi). Terraform + les providers restent des
 # downloads HashiCorp OFFICIELS, vérifiés, leurs versions LUES dans le submodule.
 # `make stratus-build` (scripts/stratus_build.py, le seul pas avec réseau) fait tout ; le binaire
-# n'est jamais committé (annatar/stratus/staged/ gitignoré ; l'image le COPY, make orodruin-push ;
-# le submodule est un intrant de build, exclu de l'image par .dockerignore).
+# n'est jamais committé (annatar/stratus/staged/ gitignoré ; l'image construite sur le poste le
+# COPY, make orodruin-push-dev, seul chemin qui le porte ; le submodule est un intrant de build,
+# exclu de l'image par .dockerignore). SBM1 : le SBOM et le scan daté écrits à côté du staging,
+# l'image refusée sans un scan frais et accepté (scripts/stratus_sbom.py).
 #
 # ── Source (submodule OFFICIEL), sans patch (SPN1, #2005) ───────────────────────────────
 # submodule : annatar/stratus/stratus-red-team   (dépôt OFFICIEL DataDog/stratus-red-team)

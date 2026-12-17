@@ -810,7 +810,7 @@ leurs liens : [`design/identites.md`](design/identites.md). Un test la tient aux
 | l'exécuteur de restore (FS1g, TOT1) | sa propre application, un certificat ; « Eregion Glorfindel Restore » et Reader sur le groupe du banc (et celui du coffre s'il est distinct), « Restore Neutralize » par VM de `restore_vms`, « Restore Staging » sur le seul compte de transit ; **désactivé par défaut** (`infra/glorfindel-host/restore_executor.tf`) | l'identité de la VM, un secret client, l'abonnement entier, un autre verbe que le restore |
 | l'exécuteur d'identité (IR1b) | son application, deux permissions de Graph (`Application.ReadWrite.OwnedBy`, `User.RevokeSessions.All`) ; User Administrator sur la seule unité administrative du banc, Directory Readers au tenant, Attribute Assignment Reader sur l'ensemble d'attributs d'Eregion ; Log Analytics Reader sur le workspace ; **désactivé par défaut** | l'identité de la VM (son propre certificat seulement), un droit hors de son contrat |
 | le tenant de test dédié (`infra/dir-tenant/`, TEN2b #857) | l'injecteur des techniques d'annuaire, natif à ce tenant seul : par défaut `Application.ReadWrite.OwnedBy` et `RoleManagement.ReadWrite.Directory` de Graph, un certificat public de 91 jours au plus ; derrière leurs drapeaux, éteints par défaut (IR1cc, #1602), `identity` (`Application.ReadWrite.OwnedBy`, Directory Readers, Log Analytics Reader sur le groupe du workspace d'audit) et le lecteur de la watch (`Application.Read.All` seule) ; la watch du tenant réel y lit le workspace d'audit par Lighthouse, Log Analytics Reader seul | le tenant réel : le module refuse de s'appliquer si le tenant dédié est le tenant réel, si la session `az` n'est pas celle du tenant dédié ou si l'abonnement n'en est pas |
-| Orodruin | la lecture du groupe du banc, l'écriture sur chaque VM inscrite et chaque expérience ; Graph en lecture (IDI1), désactivé par défaut ; le binaire Stratus, lancé depuis Orodruin, emploie cette identité (R2b la sépare) | une écriture sur le groupe entier |
+| Orodruin | la lecture du groupe du banc, l'écriture sur chaque VM inscrite et chaque expérience ; Graph en lecture (IDI1), désactivé par défaut ; jamais l'identité d'un run Stratus : le détonateur, dans son bac à sable sans IMDS, échange l'assertion d'Orodruin contre l'identité fédérée de Stratus, sur l'abonnement dédié seul (R2b, R2c, STG1) | une écriture sur le groupe entier ; le jeton d'un run Stratus |
 
 **Plusieurs abonnements** (MSUB1, en conception, tranchée le 25/11, MSUB1b) : aujourd'hui, chaque identité de Glorfindel agit dans l'abonnement de la watch seul. Pour une watch par client, une seule identité pour la watch, avec dans chaque abonnement ajouté les rôles qu'elle tient dans le sien, déclarés en Terraform, et un abonnement qui n'est en portée que déclaré et ses droits lus. Un abonnement en portée se traite comme celui de la watch : la console et le bot y écrivent comme dans le sien, et sur Imladris, où ils partagent l'identité de la VM, leur rayon s'étend à chaque abonnement en portée jusqu'à l'identité par conteneur ; rien ne s'écrit hors d'un abonnement en portée : [`design/watch-multi-abonnement.md`](design/watch-multi-abonnement.md).
 
@@ -844,13 +844,36 @@ Glorfindel est le produit ; le reste est l'atelier qui l'éprouve.
 | Composant | Rôle | Où | État |
 |---|---|---|---|
 | Glorfindel | détecter, enquêter, répondre ; son IA est l'IA sous test | `glorfindel/` | existe |
-| Annatar | attaques : ses scénarios, et deux adaptateurs vers des bibliothèques publiques, appelées par identifiant — Atomic Red Team dans une VM (R1), Stratus Red Team sur le plan de contrôle Azure (R2a, fusionné ; son binaire épinglé n'est pas encore livré dans l'image, sa cible et son identité sont la conception R2b, [`design/stratus-cible.md`](design/stratus-cible.md)) | `annatar/`, interface d'injecteur dans `annatar/executors/`, adaptateurs dans `annatar/engines/` | existe, évolue |
+| Annatar | attaques : ses scénarios, et deux adaptateurs vers des bibliothèques publiques, appelées par identifiant — Atomic Red Team dans une VM (R1), Stratus Red Team sur le plan de contrôle Azure (R2a ; le binaire, construit sur le poste depuis le submodule épinglé, entre dans l'image d'Orodruin par `make orodruin-push-dev` seul, avec son SBOM et son scan, SBM1 ; pas encore prouvé au banc ; ci-dessous, « Stratus sur Orodruin ») | `annatar/`, interface d'injecteur dans `annatar/executors/`, adaptateurs dans `annatar/engines/` | existe, évolue |
 | Gothmog | pannes déclarées en code, exécutées par un moteur public (Chaos Studio d'abord) | `gothmog/` ; l'expérience dans `infra/terraform/chaos.tf` | G0 ✅ (19/10, arrêt de VM mesuré sur le banc) |
 | Orodruin | hôte d'exécution jetable des injecteurs : identité limitée, sortie réseau limitée, contrat vérifié au démarrage, arrêt d'urgence | `infra/orodruin/`, état Terraform séparé | O1 |
 | Celebrimbor | construit et inscrit les cibles du banc | `infra/terraform/` | existe |
 | Inscription et périmètre | un seul garde-fou de cible pour tout injecteur, présent ou futur | `eregion_core/inscription.py` | existe (O0) |
 | Schéma d'expérience | une même description pour une technique et pour une panne | `schemas/`, `technique_catalog.yaml` | E1 |
 | IA d'analyse | explique, trie, rapporte ; chaque affirmation cite son run ; n'écrit pas de règle, n'agit pas ; chaque proposition attend un humain | collection ChromaDB distincte, autre modèle, refusés s'ils sont ceux de Glorfindel (`analysis/separation.py`) ; tri `analysis/triage.py` | IA0, IA1 |
+
+### Stratus sur Orodruin
+
+Le moteur de plan de contrôle d'Annatar tourne sur Orodruin armé, en deux conteneurs de la même image
+(détail : [`design/stratus-cible.md`](design/stratus-cible.md)) :
+
+- **le moteur** (`ORO_RUN_ENGINE`, sur le bridge) relit la porte V1 avant chaque étape et seul dépose
+  une demande de phase ; il ne lance pas le code tiers ;
+- **le détonateur** (`ORO_RUN_DETONATOR`, `annatar/executors/stratus_detonator.py`) lance le binaire
+  Stratus dans un **bac à sable** : le réseau `eregion-stratus-sandbox`, où l'IMDS est refusé, un
+  environnement fermé et un fichier filtré d'`orodruin.env` (V31). Il agit sous l'**identité fédérée de
+  Stratus**, obtenue en échange de l'assertion d'Orodruin lue sur l'hôte, jamais sous l'identité
+  d'Orodruin (une technique d'annuaire : l'application native du tenant de test dédié, TEN2b) ; sans
+  détonateur, rien ne part (STG1) ;
+- **la boîte du run** (IPC1) : `~/.eregion-ipc/run.*`, en 700, hors de `~/runs`, montée dans ces deux
+  conteneurs seuls, retirée à la sortie ; le détonateur ne joue que la suite `warmup`, `detonate`,
+  `revert`, `cleanup` ;
+- **le périmètre** (STS1) : la cible d'une technique est l'abonnement dédié
+  (`EREGION_STRATUS_SUBSCRIPTION`), jamais celui du banc ni un abonnement protégé, en zone `bench` ;
+- **la provenance** (R2BW, SBM1) : le binaire est construit depuis le submodule officiel épinglé, son
+  sha256 revérifié avant chaque phase ; `make stratus-build` en écrit le SBOM et le scan, et
+  `make orodruin-push-dev`, seule commande qui porte Stratus jusqu'à Orodruin, refuse sans un scan
+  frais et accepté ([`annatar/stratus/README.md`](../annatar/stratus/README.md)).
 
 ### Le vocabulaire commun
 

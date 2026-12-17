@@ -1,0 +1,23 @@
+{
+ "about": "Reviewed as code (SBM1, #1982; Jonathan's decision of 17/12). Each entry accepts one vulnerability of the Stratus binary we build alone, in one package at one version, bound to its sha256 in annatar/stratus/PIN, for 30 days at most; at its expiry, move the pin or renew it by a reviewed PR. scripts/stratus_sbom.py reads it; annatar/stratus/README.md says how.",
+ "accepted": [
+  {
+   "id": "GO-2026-7051",
+   "package": "golang.org/x/net",
+   "version": "v0.63.0",
+   "binary_sha256": "ad5b7052dd38eeca8dee031e1cb6a1632864e78327fd2e4304f0c16522f6cd81",
+   "reason": "pinned by Stratus Red Team v2.39.0; no upstream release moves it yet (checked 2026-12-17); accepted by Jonathan until upstream moves",
+   "accepted_on": "2026-12-17",
+   "expires": "2027-01-16"
+  },
+  {
+   "id": "GHSA-fpmh-frq8-7rj8",
+   "package": "github.com/klauspost/compress",
+   "version": "v1.19.2",
+   "binary_sha256": "ad5b7052dd38eeca8dee031e1cb6a1632864e78327fd2e4304f0c16522f6cd81",
+   "reason": "pinned by Stratus Red Team v2.39.0; no upstream release moves it yet (checked 2026-12-17); accepted by Jonathan until upstream moves",
+   "accepted_on": "2026-12-17",
+   "expires": "2027-01-16"
+  }
+ ]
+}

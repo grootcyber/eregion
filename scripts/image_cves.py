@@ -85,17 +85,15 @@ def install(dest: Path, url: str = GRYPE_URL) -> int:
     return 0
 
 
-def refused(report: dict) -> tuple[list[dict], int, str]:
-    """(the vulnerabilities that refuse, how many others were seen, the distribution) — Unreadable
-    when the report is not one: no list of matches, no distribution."""
-    if not isinstance(report, dict) or not isinstance(report.get("matches"), list):
-        raise Unreadable("pas de liste « matches » : ce n'est pas un rapport de grype")
-    distro = report.get("distro") if isinstance(report.get("distro"), dict) else {}
-    name = str(distro.get("name") or "").strip()
-    if not name:
-        raise Unreadable("aucune distribution vue dans l'image : ses paquets système n'ont pas été lus")
-    out, others, seen = [], 0, set()
-    for m in report["matches"]:
+def readings(matches: list) -> list[dict]:
+    """Each match of a grype report, read once, for every gate that judges one (this release gate,
+    and the Stratus chain's, scripts/stratus_sbom.py — SBM1): ``id``, ``severity`` (as grype says
+    it), ``package``, ``version``, ``fixed`` (the fixed versions, joined), ``key`` (what makes two
+    matches one), ``serious`` (rated High or Critical and fixed upstream, a fixed version published)
+    and the raw ``artifact``. Unreadable when a match is not one, or its severity is no known word —
+    never taken for a mild one. Which serious matches refuse is the caller's rule."""
+    out = []
+    for m in matches:
         vuln = m.get("vulnerability") if isinstance(m, dict) else None
         art = m.get("artifact") if isinstance(m, dict) else None
         if not isinstance(vuln, dict) or not isinstance(art, dict):
@@ -106,12 +104,28 @@ def refused(report: dict) -> tuple[list[dict], int, str]:
         fix = vuln.get("fix") if isinstance(vuln.get("fix"), dict) else {}
         versions = [str(v) for v in fix.get("versions") or [] if v]
         key = (str(vuln.get("id")), str(art.get("name")), str(art.get("version")))
-        if (severity.lower() in REFUSED_SEVERITIES and fix.get("state") == "fixed" and versions
-                and art.get("type") in OS_TYPES):
-            if key not in seen:
-                seen.add(key)
-                out.append({"id": key[0], "severity": severity, "package": key[1], "version": key[2],
-                            "fixed": ", ".join(versions)})
+        serious = (severity.lower() in REFUSED_SEVERITIES and fix.get("state") == "fixed"
+                   and bool(versions))
+        out.append({"id": key[0], "severity": severity, "package": key[1], "version": key[2],
+                    "fixed": ", ".join(versions), "key": key, "serious": serious, "artifact": art})
+    return out
+
+
+def refused(report: dict) -> tuple[list[dict], int, str]:
+    """(the vulnerabilities that refuse, how many others were seen, the distribution) — Unreadable
+    when the report is not one: no list of matches, no distribution."""
+    if not isinstance(report, dict) or not isinstance(report.get("matches"), list):
+        raise Unreadable("pas de liste « matches » : ce n'est pas un rapport de grype")
+    distro = report.get("distro") if isinstance(report.get("distro"), dict) else {}
+    name = str(distro.get("name") or "").strip()
+    if not name:
+        raise Unreadable("aucune distribution vue dans l'image : ses paquets système n'ont pas été lus")
+    out, others, seen = [], 0, set()
+    for r in readings(report["matches"]):
+        if r["serious"] and r["artifact"].get("type") in OS_TYPES:
+            if r["key"] not in seen:
+                seen.add(r["key"])
+                out.append({k: r[k] for k in ("id", "severity", "package", "version", "fixed")})
         else:
             others += 1
     return out, others, f"{name} {distro.get('version') or ''}".strip()
