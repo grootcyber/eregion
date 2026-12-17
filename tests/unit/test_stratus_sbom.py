@@ -1,8 +1,10 @@
 """SBM1 (#1982): the control-plane injector's chain said (an SBOM) and judged (a dated scan) on the
 operator's workstation, and the image that carries it refused without a fresh accepted scan
 (scripts/stratus_sbom.py; Jonathan's decisions of 17/12: local only, only the binary we build
-refuses). Hermetic: a fake staging and a fake PIN, the outputs of syft and grype written by the
-test through the injected runner — no network, no real tool.
+refuses, a dated acceptance reviewed as code). Hermetic: a fake staging and a fake PIN, the outputs of
+syft and grype written by the test through the injected runner — no network, no real tool. The paths
+grype gives are held by tests/fixtures/grype_stratus_chain.json, reduced from a real grype v0.121.1
+report on the staging of 17/12.
 """
 import hashlib
 import importlib.util
@@ -99,7 +101,8 @@ class Tools:
         self.report, self.update_rc, self.calls, self.trees = report, update_rc, [], []
         self.sbom = sbom if sbom is not None else {
             "spdxVersion": "SPDX-2.3", "SPDXID": "SPDXRef-DOCUMENT", "name": "/tmp/tree",
-            "packages": [{"name": "stdlib", "SPDXID": "SPDXRef-Package-go-stdlib", "versionInfo": "go1.27.5"}],
+            "packages": [{"name": "stdlib", "SPDXID": "SPDXRef-Package-go-stdlib", "versionInfo": "go1.27.5",
+                          "sourceInfo": "acquired package info from go module information: /stratus"}],
             "relationships": []}
 
     def __call__(self, argv, env):
@@ -117,8 +120,10 @@ class Tools:
         return 0
 
 
-def _prove(st, pin, tools, now=NOW):
-    return ss.prove(st, syft=Path("/x/syft"), grype=Path("/x/grype"), runner=tools, pin=pin, now=now)
+def _prove(st, pin, tools, now=NOW, accepted=None):
+    accepted = accepted or st.parent / "no-acceptance.json"
+    return ss.prove(st, syft=Path("/x/syft"), grype=Path("/x/grype"), runner=tools, pin=pin, now=now,
+                    accepted=accepted)
 
 
 def _scan(st):
@@ -165,7 +170,8 @@ def test_a_cve_without_a_fix_never_refuses(staged):
     ])))
     assert rc == 0
     report = _scan(st)
-    assert report["verdict"] == "accepted" and report["ours_other_matches"] == 3
+    assert report["verdict"] == "accepted" and report["ours_other"]["count"] == 3
+    assert {e["id"] for e in report["ours_other"]["all"]} == {"GO-2026-0001", "GO-2026-0002", "GO-2026-0003"}
 
 
 def test_the_severity_is_read_without_its_case_and_an_unknown_word_refuses(staged):
@@ -184,7 +190,11 @@ def test_the_severity_is_read_without_its_case_and_an_unknown_word_refuses(stage
     _grype([dict(_match("X-4", "Low", "stdlib", "go1.19.6", TF_PATH),
                  artifact={"name": "stdlib", "version": "go1.19.6", "locations": [{"path": ""}]})]),
     dict(_grype([]), descriptor={"version": "0.121.1"}),
-], ids=["not-json", "no-matches", "no-vulnerability", "no-location", "empty-location", "no-db-date"])
+    _grype([_match("X-5", "Low", "stdlib", "go1.19.6", "/usr/bin/other")]),
+    _grype([_match("X-6", "Low", "stdlib", "go1.19.6", "/home/terraform.sha256")]),
+    _grype([_match("X-7", "Low", "stdlib", "go1.19.6", "/plugin-cache/registry.terraform.io/hashicorp/azurerm")]),
+], ids=["not-json", "no-matches", "no-vulnerability", "no-location", "empty-location", "no-db-date",
+        "no-piece", "beside-terraform", "provider-dir-itself"])
 def test_an_unreadable_report_refuses_and_leaves_no_scan(staged, report):
     st, pin = staged
     (st / ss.SCAN_NAME).write_text(json.dumps({"verdict": "accepted"}))   # an older one: removed first
@@ -437,3 +447,164 @@ def test_no_workflow_builds_or_scans_the_chain():
     """Local only (17/12): nothing in CI."""
     for wf in (_REPO / ".github" / "workflows").glob("*.y*ml"):
         assert "stratus" not in wf.read_text(encoding="utf-8").lower(), wf.name
+
+
+# ── whose binary: the chain named positively, anything else unreadable (r1) ───────────────
+
+FIXTURE = _REPO / "tests" / "fixtures" / "grype_stratus_chain.json"
+
+
+def _real():
+    return json.loads(FIXTURE.read_text(encoding="utf-8"))
+
+
+def test_the_real_grype_report_attributes_each_match_to_its_piece(staged):
+    """grype v0.121.1's own paths (the fixture, reduced from the run of 17/12): /stratus, Terraform's
+    binary and the file of each provider unpacked, every one placed; the two Highs of the binary we
+    build refuse, Terraform's and the providers' are listed."""
+    st, pin = staged
+    assert FIXTURE.stat().st_size < 16_000
+    assert _prove(st, pin, Tools(_real())) == 1
+    report = _scan(st)
+    assert sorted(e["id"] for e in report["refused"]) == ["GHSA-fpmh-frq8-7rj8", "GO-2026-7051"]
+    assert {e["binary"] for e in report["refused"]} == {"/stratus"}
+    assert {Path(e["binary"]).name for e in report["chain"]["all"]} == {
+        "terraform", "terraform-provider-azurerm_v4.81.0_x5", "terraform-provider-azuread_v2.53.1_x5",
+        "terraform-provider-random_v3.6.3_x5"}
+
+
+def test_a_path_of_no_pinned_piece_never_passes_for_the_chain(staged):
+    st, pin = staged
+    real = _real()
+    real["matches"][0]["artifact"]["locations"][0]["path"] = "/home/terraform-other"
+    assert _prove(st, pin, Tools(real)) == 2
+    assert not (st / ss.SCAN_NAME).exists()
+
+
+def test_an_sbom_that_does_not_place_the_binary_we_build_refuses(staged, capsys):
+    st, pin = staged
+    sbom = {"spdxVersion": "SPDX-2.3", "SPDXID": "SPDXRef-DOCUMENT", "relationships": [],
+            "packages": [{"name": "stdlib", "SPDXID": "SPDXRef-x",
+                          "sourceInfo": "acquired package info from go module information: /home/terraform"}]}
+    assert _prove(st, pin, Tools(_grype([]), sbom=sbom)) == 2
+    assert "places no package in /stratus" in capsys.readouterr().err
+    assert not (st / ss.SBOM_NAME).exists() and not (st / ss.SCAN_NAME).exists()
+
+
+@pytest.mark.parametrize("extra", ["notes.txt", "home/terraform.bak", "plugin-cache/registry.terraform.io/hashicorp/azurerm/x",
+                                   "plugin-cache/terraform-provider-azurerm_4.81.0_linux_amd64.zip"])
+def test_a_file_the_build_does_not_stage_refuses_before_any_tool(staged, extra):
+    st, pin = staged
+    (st / extra).parent.mkdir(parents=True, exist_ok=True)
+    (st / extra).write_bytes(b"x")
+    tools = Tools(_grype([]))
+    assert _prove(st, pin, tools) == 1
+    assert tools.calls == [] and not (st / ss.SBOM_NAME).exists()
+
+
+# ── the dated acceptance (Jonathan's third decision, 17/12) ────────────────────────────────
+
+def _acceptance(path, *, sha=None, on="2026-12-17", expires="2027-01-16", vid="GO-2026-7051",
+                package="golang.org/x/net", version="v0.63.0", **more):
+    entry = {"id": vid, "package": package, "version": version, "binary_sha256": sha or _sha(STRATUS),
+             "reason": "pinned upstream; accepted until upstream moves", "accepted_on": on, "expires": expires}
+    entry.update(more)
+    path.write_text(json.dumps({"about": "test", "accepted": [entry]}))
+    return path
+
+
+def test_an_accepted_vulnerability_is_listed_apart_with_its_expiry_and_any_other_refuses(staged, capsys):
+    st, pin = staged
+    acc = _acceptance(st.parent / "acc.json")
+    assert _prove(st, pin, Tools(_real()), accepted=acc) == 1   # the other High still refuses
+    report = _scan(st)
+    assert [e["id"] for e in report["refused"]] == ["GHSA-fpmh-frq8-7rj8"]
+    assert [(e["id"], e["expires"]) for e in report["accepted"]] == [("GO-2026-7051", "2027-01-16")]
+    real = _real()
+    real["matches"] = [m for m in real["matches"] if m["vulnerability"]["id"] != "GHSA-fpmh-frq8-7rj8"]
+    capsys.readouterr()
+    assert _prove(st, pin, Tools(real), accepted=acc) == 0
+    report = _scan(st)
+    assert report["verdict"] == "accepted" and report["refused"] == []
+    out = capsys.readouterr().out
+    assert "! accepted until 2027-01-16" in out and "GO-2026-7051" in out
+    assert ss.gate(st, now=NOW) == 0
+    assert "GO-2026-7051 accepted until 2027-01-16" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("other", [{"vid": "GO-2026-7052"}, {"package": "golang.org/x/crypto"}, {"version": "v0.62.0"}])
+def test_an_acceptance_never_covers_another_cve_package_or_version(staged, other):
+    st, pin = staged
+    acc = _acceptance(st.parent / "acc.json", **other)
+    real = _real()
+    real["matches"] = [m for m in real["matches"] if m["vulnerability"]["id"] != "GHSA-fpmh-frq8-7rj8"]
+    assert _prove(st, pin, Tools(real), accepted=acc) == 1
+    assert [e["id"] for e in _scan(st)["refused"]] == ["GO-2026-7051"]
+
+
+def test_an_expired_acceptance_refuses_and_says_so(staged, capsys):
+    st, pin = staged
+    acc = _acceptance(st.parent / "acc.json", on="2026-11-20", expires="2026-12-17")
+    real = _real()
+    real["matches"] = [m for m in real["matches"] if m["vulnerability"]["id"] != "GHSA-fpmh-frq8-7rj8"]
+    assert _prove(st, pin, Tools(real), accepted=acc) == 1
+    report = _scan(st)
+    assert report["refused"][0]["acceptance_expired"] == "2026-12-17" and report["accepted"] == []
+    assert "its acceptance expired on 2026-12-17" in capsys.readouterr().out
+    assert _prove(st, pin, Tools(real), accepted=acc, now=datetime(2026, 12, 16, 23, 59, 59, tzinfo=timezone.utc)) == 0
+
+
+@pytest.mark.parametrize("bad", [
+    {"sha": "0" * 64},
+    {"on": "2026-12-17", "expires": "2027-01-17"},
+    {"on": "2026-12-17", "expires": "2026-12-17"},
+    {"expires": "16/01/2027"},
+    {"reason": ""},
+    {"extra": "field"},
+], ids=["another-binary", "31-days", "no-span", "not-a-day", "no-reason", "a-field-more"])
+def test_an_acceptance_file_that_does_not_read_refuses_before_any_tool(staged, bad, capsys):
+    st, pin = staged
+    acc = _acceptance(st.parent / "acc.json", **bad)
+    tools = Tools(_real())
+    assert _prove(st, pin, tools, accepted=acc) == 1
+    assert tools.calls == [] and not (st / ss.SCAN_NAME).exists()
+    assert "acc.json" in capsys.readouterr().err
+
+
+def test_thirty_days_exactly_is_the_longest_acceptance(tmp_path):
+    assert ss.MAX_ACCEPTANCE == timedelta(days=30)
+    path = _acceptance(tmp_path / "acc.json", on="2026-12-17", expires="2027-01-16")
+    assert list(ss.acceptances(path, _sha(STRATUS))) == [("GO-2026-7051", "golang.org/x/net", "v0.63.0")]
+    assert ss.acceptances(tmp_path / "absent.json", _sha(STRATUS)) == {}
+
+
+def test_the_gate_refuses_once_an_acceptance_the_scan_relied_on_expires(staged, capsys):
+    st, pin = staged
+    acc = _acceptance(st.parent / "acc.json", on="2026-12-17", expires="2026-12-20")
+    real = _real()
+    real["matches"] = [m for m in real["matches"] if m["vulnerability"]["id"] != "GHSA-fpmh-frq8-7rj8"]
+    assert _prove(st, pin, Tools(real), accepted=acc) == 0
+    assert ss.gate(st, now=datetime(2026, 12, 19, 23, 59, 59, tzinfo=timezone.utc)) == 0
+    capsys.readouterr()
+    assert ss.gate(st, now=datetime(2026, 12, 20, tzinfo=timezone.utc)) == 1
+    assert "acceptance that has expired (GO-2026-7051)" in capsys.readouterr().err
+
+
+def test_the_gate_refuses_a_scan_that_does_not_name_the_binary_we_build(staged):
+    st, pin = staged
+    _accepted(st, pin)
+    report = _scan(st)
+    del report["files"]["stratus"]
+    (st / ss.SCAN_NAME).write_text(json.dumps(report))
+    (st / "stratus").unlink()
+    assert ss.gate(st, now=NOW) == 1
+
+
+def test_the_acceptances_of_17_12_are_the_two_of_the_binary_bound_to_the_pin():
+    """The reviewed file: the two Highs of the measure of 17/12, nothing more (GO-2026-7052 came from
+    go.mod alone, never from the binary), bound to the PIN's sha, running until 2027-01-16."""
+    import stratus_build as sb
+    taken = ss.acceptances(ss.ACCEPTED, sb.pinned_checksums()["stratus"])
+    assert set(taken) == {("GO-2026-7051", "golang.org/x/net", "v0.63.0"),
+                          ("GHSA-fpmh-frq8-7rj8", "github.com/klauspost/compress", "v1.19.2")}
+    assert {(e["accepted_on"], e["expires"]) for e in taken.values()} == {("2026-12-17", "2027-01-16")}

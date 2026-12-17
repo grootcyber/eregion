@@ -1,0 +1,264 @@
+{
+ "_comment": "Reduced from a real grype v0.121.1 report (json output) on the staging of make stratus-build, 2026-12-17 (SBM1): every key kept as grype writes it, most matches and fields dropped; the scanned directory renamed.",
+ "matches": [
+  {
+   "vulnerability": {
+    "id": "GO-2024-2687",
+    "dataSource": "https://go.dev/issue/65051",
+    "namespace": "govulndb:language:go",
+    "severity": "High",
+    "fix": {
+     "versions": [
+      "1.21.9",
+      "1.22.2"
+     ],
+     "state": "fixed",
+     "available": [
+      {
+       "version": "1.21.9",
+       "date": "2024-04-03",
+       "kind": "release"
+      },
+      {
+       "version": "1.22.2",
+       "date": "2024-04-03",
+       "kind": "release"
+      }
+     ]
+    }
+   },
+   "artifact": {
+    "id": "a5a2125e16b76aa9",
+    "name": "stdlib",
+    "version": "go1.19.6",
+    "type": "go-module",
+    "locations": [
+     {
+      "path": "/home/terraform",
+      "accessPath": "/home/terraform",
+      "annotations": {
+       "evidence": "primary"
+      }
+     }
+    ],
+    "language": "go",
+    "purl": "pkg:golang/stdlib@1.19.6"
+   }
+  },
+  {
+   "vulnerability": {
+    "id": "GO-2024-2687",
+    "dataSource": "https://go.dev/issue/65051",
+    "namespace": "govulndb:language:go",
+    "severity": "High",
+    "fix": {
+     "versions": [
+      "1.21.9",
+      "1.22.2"
+     ],
+     "state": "fixed",
+     "available": [
+      {
+       "version": "1.21.9",
+       "date": "2024-04-03",
+       "kind": "release"
+      },
+      {
+       "version": "1.22.2",
+       "date": "2024-04-03",
+       "kind": "release"
+      }
+     ]
+    }
+   },
+   "artifact": {
+    "id": "34e8ca7ee805cd6e",
+    "name": "stdlib",
+    "version": "go1.21.3",
+    "type": "go-module",
+    "locations": [
+     {
+      "path": "/plugin-cache/registry.terraform.io/hashicorp/azuread/terraform-provider-azuread_2.53.1_linux_amd64/terraform-provider-azuread_v2.53.1_x5",
+      "accessPath": "/plugin-cache/registry.terraform.io/hashicorp/azuread/terraform-provider-azuread_2.53.1_linux_amd64/terraform-provider-azuread_v2.53.1_x5",
+      "annotations": {
+       "evidence": "primary"
+      }
+     }
+    ],
+    "language": "go",
+    "purl": "pkg:golang/stdlib@1.21.3"
+   }
+  },
+  {
+   "vulnerability": {
+    "id": "GHSA-p77j-4mvh-x3m3",
+    "dataSource": "https://github.com/advisories/GHSA-p77j-4mvh-x3m3",
+    "namespace": "github:language:go",
+    "severity": "Critical",
+    "fix": {
+     "versions": [
+      "1.79.3"
+     ],
+     "state": "fixed",
+     "available": [
+      {
+       "version": "1.79.3",
+       "date": "2026-03-19",
+       "kind": "first-observed"
+      }
+     ]
+    }
+   },
+   "artifact": {
+    "id": "bd8d0f52ab6a3e38",
+    "name": "google.golang.org/grpc",
+    "version": "v1.63.2",
+    "type": "go-module",
+    "locations": [
+     {
+      "path": "/plugin-cache/registry.terraform.io/hashicorp/random/terraform-provider-random_3.6.3_linux_amd64/terraform-provider-random_v3.6.3_x5",
+      "accessPath": "/plugin-cache/registry.terraform.io/hashicorp/random/terraform-provider-random_3.6.3_linux_amd64/terraform-provider-random_v3.6.3_x5",
+      "annotations": {
+       "evidence": "primary"
+      }
+     }
+    ],
+    "language": "go",
+    "purl": "pkg:golang/google.golang.org/grpc@v1.63.2"
+   }
+  },
+  {
+   "vulnerability": {
+    "id": "GO-2026-5026",
+    "dataSource": "https://go.dev/cl/767220",
+    "namespace": "govulndb:language:go",
+    "severity": "High",
+    "fix": {
+     "versions": [
+      "0.57.0"
+     ],
+     "state": "fixed",
+     "available": [
+      {
+       "version": "0.57.0",
+       "date": "2026-05-22",
+       "kind": "advisory"
+      }
+     ]
+    }
+   },
+   "artifact": {
+    "id": "293a84c8a603d11d",
+    "name": "golang.org/x/net",
+    "version": "v0.56.0",
+    "type": "go-module",
+    "locations": [
+     {
+      "path": "/plugin-cache/registry.terraform.io/hashicorp/azurerm/terraform-provider-azurerm_4.81.0_linux_amd64/terraform-provider-azurerm_v4.81.0_x5",
+      "accessPath": "/plugin-cache/registry.terraform.io/hashicorp/azurerm/terraform-provider-azurerm_4.81.0_linux_amd64/terraform-provider-azurerm_v4.81.0_x5",
+      "annotations": {
+       "evidence": "primary"
+      }
+     }
+    ],
+    "language": "go",
+    "purl": "pkg:golang/golang.org/x/net@v0.56.0"
+   }
+  },
+  {
+   "vulnerability": {
+    "id": "GO-2026-7051",
+    "dataSource": "https://go.dev/cl/851666",
+    "namespace": "govulndb:language:go",
+    "severity": "High",
+    "fix": {
+     "versions": [
+      "0.64.0"
+     ],
+     "state": "fixed",
+     "available": [
+      {
+       "version": "0.64.0",
+       "date": "2026-12-08",
+       "kind": "advisory"
+      }
+     ]
+    }
+   },
+   "artifact": {
+    "id": "a503086ae0b055a0",
+    "name": "golang.org/x/net",
+    "version": "v0.63.0",
+    "type": "go-module",
+    "locations": [
+     {
+      "path": "/stratus",
+      "accessPath": "/stratus",
+      "annotations": {
+       "evidence": "primary"
+      }
+     }
+    ],
+    "language": "go",
+    "purl": "pkg:golang/golang.org/x/net@v0.63.0"
+   }
+  },
+  {
+   "vulnerability": {
+    "id": "GHSA-fpmh-frq8-7rj8",
+    "dataSource": "https://github.com/advisories/GHSA-fpmh-frq8-7rj8",
+    "namespace": "github:language:go",
+    "severity": "High",
+    "fix": {
+     "versions": [
+      "1.20.2"
+     ],
+     "state": "fixed",
+     "available": [
+      {
+       "version": "1.20.2",
+       "date": "2026-12-11",
+       "kind": "first-observed"
+      }
+     ]
+    }
+   },
+   "artifact": {
+    "id": "ac4d41b4dcf7db9b",
+    "name": "github.com/klauspost/compress",
+    "version": "v1.19.2",
+    "type": "go-module",
+    "locations": [
+     {
+      "path": "/stratus",
+      "accessPath": "/stratus",
+      "annotations": {
+       "evidence": "primary"
+      }
+     }
+    ],
+    "language": "go",
+    "purl": "pkg:golang/github.com/klauspost/compress@v1.19.2"
+   }
+  }
+ ],
+ "source": {
+  "type": "directory",
+  "target": "/scan/tree"
+ },
+ "distro": {
+  "name": "",
+  "version": "",
+  "idLike": null
+ },
+ "descriptor": {
+  "name": "grype",
+  "version": "0.121.1",
+  "db": {
+   "status": {
+    "schemaVersion": "v6.1.11",
+    "built": "2026-12-17T06:19:49Z"
+   }
+  }
+ }
+}
