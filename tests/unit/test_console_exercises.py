@@ -705,3 +705,70 @@ def test_console_deduplicates_link_refusals_in_either_language(runs, capsys, rea
     assert capsys.readouterr().out.splitlines() == [
         f"  ⚠ console: {link} — {reason} : jamais lu (runs/ se lit comme la watch le lit)",
     ]
+
+
+# STP2 (#…): Dagorlad's Runs names a run confined to its dedicated subscription as « Stop all » names it (STP1),
+# never by its id — its line, its NOT ENROLLED, its detail, their hovers. A VM's window unchanged: its name, its
+# full id on hover. The page's own functions run (tests/unit/js_engine.py). Mutants: scripts/mutants/STP2.py.
+_SUB = "/subscriptions/00000000-0000-0000-0000-00000000abcd"
+
+
+def test_runs_names_a_window_confined_to_its_dedicated_subscription_never_its_id(runs, client):
+    """The server names each target with board.stop_target: the confinement and the scope together."""
+    start = NOW - timedelta(minutes=5)
+    w = _window(runs, "sub-1", start=start, targets=(_SUB,))
+    w["confinement"] = "stratus-subscription"
+    (runs / "exercises" / "sub-1.json").write_text(json.dumps(w))
+    _window(runs, "vm-1", start=start - timedelta(minutes=1))
+    ws = {x["run_id"]: x for x in client.get("/api/exercises").json()["exercises"]}
+    assert ws["sub-1"]["target_names"] == {_SUB: "dedicated subscription"}
+    assert ws["vm-1"]["target_names"] == {VM.lower(): "vm-a"}
+
+
+def _runs_row(w: dict, *, open_: bool = False) -> str:
+    """A window's row of Runs, as renderWindow writes it (its detail too when open)."""
+    from pathlib import Path
+
+    from tests.unit import js_engine
+    static = Path(api.__file__).parent / "static"
+    inj, ex = (static / "injector.js").read_text(), (static / "exercises.js").read_text()
+    harness = ("const esc = s => String(s == null ? '' : s).replace(/[&<>\"']/g,\n"
+               "  ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '\"': '&quot;', \"'\": '&#39;' })[ch]);\n"
+               "const hms = v => String(v || '');\n"
+               f"const S = {{ open: new Set({json.dumps(['w:' + w['run_id']] if open_ else [])}), delivered: {{}} }};\n"
+               "const response = () => ({ cls: 'x', text: 't' });\nconst runChip = () => '';\n")
+    return js_engine.run(harness + js_engine.take(ex, "vmName", "toDate", "dur", "attackTime")
+                         + js_engine.take(inj, "rowId", "targetName", "targetTip", "renderWindowDetail", "renderWindow")
+                         + f"emit(renderWindow({json.dumps(w)}));")
+
+
+def _runs_window(**over) -> dict:
+    return {"run_id": "sub-1", "injector": "annatar", "kind": "technique", "experiment": "T1098 x",
+            "state": "open", "start": _iso(NOW), "targets": [_SUB], "enrolled": {_SUB: False},
+            "target_names": {_SUB: "dedicated subscription"}, "cycles": [], "cards": [], "run": None, **over}
+
+
+def test_runs_says_dedicated_subscription_on_its_line_its_chip_its_detail_and_their_hovers():
+    html = _runs_row(_runs_window(), open_=True)
+    assert "→ dedicated subscription" in html
+    assert 'title="dedicated subscription">→ dedicated subscription' in html
+    assert 'title="Not enrolled: dedicated subscription"' in html
+    assert '<b>targets</b> <span title="dedicated subscription">dedicated subscription</span>' in html
+    assert "abcd" not in html
+
+
+def test_runs_keeps_a_vm_s_name_and_its_full_id_on_hover_to_the_byte():
+    vm = VM.lower()
+    html = _runs_row(_runs_window(run_id="vm-1", targets=[vm], enrolled={vm: True},
+                                  target_names={vm: "vm-a"}), open_=True)
+    assert f'title="{vm}">→ vm-a</span>' in html
+    assert f'<b>targets</b> <span title="{vm}">vm-a</span>' in html
+
+
+@pytest.mark.parametrize("names", [None, {}, {_SUB: ""}, {_SUB: 5}, ["dedicated subscription"]])
+def test_runs_without_a_name_from_the_server_says_the_last_segment_as_before(names):
+    """An older server, no name, an empty one, or what is no string: the last segment, its id on hover."""
+    w = _runs_window(target_names=names)
+    html = _runs_row(w, open_=True)
+    assert "→ 00000000-0000-0000-0000-00000000abcd" in html
+    assert f'<span title="{_SUB}">00000000-0000-0000-0000-00000000abcd</span>' in html

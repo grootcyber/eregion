@@ -3650,6 +3650,14 @@ Dagorlad » ; le pas à pas, dans [`docs/operations.md`](../operations.md).
   telle fenêtre, une cible qui n'est pas cette portée garde son nom : une VM n'est jamais dite abonnement. Un
   run sans confinement garde son nom de VM, à l'octet ; la ligne de grâce suit la même règle. Tests
   `tests/unit/test_console_dagorlad_request.py` ; mutants M6254, M6255, M3124, M3125, `scripts/mutants/STP1.py`.
+- **La vue Runs** le dit de même **depuis STP2** (#2057) : l'API donne, pour chaque fenêtre,
+  `target_names`, le nom de chaque cible tel que « Stop all » le dit (`board.stop_target`). La ligne de la
+  fenêtre, le titre du chip NOT ENROLLED, le survol de la ligne et le détail disent « dedicated
+  subscription » ; au survol, une VM garde son identifiant complet, à l'octet. Un nom absent, vide ou qui
+  n'est pas une chaîne (un hôte d'avant) : le dernier segment, comme avant (`targetName`, `targetTip`). Le
+  chip NOT ENROLLED lui-même vient du contrôle d'inscription de la console (`is_enrolled`, par tags) et
+  apparaît encore sur un tel run, alors que pour la watch l'abonnement dédié vaut inscription (STS1) : une
+  suite possible. Tests `tests/unit/test_console_exercises.py` ; mutants M2218–M2223, `scripts/mutants/STP2.py`.
 - **Le modèle de menace** : la frontière de la console et celle d'Orodruin
   ([`modele-de-menace.md`](modele-de-menace.md), pages 1 et 5).
 - **Mutants M2010–M2039**, tous attrapés. Tests :
