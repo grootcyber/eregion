@@ -29,8 +29,8 @@ GRAPH = "https://graph.microsoft.com"
 # when this mount is present; absent (a test, a non-container run), tempfile's default is used.
 EXEC_HOME = "/stratus-home"
 
-# The layout to stage inside the Orodruin image (annatar/stratus/README.md) — not delivered yet:
-# the staging step comes with R2b (#608).
+# The layout staged inside the Orodruin image (annatar/stratus/README.md): `make stratus-build`
+# stages it with its SBOM and scan, and only `make orodruin-push-dev` carries it to Orodruin (SBM1).
 # Env overrides so the image can place them where it likes; the tests point them at a fake tree.
 BINARY_ENV = "EREGION_STRATUS_BINARY"
 HOME_ENV = "EREGION_STRATUS_HOME"

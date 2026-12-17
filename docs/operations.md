@@ -5529,8 +5529,17 @@ provenance du binaire ».
 que nous construisons fait échouer `make stratus-build`, nommée : monter le pin. Celles de
 Terraform 1.3.10 et des providers sont comptées et les plus graves nommées, jamais un refus.
 `make orodruin-push-dev` refuse avant son `docker build` sans un scan accepté de 7 jours au plus qui
-nomme le sha256 de chaque fichier du staging présent (`MAX_SCAN_AGE`) ; un staging vide passe. Un
-refus de la garde : relancer `make stratus-build`. Le détail : `annatar/stratus/README.md`.
+nomme le sha256 de chaque fichier du staging présent (`MAX_SCAN_AGE`) ; un staging vide passe, un
+staging dont le scan ne nomme pas `stratus` refuse. Un refus de la garde : relancer `make
+stratus-build`. `make build` et `make build-annatar` ne passent pas par la garde : leur image reste
+sur le poste, passive, et ne part nulle part. **Limite**, celle de la porte de release : une CVE
+corrigée que grype note `Unknown` (ou en dessous de High) ne refuse pas ; elle est listée avec les
+autres correspondances du binaire (`ours_other`). **Une acceptation datée** (décision de Jonathan,
+17/12) : `annatar/stratus/accepted-vulnerabilities.json` laisse passer un refus du binaire Stratus
+seul, tant qu'aucune release de Stratus ne le déplace ; chaque entrée nomme la vulnérabilité, le
+paquet, la version, le sha256 du PIN, la raison, et dure 30 jours au plus. Le fichier se relit comme
+du code ; le scan liste les acceptations à part avec leur fin, la garde refuse dès qu'une a expiré.
+À l'expiration : monter le pin, ou renouveler par une PR relue. Le détail : `annatar/stratus/README.md`.
 
 **Mettre à jour** (une PR, jamais directement sur Imladris) :
 

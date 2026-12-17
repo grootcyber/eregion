@@ -89,16 +89,40 @@ standard library and its modules) refuses, on a vulnerability rated High or Crit
 move the pin (a Stratus Red Team release whose `go.mod` or Go toolchain carries the fix, « Pour
 upgrader » in the PIN). A vulnerability without a fix never refuses. A scan that does not read
 (no matches, a match whose binary is not said, a severity of an unknown word, no database date)
-refuses. The judgment of a match is the release gate's (`image_cves.readings`), not a copy.
+refuses. The judgment of a match is the release gate's (`image_cves.readings`), not a copy; so is
+its limit: a fixed vulnerability that grype rates `Unknown` (or `Negligible`, `Low`, `Medium`)
+never refuses, it is counted with the binary's other matches (`ours_other` in the report, every
+one listed).
 Terraform and the providers are **listed, never refused** (below): their count, then the most
 serious named, in the build's output and every one of them in the report.
+
+**Whose binary, failing closed.** Each match is placed by its path: `/stratus` is ours,
+`/home/terraform` and the folder of each provider `inventory` found are the chain's; any other
+path makes the report unreadable, as does an SBOM that places no package at `/stratus`, and the
+staging itself refuses any file `stratus_build` does not stage. A fixture cut from a real grype
+v0.121.1 output (`tests/fixtures/grype_stratus_chain.json`) pins the form of those paths.
+
+**A dated acceptance** (Jonathan's decision of 17/12):
+[`accepted-vulnerabilities.json`](accepted-vulnerabilities.json) lets a refusal of the binary
+through while no Stratus release moves it. Each entry names one vulnerability id, one package and
+one version, the sha256 of the binary in the PIN, the reason, the day accepted and the day it
+expires, **30 days at most**. It holds for the Stratus binary alone (Terraform and the providers
+never refuse), for that sha only: a new pin drops every acceptance. A file that does not read
+(a field more or less, another sha, more than 30 days, an entry twice) refuses before any tool
+runs. The scan lists what it accepted, with its expiry, apart from what refuses, and the gate
+refuses once an acceptance the scan relied on has expired, whatever the scan's age. The file is
+reviewed as code: an acceptance that expires is met by moving the pin, or renewed by a reviewed
+PR, never extended in place. On 17/12: `GO-2026-7051` (`golang.org/x/net` v0.63.0) and
+`GHSA-fpmh-frq8-7rj8` (`github.com/klauspost/compress` v1.19.2), both until 2027-01-16.
 
 **The gate before the image.** `make orodruin-push-dev` runs `scripts/stratus_sbom.py gate` before
 its `docker build`, and refuses unless the staging carries an accepted scan, **at most 7 days old**
 (`MAX_SCAN_AGE`: seven days exactly pass, one second more refuses; a date ahead of the clock
 refuses), naming the sha256 of every file staged today. A file changed, added or removed after the
 scan refuses; rerun `make stratus-build`. A staging with nothing in it (no Stratus) is not checked:
-the image carries none.
+the image carries none; a staging with files whose scan does not name `stratus` refuses.
+`make build` and `make build-annatar` do not go through the gate: the image they build stays on
+the workstation, passive (no armed contract outside Orodruin), and goes nowhere.
 
 **Local only** (17/12): nothing of this runs in CI, which stages no Stratus. Building or scanning
 the chain in CI, and signing the injector image, are left for later.
@@ -126,7 +150,7 @@ published but one.
 Why it is listed and not refused (17/12): we cannot move them without patching Stratus, and they
 run only inside the Stratus sandbox on Orodruin, with no Internet, against the dedicated
 subscription. Which of these vulnerabilities a `warmup` or a `cleanup` can actually reach is not
-measured; the list is what the scan says at each build, and the threat model keeps it open
-([`docs/design/modele-de-menace.md`](../../docs/design/modele-de-menace.md)).
+measured; the list is what the scan says at each build, and the threat model lists it as open
+(« Ouvert » of its Orodruin part, [`docs/design/modele-de-menace.md`](../../docs/design/modele-de-menace.md)).
 
 The binary is never committed to the repository.
