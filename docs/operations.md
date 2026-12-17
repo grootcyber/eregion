@@ -799,13 +799,16 @@ EREGION_STRATUS_SUBSCRIPTION=sub    # WSUB1 : l'abonnement dédié du moteur Str
                                     # une opération du plan de contrôle rangée sur aucune VM, sur cet abonnement, dans une
                                     # fenêtre du moteur, n'est un exercice que si le moteur l'a faite. Vide, pas un GUID, égal à
                                     # AZURE_SUBSCRIPTION_ID ou à un abonnement protégé : rien n'est marqué (dit au journal) ;
-                                    # --check refuse les deux derniers ; « Le moteur Stratus et son abonnement dédié (WSUB1) »
+                                    # --check refuse les deux derniers ; « Le moteur Stratus et son abonnement dédié (WSUB1) ».
+                                    # La console la lit aussi (STP3) : la vue Runs tient cet abonnement pour inscrit, sans
+                                    # jamais l'afficher ; même règle, une config refusée laisse « Not enrolled »
 EREGION_STRATUS_OBJECT_ID=oid       # WSUB1 : l'object id du principal de service du moteur (lu d'abord) ;
 EREGION_STRATUS_CLIENT_ID=appid     # WSUB1 : son application (client id, la même qu'orodruin.env) ; la carte dit « Stratus
                                     # engine (dedicated-subscription injector, <id>) ». Vides ou mal formés : aucun appelant
                                     # n'est le moteur, la carte dit pourquoi ; mal formés, --check refuse
 EREGION_PROTECTED_SUBSCRIPTIONS=sub # WSUB1 : les abonnements où le moteur ne s'arme jamais (la même liste qu'orodruin.env,
-                                    # des GUID, virgules ou espaces), que la watch refuse comme abonnement dédié (N8)
+                                    # des GUID, virgules ou espaces), que la watch refuse comme abonnement dédié (N8) ;
+                                    # la console la lit aussi, pour la même règle (STP3)
 GLORFINDEL_LIFT_LOG_SETTLE_S=900    # LEV3 : aucun verdict de levée avant la fin du job plus cette marge (lift.log_settle_s ;
                                     # l'environnement prime ; jamais moins que GLORFINDEL_RECOVERY_GRACE_S)
 GLORFINDEL_LIFT_SETTLE_S=600        # LEV3 : la porte relue fermée, l'attente avant la levée (lift.settle_s, §4.6)
@@ -2781,8 +2784,8 @@ secret, jamais dans le dépôt ni affichés ; la valeur n'est jamais recopiée d
     `EREGION_STRATUS_SUBSCRIPTION`, elle relit N8 contre l'`AZURE_SUBSCRIPTION_ID` et la liste protégée
     du fichier (ajouter la liste d'abord) ;
   - puis `make imladris-push`, sans `HUMAN_ONLY=1`, pendant qu'une release publiée tourne ;
-  - puis la watch recréée : sur Imladris, `cd eregion && docker compose up -d watch` (un `restart` ne
-    relit pas `.env`).
+  - puis la watch et la console recréées : sur Imladris, `cd eregion && docker compose up -d watch war-room`
+    (un `restart` ne relit pas `.env`).
 - **Les contrôles, sans afficher les valeurs** :
   - `grep -cE '^EREGION_STRATUS_(SUBSCRIPTION|OBJECT_ID|CLIENT_ID)=[0-9a-f-]+$' infra/glorfindel-host/host.env`
     rend 3 ;
@@ -2798,9 +2801,13 @@ secret, jamais dans le dépôt ni affichés ; la valeur n'est jamais recopiée d
   - au run suivant du moteur, une carte de l'abonnement dédié dit « by Stratus engine
     (dedicated-subscription injector, … ) » et porte la source `exercise` — la mesure d'ID1 (#281) :
     `docs/design/stratus-cible.md`, « À mesurer au banc ».
-  - Seule la watch les reçoit (`docker-compose.yml`).
+  - la vue Runs de la console tient l'abonnement dédié pour inscrit : la cible du run n'y est plus
+    « Not enrolled » (STP3, #2060), et ni la page ni l'API n'en montrent l'identifiant ;
+  - la watch reçoit les quatre ; la console, l'abonnement dédié et la liste protégée seulement
+    (`docker-compose.yml`, STP3), pour la même règle : une config refusée laisse « Not enrolled ».
 - **Pour revenir en arrière**, retirer les lignes du `.envrc` et de `host.env`, `make imladris-push`,
-  puis recréer la watch. Les cartes du run redeviennent réelles : c'est le côté sûr.
+  puis recréer la watch et la console. Les cartes du run redeviennent réelles, et la vue Runs redit
+  « Not enrolled » : c'est le côté sûr.
 
 ## Le canari azurerm, sans secret (P-04, 30/10)
 

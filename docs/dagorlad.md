@@ -58,7 +58,9 @@ Glorfindel voit », plus bas).
   - les fenêtres d'exercice, et pour chacune ce que Glorfindel a fait pendant. Une cible s'y dit par
     son nom de VM, son identifiant complet au survol ; un run confiné à son abonnement dédié dit
     « dedicated subscription », sur sa ligne, dans son détail et au survol, jamais l'identifiant de
-    l'abonnement (STP2, comme « Stop all »). « read the return channel » montre les détections que la
+    l'abonnement (STP2, comme « Stop all ») ; cet abonnement vaut inscription, comme pour la watch, et
+    le run ne porte plus le chip NOT ENROLLED quand la console a reçu la même config du moteur que la
+    watch (STP3). « read the return channel » montre les détections que la
     watch a déposées pour ce run ; une détection sur l'abonnement dédié du run s'y dit aussi « dedicated
     subscription », toute autre ressource par son dernier segment (STP3). Chacune est marquée `SIGNED`
     par la clé épinglée sur la console (`EREGION_WATCH_KEY`), ou `REFUSED` avec la raison, comme le

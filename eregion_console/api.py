@@ -2709,10 +2709,10 @@ def _exercises(start: datetime | None, injector: str) -> dict:
                 "rule_title": esc_module.card_title(e)})
     reports = _run_reports()
     # Read as the watch reads it (TagEnrollment, cached): a target not enrolled is never in an
-    # exercise for Glorfindel (H-1).
+    # exercise for Glorfindel (H-1). STP3 (#2060): the engine's dedicated subscription by the watch's own code.
     shown = [w for w in windows if not injector or w.get("injector") == injector]
-    vms = sorted({t for w in shown for t in w["targets"]})
-    enrolled = {t: is_enrolled(t) for t in vms}
+    vms, dedicated = sorted({t for w in shown for t in w["targets"]}), board.dedicated_enrollment()
+    enrolled = {t: dedicated(t) or is_enrolled(t) for t in vms}
     out = []
     for w in sorted(shown, key=lambda w: str(w.get("start")), reverse=True)[:200]:
         rid = str(w["run_id"])

@@ -912,7 +912,9 @@ ces cartes restent réelles et le disent ; l'abonnement dédié égal à `AZURE_
 abonnement protégé : `--check` refuse, la watch aussi. Le geste, les commandes qui lisent les valeurs,
 les contrôles sans les afficher et le retour arrière : `docs/operations.md`, « Le moteur Stratus et
 son abonnement dédié (WSUB1) ». Un Imladris en place : `host_env.py --add <NOM> …` pour chacune, puis
-`make imladris-push` et `docker compose up -d watch`.
+`make imladris-push` et `docker compose up -d watch war-room` : la console lit aussi l'abonnement dédié
+et la liste protégée, pour tenir l'abonnement dédié pour inscrit dans la vue Runs, sans jamais
+l'afficher (STP3).
 
 **Après une mise à jour de Glorfindel**, si une règle livrée recopiée a changé (n'importe quel
 champ : l'empreinte `base_sha256` est celle de la règle entière), la watch **écarte la copie** et

@@ -3,8 +3,10 @@
 segment is read past a final slash. Each mutant takes one place back: any target of the window said the subscription,
 the window's confinement unread (M2224); any detection on a confined run said the subscription, the target unmatched
 (M2225); the match by case (M2226); the API giving no name (M2227); the server's name never read by the page (M2228);
-the final slash kept, a VM's name empty and its hover the name (M2229). M2224 to M2229, measured by
-tests/unit/test_console_exercises.py and tests/unit/test_console_signed_detections.py."""
+the final slash kept, a VM's name empty and its hover the name (M2229). The dedicated subscription is enrolled in
+the Runs view as the watch reads it (board.dedicated_enrollment): the console's tags alone, the dedicated subscription
+Not enrolled again (M2248); a refused configuration's subscription enrolled all the same (M2249). M2224 to M2229,
+M2248 and M2249, measured by tests/unit/test_console_exercises.py and tests/unit/test_console_signed_detections.py."""
 BOARD = "eregion_console/board.py"
 API = "eregion_console/api.py"
 INJ = "eregion_console/static/injector.js"
@@ -30,6 +32,12 @@ MUTANTS = [
     ("M2229", "a target's final slash kept, a VM's name empty and its hover the name (STP3)", INJ,
      "const lastSegment = t => vmName(String(t ?? '').replace(/\\/+$/, ''));\n",
      "const lastSegment = t => vmName(String(t ?? ''));\n"),
+    ("M2248", "the dedicated subscription unread, a run confined to it Not enrolled again (STP3)", API,
+     "    enrolled = {t: dedicated(t) or is_enrolled(t) for t in vms}\n",
+     "    enrolled = {t: is_enrolled(t) for t in vms}\n"),
+    ("M2249", "a refused configuration's subscription enrolled all the same (STP3)", BOARD,
+     "    return (lambda _rid: False) if cfg.refusal else engine_exercise.Enrollment(cfg.subscription)\n",
+     "    return engine_exercise.Enrollment(cfg.subscription)\n"),
 ]
 
 TESTS = {
@@ -39,4 +47,6 @@ TESTS = {
     "M2227": _S + "test_a_detection_on_the_confined_run_s_subscription_is_named_dedicated_subscription",
     "M2228": _S + "test_the_page_says_the_name_the_server_gave_never_the_subscription_s_id",
     "M2229": _T + "test_the_runs_hover_reads_a_target_s_last_segment_past_a_final_slash",
+    "M2248": _T + "test_runs_holds_the_dedicated_subscription_enrolled_as_the_watch_does",
+    "M2249": _T + "test_runs_says_not_enrolled_when_the_watch_s_configuration_marks_nothing",
 }

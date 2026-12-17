@@ -813,3 +813,62 @@ def test_the_runs_hover_reads_a_target_s_last_segment_past_a_final_slash():
     html = _runs_row(_runs_window(run_id="vm-1", targets=[vm], enrolled={vm: True}, target_names={}), open_=True)
     assert f'title="{vm}">→ vm-a</span>' in html
     assert f'<b>targets</b> <span title="{vm}">vm-a</span>' in html
+
+
+# STP3 (#2060): Runs holds the engine's dedicated subscription enrolled as the watch does — its own code
+# (board.dedicated_enrollment: engine_exercise.config and Enrollment), never the tags; unset, refused: Not enrolled.
+_DEDICATED, _BENCH, _PROTECTED = "00000000-0000-0000-0000-00000000abcd", "00000000-0000-0000-0000-0000000000b1", \
+    "00000000-0000-0000-0000-0000000000b2"
+
+
+def _enrolled_of(runs, client, monkeypatch, env: dict, *, tags: bool = False) -> dict:
+    from eregion_core import exercise
+    monkeypatch.setattr(exercise, "_enrollment_check", lambda rid: tags)
+    for name, value in {"AZURE_SUBSCRIPTION_ID": _BENCH, "EREGION_PROTECTED_SUBSCRIPTIONS": _PROTECTED,
+                        **env}.items():
+        monkeypatch.setenv(name, value)
+    start = NOW - timedelta(minutes=5)
+    for run_id, target in (("sub-1", _SUB), ("sub-2", "/subscriptions/00000000-0000-0000-0000-00000000ffff")):
+        w = _window(runs, run_id, start=start, targets=(target,))
+        (runs / "exercises" / f"{run_id}.json").write_text(json.dumps({**w, "confinement": "stratus-subscription"}))
+    _window(runs, "vm-1", start=start - timedelta(minutes=1))
+    got = client.get("/api/exercises").json()
+    assert _BENCH not in json.dumps(got) and _PROTECTED not in json.dumps(got)     # the configuration never said
+    return {w["run_id"]: w["enrolled"] for w in got["exercises"]}
+
+
+def test_runs_holds_the_dedicated_subscription_enrolled_as_the_watch_does(runs, client, monkeypatch):
+    got = _enrolled_of(runs, client, monkeypatch, {"EREGION_STRATUS_SUBSCRIPTION": _DEDICATED.upper()})
+    assert got["sub-1"] == {_SUB: True}
+    assert got["sub-2"] == {"/subscriptions/00000000-0000-0000-0000-00000000ffff": False}   # another one: never
+    assert got["vm-1"] == {VM.lower(): False}                                              # a VM: its tags alone
+
+
+def test_runs_keeps_a_vm_s_enrollment_by_its_tags(runs, client, monkeypatch):
+    got = _enrolled_of(runs, client, monkeypatch, {"EREGION_STRATUS_SUBSCRIPTION": _DEDICATED}, tags=True)
+    assert got["vm-1"] == {VM.lower(): True}
+
+
+@pytest.mark.parametrize("env", [
+    {"EREGION_STRATUS_SUBSCRIPTION": ""},                                          # unset
+    {"EREGION_STRATUS_SUBSCRIPTION": "not-a-guid"},                                # unreadable
+    {"EREGION_STRATUS_SUBSCRIPTION": _DEDICATED, "AZURE_SUBSCRIPTION_ID": _DEDICATED},              # the bench's
+    {"EREGION_STRATUS_SUBSCRIPTION": _DEDICATED, "EREGION_PROTECTED_SUBSCRIPTIONS": _DEDICATED},    # protected
+    {"EREGION_STRATUS_SUBSCRIPTION": _DEDICATED, "EREGION_PROTECTED_SUBSCRIPTIONS": "rg-x"},        # no list of ids
+])
+def test_runs_says_not_enrolled_when_the_watch_s_configuration_marks_nothing(runs, client, monkeypatch, env):
+    assert _enrolled_of(runs, client, monkeypatch, env)["sub-1"] == {_SUB: False}
+
+
+def test_the_dedicated_enrollment_is_the_watch_s_own_code_never_a_copy(monkeypatch):
+    """The console calls engine_exercise.config and Enrollment; a read that fails enrolls nothing."""
+    from eregion_console import board
+    from glorfindel import engine_exercise
+    monkeypatch.setenv("EREGION_STRATUS_SUBSCRIPTION", _DEDICATED)
+    monkeypatch.setenv("AZURE_SUBSCRIPTION_ID", _BENCH)
+    assert isinstance(board.dedicated_enrollment(), engine_exercise.Enrollment)
+
+    def _fail(env=None):
+        raise RuntimeError("unreadable")
+    monkeypatch.setattr(engine_exercise, "config", _fail)
+    assert board.dedicated_enrollment()(_SUB) is False

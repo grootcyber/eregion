@@ -3656,8 +3656,9 @@ Dagorlad » ; le pas à pas, dans [`docs/operations.md`](../operations.md).
   subscription » ; au survol, une VM garde son identifiant complet, à l'octet. Un nom absent, vide ou qui
   n'est pas une chaîne (un hôte d'avant) : le dernier segment, comme avant (`targetName`, `targetTip`). Le
   chip NOT ENROLLED lui-même vient du contrôle d'inscription de la console (`is_enrolled`, par tags) et
-  apparaît encore sur un tel run, alors que pour la watch l'abonnement dédié vaut inscription (STS1) : une
-  suite possible. Tests `tests/unit/test_console_exercises.py` ; mutants M2218–M2223, `scripts/mutants/STP2.py`.
+  apparaissait encore sur un tel run, alors que pour la watch l'abonnement dédié vaut inscription (STS1) :
+  STP3 le retire (ci-dessous). Tests `tests/unit/test_console_exercises.py` ; mutants M2218–M2223,
+  `scripts/mutants/STP2.py`.
 - **Les détections du canal de retour** le disent aussi **depuis STP3** (#2060) : l'API
   (`GET /api/channel/detections/<run>`) donne à chacune `resource_name`, nommée par `board.detection_target`
   comme « Stop all » nomme la cible de la fenêtre qu'elle est (la casse et une barre finale à part) :
@@ -3668,6 +3669,15 @@ Dagorlad » ; le pas à pas, dans [`docs/operations.md`](../operations.md).
   au-delà d'une barre finale, comme le serveur le lit (`lastSegment`) : une VM `/…/vm-a/` se dit vm-a, son
   identifiant complet au survol. Tests `tests/unit/test_console_exercises.py`,
   `tests/unit/test_console_signed_detections.py` ; mutants M2224–M2229, `scripts/mutants/STP3.py`.
+- **L'abonnement dédié vaut inscription** dans la vue Runs **depuis STP3** (#2060), comme pour la watch
+  (STS1) : la console reçoit `EREGION_STRATUS_SUBSCRIPTION` et `EREGION_PROTECTED_SUBSCRIPTIONS`, les mêmes
+  variables que la watch (`docker-compose.yml`, aucune ligne de `host.env` en plus), et appelle le code de la
+  watch sans le recopier (`board.dedicated_enrollment` : `engine_exercise.config()` puis `Enrollment`). Une
+  cible égale à l'abonnement dédié, la casse à part, est inscrite ; une VM garde son contrôle par tags
+  (`is_enrolled`). Une config absente, illisible ou refusée (pas un GUID, égale à `AZURE_SUBSCRIPTION_ID` ou à
+  un abonnement protégé, N8) n'inscrit rien : le chip NOT ENROLLED reste, le côté sûr. Aucun des deux
+  identifiants n'est rendu, ni par la page, ni par l'API, ni au survol. Tests
+  `tests/unit/test_console_exercises.py`, `tests/unit/test_glorfindel_host.py` ; mutants M2248, M2249.
 - **Le modèle de menace** : la frontière de la console et celle d'Orodruin
   ([`modele-de-menace.md`](modele-de-menace.md), pages 1 et 5).
 - **Mutants M2010–M2039**, tous attrapés. Tests :
