@@ -9615,6 +9615,19 @@
    "doc": "docs/sessions.md"
   },
   {
+   "id": "s-harnais-sans-mesure",
+   "composant": "socle",
+   "poste": "s-documenter",
+   "nom": "The mutation harness never counts a run that measured nothing as a catch: pytest's exit 4 (a path or node not found) or 5 (no test selected, a -k that matches none) stops the pass naming the target and the exit, the release gate's skipped machine baselines included; a node's parameter id taken off before it is cut on ::; mutants M1325–M1328 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "MTN2"
+   ],
+   "issue": 2091,
+   "doc": "docs/sessions.md"
+  },
+  {
    "id": "s-garde-nuit-par-etape",
    "composant": "socle",
    "poste": "s-documenter",
