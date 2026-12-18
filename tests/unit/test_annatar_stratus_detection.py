@@ -365,3 +365,46 @@ def test_a_detection_raised_by_the_warmup_is_never_the_runs(tmp_path, channel):
     channel.detections = [_detection(channel.start + 300)]
     out, _ = _slow_warmup_run(tmp_path, channel, 600)
     assert out.detection == "missed"
+
+
+# ── A wait that fails never raises a clean run ──────────────────────────────────────────
+
+SECRET = "https://account.blob.core.windows.net/watch?sig=SECRET"
+
+
+def test_a_wait_that_fails_leaves_the_run_unknown_never_raised(tmp_path, channel, monkeypatch):
+    """The wait raises (not a Ctrl-C — a read of the channel already falls toward unknown on its
+    own): the run returns, unknown, its report says the wait failed by the exception's type alone
+    — never its text — and the window is closed."""
+    def broken(self, run_id, *a):
+        channel.reads.append(run_id)
+        raise RuntimeError(f"read failed at {SECRET}")
+
+    monkeypatch.setattr(Engine, "_channel_latency", broken)
+    out, _ = _run(tmp_path)
+    assert channel.reads and out.detection == "unknown" and out.error is None
+    m = _report(tmp_path)["metrics"]
+    assert m["detection"] == "unknown"
+    assert m["detection_note"] == stratus_detection.FAILED.format("RuntimeError")
+    assert "SECRET" not in json.dumps(m)
+    assert [c["metrics"]["detection_note"] for c in channel.carried][-1] == m["detection_note"]
+    assert _window(tmp_path)["end"] is not None
+
+
+def test_a_report_after_the_wait_that_fails_keeps_the_first_never_raised(tmp_path, channel,
+                                                                         monkeypatch):
+    """The wait read a detection, but carrying the report after it fails: the run returns, never
+    raised, the first report carried stays the last that reached the channel."""
+    channel.detections = [_detection(channel.start + 42)]
+    carried = []
+
+    def carry(run_id, runs_dir):
+        if carried:
+            raise OSError("channel unwritable")
+        carried.append(run_id)
+
+    monkeypatch.setattr(engine_module, "carry_run", carry)
+    out, _ = _run(tmp_path)
+    assert out.detection == "unknown" and out.error is None
+    assert carried == [RUN]
+    assert _report(tmp_path)["metrics"]["detection_note"] == stratus_detection.FAILED.format("OSError")

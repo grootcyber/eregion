@@ -15,9 +15,9 @@ _READ = f"{_T}::test_a_signed_detection_of_the_run_is_read_its_report_and_outcom
 MUTANTS = [
     ("M1532", "the run of the engine never waits for its detection — its report stays unknown "
      "after a clean detonation the watch signed (SRD1)",
-     ENGINE_RUN,
-     "            self._wait_and_emit_feedback(run_id, emitter, scenario, timeout_s, T0)\n",
-     "            pass\n"),
+     DETECTION,
+     "        engine._wait_and_emit_feedback(run_id, emitter, scenario, timeout_s, attack_time)\n",
+     "        pass\n"),
     ("M1533", "a run of the dedicated tenant waits on the return channel, which signs nothing "
      "for it (SRD1)",
      DETECTION,
@@ -49,6 +49,11 @@ MUTANTS = [
      ENGINE_RUN,
      "                T0 = time.time()   # never the warmup's minutes in the latency, nor its detections\n",
      ""),
+    ("M1539", "a failure of the wait or of the report after it raises a run whose cycle was clean "
+     "(SRD1 review)",
+     DETECTION,
+     "    except Exception as e:   # never a raised run for a clean cycle\n",
+     "    except ZeroDivisionError as e:   # never a raised run for a clean cycle\n"),
 ]
 
 TESTS = {
@@ -59,4 +64,5 @@ TESTS = {
     "M1536": _READ,
     "M1537": _READ,
     "M1538": f"{_T} -k warmup",
+    "M1539": f"{_T} -k wait_that_fails",
 }

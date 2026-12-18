@@ -1023,9 +1023,9 @@ class Engine:
                                               subscription=subscription, timeout_s=timeout_s)
 
         if not self._stratus_no_wait(subscription, timeout_s, checks):   # SRD1, main thread
-            self._wait_and_emit_feedback(run_id, emitter, scenario, timeout_s, T0)
-            stratus_detection.record(metrics, self)
-            self._stratus_save(run_id, scenario, checks, metrics, detonated=detonated, first=False)
+            stratus_detection.wait_and_record(self, run_id, emitter, scenario, checks, metrics,
+                                              timeout_s=timeout_s, attack_time=T0,
+                                              detonated=detonated)
         if attack_error:
             return RunOutcome(run_id, "unknown", error=attack_error)
         if checks.get("cleanup") != "PASS":

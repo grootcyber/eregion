@@ -16,6 +16,7 @@ miss (``watch_channel.miss_unprovable``); a detection seen while the window live
 """
 from __future__ import annotations
 
+from annatar.console import console, outside
 from eregion_core import watch_gate
 
 # Why a run of the engine does not wait for its detection — said in its report (``detection_note``).
@@ -32,6 +33,8 @@ PENDING = ("awaited on the return channel after this report (CHN1) — this repo
 READ = ("awaited on the return channel (CHN1): detected only on a detection the watch signed for "
         "this run, of its technique, on its subscription, from T0; missed only under the watch's "
         "heartbeat; unknown otherwise")
+# The wait or the report after it failed: the run's cycle stands, its detection is not measured.
+FAILED = "not measured: the wait for the detection failed ({}) — the run's cycle is kept as it was"
 
 _DIRTY_STATES = ("FAIL", "ERROR", "INTERRUPTED")
 
@@ -73,3 +76,27 @@ def record(metrics: dict, engine) -> None:
         metrics["detection_refused"] = list(engine._detection_refused)
         metrics["detection_refused_total"] = engine._detection_refused_total
     engine._missing_metrics(metrics)
+
+
+def wait_and_record(engine, run_id: str, emitter, scenario, checks: dict, metrics: dict, *,
+                    timeout_s: float, attack_time: float, detonated: bool) -> None:
+    """Wait for the run's detection, then write and carry its report again with it. A failure of
+    the wait or of that report never raises a run whose cycle was clean: its detection stays
+    ``unknown``, its report says the wait failed, by the exception's type alone (never its text,
+    which may carry a URL or a token); a Ctrl-C passes (``Engine._run_stratus`` closes the window,
+    the first report stays)."""
+    try:
+        engine._wait_and_emit_feedback(run_id, emitter, scenario, timeout_s, attack_time)
+        record(metrics, engine)
+        engine._stratus_save(run_id, scenario, checks, metrics, detonated=detonated, first=False)
+    except Exception as e:   # never a raised run for a clean cycle
+        console.print(f"[yellow]Detection not measured — the wait failed:[/yellow] "
+                      f"{outside(type(e).__name__)}: {outside(e)}")
+        engine._detection_result, engine._detection_latency_s = "unknown", None
+        metrics.update(detection="unknown", detection_latency_s=None,
+                       detection_note=FAILED.format(type(e).__name__))
+        try:
+            engine._stratus_save(run_id, scenario, checks, metrics, detonated=detonated,
+                                 first=False)
+        except Exception as again:   # the first report stays, said
+            console.print(f"[yellow]Report not updated:[/yellow] {outside(again)}")
