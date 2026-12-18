@@ -459,7 +459,8 @@ commande ou son action>` (son `name:` du workflow n'y paraît jamais), son en-t�
 coupe donc le journal sur `##[group]Run `. **Un journal vide** (0 octet, ou que des blancs) ou un appel qui
 échoue est un refus qui le dit, par job et par côté (« <job>: the job's log is empty on the PR (read
 through the API): nothing to compare »), jamais un « summary line not read » ni un job sans rien à
-comparer qui passerait. Ce qu'elle lit dans chaque job :
+comparer qui passerait. Un journal sans aucune marque `##[group]Run ` aussi : si l'API cessait de les
+écrire, chaque job ne serait plus qu'une étape des deux côtés, comparée sans bruit. Ce qu'elle lit dans chaque job :
 - les lignes de résumé de pytest (« N passed, M skipped, K xfailed … in Ss ») : la dernière de chaque
   étape seulement (une ligne qu'un test imprime plus tôt dans son étape, par `capsys.disabled()`, n'est
   jamais celle qui compte), sommées sur les étapes des deux jobs (le refus nomme alors
@@ -557,7 +558,8 @@ voit pas :
   l'oracle (un `monkeypatch` au niveau du module, une affectation dans `fake_azure` depuis un autre test) :
   aucune liste de chemins ne tient ce cas, il revient à la relecture ;
 - la marque d'une étape est du texte du journal (NGL1) : un test qui imprime `::group::Run …` (le runner
-  l'écrit `##[group]Run …`) ouvre une étape de plus. Un compte imprimé avant la marque devient la dernière
+  l'écrit `##[group]Run …`), ou un retour chariot suivi d'un horodatage et de `##[group]Run …` (un `\r`
+  finit une ligne pour la garde), ouvre une étape de plus. Un compte imprimé avant la marque devient la dernière
   ligne de la vraie étape, le vrai résumé celle de l'étape ajoutée : les étapes lues diffèrent de celles de
   `main`, un refus ; imprimé après, le vrai résumé reste le dernier de son étape ;
 - `check` sans `--pr` rend 0 sur un diff propre, sans rien mesurer : c'est la règle du skill (la nuit passe

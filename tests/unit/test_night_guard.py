@@ -1196,6 +1196,20 @@ def test_an_empty_log_or_a_call_that_fails_is_a_refusal_that_says_so():
                     for j in ng.CI_JOBS]
 
 
+def test_a_log_without_a_step_s_mark_is_a_refusal_that_says_so():
+    """NGL1, the review: were the API to stop writing `##[group]Run …`, each job would be one step on both
+    sides, its counts compared without a sound. A log with no step's mark is refused, by job and side."""
+    job = ng.CI_JOBS[0]
+    unmarked = ci_log(job).replace("##[group]Run ", "Run ")
+    assert len(ng.job_steps(unmarked)) == 1 and ng.pytest_counts(unmarked)["lines"] == 1
+    said = measured(FakeGh(head={**logs(), job: unmarked}, base=logs()))
+    assert said == [f"{job}: no step's mark (##[group]Run) in the job's log on the PR (read through the API): its "
+                    "steps cannot be cut, nothing to compare"]
+    said = measured(FakeGh(head=logs(), base={j: ci_log(j).replace("##[group]Run ", "Run ") for j in ng.CI_JOBS}))
+    assert said == [f"{j}: no step's mark (##[group]Run) in the job's log on main (read through the API): its "
+                    "steps cannot be cut, nothing to compare" for j in ng.CI_JOBS]
+
+
 def test_a_step_mark_a_test_prints_never_puts_its_count_in_place():
     """`::group::Run …` printed by a test is written by the runner as a step's mark: a count printed before
     it would be the last of the real step, the real summary that of a step more — the steps then differ from
@@ -1205,6 +1219,10 @@ def test_a_step_mark_a_test_prints_never_puts_its_count_in_place():
     said = measured(FakeGh(head=forged, base=logs()))
     assert said == [f"{job}: pytest's summary lines read on 3 step(s) on main, 4 on the PR: a run cut short is "
                     "never compared" for job in ng.CI_JOBS]
+    # a carriage return is a line's end for splitlines(): the same mark, the same step more, the same refusal
+    fake = f"{AT} 99999 passed in 1.00s\r{AT} ##[group]Run x\n{AT} 4 workers"
+    forged = {job: ci_log(job, passed=10690).replace(f"{AT} 4 workers", fake) for job in ng.CI_JOBS}
+    assert measured(FakeGh(head=forged, base=logs())) == said
     after = {job: ci_log(job, passed=10690).replace(f"{AT} 4 workers", f"{AT} ##[group]Run x\n{AT} 99999 passed in "
                                                     f"1.00s\n{AT} 4 workers") for job in ng.CI_JOBS}
     assert ng.pytest_counts(after[ng.CI_JOBS[0]])["collected"] == 10702

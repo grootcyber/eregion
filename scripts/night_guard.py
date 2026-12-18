@@ -714,8 +714,9 @@ def pytest_counts(log: str) -> dict[str, int] | None:
     """pytest's summary lines of a job's log, the last of each step (job_steps — a line a test prints
     earlier in its step, through capsys.disabled(), is never the one read), summed over the steps, with
     `collected` and `lines` (the steps read); None when the log holds none. A step mark a test would print
-    (`::group::Run …`, which the runner writes as one) adds a step: the counts then differ from main's in
-    `lines`, never in a count read in its place."""
+    (`::group::Run …`, which the runner writes as one; or a carriage return, a line's end for splitlines(),
+    before a timestamp and `##[group]Run`) adds a step: the counts then differ from main's in `lines`, never
+    in a count read in its place."""
     last: dict[int, str] = {}
     for step, lines in enumerate(job_steps(log)):
         for line in lines:
@@ -801,8 +802,8 @@ def _ci_run(gh, *, event: str, commit: str, branch: str, conclusions=("success",
 def _job_logs(gh, api, run_id, slug: str, side: str) -> tuple[dict[str, str], list[str]]:
     """The logs of a run's « lint + tests » and « invariants » jobs, each read through the API (NGL1, #2071:
     `gh run view --log` gave 0 byte, code 0, on gh 2.45). `api`: gh without --repo, which `gh api` has not —
-    the path names the repository. A log empty or a call that fails: left out, and a refusal that says so,
-    never a log with nothing to compare that would pass."""
+    the path names the repository. A log empty, one without a step's mark, or a call that fails: left out,
+    and a refusal that says so, never a log with nothing to compare that would pass."""
     jobs = json.loads(gh(["run", "view", str(run_id), "--json", "jobs"])).get("jobs") or []
     logs, out = {}, []
     for j in jobs:
@@ -816,6 +817,10 @@ def _job_logs(gh, api, run_id, slug: str, side: str) -> tuple[dict[str, str], li
             continue
         if not log.removeprefix(BOM).strip():
             out.append(f"{name}: the job's log is empty on {side} (read through the API): nothing to compare")
+            continue
+        if len(job_steps(log)) < 2:     # the API's marks gone: the whole job one step, on both sides unseen
+            out.append(f"{name}: no step's mark (##[group]Run) in the job's log on {side} (read through the API): "
+                       "its steps cannot be cut, nothing to compare")
             continue
         logs[name] = log
     return logs, out
