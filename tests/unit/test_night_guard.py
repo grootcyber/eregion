@@ -867,7 +867,10 @@ def api_log(steps):
     `steps`: (command, its output's lines)."""
     rows = ["Current runner version: '2.338.2'", "##[group]Operating System", "Ubuntu", "##[endgroup]"]
     for command, lines in steps:
-        rows += [f"##[group]Run {command}", "shell: /usr/bin/bash -e {0}", "##[endgroup]", *lines]
+        # NGL2: a `run:` script's lines in cyan, as many as it holds (`Run …` shows the first); an action, none
+        script = [] if "@" in command else [f"\x1b[36;1m{line}\x1b[0m" for line in command.splitlines()]
+        rows += [f"##[group]Run {command.splitlines()[0]}", *script, "shell: /usr/bin/bash -e {0}", "env:",
+                 "  GLORFINDEL_INVARIANT_EXAMPLES: 200", "##[endgroup]", *lines]
     rows += ["Post job cleanup.", "Cleaning up orphan processes"]
     return "\ufeff" + "\n".join(f"{AT} {row}" for row in rows) + "\n"
 
@@ -878,20 +881,21 @@ def checkout(head=HEAD, base=BASE, merged=True):
 
 
 def ci_log(job="lint + tests (py3.12)", passed=10700, skipped=8, xfailed=0, deselected=0, mutants=6163, control=32,
-           head=HEAD, base=BASE, merged=True, anchors=True, summary=True, machine=True):
+           head=HEAD, base=BASE, merged=True, anchors=True, summary=True, machine=True, provider=3, suite=SUITE):
     """A « lint + tests » job's log, the API's format (api_log). `machine`: Azure's invariant machine a step
-    of this job, as before CIJ1 (#1923); after it, the machine has its own job."""
+    of this job, as before CIJ1 (#1923); after it, the machine has its own job. `provider`: the tests of the
+    step « Provider boundary » (an int, or its output's lines)."""
     steps = [checkout(head, base, merged)]
     if anchors:
         steps.append(("python scripts/mutant_anchors.py", [f"{mutants} mutants and {control} of the control set "
                                                            "(285 lot file(s) in scripts/mutants/), 0 fault(s)"]))
-    steps.append((PROVIDER, ["3 passed in 0.52s"]))
+    steps.append((PROVIDER, [f"{provider} passed in 0.52s"] if isinstance(provider, int) else provider))
     tests = [f"4 workers [{passed} items]"]
     if summary:
         parts = [f"{passed} passed", f"{skipped} skipped"] + ([f"{xfailed} xfailed"] if xfailed else []) + (
             [f"{deselected} deselected"] if deselected else []) + ["44 warnings"]
         tests.append(", ".join(parts) + " in 180.52s (0:03:00)")
-    steps.append((SUITE, tests))
+    steps.append((suite, tests))
     if machine:
         steps.append((MACHINE_RUN, ["1 passed in 300.01s (0:05:00)"]))
     return api_log(steps)
@@ -962,16 +966,29 @@ def split_logs(machine_passed=1, machine_summary=True, **kw):
 SLUG = "o/eregion"
 
 
-def measured(gh, added=0):
-    return ng.measure(7, HEAD, gh, slug=SLUG, added=added)
+def measured(gh, changes=()):
+    return ng.measure(7, HEAD, gh, slug=SLUG, changes=changes)
 
 
-def test_pytest_s_summary_lines_are_summed_over_a_job_s_runs():
-    got = ng.pytest_counts(ci_log(passed=100, skipped=2, xfailed=1, deselected=3))
-    assert got["passed"] == 104 and got["skipped"] == 2 and got["xfailed"] == 1 and got["deselected"] == 3
-    assert got["collected"] == 107 and got["lines"] == 3 and got["warning"] == 44     # deselected: not run
-    assert ng.pytest_counts(ci_log(summary=False))["lines"] == 2
-    assert ng.pytest_counts("no summary here\n4 workers [10 items]\n") is None
+def at(job, command=SUITE):
+    """How the guard names a step in a refusal (NGL2): its job (or jobs), its command."""
+    return f"{job}, `{command}`"
+
+
+# NGL2: a test the diff adds by name, in a file the suite's step collects (tests/, less the machine's file).
+ADDED = [Change(None, "tests/unit/test_c.py", None, "def test_c():\n    pass\n")]
+
+
+def test_pytest_s_summary_lines_are_read_step_by_step():
+    """NGL2: the last summary of each step, with its command, in the steps' order — never a total."""
+    got = ng.pytest_steps(ci_log(passed=100, skipped=2, xfailed=1, deselected=3))
+    assert [command for command, _ in got] == [PROVIDER, SUITE, MACHINE_RUN]
+    suite = got[1][1]
+    assert (suite["passed"], suite["skipped"], suite["xfailed"], suite["deselected"]) == (100, 2, 1, 3)
+    assert suite["collected"] == 103 and suite["warning"] == 44     # deselected: not run
+    assert got[0][1]["collected"] == 3 and got[2][1]["collected"] == 1
+    assert [command for command, _ in ng.pytest_steps(ci_log(summary=False))] == [PROVIDER, MACHINE_RUN]
+    assert ng.pytest_steps("no summary here\n4 workers [10 items]\n") is None
     assert ng.mutant_counts(ci_log(mutants=6163, control=32)) == (6163, 32)
     assert ng.mutant_counts(ci_log(anchors=False)) is None
 
@@ -983,19 +1000,19 @@ def test_the_counts_as_on_main_or_more_tests_may_merge():
 
 def test_fewer_tests_collected_than_on_main_is_refused():
     said = measured(FakeGh(head=logs(passed=10690), base=logs()))
-    assert said == [f"{job}: the tests run go from 10712 to 10702 though the diff adds 0 by name: a test left the run"
-                    for job in ng.CI_JOBS]
+    assert said == [f"{at(job)}: the tests run go from 10708 to 10698 though the diff adds 0 by name: a test left "
+                    "the run" for job in ng.CI_JOBS]
 
 
 def test_a_test_skipped_or_deselected_instead_of_run_is_refused_by_the_counts():
     said = measured(FakeGh(head=logs(passed=10699, skipped=9), base=logs()))
-    assert said == [f"{job}: skipped goes up (8 -> 9)" for job in ng.CI_JOBS]
+    assert said == [f"{at(job)}: skipped goes up (8 -> 9)" for job in ng.CI_JOBS]
     said = measured(FakeGh(head=logs(passed=10699, xfailed=1), base=logs()))
-    assert said == [f"{job}: xfailed goes up (0 -> 1)" for job in ng.CI_JOBS]
+    assert said == [f"{at(job)}: xfailed goes up (0 -> 1)" for job in ng.CI_JOBS]
     said = measured(FakeGh(head=logs(passed=10699, deselected=1), base=logs()))
     assert said == [r for job in ng.CI_JOBS for r in (
-        f"{job}: the tests run go from 10712 to 10711 though the diff adds 0 by name: a test left the run",
-        f"{job}: deselected goes up (0 -> 1)")]
+        f"{at(job)}: the tests run go from 10708 to 10707 though the diff adds 0 by name: a test left the run",
+        f"{at(job)}: deselected goes up (0 -> 1)")]
 
 
 def test_a_deselected_test_put_back_or_removed_asks_nothing():
@@ -1013,8 +1030,8 @@ def test_fewer_mutants_or_a_smaller_control_set_than_on_main_is_refused():
 
 def test_a_summary_or_a_count_that_cannot_be_read_is_refused():
     said = measured(FakeGh(head=logs(summary=False, merged=True), base=logs()))
-    assert said == [f"{job}: pytest's summary lines read on 3 step(s) on main, 2 on the PR: a run cut short is "
-                    "never compared" for job in ng.CI_JOBS]
+    assert said == [f"{at(job)}: a step read on main only (its summary not read on the other side, or its command "
+                    "changed): never compared" for job in ng.CI_JOBS]
     head = {job: "\n".join(line for line in ci_log(job).splitlines() if "passed" not in line) for job in ng.CI_JOBS}
     said = measured(FakeGh(head=head, base=logs()))
     assert said[0] == f"{ng.CI_JOBS[0]}: pytest's summary line not read on the PR: the tests run cannot be compared"
@@ -1028,34 +1045,34 @@ def test_a_summary_or_a_count_that_cannot_be_read_is_refused():
 def test_a_test_out_of_the_run_covered_by_a_test_added_is_refused():
     """The review's third round, B1: a class given an __init__ (its test out of the run) and a test added
     beside it leave the count where it was: the diff's tests added by name must show on top of main's."""
-    said = measured(FakeGh(head=logs(), base=logs()), added=1)
-    assert said == [f"{job}: the tests run go from 10712 to 10712 though the diff adds 1 by name: a test left the run"
-                    for job in ng.CI_JOBS]
-    assert measured(FakeGh(head=logs(passed=10701), base=logs()), added=1) == []
-    assert measured(FakeGh(head=logs(passed=10703), base=logs()), added=1) == []    # a parametrize: more than one
+    said = measured(FakeGh(head=logs(), base=logs()), ADDED)
+    assert said == [f"{at(job)}: the tests run go from 10708 to 10708 though the diff adds 1 by name: a test left "
+                    "the run" for job in ng.CI_JOBS]
+    assert measured(FakeGh(head=logs(passed=10701), base=logs()), ADDED) == []
+    assert measured(FakeGh(head=logs(passed=10703), base=logs()), ADDED) == []    # a parametrize: more than one
 
 
 def test_main_s_run_cut_short_is_never_compared():
     """The review's third round, C1: a base log without its « Tests » summary would count 4 tests on main."""
     base = {job: ci_log(job, summary=False) for job in ng.CI_JOBS}
     said = measured(FakeGh(head=logs(), base=base))
-    assert said == [f"{job}: pytest's summary lines read on 2 step(s) on main, 3 on the PR: a run cut short is never "
-                    "compared" for job in ng.CI_JOBS]
+    assert said == [f"{at(job)}: a step read on the PR only (its summary not read on the other side, or its command "
+                    "changed): never compared" for job in ng.CI_JOBS]
 
 
 def test_a_summary_line_a_test_prints_in_its_step_is_never_the_one_read():
     """capsys.disabled() prints in the step without xdist: only the last summary of each step counts."""
     forged = {job: ci_log(job).replace(f"{AT} 3 passed in 0.52s",
                                        f"{AT} 500 passed in 1.00s\n{AT} 3 passed in 0.52s") for job in ng.CI_JOBS}
-    assert ng.pytest_counts(forged[ng.CI_JOBS[0]])["collected"] == 10712
-    said = measured(FakeGh(head=forged, base=logs()), added=1)
+    assert ng.pytest_steps(forged[ng.CI_JOBS[0]])[0] == (PROVIDER, {"passed": 3, "collected": 3})
+    said = measured(FakeGh(head=forged, base=logs()), ADDED)
     assert said and all("a test left the run" in r for r in said)
 
 
 def test_the_invariants_job_is_read_with_the_lint_and_tests_of_its_python():
-    """CIJ1 (#1923, Jonathan, 09/12): the machine in a job of its own. Its tests are summed with those of
-    « lint + tests »: as many steps, as many tests, as when it was a step of it — before or after, one side
-    or both, the count is the same; the guard says the two jobs it summed."""
+    """CIJ1 (#1923, Jonathan, 09/12): the machine in a job of its own. Its step is paired with those of
+    « lint + tests » by its command (NGL2): the same steps as when it was a step of it — before or after, one
+    side or both; the guard says the two jobs it read."""
     assert set(ng.MACHINE_JOBS) == set(ng.CI_JOBS)
     assert all(ng.MACHINE_JOBS[j] == j.replace("lint + tests", "invariants") for j in ng.CI_JOBS)
     assert measured(FakeGh(head=split_logs(), base=split_logs())) == []
@@ -1069,11 +1086,11 @@ def test_the_invariants_job_is_read_with_the_lint_and_tests_of_its_python():
 
 def test_a_test_out_of_the_invariants_job_is_refused():
     said = measured(FakeGh(head=split_logs(machine_passed=1), base=split_logs(machine_passed=2)))
-    assert said == [f"{job} + {ng.MACHINE_JOBS[job]}: the tests run go from 10713 to 10712 though the diff adds 0 "
-                    "by name: a test left the run" for job in ng.CI_JOBS]
-    said = measured(FakeGh(head=split_logs(), base=split_logs()), added=1)
-    assert said == [f"{job} + {ng.MACHINE_JOBS[job]}: the tests run go from 10712 to 10712 though the diff adds 1 "
-                    "by name: a test left the run" for job in ng.CI_JOBS]
+    assert said == [f"{at(f'{job} + {ng.MACHINE_JOBS[job]}', MACHINE_RUN)}: the tests run go from 2 to 1 though the "
+                    "diff adds 0 by name: a test left the run" for job in ng.CI_JOBS]
+    said = measured(FakeGh(head=split_logs(), base=split_logs()), ADDED)
+    assert said == [f"{at(f'{job} + {ng.MACHINE_JOBS[job]}')}: the tests run go from 10708 to 10708 though the diff "
+                    "adds 1 by name: a test left the run" for job in ng.CI_JOBS]
 
 
 def test_an_invariants_job_missing_or_unread_on_one_side_is_refused():
@@ -1081,8 +1098,8 @@ def test_an_invariants_job_missing_or_unread_on_one_side_is_refused():
     there without a summary is a count not read: both refused, never the « lint + tests » alone compared."""
     head = {job: ci_log(job, machine=False) for job in ng.CI_JOBS}
     said = measured(FakeGh(head=head, base=split_logs()))
-    assert said == [f"{job} + {ng.MACHINE_JOBS[job]}: pytest's summary lines read on 3 step(s) on main, 2 on the "
-                    "PR: a run cut short is never compared" for job in ng.CI_JOBS]
+    assert said == [f"{at(f'{job} + {ng.MACHINE_JOBS[job]}', MACHINE_RUN)}: a step read on main only (its summary "
+                    "not read on the other side, or its command changed): never compared" for job in ng.CI_JOBS]
     said = measured(FakeGh(head=split_logs(machine_summary=False), base=split_logs()))
     assert said == [f"{job} + {ng.MACHINE_JOBS[job]}: pytest's summary line not read on the PR: the tests run "
                     "cannot be compared" for job in ng.CI_JOBS]
@@ -1160,8 +1177,11 @@ def test_the_api_s_format_measured_on_a_real_log_is_read():
         "##[group]Run python -m pytest tests/ -q -n 4 --dist load --ignore=tests/unit/test_invariants.py "
         "-o faulthandler_timeout=480"]
     assert steps[-1][-1].endswith("Cleaning up orphan processes")
-    got = ng.pytest_counts(REAL_API_LOG)
-    assert (got["passed"], got["skipped"], got["collected"], got["lines"]) == (27184, 23, 27207, 2)
+    got = ng.pytest_steps(REAL_API_LOG)
+    assert [command for command, _ in got] == [
+        "python -m pytest tests/unit/test_provider_boundary.py -q",
+        "python -m pytest tests/ -q -n 4 --dist load --ignore=tests/unit/test_invariants.py -o faulthandler_timeout=480"]
+    assert [(c["passed"], c.get("skipped", 0), c["collected"]) for _, c in got] == [(9, 0, 9), (27175, 23, 27198)]
     assert ng.mutant_counts(REAL_API_LOG) == (9170, 32)
     assert ng.MERGED.findall(REAL_API_LOG) == [(HEAD, BASE)]
     assert measured(FakeGh(head={job: REAL_API_LOG for job in ng.CI_JOBS},
@@ -1201,7 +1221,7 @@ def test_a_log_without_a_step_s_mark_is_a_refusal_that_says_so():
     sides, its counts compared without a sound. A log with no step's mark is refused, by job and side."""
     job = ng.CI_JOBS[0]
     unmarked = ci_log(job).replace("##[group]Run ", "Run ")
-    assert len(ng.job_steps(unmarked)) == 1 and ng.pytest_counts(unmarked)["lines"] == 1
+    assert len(ng.job_steps(unmarked)) == 1 and [c for c, _ in ng.pytest_steps(unmarked)] == [ng.SET_UP]
     said = measured(FakeGh(head={**logs(), job: unmarked}, base=logs()))
     assert said == [f"{job}: no step's mark (##[group]Run) in the job's log on the PR (read through the API): its "
                     "steps cannot be cut, nothing to compare"]
@@ -1217,16 +1237,22 @@ def test_a_step_mark_a_test_prints_never_puts_its_count_in_place():
     fake = f"{AT} 99999 passed in 1.00s\n{AT} ##[group]Run x\n{AT} 4 workers"
     forged = {job: ci_log(job, passed=10690).replace(f"{AT} 4 workers", fake) for job in ng.CI_JOBS}
     said = measured(FakeGh(head=forged, base=logs()))
-    assert said == [f"{job}: pytest's summary lines read on 3 step(s) on main, 4 on the PR: a run cut short is "
-                    "never compared" for job in ng.CI_JOBS]
+    assert said == [f"{at(job, 'x')}: a step read on the PR only (its summary not read on the other side, or its "
+                    "command changed): never compared" for job in ng.CI_JOBS]
     # a carriage return is a line's end for splitlines(): the same mark, the same step more, the same refusal
     fake = f"{AT} 99999 passed in 1.00s\r{AT} ##[group]Run x\n{AT} 4 workers"
     forged = {job: ci_log(job, passed=10690).replace(f"{AT} 4 workers", fake) for job in ng.CI_JOBS}
     assert measured(FakeGh(head=forged, base=logs())) == said
+    # the mark of a step main holds: that command read twice on the PR, once on main
+    fake = f"{AT} 99999 passed in 1.00s\r{AT} ##[group]Run {PROVIDER}\n{AT} 4 workers"
+    forged = {job: ci_log(job, passed=10690).replace(f"{AT} 4 workers", fake) for job in ng.CI_JOBS}
+    assert measured(FakeGh(head=forged, base=logs())) == [
+        f"{at(job, PROVIDER)}: pytest's summary lines read on 1 step(s) on main, 2 on the PR: a run cut short, or a "
+        "step's mark printed, is never compared" for job in ng.CI_JOBS]
     after = {job: ci_log(job, passed=10690).replace(f"{AT} 4 workers", f"{AT} ##[group]Run x\n{AT} 99999 passed in "
                                                     f"1.00s\n{AT} 4 workers") for job in ng.CI_JOBS}
-    assert ng.pytest_counts(after[ng.CI_JOBS[0]])["collected"] == 10702
-    assert all("a test left the run" in r for r in measured(FakeGh(head=after, base=logs())))
+    assert [c for c, _ in ng.pytest_steps(after[ng.CI_JOBS[0]])] == [PROVIDER, "x", MACHINE_RUN]
+    assert measured(FakeGh(head=after, base=logs()))[0].startswith(f"{at(ng.CI_JOBS[0])}: a step read on main only")
 
 
 def test_every_gh_call_names_the_repository_of_origin():
@@ -1294,7 +1320,7 @@ def test_check_with_a_pr_measures_its_ci_before_reading_its_diff(repo, capsys):
                           "conclusion": "success"}], head=logs(head=head, passed=10600), base=logs(head=head))
     assert ng.main(["check", "--repo", str(repo), "--base", "main", "--head", head, "--pr", "7"], gh=gh) == 1
     out = capsys.readouterr().out
-    assert "lint + tests (py3.11): the tests run go from 10712 to 10612 though the diff adds 0 by name" in out
+    assert f"{at('lint + tests (py3.11)')}: the tests run go from 10708 to 10608 though the diff adds 0 by name" in out
     gh = FakeGh(pr=gh.pr, pr_runs=gh.pr_runs, head=logs(head=head), base=logs(head=head))
     assert ng.main(["check", "--repo", str(repo), "--base", "main", "--head", head, "--pr", "7"], gh=gh) == 0
     assert ng.main(["check", "--repo", str(repo), "--base", "main", "--head", head]) == 0
@@ -1306,3 +1332,164 @@ def test_check_with_a_pr_measures_its_ci_before_reading_its_diff(repo, capsys):
     assert ng.main(["check", "--repo", str(repo), "--base", "main", "--head", head, "--pr", "7"], gh=gh) == 1
     assert "though the diff adds 1 by name: a test left the run" in capsys.readouterr().out
 
+
+
+# ── NGL2 (#2073): each step against the same step of main's run, never a total ─────────────────────────────
+
+def provider_test_added():
+    """The diff adds a test by name in test_provider_boundary.py: a file both the step « Provider boundary »
+    and the suite's step collect."""
+    old = "def test_a():\n    pass\n"
+    return [modified("tests/unit/test_provider_boundary.py", old, old + "\n\ndef test_b():\n    pass\n")]
+
+
+def test_a_step_that_gains_never_covers_a_step_that_loses():
+    """The relecture of NGL1: « Provider boundary » runs pytest without xdist, so the code it imports can print
+    a summary of its own (9999 passed) and leave in 0. Summed, its gain covered tests out of the suite's step;
+    step by step, the suite's step is refused, and the step that names its files rises past what it runs."""
+    head, base = logs(passed=10690, provider=13), logs()
+    total = {side: sum(c["collected"] for _, c in ng.pytest_steps(run[ng.CI_JOBS[0]])) for side, run in
+             (("head", head), ("base", base))}
+    assert total["head"] == total["base"]          # what the sum compared: nothing seen
+    said = measured(FakeGh(head=head, base=base))
+    assert said == [r for job in ng.CI_JOBS for r in (
+        f"{at(job, PROVIDER)}: the tests run go from 3 to 13 though the diff adds 0 by name in the files this step "
+        "names: more than it runs (a summary printed in its place?)",
+        f"{at(job)}: the tests run go from 10708 to 10698 though the diff adds 0 by name: a test left the run")]
+
+
+def test_a_summary_and_a_step_s_mark_printed_never_move_the_suite_s_count_elsewhere():
+    """The worst case: « Provider boundary » leaves in 0 without any summary, and the suite's step prints one
+    as main's (10708) then the mark of « Provider boundary »: the steps read are main's, one each, and the
+    suite's real count (10698) is read under « Provider boundary », which names its files: refused there."""
+    mark = f"{AT} 10700 passed, 8 skipped in 1.00s\r{AT} ##[group]Run {PROVIDER}\n{AT} 4 workers"
+    head = {job: ci_log(job, passed=10690, provider=["collected 3 items"]).replace(f"{AT} 4 workers", mark)
+            for job in ng.CI_JOBS}
+    assert [c for c, _ in ng.pytest_steps(head[ng.CI_JOBS[0]])] == [SUITE, PROVIDER, MACHINE_RUN]
+    said = measured(FakeGh(head=head, base=logs()))
+    assert said == [r for job in ng.CI_JOBS for r in (
+        f"{at(job, PROVIDER)}: the tests run go from 3 to 10698 though the diff adds 0 by name in the files this "
+        "step names: more than it runs (a summary printed in its place?)",
+        f"{at(job, PROVIDER)}: skipped goes up (0 -> 8)")]
+
+
+def test_a_test_added_by_name_shows_in_each_step_that_collects_its_file():
+    both = provider_test_added()
+    assert measured(FakeGh(head=logs(passed=10701, provider=4), base=logs()), both) == []
+    said = measured(FakeGh(head=logs(passed=10701), base=logs()), both)
+    assert said == [f"{at(job, PROVIDER)}: the tests run go from 3 to 3 though the diff adds 1 by name: a test left "
+                    "the run" for job in ng.CI_JOBS]
+    said = measured(FakeGh(head=logs(provider=4), base=logs()), both)
+    assert said == [f"{at(job)}: the tests run go from 10708 to 10708 though the diff adds 1 by name: a test left "
+                    "the run" for job in ng.CI_JOBS]
+    # a test added in test_c.py is the suite's alone: never counted in « Provider boundary », nor covered by it
+    assert measured(FakeGh(head=logs(passed=10701), base=logs()), ADDED) == []
+    said = measured(FakeGh(head=logs(provider=4), base=logs()), ADDED)
+    assert said == [r for job in ng.CI_JOBS for r in (
+        f"{at(job, PROVIDER)}: the tests run go from 3 to 4 though the diff adds 0 by name in the files this step "
+        "names: more than it runs (a summary printed in its place?)",
+        f"{at(job)}: the tests run go from 10708 to 10708 though the diff adds 1 by name: a test left the run")]
+    # CIJ1: main's run from before it, the PR's after, a test added: the same steps, read alike
+    assert measured(FakeGh(head=split_logs(passed=10701), base=logs()), ADDED) == []
+
+
+def test_a_step_that_cannot_be_paired_is_refused():
+    """A step whose command changes, or that one side alone holds, is never compared with another."""
+    other = "python -m pytest tests/ -q -n 4"
+    said = measured(FakeGh(head=logs(suite=other), base=logs()))
+    assert said == [r for job in ng.CI_JOBS for r in (
+        f"{at(job)}: a step read on main only (its summary not read on the other side, or its command changed): "
+        "never compared",
+        f"{at(job, other)}: a step read on the PR only (its summary not read on the other side, or its command "
+        "changed): never compared")]
+
+
+def test_a_step_s_env_never_parts_it_from_main_s():
+    """The header's env differs between a pull request and a push (the invariants' budget, 200 and 500): the
+    command alone pairs the steps."""
+    base = {job: log.replace("GLORFINDEL_INVARIANT_EXAMPLES: 200", "GLORFINDEL_INVARIANT_EXAMPLES: 500")
+            for job, log in logs().items()}
+    assert "EXAMPLES: 500" in base[ng.CI_JOBS[0]]
+    assert measured(FakeGh(head=logs(passed=10701), base=base), ADDED) == []
+
+
+# NGL2: a step's header as the API gives it, measured on main's push run of 18/12 (an extract: a `run: |` of
+# two lines, then a `run:` of one, each with its shell and its env).
+REAL_HEADERS = "\ufeff" + "\n".join([
+    "2026-12-18T08:56:15.0776747Z ##[group]Run bash scripts/retry.sh python -m pip install --require-hashes -r "
+    "requirements/dev.txt",
+    "2026-12-18T08:56:15.0777303Z \x1b[36;1mbash scripts/retry.sh python -m pip install --require-hashes -r "
+    "requirements/dev.txt\x1b[0m",
+    "2026-12-18T08:56:15.0777805Z \x1b[36;1mpython -m pip install --no-deps --no-build-isolation -e .\x1b[0m",
+    "2026-12-18T08:56:15.0809857Z shell: /usr/bin/bash -e {0}",
+    "2026-12-18T08:56:15.0810032Z env:",
+    "2026-12-18T08:56:15.0810206Z   pythonLocation: /opt/hostedtoolcache/Python/3.12.16/x64",
+    "2026-12-18T08:56:15.0811672Z ##[endgroup]",
+    "2026-12-18T08:56:15.0889409Z retry.sh: attempt 1/3: python -m pip install --require-hashes -r "
+    "requirements/dev.txt",
+    "2026-12-18T08:56:49.3780192Z 1 passed in 0.10s",
+    "2026-12-18T08:57:04.3558757Z ##[group]Run python -m pytest tests/ -q -n 4 --dist load "
+    "--ignore=tests/unit/test_invariants.py -o faulthandler_timeout=480",
+    "2026-12-18T08:57:04.3559243Z \x1b[36;1mpython -m pytest tests/ -q -n 4 --dist load "
+    "--ignore=tests/unit/test_invariants.py -o faulthandler_timeout=480\x1b[0m",
+    "2026-12-18T08:57:04.3589847Z shell: /usr/bin/bash -e {0}",
+    "2026-12-18T08:57:04.3590010Z env:",
+    "2026-12-18T08:57:04.3591630Z   GLORFINDEL_INVARIANT_EXAMPLES: 500",
+    "2026-12-18T08:57:04.3592045Z ##[endgroup]",
+    "2026-12-18T08:58:06.0938972Z ============================= test session starts ==============================",
+    "2026-12-18T09:12:06.3369045Z ========== 27180 passed, 23 skipped, 57 warnings in 900.96s (0:15:00) ==========",
+]) + "\n"
+
+
+def test_a_step_s_command_is_its_script_as_measured_never_its_env():
+    steps = ng.job_steps(REAL_HEADERS)
+    install = ("bash scripts/retry.sh python -m pip install --require-hashes -r requirements/dev.txt\n"
+               "python -m pip install --no-deps --no-build-isolation -e .")
+    suite = SUITE + " -o faulthandler_timeout=480"
+    assert [ng.step_command(s) for s in steps] == [ng.SET_UP, install, suite]
+    assert [c for c, _ in ng.pytest_steps(REAL_HEADERS)] == [install, suite]
+    assert ng.pytest_files(install) == "a script of several lines"
+    assert ng.pytest_files(suite) == ng.StepFiles(("tests",), ("tests/unit/test_invariants.py",))
+    # an action's step: no script, its `Run …` alone
+    assert ng.step_command([f"{AT} ##[group]Run actions/cache/restore@v5", f"{AT} with:", f"{AT} ##[endgroup]"]) \
+        == "actions/cache/restore@v5"
+
+
+def test_the_files_a_step_collects_are_read_on_its_command():
+    suite = ng.pytest_files(SUITE)
+    assert not suite.exact
+    assert suite.collects("tests/unit/test_c.py") and suite.collects("tests/test_x.py")
+    assert not suite.collects("tests/unit/test_invariants.py") and not suite.collects("testsuite/test_x.py")
+    provider = ng.pytest_files(PROVIDER)
+    assert provider.exact and provider.collects("tests/unit/test_provider_boundary.py")
+    assert not provider.collects("tests/unit/test_c.py")
+    assert ng.pytest_files("pytest ./tests/ --ignore tests/x") == ng.StepFiles(("tests",), ("tests/x",))
+    assert ng.pytest_files("python3.12 -m pytest .").collects("glorfindel/test_x.py")
+    for command, why in [
+            ("python -m pytest tests/ -k slow", "the option -k, which the guard does not know"),
+            ("python -m pytest -q", "no path named (pytest's own testpaths)"),
+            ("python -m pytest tests/ | tee out", "a shell's operator or a pattern"),
+            ("python -m pytest tests/test_*.py", "a shell's operator or a pattern"),
+            ("python -m pytest tests/unit/test_a.py::test_one", "the path tests/unit/test_a.py::test_one"),
+            ("python -m pytest ../tests", "the path ../tests"),
+            ("python -m pytest tests/ --ignore", "--ignore without its value"),
+            ("python scripts/mutant_anchors.py", "no pytest call"),
+            ("python -m pytest 'tests", "unreadable (No closing quotation)")]:
+        assert ng.pytest_files(command) == why, command
+
+
+def test_a_test_added_where_its_step_s_command_is_not_read_is_refused():
+    odd = "python -m pytest tests/ -q -k fast"
+    said = measured(FakeGh(head=logs(passed=10701, suite=odd), base=logs(suite=odd)), ADDED)
+    assert said == [f"{at(job, odd)}: its command is not read (the option -k, which the guard does not know): the "
+                    "tests the diff adds cannot be tied to this step" for job in ng.CI_JOBS]
+    assert measured(FakeGh(head=logs(suite=odd), base=logs(suite=odd))) == []     # nothing added: nothing to tie
+
+
+def test_a_test_added_in_a_file_no_step_runs_is_refused():
+    narrow = "python -m pytest tests/unit -q -n 4 --dist load --ignore=tests/unit/test_invariants.py"
+    nowhere = [Change(None, "tests/integration/test_x.py", None, "def test_x():\n    pass\n")]
+    said = measured(FakeGh(head=logs(suite=narrow), base=logs(suite=narrow)), nowhere)
+    assert said == [f"{job}: the diff adds 1 test(s) by name in files no step runs: never seen run"
+                    for job in ng.CI_JOBS]
+    assert measured(FakeGh(head=logs(suite=narrow, passed=10701), base=logs(suite=narrow)), ADDED) == []

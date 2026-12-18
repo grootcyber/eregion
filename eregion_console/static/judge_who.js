@@ -8,8 +8,11 @@
 //   amber                   what to look at: an address new for this caller (eregion_console/who_view.py: on none of
 //                           its cards of the 30 days, the last 24 hours aside — a stolen token looks like its owner,
 //                           its address does not), an unknown caller, a status read at « Start », several callers
-//   « injector »            purple, never green: a fact, not a verdict (`known: injector`, WHO2) — which one (Orodruin,
-//                           the Stratus engine), the Activity Log line says: the console reads no name
+//   « injector »            purple, never green: a fact, not a verdict (`known: injector`, WHO2). WHO5: which one,
+//                           as the watch wrote it (`who.injector`, from the reading that gave `known`), never read in
+//                           the phrase — « injector · Orodruin », « injector · Stratus engine »; a name this page does
+//                           not know: « injector » and the name beside it, raw, grey, escaped; a card without it
+//                           (before WHO5): « injector » alone, which one the Activity Log line says
 //   a `known` or a mark this page does not know: shown raw, grey, escaped — never green
 // WHO3 (#2063; Jonathan 17/12, on a mockup, « Qui a fait l'exercice », A): an exercise window that covered the
 // operation, and why the card is real all the same — the marks named (« ⚠ not the injector », « ⚠ not the Stratus
@@ -52,6 +55,19 @@ const _WHO_MARKS = {
   not_stratus_exercise: ['jw-amb', '⚠ not the Stratus engine', "A window of the Stratus engine named this subscription, but the operation is no exercise of the engine: real — the line window says why"],
 };
 const _WHO_INJECTOR = ['jw-inj', 'injector', "One of an injector's ids (EREGION_INJECTOR_OBJECT_ID: Orodruin; EREGION_STRATUS_OBJECT_ID or _CLIENT_ID: the Stratus engine): a fact, not a verdict — which one, the Activity Log line says"];
+// WHO5 (#2079): the injectors this page knows by the name the watch writes (glorfindel/injector_identity.py), each its title.
+const _WHO_INJECTORS = {
+  'Orodruin': "Orodruin's identity (EREGION_INJECTOR_OBJECT_ID), the injector host: a fact, not a verdict",
+  'Stratus engine': "The Stratus engine's identity (EREGION_STRATUS_OBJECT_ID or _CLIENT_ID), on its dedicated subscription: a fact, not a verdict",
+};
+// WHO5: the injector's badge — its name when the watch wrote one this page knows; another, raw and grey beside « injector »;
+// none (a card before WHO5): the badge of before. `titled`: a card's badge (a group's author has none).
+function _whoInjector(w, titled) {
+  const name = _whoText(w.injector), tip = t => (titled ? t : '');
+  if (name && Object.hasOwn(_WHO_INJECTORS, name)) return _whoBadge('jw-inj', `injector · ${name}`, tip(_WHO_INJECTORS[name]));
+  const badge = _whoBadge('jw-inj', 'injector', tip(_WHO_INJECTOR[2]));
+  return name ? badge + _whoBadge('jw-raw', name, tip("An injector's name said by the watch, unknown to this page")) : badge;
+}
 const _WHO_OUTSIDE = ['jw-amb', '⚠ outside any window', "An injector made it, and the watch says no exercise window covered it: real — an injector's identity used out of its window"];
 function _whoBadge(cls, label, title) {
   return `<span class="jw-badge ${cls}"${title ? ` title="${_attr(title)}"` : ''}>${_attr(label)}</span>`;
@@ -62,7 +78,7 @@ function _whoBadges(w, c) {
   if (glorfindel) out.push(_whoBadge(..._WHO_MARKS.glorfindel_identity));
   if (marks.includes('glorfindel_managed')) out.push(_whoBadge(..._WHO_MARKS.glorfindel_managed));
   if (known === 'operator') out.push(_whoBadge('jw-me', 'operator account', "Its object id is the operator's (EREGION_OPERATOR_OBJECT_ID): a fact, not a verdict — a token of it, used elsewhere, would say the same"));
-  else if (known === 'injector') out.push(_whoBadge(..._WHO_INJECTOR));
+  else if (known === 'injector') out.push(_whoInjector(w, true));                // WHO5: which one, when the watch says
   else if (known && known !== 'glorfindel') out.push(_whoBadge('jw-raw', known, 'Said by the watch, unknown to this page'));
   if (c && c.who_outside === true) out.push(_whoBadge(..._WHO_OUTSIDE));      // WHO3: who_view.outside's, never guessed here
   for (const m of marks) {
@@ -201,7 +217,7 @@ function _whoAuthor(w, k) {
   const known = _whoText(w.known), name = _whoText(w.name);
   if (known === 'operator') return _whoBadge('jw-me', 'operator account', '');
   if (known === 'glorfindel') return _whoBadge('jw-grave', "⚠ Glorfindel's identity", '');
-  if (known === 'injector') return _whoBadge('jw-inj', 'injector', '');            // WHO3
+  if (known === 'injector') return _whoInjector(w, false);                        // WHO3, WHO5: which one
   if (known) return _whoBadge('jw-raw', known, '');
   if (name) return `<b class="jw-name" title="${_attr(name)}">${_attr(name)}</b>`;
   if (k) return `<b class="jw-name">${_attr(k.length > 8 ? k.slice(0, 8) + '…' : k)}</b>`;

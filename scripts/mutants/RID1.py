@@ -11,7 +11,7 @@ PARSER = "annatar/runner/parser.py"
 _VM = ("tests/unit/test_annatar_stratus.py::"
        "test_stratus_scenario_on_a_vm_target_is_refused")
 _VALID = ("tests/unit/test_annatar_stratus.py::"
-          "test_fic_identity_scenario_is_valid_and_resolves_to_the_catalog")
+          "test_fic_identity_scenario_is_valid_and_planned_in_the_catalog")
 _OTHER = ("tests/unit/test_annatar_stratus.py::"
           "test_stratus_authoring_checks_do_not_touch_other_engines")
 

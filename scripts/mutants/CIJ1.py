@@ -3,7 +3,8 @@ required as « lint + tests » is. Imladris's CD holds a release on its two chec
 night's guard reads that job with the « lint + tests » of its Python, its tests summed with theirs, the
 mutants' count in « lint + tests » alone. M8638–M8641; ci.yml's own, M8642–M8647, came with Jonathan's
 patch (docs/patches/CIJ1-invariants-job.patch, applied, then removed from the tree;
-scripts/mutants/CIJ1-workflow.py). M8640 follows the line it mutates since NGL1 (#2071).
+scripts/mutants/CIJ1-workflow.py). M8640 follows the line it mutates since NGL1 (#2071), M8639 since NGL2
+(#2073: the steps paired, never summed).
 """
 CD = "infra/glorfindel-host/cd/eregion_cd.py"
 GUARD = "scripts/night_guard.py"
@@ -21,7 +22,7 @@ MUTANTS = [
      '                   "image (annatar)", "image (glorfindel)", "invariants (py3.11)")\n'),
     ("M8639", "the night's guard reads the « invariants » job but never sums its tests: a run after CIJ1 "
      "is a step short, a test lost there unseen (CIJ1)", GUARD,
-     "    return {k: counts.get(k, 0) + extra.get(k, 0) for k in {*counts, *extra}}\n",
+     "    return counts + extra\n",
      "    return counts\n"),
     ("M8640", "the night's guard never fetches the « invariants » job's log: the machine's tests out of its "
      "count (CIJ1)", GUARD,
