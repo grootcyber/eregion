@@ -23,8 +23,10 @@ MUTANTS = [
      "    seen = {str(i).strip().lower() for i in ids if str(i or \"\").strip()}\n",
      "    seen = {str(i).strip() for i in ids if str(i or \"\").strip()}\n"),
     ("M6210", "`operator` and `glorfindel` inverted in `known` (WHO1)", WHO,
-     "        return KNOWN_GLORFINDEL\n    if seen & NeverTarget.from_env().operators:\n        return KNOWN_OPERATOR\n",
-     "        return KNOWN_OPERATOR\n    if seen & NeverTarget.from_env().operators:\n        return KNOWN_GLORFINDEL\n"),
+     "        return KNOWN_GLORFINDEL, None\n    if seen & NeverTarget.from_env().operators:\n"
+     "        return KNOWN_OPERATOR, None\n",
+     "        return KNOWN_OPERATOR, None\n    if seen & NeverTarget.from_env().operators:\n"
+     "        return KNOWN_GLORFINDEL, None\n"),
     ("M6211", "the ids of `who` as the row writes them, not in lower case (WHO1)", WHO,
      "            \"oid\": caller[\"oid\"].lower(), \"app\": caller[\"app\"].lower()}\n",
      "            \"oid\": caller[\"oid\"], \"app\": caller[\"app\"]}\n"),
@@ -39,8 +41,8 @@ MUTANTS = [
      "                                for k in (\"CorrelationId\", \"OperationNameValue\", \"_ResourceId\",\n"
      "                                          \"CallerIpAddress\"))\n"),
     ("M6215", "`known` said on lines naming several callers: a badge on the last line's caller (WHO1)", WHO,
-     "                  \"known\": \"\" if several else known(",
-     "                  \"known\": known("),
+     "        k, made = (\"\", None) if several else _known((caller",
+     "        k, made = _known((caller"),
     ("M6216", "`at` says a word out of schema as a time: « Exceptions » where the console reckons a date (WHO1)",
      WHO,
      "    return text if text[:4].isdigit() else \"\"\n",
