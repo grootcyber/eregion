@@ -9524,6 +9524,19 @@
    "doc": "docs/sessions.md"
   },
   {
+   "id": "g-contournement-a-cote-non-couverte",
+   "composant": "glorfindel",
+   "poste": "g-verifier",
+   "nom": "An isolation one NIC of which reads uncovered (our quarantine NSG altered, a pair gone) still reads the precedence of every other NIC a whole pair of ours covers: an allow before that pair is said bypassed, its card beside the drift's, instead of the drift alone (L1 of the deep run of 18/12, red on v0.6.3 already); a NIC one deny of ours holds whole is never said bypassed; the run's sequence and its shrinking frozen; mutants M2318, M2319, M2358, M2359 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "INV15"
+   ],
+   "issue": 2083,
+   "doc": "docs/design/preuves.md"
+  },
+  {
    "id": "s-garde-nuit-journaux-api",
    "composant": "socle",
    "poste": "s-documenter",

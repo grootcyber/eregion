@@ -7497,6 +7497,33 @@ cherchée par son empreinte), **M5851** (la troisième façon d'être scellée r
 (le pire monde rendu tel quel), **M5853** (ce que l'oracle élargi doit encore attraper : une
 vérification qui prouve une carte devant laquelle une autorisation par tag passe).
 
+**INV15 (18/12, #2083) : une carte contournée à côté d'une carte non couverte (L1).** Le run profond de
+`main` du 18/12 (run 50268408294, tranche 1, graine 557504092) : « L1: the isolation of …/Db--01 is bypassed
+by a customer allow (db-nic-0 …); the reassertion doesn't say so », à la fin de
+`said_then_back_after_a_full_disk`. Db--01 à cheval, comme dans INV10 : db-nic-0 isolée par règles sur
+nsg-subnet (une politique y refuse la quarantaine), db-nic-1 dans notre quarantaine, lue « altérée » dès
+que l'accès forensique de la configuration change (L2Q), donc non couverte ; le client élargit ensuite
+`allow-https`, à 100 devant notre refus à 101 : db-nic-0 atteinte. **Le produit.** `verify_isolation`
+revenait, une carte non couverte, avant de lire la préséance des cartes dont une paire entière était
+trouvée : seules les demi-paires (L1C, #369) y étaient dites. `shadowed_by` absent, `_own_bypassing` ne
+lisait rien, aucune carte de contournement : seule la carte de la dérive, déjà dite. L'oracle est juste
+(A0) : les flux qu'ouvre l'allow, que nos refus intacts fermaient, et `_iso_held` faux pour db-nic-0. Le
+défaut est plus vieux que le découpage d'A1 (#204, le retour anticipé venait d'`actions.py`) ; la séquence
+réduite est rouge sur v0.6.3, v0.6.7, v0.6.14, v0.7.0, v0.8.0, v0.8.2, v0.8.5 et v0.8.9 (sur v0.6.0, la
+machine n'a pas encore `an_earlier_version_isolates_or_blocks`). **Correctif**
+(`providers/azure/verify.py`) : la boucle de préséance devient `_held_precedence`, lue aussi sur le chemin
+« non couverte » pour les cartes couvertes ; ce qu'elle trouve contourné rejoint `shadowed_by`, une seule
+fois chaque allow. Une carte qu'un refus à nous tient en entier n'est jamais dite contournée. **La preuve** :
+`test_inv15_a_nic_bypassed_beside_one_uncovered_is_said`, la séquence du run (18 étapes) et sa réduction à
+quatre (chaque essai dans un processus à part), rouges toutes deux sur `main` 452b6679c ; trois tests de
+`test_glorfindel.py` (la carte contournée à côté d'une carte sans paire, celle qu'un refus tient en entier,
+une allow devant une demi-paire et une paire entière nommée une fois). Le rejeu de la graine à 500
+séquences est vert. Mutants (`scripts/mutants/INV15.py`) : **M2318** (la préséance des cartes couvertes
+jamais lue), **M2319** (lue seulement à côté d'une demi-paire déjà dite) par la séquence figée ; **M2358**
+(chaque paire lue seule, un refus qui tient ne finit plus la lecture : un faux contournement), **M2359**
+(l'allow nommée deux fois) par les tests unitaires. **Reste** : sur ce chemin, une carte couverte dont la
+préséance est illisible n'est pas dite ; seul le contournement certain s'ajoute.
+
 **PRB1 (06/12, #1802) : une règle de probation écrite sous un 429, laissée après sa fin.** La porte de
 la release 0.8.0 (run 47708004362, PR de version #1787, sur 28f32ef2) a fait tomber I7 sous Azure,
 graine 954205983 : « probation rules of …/rg-edge/…/api left after its end:
