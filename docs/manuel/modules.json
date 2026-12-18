@@ -5504,6 +5504,19 @@
    "doc": "docs/design/stratus-cible.md"
   },
   {
+   "id": "a-stratus-entree-injouable-planned",
+   "composant": "annatar",
+   "poste": "a-attaquer",
+   "nom": "A control-plane catalog entry the closed role cannot play is planned again, its wrong Graph probe removed; its shipped scenario is refused by its status at the resolve, before the binary, the arming, the executor and any cloud call; mutants M5201-M5204 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "FIC1"
+   ],
+   "issue": 2084,
+   "doc": "docs/design/stratus-cible.md"
+  },
+  {
    "id": "a-stratus-sbom-scan",
    "composant": "annatar",
    "poste": "a-attaquer",
