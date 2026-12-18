@@ -430,6 +430,16 @@ def test_a_node_with_a_parameter_s_id_is_read_without_it(tmp_path):
         "M2: its test tests/test_t.py::test_q[1] is not defined in tests/test_t.py (scripts/mutation_check.py)"]
 
 
+def test_a_parameter_s_id_that_holds_a_double_colon_never_cuts_the_name(tmp_path):
+    """MTN2 (#2091): the id is taken off before the node is cut on `::` — an id may hold one (a path,
+    a URL); cut first, `test_p[a::b]` read as a class `test_p[a` holding `b]`."""
+    mc, tracked = _named_tree(tmp_path, {"M1": "tests/test_t.py::test_p[a::b] tests/test_t.py::TestBox::test_inside[x::y]",
+                                         "M2": "tests/test_t.py::test_q[a::b]"})
+    assert anchors.named_faults(mc, tmp_path, tracked) == [
+        "M2: its test tests/test_t.py::test_q[a::b] is not defined in tests/test_t.py (scripts/mutation_check.py)"]
+    assert anchors.defines(tmp_path, "tests/test_t.py::test_p[http://h::1]", {})
+
+
 def test_the_names_a_mutant_holds_are_no_fault_its_options_aside(tmp_path):
     """A file, a node, an async test, a method, a parameter's id, and `-k`'s expression — never a path."""
     mc, tracked = _named_tree(tmp_path, {
@@ -478,13 +488,28 @@ def test_mutant_anchors_reports_a_test_a_mutant_names_that_its_file_lost(tmp_pat
         "M1: its test tests/test_a.py::test_renamed is not defined in tests/test_a.py (scripts/mutation_check.py)"]
 
 
+# MTN2 (#2091): the true reason the test below skips in a copy the harness measures.
+NO_GIT = ("a copy the harness measures has no .git: `git ls-files`, which this test reads for the "
+          "files the harness copies, cannot run there")
+
+
 def test_every_test_the_tree_s_mutants_name_is_there():
-    """In the ordinary suite, as before a push; in a copy the harness mutates (no .git), skipped."""
+    """In the ordinary suite, as before a push; in a copy the harness mutates, skipped — there is no
+    .git there for `git ls-files` (MTN2: said as such, never the meta-test's reason above)."""
     import os
 
     import pytest
-    if os.environ.get(MUTANT_RUN):              # as the meta-test above (CI6e)
-        pytest.skip(NEVER_A_KILLER)
+    if os.environ.get(MUTANT_RUN):
+        pytest.skip(NO_GIT)
     tracked = set(subprocess.run(["git", "ls-files"], cwd=ROOT, capture_output=True, text=True,
                                  check=True).stdout.splitlines())
     assert anchors.named_faults(_load(HARNESS, "mutation_check_mtn1_tree"), ROOT, tracked) == []
+
+
+def test_the_names_check_skips_in_a_copy_the_harness_measures_saying_it_has_no_git(monkeypatch):
+    """MTN2 (#2091): its reason is its own — no .git in a copy —, never the meta-test's."""
+    import pytest
+    monkeypatch.setenv(MUTANT_RUN, "1")
+    with pytest.raises(pytest.skip.Exception, match="no .git") as skipped:
+        test_every_test_the_tree_s_mutants_name_is_there()
+    assert "never a killer" not in str(skipped.value)
