@@ -108,6 +108,7 @@ def test_mutant_anchors_reports_a_block_after_the_guard(tmp_path):
     (tmp_path / "scripts").mkdir()
     (tmp_path / "a.py").write_text("x = 1\n")
     (tmp_path / "b.py").write_text("x = 2\n")
+    (tmp_path / "t.py").write_text("")                  # the tests its mutants name (MTN1)
     (tmp_path / "scripts" / "mutation_check.py").write_text(_SOURCE)
     subprocess.run(["git", "init", "-q", str(tmp_path)], check=True, capture_output=True)
     subprocess.run(["git", "-C", str(tmp_path), "add", "-A"], check=True, capture_output=True)
@@ -350,3 +351,140 @@ def test_a_narrowed_node_pytest_no_longer_collects_is_a_fault(tmp_path):
     faults = anchors.narrowed_faults(fake, tmp_path, collect=True)
     assert faults == ["M2: its narrowed test tests/test_cd.py::test_p[c] is not collected (a test renamed, "
                       "a parameter's id moved): run --narrow tests/test_cd.py again"]
+
+
+# ── MTN1 (#2087): every test a mutant names, its file still there and the test still defined ──
+
+_TESTS_PY = """import pytest
+
+
+def test_here():
+    pass
+
+
+async def test_awaited():
+    pass
+
+
+@pytest.mark.parametrize("x", [1, 2])
+def test_p(x):
+    pass
+
+
+class TestBox:
+    def test_inside(self):
+        pass
+"""
+
+
+def _named_tree(tmp_path: Path, tests: dict, also: dict | None = None, whole: dict | None = None):
+    """A tree holding tests/test_t.py, and a harness whose mutants M1… name `tests`; a lot's file,
+    scripts/mutants/LT.py, adds `also` at their end, as the harness assembles them."""
+    import types
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "tests" / "test_t.py").write_text(_TESTS_PY)
+    tracked = {"tests/test_t.py"}
+    assembled = dict(tests)
+    for mid, more in (also or {}).items():
+        assembled[mid] = f"{assembled.get(mid, 'tests/test_t.py')} {more}"
+    lot = {"MUTANTS": [], "TESTS": {}, "TESTS_ALSO": dict(also or {}), "CONTROL": []}
+    mc = types.SimpleNamespace(MUTANTS=[(mid, "a bug", "a.py", "x", "y") for mid in sorted(assembled)], CONTROL=[],
+                               TESTS=assembled, WHOLE=dict(whole or {}), INVARIANTS="tests/test_t.py",
+                               LOTS={"scripts/mutants/LT.py": lot})
+    return mc, tracked
+
+
+def test_a_test_file_a_mutant_names_that_the_tree_lost_is_a_fault(tmp_path):
+    mc, tracked = _named_tree(tmp_path, {"M1": "tests/test_gone.py", "M2": "tests/test_gone.py::test_a tests/test_gone.py::test_b"})
+    assert anchors.named_faults(mc, tmp_path, tracked) == [
+        "M1: its test file tests/test_gone.py is missing, or not tracked by git (scripts/mutation_check.py)",
+        # its nodes are not said again, the file once
+        "M2: its test file tests/test_gone.py is missing, or not tracked by git (scripts/mutation_check.py)"]
+    # A file on disk the harness does not copy (untracked: `git ls-files`) is lost to it as well.
+    (tmp_path / "tests" / "test_gone.py").write_text("def test_a():\n    pass\n")
+    assert len(anchors.named_faults(mc, tmp_path, tracked)) == 2
+    assert anchors.named_faults(mc, tmp_path, tracked | {"tests/test_gone.py"}) == [
+        "M2: its test tests/test_gone.py::test_b is not defined in tests/test_gone.py (scripts/mutation_check.py)"]
+
+
+def test_a_function_a_mutant_names_that_its_file_no_longer_defines_is_a_fault(tmp_path):
+    mc, tracked = _named_tree(tmp_path, {"M1": "tests/test_t.py::test_renamed tests/test_t.py::test_here"})
+    assert anchors.named_faults(mc, tmp_path, tracked) == [
+        "M1: its test tests/test_t.py::test_renamed is not defined in tests/test_t.py (scripts/mutation_check.py)"]
+
+
+def test_a_method_or_a_class_a_mutant_names_that_its_file_no_longer_defines_is_a_fault(tmp_path):
+    mc, tracked = _named_tree(tmp_path, {"M1": "tests/test_t.py::TestBox::test_gone",
+                                         "M2": "tests/test_t.py::TestGone::test_inside",
+                                         "M3": "tests/test_t.py::TestBox::test_inside"})
+    assert anchors.named_faults(mc, tmp_path, tracked) == [
+        "M1: its test tests/test_t.py::TestBox::test_gone is not defined in tests/test_t.py (scripts/mutation_check.py)",
+        "M2: its test tests/test_t.py::TestGone::test_inside is not defined in tests/test_t.py (scripts/mutation_check.py)"]
+
+
+def test_a_node_with_a_parameter_s_id_is_read_without_it(tmp_path):
+    """The id between brackets is not read (a known limit: --collect-only would): its function is."""
+    mc, tracked = _named_tree(tmp_path, {"M1": "tests/test_t.py::test_p[1] tests/test_t.py::test_p[any-id]",
+                                         "M2": "tests/test_t.py::test_q[1]"})
+    assert anchors.named_faults(mc, tmp_path, tracked) == [
+        "M2: its test tests/test_t.py::test_q[1] is not defined in tests/test_t.py (scripts/mutation_check.py)"]
+
+
+def test_the_names_a_mutant_holds_are_no_fault_its_options_aside(tmp_path):
+    """A file, a node, an async test, a method, a parameter's id, and `-k`'s expression — never a path."""
+    mc, tracked = _named_tree(tmp_path, {
+        "M1": "tests/test_t.py", "M2": "tests/test_t.py::test_here tests/test_t.py::test_awaited -k here",
+        "M3": "tests/test_t.py::TestBox::test_inside tests/test_t.py::test_p[2] -k tests/test_absent.py -q"})
+    assert anchors.named_faults(mc, tmp_path, tracked) == []
+    # A mutant without TESTS runs the harness's default, read as well.
+    mc.MUTANTS.append(("M9", "a bug", "a.py", "x", "y"))
+    mc.INVARIANTS = "tests/test_t.py::test_lost"
+    assert anchors.named_faults(mc, tmp_path, tracked) == [
+        "M9: its test tests/test_t.py::test_lost is not defined in tests/test_t.py (scripts/mutation_check.py)"]
+
+
+def test_a_stale_tests_also_is_a_fault_naming_the_lot_that_wrote_it(tmp_path):
+    """TESTS_ALSO adds tests at the end of another's mutant: the fault names the lot that wrote the
+    stale name, not the mutant's own place."""
+    mc, tracked = _named_tree(tmp_path, {"M1": "tests/test_t.py::test_here"},
+                              also={"M1": "tests/test_t.py::test_gone tests/test_t.py::test_here",
+                                    "M2": "tests/test_lost.py"})
+    assert anchors.named_faults(mc, tmp_path, tracked) == [
+        "M1: its test tests/test_t.py::test_gone is not defined in tests/test_t.py (TESTS_ALSO of scripts/mutants/LT.py)",
+        "M2: its test file tests/test_lost.py is missing, or not tracked by git (TESTS_ALSO of scripts/mutants/LT.py)"]
+
+
+def test_a_narrowed_mutant_is_read_on_its_whole_target(tmp_path):
+    """Its narrowed nodes are narrowed_faults' (CI10a): here, the target its lot wrote (WHOLE)."""
+    mc, tracked = _named_tree(tmp_path, {"M1": "tests/test_t.py::test_here"},
+                              whole={"M1": "tests/test_t.py::test_whole_gone"})
+    assert anchors.named_faults(mc, tmp_path, tracked) == [
+        "M1: its test tests/test_t.py::test_whole_gone is not defined in tests/test_t.py (scripts/mutation_check.py)"]
+
+
+def test_mutant_anchors_reports_a_test_a_mutant_names_that_its_file_lost(tmp_path):
+    """The check run before a push says it, the mutant's anchors all good."""
+    (tmp_path / "scripts").mkdir()
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "a.py").write_text("x = 1\n")
+    (tmp_path / "tests" / "test_a.py").write_text("def test_kept():\n    pass\n")
+    (tmp_path / "scripts" / "mutation_check.py").write_text(
+        'MUTANTS = [("M1", "a bug", "a.py", "x = 1", "x = 2")]\nCONTROL = []\n'
+        'TESTS = {"M1": "tests/test_a.py::test_renamed tests/test_a.py::test_kept"}\n\n\n'
+        'if __name__ == "__main__":\n    pass\n')
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True, capture_output=True)
+    subprocess.run(["git", "-C", str(tmp_path), "add", "-A"], check=True, capture_output=True)
+    assert anchors.check(tmp_path) == [
+        "M1: its test tests/test_a.py::test_renamed is not defined in tests/test_a.py (scripts/mutation_check.py)"]
+
+
+def test_every_test_the_tree_s_mutants_name_is_there():
+    """In the ordinary suite, as before a push; in a copy the harness mutates (no .git), skipped."""
+    import os
+
+    import pytest
+    if os.environ.get(MUTANT_RUN):              # as the meta-test above (CI6e)
+        pytest.skip(NEVER_A_KILLER)
+    tracked = set(subprocess.run(["git", "ls-files"], cwd=ROOT, capture_output=True, text=True,
+                                 check=True).stdout.splitlines())
+    assert anchors.named_faults(_load(HARNESS, "mutation_check_mtn1_tree"), ROOT, tracked) == []
