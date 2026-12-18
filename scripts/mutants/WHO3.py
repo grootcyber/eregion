@@ -11,7 +11,7 @@ _T = "tests/unit/test_console_who_window.py::"
 
 MUTANTS = [
     ("M2162", "the injector raw again, grey — « unknown to this page » (WHO3)", JW,
-     "  else if (known === 'injector') out.push(_whoBadge(..._WHO_INJECTOR));\n", ""),
+     "  else if (known === 'injector') out.push(_whoInjector(w, true));", ""),
     ("M2163", "the marks of WHO2 and WSUB1 raw again (WHO3)", JW,
      "  not_by_injector: ['jw-amb', '⚠ not the injector',", "  not_by_injector_: ['jw-amb', '⚠ not the injector',"),
     ("M2164", "the line Window gone, the run and the why only in the grey phrase (WHO3)", JW,

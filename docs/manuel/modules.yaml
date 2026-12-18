@@ -5709,6 +5709,16 @@ briques:
     issue: 2068
     doc: docs/design/console.md
 
+  - id: k-judge-which-injector
+    composant: console
+    poste: k-juger
+    nom: "A card says which injector made the operation: the watch writes its name (Orodruin, Stratus engine) beside the caller, from the very reading that knew it an injector, display only; the purple badge names it, injector · Orodruin or injector · Stratus engine, on the card and as a group's author, a name unknown to the page raw, grey, escaped beside it, a card from before unchanged; mutants M2355-M2357 caught"
+    etat: main
+    release: "0.7"
+    lots: [WHO5]
+    issue: 2079
+    doc: docs/design/console.md
+
   - id: k-judge-duplicate
     composant: console
     poste: k-juger

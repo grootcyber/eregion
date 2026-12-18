@@ -234,3 +234,68 @@ emit(JSON.stringify([_jcHtml(CARD(), 'list', { line: true }), _jcHtml(CARD(), 'w
                  "white-space: nowrap"):
         assert rule in name, rule
     assert HTML.index('<script src="/static/judge_who.js">') < HTML.index('<script src="/static/judge_card.js">')
+
+
+# ── WHO5 (#2079): which injector, as the watch names it ─────────────────────────────────────
+
+_OLD_INJECTOR = ('<span class="jw-badge jw-inj" title="One of an injector&#39;s ids (EREGION_INJECTOR_OBJECT_ID: Orodruin; '
+                 'EREGION_STRATUS_OBJECT_ID or _CLIENT_ID: the Stratus engine): a fact, not a verdict — which one, the '
+                 'Activity Log line says">injector</span>')
+
+
+def test_the_injector_badge_names_orodruin_or_the_stratus_engine():
+    """M2357: the badge « injector » alone again, its name written by the watch (`who.injector`) unsaid. Purple, never
+    green; its title no longer sends to the Activity Log line; out of any window, the folded card says who too."""
+    got = _run(r"""
+const inj = (name, o) => Object.assign({ known: 'injector', name: 'sp-example', oid: '0c0ffee0-0000-4000-8000-0000000000aa' },
+                                       name === undefined ? {} : { injector: name }, o || {});
+emit(JSON.stringify({
+  oro: _whoBadges(Object.assign({}, WHO, inj('Orodruin'))),
+  eng: _whoBadges(Object.assign({}, WHO, inj('Stratus engine'))),
+  line: _whoLine(CARD({ who_outside: true }, inj('Orodruin'))),
+  group: _judgeGroupHead('k', [CARD({ id: 'g1' }, inj('Stratus engine')), CARD({ id: 'g2' }, inj('Stratus engine'))], new Set()),
+  notInjector: _whoBadges(Object.assign({}, WHO, { injector: 'Orodruin' })) }));""")
+    assert got["oro"] == ('<span class="jw-badge jw-inj" title="Orodruin&#39;s identity (EREGION_INJECTOR_OBJECT_ID), the '
+                          'injector host: a fact, not a verdict">injector · Orodruin</span>')
+    assert got["eng"].count("jw-badge") == 1 and 'class="jw-badge jw-inj"' in got["eng"]
+    assert ">injector · Stratus engine</span>" in got["eng"] and "EREGION_STRATUS_OBJECT_ID or _CLIENT_ID" in got["eng"]
+    for h in (got["oro"], got["eng"]):
+        assert "Activity Log line says" not in h and "jw-raw" not in h
+    who = re.search(r'<div class="judge-why judge-target jw-line jw-who">(.*?)</div>', got["line"]).group(1)
+    assert who.index(">injector · Orodruin</span>") < who.index(">⚠ outside any window</span>")
+    assert '<span class="jw-badge jw-inj">injector · Stratus engine</span> ×2' in got["group"]
+    # Only on an injector's card: a name beside another `known` says nothing.
+    assert "Orodruin" not in got["notInjector"] and "jw-inj" not in got["notInjector"]
+
+
+def test_an_injector_name_unknown_here_raw_grey_escaped_never_green():
+    """#254, #257: a name this page does not know — « injector » purple, the name beside it raw, grey, escaped; on a
+    card, folded and unfolded, and on a group's line."""
+    got = _run(r"""
+const E = '""" + EVIL + r"""';
+const w = { known: 'injector', injector: E };
+const c = CARD({ id: 'e1' }, w);
+const out = [_whoBadges(Object.assign({}, WHO, w)), _jcHtml(c, 'list', { line: true })];
+_jcOpen.add('w|e1'); out.push(_jcHtml(c, 'w', {}));
+out.push(_judgeGroupHead('k', [c, CARD({ id: 'e2' }, w)], new Set()));
+out.push(_whoBadges(Object.assign({}, WHO, { known: 'injector', injector: 'Gothmog' })));
+emit(JSON.stringify(out));""")
+    for h in got:
+        assert "<img" not in h, h
+    assert got[0].startswith('<span class="jw-badge jw-inj" title="One of an injector')
+    assert got[0].endswith('<span class="jw-badge jw-raw" title="An injector&#39;s name said by the watch, unknown to this '
+                           'page">&lt;img src=x onerror=alert(1)&gt;</span>')
+    assert '<span class="jw-badge jw-raw">&lt;img src=x onerror=alert(1)&gt;</span> ×2' in got[3]
+    assert ">injector</span>" in got[4] and ">Gothmog</span>" in got[4] and "injector · Gothmog" not in got[4]
+    assert "--green" not in JW
+
+
+def test_a_card_before_who5_keeps_the_badge_of_before():
+    """A card without `who.injector` (written before WHO5), or with it empty: the badge of before, to the byte — its
+    title sends to the Activity Log line; a group's author « injector » alone."""
+    got = _run(r"""
+const w = { known: 'injector' };
+emit(JSON.stringify([_whoBadges(Object.assign({}, WHO, w)), _whoBadges(Object.assign({}, WHO, w, { injector: '' })),
+  _whoBadges(Object.assign({}, WHO, w, { injector: 7 })), _whoAuthor(w, 'k')]));""")
+    assert got[0] == got[1] == got[2] == _OLD_INJECTOR
+    assert got[3] == '<span class="jw-badge jw-inj">injector</span>'

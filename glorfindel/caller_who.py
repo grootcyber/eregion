@@ -16,6 +16,9 @@ card's field `who`, written by the watch for the console (JUG8), which never rea
     marks     among MARKS, in that order: the marks the decision computes already, WHO2's
               NOT_BY_INJECTOR and WSUB1's NOT_STRATUS (`with_window`)
     known     "glorfindel", "operator", "injector" or "": KNOWN_GLORFINDEL, KNOWN_OPERATOR, KNOWN_INJECTOR
+    injector  WHO5: which injector, when `known` is "injector" — its name on its line of INJECTORS
+              (glorfindel/injector_identity.py: "Orodruin", "Stratus engine"), from the very reading that gave
+              `known` (`_known`), never a second; else "" (several callers included)
     window    WHO2, only with the mark NOT_BY_INJECTOR: {"run", "why", "said"} — an exercise window covered
               the VM, and why the card is real all the same (WINDOW_WHY); WSUB1, only with the mark
               NOT_STRATUS: the same, for a window of the Stratus engine on its dedicated subscription
@@ -141,16 +144,23 @@ def known(ids, glorfindel_mark: bool, *, oid: str = "", app: str = "") -> str:
     """KNOWN_GLORFINDEL, KNOWN_OPERATOR, KNOWN_INJECTOR or "" for a caller named by `ids` (its `Caller`,
     object id, application), compared in lower case; `glorfindel_mark`: AL1's mark on the row
     (`GlorfindelIdentity`); `oid`, `app`: the ids an injector is read by (its object id, else its app)."""
+    return _known(ids, glorfindel_mark, oid=oid, app=app)[0]
+
+
+def _known(ids, glorfindel_mark: bool, *, oid: str = "", app: str = "") -> tuple[str, tuple[str, str] | None]:
+    """`known` and, when it is KNOWN_INJECTOR, the injector's (name, role) that one reading gave it (WHO5: the
+    card's `injector`, the phrase's label) — None else: never a second reading that could differ."""
     from eregion_core.never_target import NeverTarget, service_principals
     from glorfindel.own_identity import configured_ids
     seen = {str(i).strip().lower() for i in ids if str(i or "").strip()}
     if glorfindel_mark or seen & (configured_ids() | service_principals()):
-        return KNOWN_GLORFINDEL
+        return KNOWN_GLORFINDEL, None
     if seen & NeverTarget.from_env().operators:
-        return KNOWN_OPERATOR
-    if _injector(oid, app):
-        return KNOWN_INJECTOR
-    return ""
+        return KNOWN_OPERATOR, None
+    made = _injector(oid, app)
+    if made:
+        return KNOWN_INJECTOR, made
+    return "", None
 
 
 def _injector(oid: str, app: str):
@@ -163,9 +173,9 @@ def named(norm: dict, row: dict, *, several: bool = False) -> str:
     host, <id>) »; none on lines that name several callers (`several`), as `known`."""
     caller = read(norm, row)
     mark = bool(norm.get("glorfindel_identity") or row.get("GlorfindelIdentity"))
-    k = "" if several else known((caller["caller"], caller["oid"], caller["app"]), mark,
-                                 oid=caller["oid"], app=caller["app"])
-    label = _injector(caller["oid"], caller["app"]) if k == KNOWN_INJECTOR else _KNOWN_SAID.get(k)
+    k, made = ("", None) if several else _known((caller["caller"], caller["oid"], caller["app"]), mark,
+                                                oid=caller["oid"], app=caller["app"])
+    label = made if k == KNOWN_INJECTOR else _KNOWN_SAID.get(k)
     return f"{label[0]} ({label[1]}, {said(caller)})" if label else said(caller)
 
 
@@ -247,12 +257,18 @@ def _of_operations(omitted: list, norm: dict, marks: list[str]) -> dict:
     if not one and "several_callers" not in marks:
         marks.append("several_callers")
     mark = one and bool(norm.get("glorfindel_identity"))
+    k, made = _known((first["caller"], first["oid"], first["app"]), mark, oid=first["oid"],
+                     app=first["app"]) if one else ("", None)
     return {**_identity(first),
             "ip": ips.pop() if len(ips) == 1 else "",
             "at": max((_at(o.get("TimeGenerated")) for o in ops), default=""),
             "status": statuses.pop() if len(statuses) == 1 else "",
-            "known": known((first["caller"], first["oid"], first["app"]), mark, oid=first["oid"],
-                           app=first["app"]) if one else ""}
+            "known": k, "injector": _name(k, made)}
+
+
+def _name(k: str, made) -> str:
+    """WHO5: the card's `injector` — the name of the injector `_known` read, only when `known` is KNOWN_INJECTOR."""
+    return made[0] if k == KNOWN_INJECTOR and made else ""
 
 
 def of_card(norm: dict, row: dict, *, several: bool, incomplete: bool) -> dict:
@@ -269,12 +285,13 @@ def of_card(norm: dict, row: dict, *, several: bool, incomplete: bool) -> dict:
         caller = read(norm, row)
         # Lines naming several callers (AL1d, a CorrelationId the client chooses): the one named is the
         # last line's, perhaps not the one that succeeded — no badge on it, its name and ids kept.
+        k, made = ("", None) if several else _known((caller["caller"], caller["oid"], caller["app"]),
+                                                    bool(norm.get("glorfindel_identity")),
+                                                    oid=caller["oid"], app=caller["app"])
         fields = {**_identity(caller),
                   "ip": str(norm.get("caller_ip") or row.get("CallerIpAddress") or "").strip(),
                   "at": _at(row.get("TimeGenerated")),
                   "status": str(row.get("ActivityStatusValue") or "").strip(),
-                  "known": "" if several else known((caller["caller"], caller["oid"], caller["app"]),
-                                                    bool(norm.get("glorfindel_identity")),
-                                                    oid=caller["oid"], app=caller["app"])}
+                  "known": k, "injector": _name(k, made)}
     return {**{k: fields[k] for k in ("name", "read_in", "oid", "app", "ip", "at", "status")},
-            "marks": [m for m in MARKS if m in marks], "known": fields["known"]}
+            "marks": [m for m in MARKS if m in marks], "known": fields["known"], "injector": fields["injector"]}
