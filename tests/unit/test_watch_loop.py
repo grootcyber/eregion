@@ -398,11 +398,12 @@ def test_a_search_that_fails_is_a_card_said_never_a_thread_dead_in_silence(monke
 def test_a_rule_detection_is_noted_on_the_return_channel_then_queued(monkeypatch):
     d, _ = _dispatcher()
     seen: list = []
-    d.watch_channel = SimpleNamespace(note=lambda data: seen.append(("noted", data["signal_id"])))
+    d.watch_channel = SimpleNamespace(note=lambda data, engine_run: seen.append(("noted", data["signal_id"], engine_run)))
     monkeypatch.setattr(d, "_dispatch", lambda data, sig, source="": seen.append(("queued", sig.signal_id, source)))
     d._rule_dispatch(_line(signal_id="watch-rule-1", unknown_field=1))
     d._emit_recovery(_line("recovery_complete", signal_id="rec-1"))
-    assert seen == [("noted", "watch-rule-1"), ("queued", "watch-rule-1", ""), ("queued", "rec-1", "")]
+    # CHN1: a row on a VM is no exercise of the engine — its run, "".
+    assert seen == [("noted", "watch-rule-1", ""), ("queued", "watch-rule-1", ""), ("queued", "rec-1", "")]
 
 
 # ── 4. The passes, one at a time ─────────────────────────────────────────────────────────────────

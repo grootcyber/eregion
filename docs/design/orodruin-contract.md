@@ -255,7 +255,22 @@ le canal des fenêtres dans l'autre sens : un conteneur `watch` dans le même co
   - `detections/<run_id>/<signal_id>.json` : `ttp`, `resource_id`, `detected_at`, `rule`,
     `watch_run_id`. Un blob par couple (fenêtre, détection), seulement pour une VM à laquelle la
     watch a attribué la détection et qu'une fenêtre couvre à son heure. Jamais le reste du parc,
-    jamais une ligne non attribuée.
+    jamais une ligne non attribuée — sauf une (CHN1, #2077, ci-dessous).
+  - **L'exercice du moteur Stratus (CHN1, #2077).** Une détection du plan de contrôle rangée sur
+    aucune VM (`unattributed`, AL3) que la watch a lue exercice du moteur est signée pour son run,
+    et pour lui seul, classée sous la cible de sa fenêtre (`resource_id` = `/subscriptions/<id>`,
+    jamais la ressource de la carte). La décision est celle de la carte, prise une fois par la
+    watch à l'envoi (`glorfindel/engine_exercise.py`, `signed_run` : l'abonnement dédié de sa
+    config, la fenêtre du moteur, l'inscription du lecteur, le moteur comme appelant, WHO2) et
+    passée au canal (`note(signal, engine_run=…)` : `eregion_core/` ne lit pas Glorfindel, D1). Le
+    canal la recoupe avec la fenêtre du run (`_engine_window`) : confinée à l'abonnement
+    (`stratus-subscription`), une seule cible qui est un abonnement, une technique, crue
+    (`refusal`, `window_refusal`), commencée avant la détection ; sinon rien n'est signé. Jamais
+    par les tags, jamais par une fenêtre seule ; une détection que la watch a lue `real`, quel que
+    soit son `why`, n'est jamais signée ; une ligne non attribuée du plan de données (ancrée sur
+    une VM quelconque) reste jetée. Le battement la couvre comme une autre (`covers`). **Un run du
+    moteur ne lit pas encore ce canal** : son rapport dit sa détection `unknown`, et son verdict ne
+    dépend que des phases de son cycle ; la détection signée attend le lot rouge qui la lira.
   - **Signés tous deux par la clé de la watch**, chacun sous son domaine : le battement depuis
     SEC19, chaque détection depuis SEC21 (#530) — `key` et `sig`, la signature de
     `eregion.watch-detection/1` et du JSON canonique de tous les autres champs : le run

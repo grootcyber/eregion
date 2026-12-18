@@ -117,14 +117,21 @@ def phase(status: dict | None, mine: list[dict], states: dict[str, str], now: da
     return ("running", "launched") if mine else ("written", "")
 
 
-def _first_own(window: dict, ttp: str, cycles: list[dict], enrolled) -> dict | None:
+def _first_own(window: dict, ttp: str, cycles: list[dict], enrolled, dedicated=None) -> dict | None:
     """The first record of the wire's own technique with a decision on a target of the window,
-    inside it — what the run's detection will be. A row anchored on an arbitrary VM names none."""
+    inside it — what the run's detection will be. A row anchored on an arbitrary VM names none.
+    CHN1 (#2077): a card filed on no VM that the watch marked the Stratus engine's exercise of this
+    run, its window the engine's on the dedicated subscription (``board.engine_runs``; ``dedicated``:
+    ``board.dedicated_enrollment``, None: nothing enrolled) — never by the tags, nor by a window alone."""
+    from eregion_console import board
+    dedicated = dedicated or (lambda _rid: False)
     found = [c for c in cycles if c.get("event") == "detection" and c.get("action")
              and ttp and c.get("ttp") == ttp
              and (not c.get("attribution") or c.get("attribution") == "asset")
              and window["run_id"] in covering_runs(c.get("resource_id") or "", c.get("signal_at"),
                                                    [window], enrolled=enrolled)]
+    found += [c for c in cycles if c.get("event") == "detection" and c.get("action") and ttp
+              and c.get("ttp") == ttp and window["run_id"] in board.engine_runs(c, [window], dedicated)]
     return min(found, key=lambda c: (epoch(c.get("signal_at")) or 0.0)) if found else None
 
 
@@ -157,7 +164,7 @@ def _technique(line: dict, run_id: str, window: dict | None, rep: dict | None, c
         if start is None:
             return
         decision = _first_own(window, line["experiment"] or _experiment_id(window), ctx["cycles"],
-                              ctx["enrolled"])
+                              ctx["enrolled"], ctx["dedicated"])
         t = run_report.timeline({"at": start, "detected_at": epoch(decision.get("signal_at")) if decision else None},
                                 decision)
         inc = containment.incident(run_id, line["experiment"], line["target"], start, "detected", decision,
@@ -204,7 +211,7 @@ def follow(request_id: str, wires: list[dict], status: dict | None, windows: lis
            states: dict[str, str], cycles: list[dict], reports: dict[str, dict], cards: list[dict],
            to_judge: set[str], *, now: datetime, catalog: dict | None = None, liftings=(),
            enrolled=None, others=(), begun: float | None = None, unreadable: str = "",
-           held: dict | None = None, requests=None) -> dict:
+           held: dict | None = None, requests=None, dedicated=None) -> dict:
     """The chronology of a request. ``wires``: the request's, as written here (rank, experiment,
     target) — [] when it was not, then the ranks Orodruin names; ``windows``: every window
     (``_read_windows``), ``states`` their state; ``cycles``: the watch's, slimmed; ``reports``:
@@ -215,7 +222,8 @@ def follow(request_id: str, wires: list[dict], status: dict | None, windows: lis
     ``unreadable``: why Orodruin's status is there but not read; ``held``: run id → its window as
     this host holds it, believed, refused or purged — each attack run's T0 is confronted with it
     (``indicators.t0_confronted``, SEC15; None: not confronted); ``requests``: the console's
-    store of requests (``containment.request_at``)."""
+    store of requests (``containment.request_at``); ``dedicated``: the engine's subscription enrolled as
+    the watch reads it (``board.dedicated_enrollment``, CHN1) — None, nothing."""
     mine = sorted((w for w in windows if w.get("request") == request_id),
                   key=lambda w: str(w.get("start") or ""))
     by_rank = {w["rank"]: w for w in (status or {}).get("wires") or []}
@@ -227,6 +235,7 @@ def follow(request_id: str, wires: list[dict], status: dict | None, windows: lis
              if r.get("kind") == "technique"}
     ctx = {"cycles": cycles, "index": index, "cards": cards, "states": states,
            "liftings": indicators.liftings_of(cycles, liftings), "enrolled": enrolled, "taken": taken,
+           "dedicated": dedicated,
            "held": held, "requests": requests}
     by_run = {w["run_id"]: w for w in mine}
     claimed = {r for sw in by_rank.values() for r in sw.get("runs") or []}
