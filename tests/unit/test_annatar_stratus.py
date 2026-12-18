@@ -43,7 +43,8 @@ from annatar.runner.parser import KNOWN_ENGINES, Scenario, ScenarioParser
 from eregion_core.orodruin import CapReached, Passive, Session
 
 TID = "azure.execution.vm-run-command"
-FIC = "azure.persistence.backdoor-managed-identity-fic"
+FIC = "azure.persistence.backdoor-managed-identity-fic"   # planned since FIC1 (#2084): refused
+BASTION = "azure.persistence.create-bastion-shareable-link"   # a ready control-plane technique
 ENTRA_SP = "entra-id.persistence.backdoor-application-sp"  # RID2, the directory identity card
 DEDICATED_SUB = "33333333-3333-3333-3333-333333333333"   # the dedicated Stratus subscription
 # STS1 (#1993): the run's target is the dedicated subscription itself, the one the subprocess acts in.
@@ -116,7 +117,9 @@ def _with_detonator(ex, detonate):
 
 def test_allowed_techniques_is_the_catalog_closed_list():
     allowed = allowed_techniques()
-    assert TID in allowed and FIC in allowed
+    assert TID in allowed and BASTION in allowed
+    # FIC1 (#2084): the managed-identity technique is planned — on the catalog, off the list
+    assert FIC not in allowed
     # RID2 adds the directory identity card (entra-id.*) alongside the control-plane (azure.*)
     assert ENTRA_SP in allowed
     assert all(a.startswith(("azure.", "entra-id.")) for a in allowed)
@@ -1803,7 +1806,7 @@ def test_dry_run_display_shows_the_cycle(tmp_path, monkeypatch, capsys):
     assert TID in out and "warmup" in out and "detonate" in out
 
 
-# ── #819: the FIC identity scenario (the 0.6.0 identity card) and stratus authoring ──────
+# ── #819, FIC1 (#2084): the shipped FIC scenario, planned and refused; stratus authoring ────
 
 FIC_SCENARIO = (
     Path(__file__).resolve().parents[2]
@@ -1811,22 +1814,68 @@ FIC_SCENARIO = (
 )
 
 
-def test_fic_identity_scenario_is_valid_and_resolves_to_the_catalog():
-    """#819: the shipped FIC scenario loads, names the catalog's control-plane identity technique,
-    and describes its cycle from the catalog alone (dry-run, no binary)."""
+def test_fic_identity_scenario_is_valid_and_planned_in_the_catalog():
+    """#819, FIC1 (#2084): the shipped FIC scenario still loads and names the catalog's
+    control-plane identity technique — but the closed role cannot play it (no ManagedIdentity,
+    Storage nor Authorization action; its warmup assigns a directory role): its entry is
+    ``planned``, off the allow-list, and the dry run says why a run would refuse it. Its Graph
+    probe is gone (wrong since R2a, stratus-cible.md § 5)."""
+    from annatar.campaign.catalog import load_catalog
     result = ScenarioParser().validate(str(FIC_SCENARIO))
     assert result.valid, result.errors
     scenario = ScenarioParser().load(str(FIC_SCENARIO))
     assert scenario.engine == "stratus"
     assert scenario.engine_ref == FIC
     assert scenario.target.get("type") != "azure_vm" and "vm_name" not in scenario.target
-    assert FIC in allowed_techniques()
+    assert FIC not in allowed_techniques()
     d = describe(FIC)
     assert d["ttp"] == "T1098"
-    assert list(d["phases"]) == list(PHASES)
-    assert d["graph_probe"] is not None and d["graph_probe"].expect_absent is True
-    # grounding for the purple loop: a control-plane log source Glorfindel can anchor on
+    assert d["status"] == "planned"
+    assert "has status 'planned' in the catalog" in d["refused"]
+    assert d["graph_probe"] is None
+    [entry] = [e for e in load_catalog().values() if e.get("engine_ref") == FIC]
+    assert "graph_probe" not in entry
+    # the description says it is planned, never the playable identity card of the 0.6.0
+    assert "planned" in scenario.description and "carte d'identité" not in scenario.description
+    # grounding for the purple loop, kept for the day a dedicated lot makes it playable
     assert scenario.detection_hints.get("log_source") == "azure_activity"
+
+
+def test_the_shipped_fic_scenario_is_refused_by_its_status_before_any_cloud_call(
+        tmp_path, monkeypatch):
+    """FIC1 (#2084): the shipped scenario, through the REAL catalog, is refused by its status at
+    the resolve — the path ``make orodruin-stratus`` takes (the engine's ``annatar run`` and the
+    detonator's ``main`` both resolve first) — before the binary is read, before Orodruin is
+    armed, before any executor is built, any window opened or any process started."""
+    import subprocess
+
+    from annatar.executors import stratus_host
+    from annatar.runner import engine as engine_mod
+
+    touched = []
+
+    def never(what):
+        def f(*a, **k):
+            touched.append(what)
+            raise AssertionError(f"{what} reached for a planned technique")
+        return f
+
+    monkeypatch.setattr(engine_mod, "arm", never("arm"))
+    monkeypatch.setattr(engine_mod, "open_window", never("open_window"))
+    monkeypatch.setattr(stratus_host, "StratusExecutor", never("StratusExecutor"))
+    monkeypatch.setattr(subprocess, "run", never("subprocess.run"))
+    monkeypatch.setattr(subprocess, "Popen", never("subprocess.Popen"))
+    # a binary path that does not exist: the status refuses before the binary is even read
+    monkeypatch.setenv("EREGION_STRATUS_BINARY", str(tmp_path / "absent" / "stratus"))
+    monkeypatch.chdir(tmp_path)
+
+    out = Engine().run(str(FIC_SCENARIO), skip_confirm=True)
+    assert touched == []
+    assert out.refused is True
+    assert out.error.startswith("stratus: ") and "has status 'planned' in the catalog" in out.error
+    # the detonator's resolve (make orodruin-stratus, its main) refuses the same, by its status
+    with pytest.raises(StratusError, match="has status 'planned' in the catalog"):
+        resolve(FIC, binary_path=tmp_path / "absent" / "stratus")
 
 
 # ── RID2: the Entra ID directory identity scenario (the 0.6.0 identity card, directory side) ──
@@ -1890,8 +1939,8 @@ def test_parser_accepts_an_entra_id_target_without_a_resource_group(tmp_path):
 def _stratus_yaml(tmp_path, **over):
     import yaml
     data = {
-        "schema_version": "1", "name": "s", "description": "d", "mitre": "T1098", "engine": "stratus",
-        "engine_ref": FIC,
+        "schema_version": "1", "name": "s", "description": "d", "mitre": "T1133", "engine": "stratus",
+        "engine_ref": BASTION,
         "target": {"type": "azure_control_plane"},
         "detection": {"hints": {"log_source": "azure_activity"}},
     }

@@ -117,7 +117,7 @@ L'exécuteur du plan de contrôle, durci :
   lue, et un scénario qui nomme un autre abonnement est refusé.
 - **Ni le synthétiseur ni le drill.** Le synthétiseur de campagne refuse le moteur `stratus`, même
   `implemented` ; `drill.eligible` aussi : une technique Stratus ne tourne que par
-  `make orodruin-stratus`.
+  `make orodruin-stratus`. Une entrée `planned` (la FIC depuis FIC1, § 5) n'y tourne pas non plus.
 
 ### Le kill coupe l'identité Stratus seule (constat 2, N3)
 
@@ -224,7 +224,9 @@ L'ingestion d'`AzureActivity` est **gratuite** (pas « marginale »).
 
 ## 5. La technique FIC sort du périmètre de R2b
 
-`azure.persistence.backdoor-managed-identity-fic` **ne touche aucune application** (ma sonde de R2a était fausse) : elle demande des écritures d'annuaire privilégiées et des attributions de rôles, que le contrat refuse à raison. Elle **reste `planned`**, **hors R2b** (V31, 11/12 : `implemented`, comme toutes les entrées Stratus). À corriger au code : **retirer/corriger sa `graph_probe`** du catalogue (ajoutée à tort en R2a). Aucun droit Graph d'écriture n'entre dans R2b ; les techniques Entra reviendront dans un lot dédié.
+`azure.persistence.backdoor-managed-identity-fic` **ne touche aucune application** (ma sonde de R2a était fausse) : elle demande des écritures d'annuaire privilégiées et des attributions de rôles, que le contrat refuse à raison. Elle est **hors R2b**.
+
+**État (FIC1, #2084, décision de Jonathan du 18/12 : « Repasser en planned »).** V31 l'avait passée à `implemented` le 11/12, comme toutes les entrées Stratus ; elle **redevient `planned`**. Le rôle fermé (`stratus_closed`) ne porte que les actions mesurées pour le lien Bastion et la commande sur VM : aucune action `Microsoft.ManagedIdentity`, `Microsoft.Storage` ni `Microsoft.Authorization`, alors que son warmup (v2.39.0) crée une identité managée, un compte de stockage et une attribution de rôle, et attribue Directory Readers au tenant. Lu dans le code, pas mesuré. Sa **`graph_probe` est retirée** du catalogue. La garde de statut de V31 (`_not_ready`, au `resolve`) refuse son run avant le binaire, l'armement, l'exécuteur et tout appel au cloud : `annatar run` comme le détonateur de `make orodruin-stratus` (`test_the_shipped_fic_scenario_is_refused_by_its_status_before_any_cloud_call`). Aucun droit Graph d'écriture n'entre dans R2b ; les techniques Entra reviendront dans un lot dédié.
 
 ---
 
@@ -249,7 +251,7 @@ Ces gestes iront dans `docs/operations.md` au code (avec la date), pas dans cett
 
 - **Le run réel au banc** et la mesure de détection (`azure_activity`, AL1) : **ID1 (#281)**.
 - **Appliquer** le rôle / la policy / le diag setting / le budget : gestes de Jonathan, jamais une session.
-- Les techniques **Entra** (dont la FIC) : hors périmètre de R2b, `planned` alors (V31, décision du 11/12 : toutes les entrées Stratus passent `implemented`, `proven` seulement avec une preuve datée au banc).
+- Les techniques **Entra** (dont la FIC) : hors périmètre de R2b, `planned` alors (V31, décision du 11/12 : toutes les entrées Stratus passent `implemented`, `proven` seulement avec une preuve datée au banc ; la FIC redevient `planned` le 18/12, FIC1, § 5).
 - Les règles AL1 pour Run Command et le lien Bastion : à écrire (ID1).
 
 ## À mesurer au banc avant le code
@@ -352,7 +354,7 @@ Au démarrage d'Orodruin (cloud-init/systemd, avant tout run Stratus) : un **ré
 - l'abonnement du sous-processus vient **seulement** de `EREGION_STRATUS_SUBSCRIPTION` (remplace `AZURE_SUBSCRIPTION_ID`/`ARM_SUBSCRIPTION_ID`, **plus de repli sur le banc** — § 2) ; le **scope Stratus** borné au dédié, zone `bench`, **refuse `kind: fault`** ;
 - l'**échange fédéré** depuis le bac à sable (`WorkloadIdentityCredential` / `ARM_USE_OIDC`) : l'**`aud` du jeton = le GUID de l'app d'échange OU l'URI `api://AzureADTokenExchange`** — le code **accepte les deux formes** (mesuré 19/11 : Entra a rendu le GUID, XCH=200) ;
 - le **M3** (à qui Orodruin fait confiance) se lit **par sujet des deux côtés** (applications + principaux de service) : `$count gt 0` est refusé sur `/servicePrincipals` (mesuré 19/11, `Request_UnsupportedQuery`) ;
-- le masquage du lien Bastion, le timeout de warmup par technique, le catalogue (`resource_prefix` + adresse Terraform par technique), le retrait de la `graph_probe` de la technique FIC (§ 5). Mutants : **nouvelle plage**, à ouvrir avec l'Orchestre.
+- le masquage du lien Bastion, le timeout de warmup par technique, le catalogue (`resource_prefix` + adresse Terraform par technique), le retrait de la `graph_probe` de la technique FIC (§ 5 ; fait le 18/12, FIC1). Mutants : **nouvelle plage**, à ouvrir avec l'Orchestre.
 
 #### Pièce 4 corrigée — le sidecar (décision avec Jonathan, 20/11)
 
