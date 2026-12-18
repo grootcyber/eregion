@@ -383,6 +383,26 @@ def test_since_said_when_the_dossier_settled_against_the_cards_time_never_since_
     assert untimed["head"] == f"since the decision · the dossier, settled {(T + timedelta(minutes=16)).isoformat()}"
 
 
+def test_since_reads_the_time_of_the_decision_first_never_a_note_after_it():
+    """DOS13 (#2076): `decided_at` read before `updated_at`, which a note moves too. M2336: `updated_at` read first."""
+    noted = {"timestamp": (T + timedelta(seconds=40)).isoformat(), "decided_at": (T + timedelta(seconds=40)).isoformat(),
+             "updated_at": (T + timedelta(minutes=30)).isoformat(), "enquete": ENQ}
+    assert dv.since(noted, _settled(16))["head"] == "since the decision · the dossier, settled 15 min later"
+    # Unreadable, it is no time: read past to the one after it, as `updated_at` was.
+    assert dv.since({**noted, "decided_at": ""}, _settled(16))["head"] == (
+        "beside the decision · the dossier, settled 14 min before")
+
+
+def test_since_a_card_of_before_without_decided_at_reads_its_updated_at_as_before():
+    """DOS13: a card written before has no `decided_at` — its `updated_at`, else its first time, as DOS12 read it.
+    M2337: the fallback on `updated_at` dropped, the card's first time read instead."""
+    before = {"timestamp": (T + timedelta(seconds=40)).isoformat(), "updated_at": (T + timedelta(minutes=30)).isoformat(),
+              "enquete": ENQ}
+    assert dv.since(before, _settled(16))["head"] == "beside the decision · the dossier, settled 14 min before"
+    first = {"timestamp": (T + timedelta(seconds=40)).isoformat(), "enquete": ENQ}
+    assert dv.since(first, _settled(16))["head"] == "since the decision · the dossier, settled 15 min later"
+
+
 def test_since_no_block_without_a_gap_a_dossier_composed_or_an_enquiry_of_its_shape():
     d = _settled(16)
     for card in ({}, {"enquete": "x"}, {"enquete": {"trous": []}}, {"enquete": {"trous": "vault_jobs"}},
@@ -679,3 +699,65 @@ def test_a_line_of_to_judge_draws_since_the_decision_unfolded_with_a_gap_and_nev
     assert happened.index("Plafond") < happened.index('class="dossier-since"')
     assert "no job of the vault from T − 30 min to T + 10 min" in happened
     assert "<dt>Happened</dt>" in got["none"] and 'class="dossier-since"' not in got["none"]
+
+
+# ── DOS13 (#2076): the time of the decision on the card, never moved by a note ─────────────────────────────────────
+
+class _Clock(datetime):
+    """The watch's clock, set by the test: `glorfindel.escalations` stamps its writes with it."""
+    at = T
+
+    @classmethod
+    def now(cls, tz=None):
+        return cls.at
+
+
+def _at(monkeypatch, minutes: int) -> str:
+    monkeypatch.setattr(escalations, "datetime", _Clock)
+    _Clock.at = T + timedelta(minutes=minutes)
+    return _Clock.at.isoformat()
+
+
+def _stored(esc_id: str) -> dict:
+    return next(e for e in escalations.all_escalations() if e["id"] == esc_id)
+
+
+def test_a_note_after_the_dossier_never_moves_the_time_of_the_decision(monkeypatch):
+    """The card decided at T + 1 min, its dossier settled at T + 16 min, then noted — the watch's check of an identity,
+    a reason brought up to date (`refresh`: the corroboration's wait, the drain, the reassertion), the door read: its
+    `updated_at` moves, its `decided_at` never; the block still says « since ». M2332: the card created without it.
+    M2334: `refresh` writes it. M2335: TO JUDGE does not serve it."""
+    decided = _at(monkeypatch, 1)
+    card = escalations.record(SIGNAL, VM, "isolate_vm", "mode_hold", "held", enquete=ENQ)
+    door = escalations.record(SIGNAL, VM, "release_isolation", "lift_door_open", "door", enquete=ENQ)
+    assert _stored(card)["decided_at"] == _stored(card)["timestamp"] == decided
+    _at(monkeypatch, 20)
+    assert escalations.note_identity_check(card, {"requested_at": "", "held": True})
+    noted = _at(monkeypatch, 25)
+    assert escalations.refresh(card, "held — the corroboration waits")
+    assert escalations.note_door_read(VM, {"verdict": "open", "read_at": noted}) == 1
+    for esc_id in (card, door):
+        stored = _stored(esc_id)
+        assert (stored["decided_at"], stored["updated_at"]) == (decided, noted), esc_id
+        assert dv.since(stored, _settled(16))["head"] == "since the decision · the dossier, settled 15 min later"
+    [served] = [c for c in escalations.to_judge() if c["id"] == card]
+    assert served["decided_at"] == decided and served["updated_at"] == noted
+    assert dv.since(served, _settled(16))["head"] == "since the decision · the dossier, settled 15 min later"
+
+
+def test_a_decision_made_again_after_the_dossier_says_beside_it(monkeypatch):
+    """The card fired again with a confidence that moves (`material`: its reason and its enquiry replaced) at
+    T + 30 min, after its dossier settled: a new decision — the block says « beside », never « since ». M2333: the
+    rewrite leaves `decided_at` at the first decision."""
+    first = _at(monkeypatch, 1)
+    card = escalations.record(SIGNAL, VM, "isolate_vm", "mode_hold", "held", confidence=0.5, enquete=ENQ)
+    again = _at(monkeypatch, 30)
+    assert escalations.record(SIGNAL, VM, "isolate_vm", "mode_hold", "held again", confidence=0.9,
+                              enquete=ENQ) == card
+    stored = _stored(card)
+    assert (stored["timestamp"], stored["decided_at"], stored["updated_at"]) == (first, again, again)
+    assert dv.since(stored, _settled(16))["head"] == "beside the decision · the dossier, settled 14 min before"
+    # Seen again without a new decision (the same confidence): its time stays the decision's.
+    _at(monkeypatch, 40)
+    escalations.record(SIGNAL, VM, "isolate_vm", "mode_hold", "held again", confidence=0.9, enquete=ENQ)
+    assert _stored(card)["decided_at"] == again
