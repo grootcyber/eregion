@@ -561,8 +561,8 @@ rules:
       | where OperationNameValue =~ "MICROSOFT.AUTHORIZATION/ROLEASSIGNMENTS/WRITE"
       | extend CallerAppId = tostring(parse_json(Claims).appid),
                CallerObjectId = tostring(parse_json(Claims)["http://schemas.microsoft.com/identity/claims/objectidentifier"])
-      // CPW1: what the operation wrote, as its lines carry it — the request on its Start line, for a NSG
-      // the response on its Accept line (Success lines carry neither).
+      // CPW1: what the operation wrote, as its lines carry it — the request on its Start line (its
+      // Success line carries no body).
       | extend LineRequest = tostring(Properties_d.requestbody)
       // A line that names its caller (its Caller, or ids in Claims), and who, the three as one.
       | extend Named = isnotempty(Caller) or isnotempty(CallerAppId) or isnotempty(CallerObjectId),
