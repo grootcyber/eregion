@@ -7419,6 +7419,16 @@ briques:
     issue: 2071
     doc: docs/sessions.md
 
+  - id: s-garde-nuit-par-etape
+    composant: socle
+    poste: s-documenter
+    nom: "The night's guard compares each CI step with the same step of main, paired by its command, never a total: a step's gain no longer covers another's loss, a test added by name must show in the step that collects its file, a step on one side only is refused; mutants M2324–M2329 caught"
+    etat: main
+    release: "0.7"
+    lots: [NGL2]
+    issue: 2073
+    doc: docs/sessions.md
+
   - id: s-frontiere-rouge-neutre
     composant: socle
     poste: s-documenter

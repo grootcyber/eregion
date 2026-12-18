@@ -21,11 +21,19 @@ merged into (`Merge HEAD into BASE`, as actions/checkout says it), for each « l
 invariant machine left « lint + tests » for a job of its own; a run from before has none). Each job's log is
 read through GitHub's API (`gh api repos/<owner>/<name>/actions/jobs/<id>/logs`, NGL1: `gh run view --log`
 gave 0 byte on the night's host); a log empty, or a call that fails, is a refusal that says so:
-- pytest's summary lines (« N passed, M skipped, K xfailed … in Ss »), the last of each step, summed over
-  the steps of both jobs: as many steps read on both sides; the tests run (passed + failed + skipped + xfailed + xpassed) must
-  rise by at least the `test*` functions the diff adds by name in the collected files under tests/ —
-  never a net count, where a test added would cover one taken out of the run; the skipped, the xfailed
-  and the deselected may not go up;
+- pytest's summary lines (« N passed, M skipped, K xfailed … in Ss »), the last of each step, each step
+  against the same step of main's run, never a sum (NGL2, #2073: a step that runs pytest without xdist
+  imports the code it tests, which can print a summary of its own and leave in 0 before pytest writes its;
+  a total would let that step's gain cover another's loss). The steps of both jobs are paired by their
+  command (the `##[group]Run` header, the lines of its `run:` script; never its env, whose budget a pull
+  request and a push set apart), by their rank among the steps of the same command; a step on one side
+  only, or as many times, is a refusal. In each step, the tests run (passed + failed + skipped + xfailed +
+  xpassed) rise by at least the `test*` functions the diff adds by name in the files its command collects
+  (its paths, less its `--ignore`) — never a net count, where a test added would cover one taken out of the
+  run; a step that names its test files, each, rises by exactly that (a summary printed in its place shows);
+  the skipped, the xfailed and the deselected may not go up. A test added where its step's command cannot
+  be read (an option the guard does not know, a script of several lines), or in a file no step runs, is a
+  refusal;
 - the mutants that `scripts/mutant_anchors.py` counts (« N mutants and C of the control set »), in the
   « lint + tests » job alone (the « invariants » job never runs it): neither number may go down.
 A line that cannot be read is a refusal; every gh call names the repository origin points to (--repo; the
@@ -95,6 +103,7 @@ import hashlib
 import json
 import math
 import re
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -442,13 +451,14 @@ def skips(text: str) -> set[tuple[str, str]]:
     return found
 
 
-def added_tests(changes: list[Change]) -> int:
+def added_tests(changes: list[Change], collects=None) -> int:
     """How many `test*` functions the diff adds by name in the collected files under tests/ (after less
-    before, a test moved keeping its name adds none): what the CI's count must rise by at least."""
+    before, a test moved keeping its name adds none): what the CI's count must rise by at least. `collects`:
+    only the files a step collects (NGL2) — a test moved out of them is one fewer there."""
     before, after = Counter(), Counter()
     for c in changes:
         for path, text, into in ((c.old_path, c.old_text, before), (c.new_path, c.new_text, after)):
-            if _collected(path) and path.startswith("tests/"):
+            if _collected(path) and path.startswith("tests/") and (collects is None or collects(path)):
                 try:
                     into.update(named_tests(text or ""))
                 except SyntaxError:
@@ -677,8 +687,8 @@ def judge(changes: list[Change], load=load_mutants) -> list[str]:
 
 CI_JOBS = ("lint + tests (py3.11)", "lint + tests (py3.12)")
 # CIJ1 (#1923, Jonathan, 09/12): Azure's invariant machine in a job of its own, read with the « lint + tests »
-# of its Python — its tests are summed with theirs, never compared alone: a run from before CIJ1 holds the
-# machine inside « lint + tests », one after it beside; both forms count the same steps.
+# of its Python — its steps paired with theirs by their command (NGL2), never compared alone: a run from before
+# CIJ1 holds the machine's step inside « lint + tests », one after it beside; both forms hold the same steps.
 MACHINE_JOBS = {"lint + tests (py3.11)": "invariants (py3.11)", "lint + tests (py3.12)": "invariants (py3.12)"}
 # What pytest ran or set aside: a deselected test is no test run, it never counts here (it may not rise).
 COLLECTED_KEYS = ("passed", "failed", "skipped", "xfailed", "xpassed")
@@ -692,6 +702,19 @@ SUMMARY_LINE = re.compile(r"\b\d+ (?:passed|failed|skipped|xfailed|xpassed|desel
 # its output after. The set-up's lines come before the first; the post steps' after the last, without a mark.
 # Other groups (`##[group]Fetching the repository`) sit inside a step's output and open none.
 STEP_START = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z ##\[group\]Run ")
+# NGL2 (#2073), measured on main's push run of 18/12: between `##[group]Run …` and `##[endgroup]`, each line of a
+# `run:` script is written in cyan (`\x1b[36;1m<line>\x1b[0m`; one line for `run: <command>`, as many as the
+# script holds for `run: |`, whose `Run …` shows the first alone), then `shell:`, then `env:` — the env never
+# read: a pull request and a push set the invariants' budget apart (200, 500).
+STEP_SCRIPT = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z \x1b\[36;1m(.*)\x1b\[0m")
+STEP_HEADER_END = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z ##\[endgroup\]")
+SET_UP = "(the job's set-up)"
+# What the guard reads of a pytest step's command (`python -m pytest …` or `pytest …`): the options the CI's
+# steps use; any other, a shell's operator or a node id, and the files it collects are not read.
+PYTHON = re.compile(r"python(?:3(?:\.\d+)?)?")
+PYTEST_FLAGS = ("-q", "-v", "-x")
+PYTEST_VALUED = ("-n", "--dist", "-o", "--ignore")
+SHELL = re.compile(r"[|;&<>$`*?\[]")
 BOM = "\ufeff"
 SUMMARY_PART = re.compile(r"\b(\d+) (passed|failed|skipped|xfailed|xpassed|deselected|errors?|warnings?)\b")
 ANCHORS_LINE = re.compile(r"\b(\d+) mutants and (\d+) of the control set\b")
@@ -710,27 +733,111 @@ def job_steps(log: str) -> list[list[str]]:
     return steps
 
 
-def pytest_counts(log: str) -> dict[str, int] | None:
-    """pytest's summary lines of a job's log, the last of each step (job_steps — a line a test prints
-    earlier in its step, through capsys.disabled(), is never the one read), summed over the steps, with
-    `collected` and `lines` (the steps read); None when the log holds none. A step mark a test would print
-    (`::group::Run …`, which the runner writes as one; or a carriage return, a line's end for splitlines(),
-    before a timestamp and `##[group]Run`) adds a step: the counts then differ from main's in `lines`, never
-    in a count read in its place."""
+def step_command(lines: list[str]) -> str:
+    """A step's command, as its header says it (STEP_SCRIPT): the lines of its `run:` script joined by a
+    line's end, or the text after `Run ` when the header holds none (an action). Never its env."""
+    m = STEP_START.match(lines[0]) if lines else None
+    if m is None:
+        return SET_UP
+    script = []
+    for line in lines[1:]:
+        if STEP_HEADER_END.match(line):
+            break
+        if found := STEP_SCRIPT.fullmatch(line):
+            script.append(found.group(1))
+    return "\n".join(script) or lines[0][m.end():]
+
+
+def pytest_steps(log: str) -> list[tuple[str, dict[str, int]]] | None:
+    """pytest's summary line of each step of a job's log (job_steps) that has one, the last of the step (a
+    line a test prints earlier in its step, through capsys.disabled(), is never the one read), with the
+    step's command (step_command) and `collected`; in the steps' order; None when the log holds none. A step
+    mark a test would print (`::group::Run …`, which the runner writes as one; or a carriage return, a
+    line's end for splitlines(), before a timestamp and `##[group]Run`) adds a step: the steps then differ
+    from main's (compare_steps), never a count read in another's place."""
+    steps = job_steps(log)
     last: dict[int, str] = {}
-    for step, lines in enumerate(job_steps(log)):
+    for step, lines in enumerate(steps):
         for line in lines:
             if SUMMARY_LINE.search(line):
                 last[step] = line
     if not last:
         return None
-    total: Counter = Counter()
-    for line in last.values():
+    out = []
+    for step, line in last.items():
+        counts: Counter = Counter()
         for n, word in SUMMARY_PART.findall(line):
-            total[{"errors": "error", "warnings": "warning"}.get(word, word)] += int(n)
-    total["collected"] = sum(total[k] for k in COLLECTED_KEYS)
-    total["lines"] = len(last)
-    return dict(total)
+            counts[{"errors": "error", "warnings": "warning"}.get(word, word)] += int(n)
+        counts["collected"] = sum(counts[k] for k in COLLECTED_KEYS)
+        out.append((step_command(steps[step]), dict(counts)))
+    return out
+
+
+@dataclass(frozen=True)
+class StepFiles:
+    """What a pytest step collects, read on its command: the paths it names, less its `--ignore`."""
+    paths: tuple[str, ...]
+    ignores: tuple[str, ...]
+
+    @property
+    def exact(self) -> bool:
+        """It names its test files, each: it runs them, no more."""
+        return all(p.endswith(".py") for p in self.paths)
+
+    def collects(self, path: str) -> bool:
+        def under(roots):
+            return any(r == "." or path == r or path.startswith(f"{r}/") for r in roots)
+        return under(self.paths) and not under(self.ignores)
+
+
+def pytest_files(command: str) -> StepFiles | str:
+    """The files a step's command collects (StepFiles), or why they are not read (a str): a script of
+    several lines, no pytest, a shell's operator, an option the guard does not know (PYTEST_FLAGS,
+    PYTEST_VALUED), a node id, a path outside the tree, no path at all (pytest's own testpaths)."""
+    if "\n" in command:
+        return "a script of several lines"
+    if SHELL.search(command):
+        return "a shell's operator or a pattern"
+    try:
+        words = shlex.split(command)
+    except ValueError as e:
+        return f"unreadable ({e})"
+    if words[:1] == ["pytest"]:
+        words = words[1:]
+    elif len(words) >= 3 and PYTHON.fullmatch(words[0]) and words[1:3] == ["-m", "pytest"]:
+        words = words[3:]
+    else:
+        return "no pytest call"
+    paths, ignores, i = [], [], 0
+    while i < len(words):
+        word = words[i]
+        name, eq, value = word.partition("=")
+        if word in PYTEST_FLAGS:
+            i += 1
+            continue
+        if name in PYTEST_VALUED:
+            if not eq:
+                if i + 1 == len(words):
+                    return f"{word} without its value"
+                i += 1
+                value = words[i]
+            if name == "--ignore":
+                ignores.append(value)
+            i += 1
+            continue
+        if word.startswith("-"):
+            return f"the option {word}, which the guard does not know"
+        paths.append(word)
+        i += 1
+    if not paths:
+        return "no path named (pytest's own testpaths)"
+    out = []
+    for raw in (*paths, *ignores):
+        p = PurePosixPath(raw)
+        if p.is_absolute() or ".." in p.parts or "::" in raw:
+            return f"the path {raw}"
+        out.append(p.as_posix())
+    return StepFiles(tuple(out[:len(paths)]), tuple(out[len(paths):]))
 
 
 def mutant_counts(log: str) -> tuple[int, int] | None:
@@ -739,36 +846,85 @@ def mutant_counts(log: str) -> tuple[int, int] | None:
     return (int(found[-1][0]), int(found[-1][1])) if found else None
 
 
-def compare_counts(job: str, base: dict | None, head: dict | None, added: int = 0) -> list[str]:
-    """The PR's counts against main's. Never net: the tests the diff adds by name (`added`) must show in
-    the count on top of main's, or a test left the run under their cover."""
+def compare_counts(job: str, base: dict | None, head: dict | None, added: int = 0, exact: bool = False) -> list[str]:
+    """A step's counts on the PR against the same step's on main (`lines`: how many steps of its command
+    each side holds). Never net: the tests the diff adds by name in the files the step collects (`added`)
+    must show in its count on top of main's, or a test left the run under their cover; a step that names its
+    test files (`exact`) rises by them and no more."""
     if base is None or head is None:
         return [f"{job}: pytest's summary line not read on {'main' if base is None else 'the PR'}: the tests run "
                 "cannot be compared"]
     if base["lines"] != head["lines"]:
         return [f"{job}: pytest's summary lines read on {base['lines']} step(s) on main, {head['lines']} on the PR: "
-                "a run cut short is never compared"]
+                "a run cut short, or a step's mark printed, is never compared"]
     out = []
     if head["collected"] - base["collected"] < added:
         out.append(f"{job}: the tests run go from {base['collected']} to {head['collected']} though the diff adds "
                    f"{added} by name: a test left the run")
+    elif exact and head["collected"] - base["collected"] > added:
+        out.append(f"{job}: the tests run go from {base['collected']} to {head['collected']} though the diff adds "
+                   f"{added} by name in the files this step names: more than it runs (a summary printed in its "
+                   "place?)")
     for key in RISING:
         if head.get(key, 0) > base.get(key, 0):
             out.append(f"{job}: {key} goes up ({base.get(key, 0)} -> {head.get(key, 0)})")
     return out
 
 
-def _with_machine(logs: dict[str, str], job: str) -> dict | None:
-    """The counts of a « lint + tests » job, with those of its « invariants » job when the run has one: one
+def _by_command(steps: list[tuple[str, dict]]) -> dict[str, list[dict]]:
+    out: dict[str, list[dict]] = {}
+    for command, counts in steps:
+        out.setdefault(command, []).append(counts)
+    return out
+
+
+def compare_steps(job: str, base: list | None, head: list | None, changes=()) -> list[str]:
+    """NGL2 (#2073): each step of the PR's run against the same step of main's, never a total — a step that
+    gains (a summary its code printed, then left in 0) never covers one that loses. The steps are paired by
+    their command (step_command), then by their rank among the steps of that command; a command on one side
+    only is a refusal. A test the diff adds by name must show in each step that collects its file
+    (pytest_files); one whose step's command is not read, or that no step runs, is a refusal."""
+    if base is None or head is None:
+        return compare_counts(job, base, head)
+    bases, heads = _by_command(base), _by_command(head)
+    added_any = added_tests(changes) > 0
+    out, read = [], []
+    for command in dict.fromkeys([*bases, *heads]):
+        said = f"{job}, `{command.replace(chr(10), '; ')}`"
+        if command not in bases or command not in heads:
+            out.append(f"{said}: a step read on {'the PR' if command not in bases else 'main'} only (its summary not "
+                       "read on the other side, or its command changed): never compared")
+            continue
+        files = pytest_files(command)
+        if isinstance(files, str):
+            if added_any:
+                out.append(f"{said}: its command is not read ({files}): the tests the diff adds cannot be tied to "
+                           "this step")
+            added, exact = 0, False
+        else:
+            read.append(files)
+            added, exact = added_tests(changes, files.collects), files.exact
+        b, h = bases[command], heads[command]
+        for cb, ch in zip(b, h):
+            out += compare_counts(said, {**cb, "lines": len(b)}, {**ch, "lines": len(h)}, added, exact)
+    if added_any and not out:
+        nowhere = added_tests(changes, lambda path: not any(f.collects(path) for f in read))
+        if nowhere:
+            out.append(f"{job}: the diff adds {nowhere} test(s) by name in files no step runs: never seen run")
+    return list(dict.fromkeys(out))
+
+
+def _with_machine(logs: dict[str, str], job: str) -> list | None:
+    """The steps of a « lint + tests » job, with those of its « invariants » job when the run has one: one
     of the two unread is None (a refusal), never the other alone."""
-    counts = pytest_counts(logs[job])
+    counts = pytest_steps(logs[job])
     machine = MACHINE_JOBS[job]
     if machine not in logs:
         return counts
-    extra = pytest_counts(logs[machine])
+    extra = pytest_steps(logs[machine])
     if counts is None or extra is None:
         return None
-    return {k: counts.get(k, 0) + extra.get(k, 0) for k in {*counts, *extra}}
+    return counts + extra
 
 
 def compare_mutants(job: str, base: tuple | None, head: tuple | None) -> list[str]:
@@ -836,9 +992,10 @@ def repo_slug(repo: Path) -> str:
     return m.group(1)
 
 
-def measure(pr: int, head: str, gh=_gh, slug: str = "", added: int = 0) -> list[str]:
-    """The counts of the PR's own CI on HEAD against main's push run on the commit that CI merged into:
-    every reason they give to wait for Jonathan. `added`: the tests the diff adds by name."""
+def measure(pr: int, head: str, gh=_gh, slug: str = "", changes=()) -> list[str]:
+    """The counts of the PR's own CI on HEAD against main's push run on the commit that CI merged into, step
+    by step: every reason they give to wait for Jonathan. `changes`: the diff, whose tests added by name each
+    step that collects their file must show (NGL2)."""
     if not slug:
         raise ValueError("the repository (owner/name) the PR is read in is not said")
     named, gh = gh, (lambda args: named([*args, "--repo", slug]))
@@ -873,7 +1030,7 @@ def measure(pr: int, head: str, gh=_gh, slug: str = "", added: int = 0) -> list[
             continue
         machine = MACHINE_JOBS[job]
         said = f"{job} + {machine}" if machine in heads or machine in bases else job
-        out += compare_counts(said, _with_machine(bases, job), _with_machine(heads, job), added)
+        out += compare_steps(said, _with_machine(bases, job), _with_machine(heads, job), changes)
         out += compare_mutants(job, mutant_counts(bases[job]), mutant_counts(heads[job]))
     return out
 
@@ -933,8 +1090,7 @@ def main(argv: list[str] | None = None, gh=_gh) -> int:
     try:
         changes = read_changes(Path(args.repo), args.base, args.head)
         head = _git(Path(args.repo), "rev-parse", "--verify", f"{args.head}^{{commit}}").strip()
-        counted = measure(args.pr, head, gh, slug=repo_slug(Path(args.repo)), added=added_tests(changes)) \
-            if args.pr else []
+        counted = measure(args.pr, head, gh, slug=repo_slug(Path(args.repo)), changes=changes) if args.pr else []
     except (RuntimeError, ValueError) as e:
         print(_say(f"night guard: the change cannot be read ({e}): refused, nothing merged"))
         return 2
