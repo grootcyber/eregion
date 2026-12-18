@@ -263,8 +263,9 @@ def _since_said(gap: str, f: dict | None) -> tuple[str, str]:
 
 def since(card: dict, d: dict | None) -> dict | None:
     """What the dossier read since the decision of each read the card's enquiry left open — None without a gap,
-    without a dossier composed. Its header says when the dossier settled, against the card's time: its last
-    decision's, on a card fired again that replaced its reason and its enquiry (updated_at), else its first."""
+    without a dossier composed. Its header says when the dossier settled, against the time of the card's decision:
+    `decided_at` (DOS13), written at its creation and by a decision made again (a card fired again that replaced its
+    reason and its enquiry), never moved by a note; on a card of before, `updated_at`, else `timestamp`."""
     q = card.get("enquete")
     gaps = q.get("trous") if isinstance(q, dict) else None
     if not isinstance(d, dict) or d.get("status") != "composed" or not isinstance(gaps, list) or not gaps:
@@ -278,7 +279,8 @@ def since(card: dict, d: dict | None) -> dict | None:
         was = states.get(gap, "")
         rows.append({"id": gap, "was": WAS.get(was, f"{_text(was or '?', 20)} at the decision"), "state": state,
                      "said": said})
-    settled, decided = _when(d.get("settled_at")), _when(card.get("updated_at") or card.get("timestamp"))
+    settled = _when(d.get("settled_at"))
+    decided = _when(card.get("decided_at") or card.get("updated_at") or card.get("timestamp"))
     if settled is None:
         head = "since the decision · the dossier, not settled yet"
     elif decided is None:

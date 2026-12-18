@@ -580,7 +580,7 @@ def test_without_a_hint_the_card_is_byte_for_byte_as_before(tmp_path, monkeypatc
     a = _card()
     monkeypatch.setattr(escalations, "_STORE", tmp_path / "second.jsonl")
     b = _card(audit_hint=None)
-    strip = lambda c: {k: v for k, v in c.items() if k not in ("id", "timestamp", "first_seen", "last_seen")}  # noqa: E731
+    strip = lambda c: {k: v for k, v in c.items() if k not in ("id", "timestamp", "decided_at", "first_seen", "last_seen")}  # noqa: E731
     assert strip(a) == strip(b) and "audit_hint" not in b
     from glorfindel import bot
     assert bot._embed_body(a) == bot._embed_body(b)

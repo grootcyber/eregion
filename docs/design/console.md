@@ -2356,8 +2356,8 @@ décisions) :
   la lecture de l'enquête (`WIDER` : les `Accepted` de toutes les adresses sur 24 h, là où l'enquête ne gardait que
   l'adresse de la détection sur 5 min) répond quand il est vide ; lu, il dit sa portée, jamais « l'adresse s'est
   connectée ». L'en-tête dit quand le dossier s'est réglé par rapport à l'heure de la dernière décision de la carte
-  (`updated_at` d'une carte redéclenchée, qui a remplacé sa raison et son enquête ; sinon sa première ; en vérité
-  l'heure de la dernière mise à jour de la carte, qui suit d'ordinaire la décision — limite dite sous DOS12) :
+  (depuis DOS13, `decided_at`, qu'aucune note ne déplace ; sur une carte d'avant, `updated_at` d'une carte
+  redéclenchée, qui a remplacé sa raison et son enquête, sinon sa première) :
   « settled 15 min later » ; réglé avant la carte : « beside the decision · … before », jamais « since ». Pas de dossier composé, pas
   de trou : pas de bloc. Le texte de la watch n'est jamais réécrit (`dossier_view.since`, le champ `since_decision` des
   cartes ; `_dossierSince`). La notice de Discord ne change pas. Tests `tests/unit/test_dossier_console.py` ; mutants
@@ -2373,11 +2373,21 @@ décisions) :
   la ligne dit « your verdict », et un verdict donné relit aussi TO JUDGE (`judgeHypothesis` → `refreshObservation`).
   Déplier l'enquête dans une ligne n'ouvre pas la fenêtre de la VM (`stop` sur son `<details>`, comme le dossier) ;
   une hypothèse ou une lecture qui n'est pas un objet (une ligne du store écrite à la main) n'est pas dessinée, jamais
-  une exception qui fige la liste. Une carte d'avant reste à sa place, sans bloc. **Limite** : l'heure de la
-  décision est celle de la dernière mise à jour de la carte (`updated_at`), qui suit d'ordinaire sa décision mais
-  bouge aussi par `refresh()`, `note_identity_check` et `door_read` ; l'en-tête peut alors se dire contre une heure
-  plus tardive que la décision. Tests `tests/unit/test_observation.py`, `tests/unit/test_dossier_console.py`,
+  une exception qui fige la liste. Une carte d'avant reste à sa place, sans bloc. **Limite**, levée par DOS13 : l'heure
+  de la décision était celle de la dernière mise à jour de la carte (`updated_at`), qui bouge aussi par `refresh()`,
+  `note_identity_check` et `door_read`. Tests `tests/unit/test_observation.py`, `tests/unit/test_dossier_console.py`,
   `tests/unit/test_enquiry_learning.py` ; mutants M4546–M4553, `scripts/mutants/DOS12.py`.
+- **L'heure de la décision, jamais déplacée par une note** (DOS13, #2076 ; relevé par la relecture de DOS11). Le bloc
+  « since the decision » datait la décision par `updated_at`, que la watch déplace aussi pour une note : une note
+  écrite après le réglage du dossier faisait dire « beside the decision · settled N min before » à tort. La carte
+  porte maintenant `decided_at`, posé par la watch à sa création (la valeur de `timestamp`) et par la seule
+  réécriture d'une nouvelle décision (le changement matériel de `record`, là où sa raison, sa confiance et son
+  enquête sont remplacées) ; aucune note ne l'écrit : `refresh()` (l'attente de la corroboration, le drain, la
+  réaffirmation), `note_identity_check`, `note_door_read`. `to_judge` le sert à côté de `timestamp` et d'`updated_at`
+  (`None` sur une carte d'avant), `pending` sert déjà la carte entière à la fenêtre de la VM. `dossier_view.since`
+  lit `decided_at`, sinon `updated_at`, sinon `timestamp` : une carte d'avant se lit comme avant. L'en-tête ne dit
+  qu'une durée, aucune heure de la carte écrite brute. Tests `tests/unit/test_dossier_console.py`,
+  `tests/unit/test_observation.py` ; mutants M2332–M2337, `scripts/mutants/DOS13.py`.
 - **L'enquête garde son dépli** (DPL1, #2046 ; relevé par la relecture r1 de DOS12). Le `<details>` de l'enquête
   (`_enquiryNote`) était redessiné fermé à chaque `refreshObservation` (toutes les 30 s, et après chaque verdict, dont
   un verdict donné sur une hypothèse dans l'enquête elle-même) : une enquête qu'on lisait se refermait sous les yeux.

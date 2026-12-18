@@ -85,8 +85,9 @@ def _differ(a: dict, b: dict) -> set:
     return {k for k in set(a) | set(b) if a.get(k) != b.get(k)}
 
 
-# What two runs of the same cycle vary anyway; `corroboration` names the signal's address (SEC-A3b, as on main).
-_RUN = {"id", "timestamp", "first_seen", "last_seen", "run_id", "corroboration"}
+# What two runs of the same cycle vary anyway; `corroboration` names the signal's address (SEC-A3b, as on main);
+# `decided_at`, the time of the decision (DOS13).
+_RUN = {"id", "timestamp", "decided_at", "first_seen", "last_seen", "run_id", "corroboration"}
 
 
 def test_another_action_held_for_a_human_says_nothing_of_it(tmp_path, monkeypatch, posts):
@@ -143,7 +144,7 @@ def test_said_or_not_it_is_the_same_card(tmp_path, monkeypatch, posts):
     (a, ra, sa), (b, rb, sb) = seen
     differ = {k for k in set(a) | set(b) if a.get(k) != b.get(k)}
     # `corroboration` names the signal's address, which the two runs vary (SEC-A3b, as on main).
-    assert differ - set(FIELDS) <= {"id", "timestamp", "first_seen", "last_seen", "run_id", "corroboration"}, differ
+    assert differ - set(FIELDS) <= _RUN, differ
     assert a["corroboration"]["status"] == b["corroboration"]["status"]
     assert set(FIELDS[:2]) <= differ
     assert (ra, sa) == (rb, sb)
