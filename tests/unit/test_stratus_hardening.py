@@ -205,14 +205,21 @@ def test_the_subscription_comparison_ignores_case(tmp_path, monkeypatch):
 # ── 4, 10. Neither the synthesizer nor the drill takes a Stratus technique ─────────────
 
 STRATUS_ENTRIES = sorted(k for k, v in load_catalog().items() if v.get("engine") == "stratus")
+# the ready ones (FIC1: T1098 is planned — the synthesizer refuses it by its status first)
+STRATUS_READY = [k for k in STRATUS_ENTRIES
+                 if load_catalog()[k]["status"] in ("implemented", "proven")]
 
 
 def test_the_catalog_still_has_implemented_stratus_entries():
     assert STRATUS_ENTRIES, "no stratus entry left in the catalog"
-    assert all(load_catalog()[k]["status"] in ("implemented", "proven") for k in STRATUS_ENTRIES)
+    # FIC1 (#2084, 18/12): the managed-identity technique (T1098) is planned — the closed role
+    # cannot play it; every other Stratus entry stays ready.
+    planned = [k for k in STRATUS_ENTRIES if load_catalog()[k]["status"] == "planned"]
+    assert planned == ["T1098"]
+    assert sorted(STRATUS_READY + planned) == STRATUS_ENTRIES
 
 
-@pytest.mark.parametrize("ttp", STRATUS_ENTRIES)
+@pytest.mark.parametrize("ttp", STRATUS_READY)
 def test_the_synthesizer_refuses_a_stratus_entry_even_implemented(tmp_path, ttp):
     entry = load_catalog()[ttp]
     res = synthesize(entry=entry, target_resource_id=f"/subscriptions/{DEDICATED_SUB}/resourceGroups/"

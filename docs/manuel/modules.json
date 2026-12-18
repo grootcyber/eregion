@@ -5517,6 +5517,19 @@
    "doc": "docs/design/stratus-cible.md"
   },
   {
+   "id": "a-stratus-entree-injouable-planned",
+   "composant": "annatar",
+   "poste": "a-attaquer",
+   "nom": "A control-plane catalog entry the closed role cannot play is planned again, its wrong Graph probe removed; its shipped scenario is refused by its status at the resolve, before the binary, the arming, the executor and any cloud call; mutants M5201-M5204 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "FIC1"
+   ],
+   "issue": 2084,
+   "doc": "docs/design/stratus-cible.md"
+  },
+  {
    "id": "a-stratus-sbom-scan",
    "composant": "annatar",
    "poste": "a-attaquer",
@@ -7286,6 +7299,19 @@
    "doc": "docs/design/console.md"
   },
   {
+   "id": "k-to-judge-hypotheses-list-only",
+   "composant": "console",
+   "poste": "k-juger",
+   "nom": "A card's hypotheses are read only from a list: a card line whose hypotheses are a number, true or an object no longer takes TO JUDGE down for every card, nor the bot's count; the card stays listed with no hypothesis, the watch's learning pass draws nothing from it, the bot's embed shows no hypothesis; a list is read as before; mutants M2330-M2331 and M2338-M2339 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "DOS12b"
+   ],
+   "issue": 2074,
+   "doc": "docs/design/console.md"
+  },
+  {
    "id": "k-enquiry-kept-open",
    "composant": "console",
    "poste": "k-juger",
@@ -7341,6 +7367,19 @@
     "WHO4"
    ],
    "issue": 2068,
+   "doc": "docs/design/console.md"
+  },
+  {
+   "id": "k-judge-which-injector",
+   "composant": "console",
+   "poste": "k-juger",
+   "nom": "A card says which injector made the operation: the watch writes its name (Orodruin, Stratus engine) beside the caller, from the very reading that knew it an injector, display only; the purple badge names it, injector · Orodruin or injector · Stratus engine, on the card and as a group's author, a name unknown to the page raw, grey, escaped beside it, a card from before unchanged; mutants M2355-M2357 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "WHO5"
+   ],
+   "issue": 2079,
    "doc": "docs/design/console.md"
   },
   {
@@ -9560,6 +9599,19 @@
     "NGL1"
    ],
    "issue": 2071,
+   "doc": "docs/sessions.md"
+  },
+  {
+   "id": "s-garde-nuit-par-etape",
+   "composant": "socle",
+   "poste": "s-documenter",
+   "nom": "The night's guard compares each CI step with the same step of main, paired by its command, never a total: a step's gain no longer covers another's loss, a test added by name must show in the step that collects its file, a step on one side only is refused; mutants M2324–M2329 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "NGL2"
+   ],
+   "issue": 2073,
    "doc": "docs/sessions.md"
   },
   {

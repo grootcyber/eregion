@@ -31,9 +31,13 @@ WORDS = {"right": "✓ right", "wrong": "✗ wrong", "unsure": "? unsure"}
 
 
 def hypotheses(esc: dict) -> list[dict]:
-    """The card's hypotheses, as its enquiry shows them — at most `SHOWN_MAX`."""
+    """The card's hypotheses, as its enquiry shows them — at most `SHOWN_MAX`. DOS12b (#2074): read only from a
+    list, as `hypothesis_verdict.hypotheses_of`; anything else (a line written by hand) shows none, never raises."""
     q = esc.get("enquete") if isinstance(esc.get("enquete"), dict) else {}
-    return [h for h in q.get("hypotheses") or [] if isinstance(h, dict) and h.get("id")][:SHOWN_MAX]
+    hyps = q.get("hypotheses")
+    if not isinstance(hyps, list):
+        return []
+    return [h for h in hyps if isinstance(h, dict) and h.get("id")][:SHOWN_MAX]
 
 
 def custom_id(short: str) -> str:

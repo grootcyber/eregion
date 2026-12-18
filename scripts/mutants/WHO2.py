@@ -13,7 +13,7 @@ _T = "tests/unit/test_who_injector.py"
 
 MUTANTS = [
     ("M6122", "`known` ignores the injector: Orodruin's operation never known, never an exercise (WHO2)", WHO,
-     "    if _injector(oid, app):\n        return KNOWN_INJECTOR\n",
+     "    if made:\n        return KNOWN_INJECTOR, made\n",
      ""),
     ("M6123", "the source's `and` weakened to `or`: a window alone an exercise, whoever made it (WHO2)", WHO,
      "    if window[0] == EXERCISE and not refusal(who, _injector_of(window)):\n",
@@ -28,10 +28,10 @@ MUTANTS = [
      "        return window\n    except Exception:  # labelling must never break a cycle\n",
      "        return \"real\", \"\"\n    except Exception:  # labelling must never break a cycle\n"),
     ("M6127", "the injector read before the operator: an operator's id in both lists makes an exercise (WHO2)", WHO,
-     "    if seen & NeverTarget.from_env().operators:\n        return KNOWN_OPERATOR\n"
-     "    if _injector(oid, app):\n        return KNOWN_INJECTOR\n",
-     "    if _injector(oid, app):\n        return KNOWN_INJECTOR\n"
-     "    if seen & NeverTarget.from_env().operators:\n        return KNOWN_OPERATOR\n"),
+     "    if seen & NeverTarget.from_env().operators:\n        return KNOWN_OPERATOR, None\n"
+     "    made = _injector(oid, app)\n    if made:\n        return KNOWN_INJECTOR, made\n",
+     "    made = _injector(oid, app)\n    if made:\n        return KNOWN_INJECTOR, made\n"
+     "    if seen & NeverTarget.from_env().operators:\n        return KNOWN_OPERATOR, None\n"),
     ("M6128", "the injector compared without lower case: its id in capitals not known (WHO2)", INJ,
      "        key = str(oid or \"\").strip().lower() or str(app or \"\").strip().lower()\n",
      "        key = str(oid or \"\").strip() or str(app or \"\").strip()\n"),
