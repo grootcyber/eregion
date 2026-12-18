@@ -12477,3 +12477,79 @@ def test_a_pair_written_again_in_place_holds_what_its_deny_held_of_the_vm(held, 
         f"{mine}_address_prefixes": held, f"{far}_address_prefix": "192.31.196.7"})}
     got = _rewrite_holds(rules, ("Ours", "ours-out"), ["10.0.0.9"], ["10.0.0.9", "10.0.0.6"])
     assert (got["inbound"], got["outbound"]) == expected
+
+
+# INV15 (#2083), L1: the deep run of main (« Invariants (deep) », slice 1, batch 9, 18/12, on 452b6679c — its batch
+# seed 557504092 at 500 sequences). Db--01: db-nic-0 isolated by rules on the subnet's NSG (a policy refuses the
+# quarantine there), db-nic-1 in our quarantine. The configuration's forensic access changes: the quarantine reads
+# « altered » (L2Q), db-nic-1 uncovered. Then the customer widens allow-https, before our deny at 101 on the subnet's
+# NSG, into an allow of all: db-nic-0 reached, never said — the check returned on the uncovered NIC before reading
+# the precedence of the pairs it found whole. The run's 18 steps, then shrunk to four, by removing steps while the
+# base code stayed red with this L1 (no single step of the four can go).
+_INV15_Q = _NSG.format(rg="rg-app1", name="nsg-glorfindel-quarantine-westeurope")
+_INV15_SUB = _NSG.format(rg="rg-net", name="nsg-subnet")
+_INV15_API4 = "/subscriptions/s/resourcegroups/rg-app1/providers/microsoft.network/networkinterfaces/api-nic-4"
+
+
+def _inv15_net() -> dict:
+    ssh, https, out, lat = (_TEMPLATES[n] for n in ("allow-ssh", "allow-https", "allow-lateral-out", "deny-lateral-in"))
+    n = _net(subnet_nsg=[_rule("allow-https", 100, https), _rule("allow-lateral-out", 100, out)],
+             tier_rules=[_rule("allow-ssh", 100, ssh), _rule("deny-lateral-in", 130, lat)],
+             web_nic={"rules": [_rule("allow-ssh", 100, ssh)]},
+             db_nic_0={"rules": [_rule("allow-ssh", 100, ssh), _rule("allow-lateral-out", 100, out)], "policy": True},
+             db_nic_1={"own": "dedicated", "rules": [_rule("allow-ssh", 100, ssh), _rule("allow-lateral-out", 100, out)]},
+             api_nic={"rules": [_rule("allow-lateral-out", 100, out)]},
+             legacy=("web-nic", True), data_subnet=[_rule("allow-ssh", 100, ssh)])
+    return {**n, "config": {"quarantine": True, "readable": True, "forensic": [], "rg": ""},
+            "data_primary": True, "data_shared": True, "tag_allow": None}
+
+
+# The last step's draws after the L1 the run stopped on: the full disk at its first write, then back (L2C).
+_INV15_BYPASS = ("said_then_back_after_a_full_disk", "bypass", DB, key(DB), ("nic.get", "always-429"), True,
+                 (101, _INV15_SUB), "allow-https", "human_only", "human_only", (1, "from-full"), "human_only")
+_INV15_FOUND = {
+    "deep": (
+        ("recover",),
+        ("block", WEB2, WEB2, None, 22),
+        ("an_earlier_version_isolates_or_blocks", DB, DB, None, "isolate"),
+        ("quarantine_change_comes_back", WEB1, WEB1, None, True, False, "protocol",
+         (_INV15_Q, "glorfindel-quarantine-deny-in"), "human_only", "role removed", _INV15_Q, 1, "human_only",
+         "human_only", (1, "from-full"), False, "human_only"),
+        ("turned_then_address_reused", WEB2, WEB2, None, 22, "both", 22,
+         (_INV15_SUB, "glorfindel-block-192-31-196-7-web-web-nic-02f385c8928d26d4248239ce6a9ddf29"), "non_disruptive",
+         False, 22, False, "rg-app1", "api", None, "Linux", False, "human_only"),
+        ("customer_sets_policy", _INV15_API4, False),
+        ("isolate_two", WEB1, WEB1, None, WEB1, WEB1, (5, "before-429"), False),
+        ("someone_logs_in", WEB1, "192.31.196.7", "v4"),
+        ("access_changes", False),
+        ("quarantine_change_comes_back", WEB1, key(WEB1), ("nsg.get", "always-429"), False, False, "protocol",
+         (_INV15_Q, "glorfindel-quarantine-deny-in"), "human_only", "untagged", _INV15_Q, 2, "non_disruptive",
+         "human_only", "human_only", (1, "from-full"), True, "human_only"),
+        ("taken_up_by_its_lowercase_id", API, "isolation", "non_disruptive", "human_only", "human_only"),
+        ("access_changes", True),
+        ("config_changes", {"forensic": ["10.9.9.9"], "rg": "rg-sec", "quarantine": False, "readable": True}, False),
+        ("config_changes", {"rg": "rg-sec", "quarantine": True, "readable": True, "forensic": ["10.9.0.0/16"]}, True),
+        ("graph_card_before_a_disappearance", WEB1, WEB1, None, True, "human_only"),
+        ("perimeters_on_two_subnets", DB, WEB1, None, [WEB1, DB], WEB1, False, DB, True, "one pair", _INV15_SUB, 1,
+         "busy", "non_disruptive", "non_disruptive", "non_disruptive", "non_disruptive"),
+        ("run_commands_end", False),
+        _INV15_BYPASS),
+    "shrunk": (
+        ("an_earlier_version_isolates_or_blocks", DB, DB, None, "isolate"),
+        ("access_changes", True),
+        ("config_changes", {"forensic": ["10.9.9.9"], "rg": "rg-sec", "quarantine": False, "readable": True}, False),
+        _INV15_BYPASS),
+}
+
+
+@pytest.mark.parametrize("found", sorted(_INV15_FOUND))
+def test_inv15_a_nic_bypassed_beside_one_uncovered_is_said(monkeypatch, found):
+    """INV15 (#2083), L1: an isolation one NIC of which reads uncovered (our quarantine NSG altered by a change of
+    the forensic access, L2Q) while an allow of the customer's passes before the whole pair of another NIC: the check
+    reads that pair's precedence all the same (verify.py, `_held_precedence`), the bypass is said by its own card
+    beside the drift's (L1C). `_bypass_comes_back` asserts it. Both variants red on `origin/main` 452b6679c and on
+    v0.6.3, v0.6.7, v0.6.14, v0.7.0, v0.8.0, v0.8.2, v0.8.5, v0.8.9: « L1: the isolation of …/Db--01 is bypassed by
+    a customer allow ([('db-nic-0', '10.0.0.6', 'in', '10.9.9.9', 22), …]); the reassertion doesn't say so ». Red
+    under M2318 (the covered NICs' precedence not read beside an uncovered one) and M2319 (read only beside a half
+    pair already said)."""
+    _replay(monkeypatch, _inv15_net(), *_INV15_FOUND[found])
