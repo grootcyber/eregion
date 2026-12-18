@@ -152,7 +152,8 @@ MUTANTS = [
      '                checks["detonate"] = "INTERRUPTED"', '                pass'),
     ("M4354", "no report is written (the innermost finally's report call removed)", RUN,
      '                    self._stratus_report(run_id, scenario, resolved, checks, metrics,\n'
-     '                                         detonated=detonated)',
+     '                                         detonated=detonated, subscription=subscription,\n'
+     '                                         timeout_s=timeout_s)',
      '                    pass   # report removed (mutant)'),
 ]
 

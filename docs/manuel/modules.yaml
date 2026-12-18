@@ -504,7 +504,7 @@ briques:
   - id: g-canal-moteur-signe
     composant: glorfindel
     poste: g-detecter
-    nom: "A detection the watch read as the Stratus engine's exercise reaches its run: the return channel signs it for that run alone, filed on the dedicated subscription, once the watch's own reading (subscription, engine window, enrollment, the engine as the caller) is held against the run's window (confined to the subscription, one subscription target, a technique, believed, begun before the detection); a detection read real, whatever its why, or anchored on a VM is never signed; the console's Runs view, request follow and indicators attach the card the watch marked to the engine's run, a VM's card as before; an engine run does not read the channel yet, a red lot will; mutants M2347-M2354 caught"
+    nom: "A detection the watch read as the Stratus engine's exercise reaches its run: the return channel signs it for that run alone, filed on the dedicated subscription, once the watch's own reading (subscription, engine window, enrollment, the engine as the caller) is held against the run's window (confined to the subscription, one subscription target, a technique, believed, begun before the detection); a detection read real, whatever its why, or anchored on a VM is never signed; the console's Runs view, request follow and indicators attach the card the watch marked to the engine's run, a VM's card as before; the engine's run reads it since SRD1; mutants M2347-M2354 caught"
     etat: main
     release: "0.7"
     lots: [CHN1]
@@ -4299,6 +4299,16 @@ briques:
     release: "0.7"
     lots: [FIC1]
     issue: 2084
+    doc: docs/design/stratus-cible.md
+
+  - id: a-stratus-detection-canal-retour
+    composant: annatar
+    poste: a-attaquer
+    nom: "A Stratus run on the dedicated subscription waits for its detection on the return channel after a clean teardown, the window still open, as an atomic run does (its technique, its subscription, from a T0 taken just before the detonation, a miss only under the heartbeat), then writes and carries its report again with it; its outcome says what it read; the directory path, a dry run, a run without Glorfindel, without detonation or with a dirty teardown never wait, their report says why; a wait that fails never raises a clean run; mutants M1532-M1539 caught"
+    etat: main
+    release: "0.7"
+    lots: [SRD1]
+    issue: 2090
     doc: docs/design/stratus-cible.md
 
   - id: a-stratus-sbom-scan

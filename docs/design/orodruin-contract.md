@@ -268,9 +268,10 @@ le canal des fenêtres dans l'autre sens : un conteneur `watch` dans le même co
     (`refusal`, `window_refusal`), commencée avant la détection ; sinon rien n'est signé. Jamais
     par les tags, jamais par une fenêtre seule ; une détection que la watch a lue `real`, quel que
     soit son `why`, n'est jamais signée ; une ligne non attribuée du plan de données (ancrée sur
-    une VM quelconque) reste jetée. Le battement la couvre comme une autre (`covers`). **Un run du
-    moteur ne lit pas encore ce canal** : son rapport dit sa détection `unknown`, et son verdict ne
-    dépend que des phases de son cycle ; la détection signée attend le lot rouge qui la lira.
+    une VM quelconque) reste jetée. Le battement la couvre comme une autre (`covers`). **Le run du
+    moteur lit ce canal** (SRD1, #2090) : après son démontage, la fenêtre encore ouverte, il attend
+    sa détection comme un run atomique et réécrit son rapport avec elle ; son verdict ne dépend que
+    des phases de son cycle (`docs/design/stratus-cible.md`).
   - **Signés tous deux par la clé de la watch**, chacun sous son domaine : le battement depuis
     SEC19, chaque détection depuis SEC21 (#530) — `key` et `sig`, la signature de
     `eregion.watch-detection/1` et du JSON canonique de tous les autres champs : le run

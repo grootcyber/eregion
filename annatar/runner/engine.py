@@ -13,6 +13,7 @@ from annatar.console import console, outside
 from annatar.runner.detection import detection_latency
 from annatar.runner.parser import ScenarioParser
 from annatar.runner.report import RUNS_DIR, RunReport
+from annatar.runner import stratus_detection
 from eregion_core.inscription import StratusScope, check_target, group_path
 from annatar.signals.emitter import SignalEmitter
 from eregion_core import run_report, watch_channel, watch_gate
@@ -917,9 +918,10 @@ class Engine:
         raised — warmup created the prerequisites), then a read-only Graph probe of the return.
         Every phase is journaled by the executor; the probes are declared reads, never counted.
 
-        Control-plane detection (the Azure Activity Log, azure_activity/AL1) is measured at ID1
-        (#281): ``attack_started`` is emitted here so that measurement has its T0; R2 does not
-        wait on the result, so the detection stays ``unknown`` (said in the report)."""
+        SRD1 (#2090): on the dedicated subscription's path, after a clean teardown and a first
+        report, the run waits for its detection on the return channel, the window still open, and
+        writes its report again with it (annatar/runner/stratus_detection.py); never on the
+        directory's path, nor in a dry run, nor --without-glorfindel (said in the report)."""
         emitter = SignalEmitter(
             run_id=run_id, scenario_name=scenario.name, scenario_mitre=scenario.mitre,
             target=scenario.target, resource_id=executor.target,
@@ -935,7 +937,8 @@ class Engine:
             **({CONFINEMENT: STRATUS_SUBSCRIPTION} if subscription else {}),
         }
         metrics.update(watch_gate.without_metrics(self.without_glorfindel))
-        T0 = time.time()
+        T0 = time.time()  # provisional: the attack's T0 is taken just before detonate, below
+        timeout_s = 0.0   # SRD1: the detection's timeout, once attack_started is emitted
         attack_error = None
         attempted = False   # warmup was journaled: cleanup must run, whatever happens next
         tried_detonate = False
@@ -969,6 +972,7 @@ class Engine:
                     return self._lost(run_id, lost)
                 console.print(f"[cyan]->[/cyan] Detonate {resolved.technique_id}...")
                 tried_detonate = True
+                T0 = time.time()   # never the warmup's minutes in the latency, nor its detections
                 executor.detonate()
                 detonated = True
                 checks["detonate"] = "PASS"
@@ -981,6 +985,7 @@ class Engine:
                             scenario.detection.get("time_max", "9999s"))})
                     metrics["attack_time"] = T0
                     console.print("[cyan]->[/cyan] Signal 'attack_started' emitted.")
+                    timeout_s = detection_timeout_s   # last: an interrupt before it never waits
         except Exception as e:
             # Label the phase that actually failed — never a bogus detonate=ERROR for a warmup
             # that raised, never initial_state_before=ERROR for a failure after a detonation.
@@ -1014,8 +1019,13 @@ class Engine:
             # written and carried in the innermost finally, so an interrupt mid-teardown still
             # leaves a FAIL report and a clean bench before the exception propagates (round 4).
             self._stratus_teardown_and_report(executor, run_id, scenario, resolved, checks,
-                                              metrics, attempted=attempted, detonated=detonated)
+                                              metrics, attempted=attempted, detonated=detonated,
+                                              subscription=subscription, timeout_s=timeout_s)
 
+        if not self._stratus_no_wait(subscription, timeout_s, checks):   # SRD1, main thread
+            stratus_detection.wait_and_record(self, run_id, emitter, scenario, checks, metrics,
+                                              timeout_s=timeout_s, attack_time=T0,
+                                              detonated=detonated)
         if attack_error:
             return RunOutcome(run_id, "unknown", error=attack_error)
         if checks.get("cleanup") != "PASS":
@@ -1026,10 +1036,18 @@ class Engine:
         if checks.get("initial_state_after") == "ERROR":   # the after-probe itself could not run
             return RunOutcome(run_id, "unknown",
                               error="initial state not verified after cleanup")
-        return RunOutcome(run_id, "unknown")
+        return RunOutcome(run_id, self._detection_result,   # SRD1: what the wait read
+                          self._detection_latency_s)
+
+    def _stratus_no_wait(self, subscription: str, timeout_s: float, checks: dict) -> str:
+        """SRD1: why the run does not wait for its detection — "" when it does."""
+        return stratus_detection.no_wait(
+            directory=not subscription, dry_run=self.dry_run,
+            without_glorfindel=self.without_glorfindel, timeout_s=timeout_s, checks=checks)
 
     def _stratus_teardown_and_report(self, executor, run_id: str, scenario, resolved, checks,
-                                     metrics, *, attempted: bool, detonated: bool) -> None:
+                                     metrics, *, attempted: bool, detonated: bool,
+                                     subscription: str = "", timeout_s: float = 0.0) -> None:
         """Tear the run down and report it, whatever happened (round 4). revert (only after a
         detonation), cleanup and the after-probe are nested so each later step runs even if an
         earlier one is interrupted (Ctrl-C / SystemExit); the report is written and carried in
@@ -1076,27 +1094,36 @@ class Engine:
                             raise
                 finally:
                     self._stratus_report(run_id, scenario, resolved, checks, metrics,
-                                         detonated=detonated)
+                                         detonated=detonated, subscription=subscription,
+                                         timeout_s=timeout_s)
 
-    def _stratus_report(self, run_id: str, scenario, resolved, checks, metrics,
-                        *, detonated: bool) -> None:
+    def _stratus_report(self, run_id: str, scenario, resolved, checks, metrics, *,
+                        detonated: bool, subscription: str = "", timeout_s: float = 0.0) -> None:
         """Build, save and carry the run's report (innermost finally — survives an interrupt).
         A report is PASS only after a real detonation with every labelled phase PASS: a
         BaseException (Ctrl-C) labels nothing in `except Exception`, and `detonated` keeps it
-        FAIL even when cleanup and the after-probe passed."""
+        FAIL even when cleanup and the after-probe passed. Its detection is ``unknown`` here; the
+        note says why the run does not wait, or that it waits (SRD1)."""
         if checks.get("cleanup") in ("ERROR", "INTERRUPTED") \
                 or checks.get("initial_state_after") in ("FAIL", "ERROR", "INTERRUPTED"):
             self._stratus_recovery_hint(resolved)
         metrics["detection"] = "unknown"
-        metrics["detection_note"] = \
-            "control-plane detection (azure_activity) measured at ID1 (#281)"
+        metrics["detection_note"] = stratus_detection.detection_note(
+            self._stratus_no_wait(subscription, timeout_s, checks))
+        self._stratus_save(run_id, scenario, checks, metrics, detonated=detonated)
+
+    def _stratus_save(self, run_id: str, scenario, checks, metrics, *, detonated: bool,
+                      first: bool = True) -> None:
+        """Save the run's report, show it (the first time), carry it with publish_report — the
+        report after the wait replaces the first one, on disk and on the channel (SRD1)."""
         overall = ("PASS" if detonated and checks
                    and all("PASS" in v for v in checks.values()) else "FAIL")
         report = RunReport(scenario=scenario.name, run_id=run_id, mitre=scenario.mitre,
                            result=overall, metrics=metrics, thresholds={}, checks=checks)
         path = report.save()
-        report.render()
-        console.print(f"\n[dim]Report saved: {path}[/dim]")
+        if first:
+            report.render()
+        console.print(f"\n[dim]Report {'saved' if first else 'updated'}: {path}[/dim]")
         if self.publish_report:
             carry_run(run_id, RUNS_DIR)
 

@@ -24,8 +24,8 @@ Two kinds of blob:
   engine as the caller — what its card says), passed to ``note`` as ``engine_run``: this module
   cannot read it (D1). Delivered for that run alone, its window the engine's on that subscription
   (``_engine_window``), filed on the window's one target, ``/subscriptions/<id>`` — never by the
-  tags, never by a window alone. A run of the engine does not read it yet (its report says its
-  detection ``unknown``): what it is signed for is the day a red lot reads it.
+  tags, never by a window alone. The run of the engine reads it after its teardown, as an atomic
+  run does (SRD1, #2090, annatar/runner/stratus_detection.py): its report says what it read.
 
 Both signed by the watch's key (eregion_core/watch_key.py), each under its own domain: the
 heartbeat since SEC19, each detection since SEC21 (#530) — its run, its signal, what was seen and
