@@ -77,6 +77,11 @@ class VerifyMixin:
                 halves += [f for f in half if f not in halves] if not unknown else []
 
         if uncovered:
+            # The NICs a pair of ours covers, their precedence read all the same (INV15, #2083): an allow
+            # before the whole pair of one NIC was never read while another NIC was uncovered (our
+            # quarantine NSG read altered, a pair gone) — the drift said, the bypass never.
+            covered = [t for t in targets if t["nic_id"] in found]
+            halves += [f for f in self._held_precedence(covered, found, cache)[0] if f not in halves]
             return {"verified": False, "method": "nsg_check", "uncovered_nics": uncovered,
                     # What is left of a pair, an allow before it (L1C, #369): said with
                     # what is gone — the bypass was never read while the pair was half gone.
@@ -95,6 +100,37 @@ class VerifyMixin:
         # customer's rules. The check uses the name actually found (a legacy-named
         # isolation used to pass it by finding nothing to compare), on the listing the
         # deny was read from.
+        shadowed, unknown, bypassed, gaps = self._held_precedence(targets, found, cache)
+        if shadowed:
+            # What is gone goes with the bypass (L1B, as I4C for a block): an older pair
+            # bypassed on the NIC's NSG, the rules the state records gone from the subnet's
+            # — « contournée » alone dropped them, and the reassertion, finding nothing
+            # missing, neither put them back nor said so (L1). Only the bypassed NICs answer:
+            # one that holds is not gone, whatever stale placement it keeps (review).
+            gone = self._recorded_gone(resource_id, vm_name, bypassed, cache)
+            return {
+                "verified": False, "method": "nsg_check", "shadowed_by": shadowed,
+                **({"missing_rules": gone} if gone else {}),
+                "error": "isolation contournée : " + _describe_shadowing(shadowed)
+                         + " passe avant le deny de Glorfindel"
+                         + (f" ; règles disparues : {', '.join(gone)}" if gone else ""),
+            }
+        if unknown:
+            return self._precedence_unknown(unknown, nics_covered=len(targets))
+        if gaps:
+            # Held in part: nothing gone (no rewrite), no allow to name — its own verdict (ISO7a).
+            return {"verified": False, "method": "nsg_check", "fallback_gaps": gaps, "nics_covered": len(targets),
+                    "error": "isolation partial: " + " ; ".join(f'{g["nic"]}: {", ".join(g["why"])}' for g in gaps)}
+        # Isolated by rules (the quarantine was refused): said, not hidden (Q15).
+        platform_open = [t["nic_short"] for t in targets if t["nic_id"] not in held]
+        return {"verified": True, "method": "nsg_check", "nics_covered": len(targets),
+                **({"platform_open": platform_open, "note": PLATFORM_OPEN_NOTE} if platform_open else {})}
+
+    def _held_precedence(self, targets: list[dict], found: dict, cache: dict) -> tuple[list, list, list, list]:
+        """The precedence of the denies of ours found on each NIC of `targets` (`found`, by NIC id): one that
+        holds for the NIC whole ends it; else its allows before them (`shadowed`, and the NIC in `bypassed`),
+        the NSGs whose order is unread (`unknown`), or what the fallback leaves (`gaps`, ISO7a). Read for every
+        NIC covered, whatever another NIC reads (INV15)."""
         shadowed: list[dict] = []
         unknown: list[str] = []
         bypassed: list[dict] = []           # the NICs no deny of ours holds (L1B)
@@ -127,30 +163,7 @@ class VerifyMixin:
                 else:
                     shadowed += nic_shadowed
                     bypassed += [t] if nic_shadowed else []
-        if shadowed:
-            # What is gone goes with the bypass (L1B, as I4C for a block): an older pair
-            # bypassed on the NIC's NSG, the rules the state records gone from the subnet's
-            # — « contournée » alone dropped them, and the reassertion, finding nothing
-            # missing, neither put them back nor said so (L1). Only the bypassed NICs answer:
-            # one that holds is not gone, whatever stale placement it keeps (review).
-            gone = self._recorded_gone(resource_id, vm_name, bypassed, cache)
-            return {
-                "verified": False, "method": "nsg_check", "shadowed_by": shadowed,
-                **({"missing_rules": gone} if gone else {}),
-                "error": "isolation contournée : " + _describe_shadowing(shadowed)
-                         + " passe avant le deny de Glorfindel"
-                         + (f" ; règles disparues : {', '.join(gone)}" if gone else ""),
-            }
-        if unknown:
-            return self._precedence_unknown(unknown, nics_covered=len(targets))
-        if gaps:
-            # Held in part: nothing gone (no rewrite), no allow to name — its own verdict (ISO7a).
-            return {"verified": False, "method": "nsg_check", "fallback_gaps": gaps, "nics_covered": len(targets),
-                    "error": "isolation partial: " + " ; ".join(f'{g["nic"]}: {", ".join(g["why"])}' for g in gaps)}
-        # Isolated by rules (the quarantine was refused): said, not hidden (Q15).
-        platform_open = [t["nic_short"] for t in targets if t["nic_id"] not in held]
-        return {"verified": True, "method": "nsg_check", "nics_covered": len(targets),
-                **({"platform_open": platform_open, "note": PLATFORM_OPEN_NOTE} if platform_open else {})}
+        return shadowed, unknown, bypassed, gaps
 
     def _recorded_gone(self, resource_id: str, vm_name: str, targets: list[dict], cache: dict) -> list[str]:
         """The rules the state's placements record, absent from the listing of an NSG that

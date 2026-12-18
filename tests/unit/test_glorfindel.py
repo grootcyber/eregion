@@ -2542,6 +2542,47 @@ def test_two_half_pairs_behind_one_allow_name_it_once(monkeypatch):
     assert out["uncovered_nics"] == ["nic-a"] and [s["rule"] for s in out["shadowed_by"]] == ["allow-ssh"], out
 
 
+def _two_nics(b_nsg="nsg-b", **b):
+    return [_nic_target(nsg_name="nsg-a", nic_id="nic-a"),
+            {**_nic_target(nsg_name=b_nsg, nic_id="nic-b", ips=("10.0.0.6",)), **b}]
+
+
+def test_a_nic_bypassed_beside_an_uncovered_one_is_said(monkeypatch):
+    """INV15 (#2083): nic-a's pair gone, nic-b's whole pair passed by an allow before it. Only
+    nic-a was said — returned before any precedence was read: no bypass card, nic-b reached
+    while the drift card said a NIC missing. Both now; an allow after the deny bypasses nothing."""
+    ib = _iso_name("nic-b")
+    out = _verifying(monkeypatch, _two_nics(),
+                     {"nsg-a": [], "nsg-b": [_nsg_rule(**_BENCH_ALLOW_SSH), *_deny_pair(ib, 101, ip="10.0.0.6")]})
+    assert out["uncovered_nics"] == ["nic-a"] and [s["rule"] for s in out["shadowed_by"]] == ["allow-ssh"], out
+    from glorfindel.reassert_cards import _bypassing
+    assert _bypassing(out, "")                            # the reassertion's bypass card reads it
+    out = _verifying(monkeypatch, _two_nics(),
+                     {"nsg-a": [], "nsg-b": [_nsg_rule("allow-ssh", 200), *_deny_pair(ib, 101, ip="10.0.0.6")]})
+    assert out["uncovered_nics"] == ["nic-a"] and "shadowed_by" not in out, out
+
+
+def test_a_nic_one_deny_holds_beside_an_uncovered_one_is_never_said_bypassed(monkeypatch):
+    """INV15: nic-b's pair bypassed on its own NSG, whole and first on its subnet's — that one
+    holds for it, whole: nic-b is not reached, whatever nic-a's pair gone. One deny that holds
+    ends the NIC's read, beside an uncovered NIC as on its own (L24)."""
+    ib = _iso_name("nic-b")
+    out = _verifying(monkeypatch, _two_nics(alt_nsg={"nsg_rg": "rg", "nsg_name": "nsg-subnet"}), {
+        "nsg-a": [], "nsg-b": [_nsg_rule(**_BENCH_ALLOW_SSH), *_deny_pair(ib, 101, ip="10.0.0.6")],
+        "nsg-subnet": _deny_pair(ib, 100, ip="10.0.0.6")})
+    assert out["uncovered_nics"] == ["nic-a"] and "shadowed_by" not in out, out
+
+
+def test_one_allow_before_a_half_and_a_whole_pair_is_named_once(monkeypatch):
+    """INV15: one NSG for both NICs, the same allow before nic-a's half pair (L1C) and before
+    nic-b's whole pair — named once, as two halves behind one allow are."""
+    out_turned = _nsg_rule(f"{_iso_name()}-out", 101, direction="Outbound", access="Allow", src="10.0.0.5", port="*")
+    out = _verifying(monkeypatch, _two_nics(b_nsg="nsg-a"), {"nsg-a": [
+        _nsg_rule(**_BENCH_ALLOW_SSH), _deny_pair(_iso_name(), 101, ip="10.0.0.5")[0], out_turned,
+        *_deny_pair(_iso_name("nic-b"), 102, ip="10.0.0.6")]})
+    assert out["uncovered_nics"] == ["nic-a"] and [s["rule"] for s in out["shadowed_by"]] == ["allow-ssh"], out
+
+
 def _altered(rule, how):
     """One of our denies edited by hand, still a deny: narrowed to a port, to a protocol, or
     to another address (`how`)."""
