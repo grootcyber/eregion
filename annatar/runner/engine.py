@@ -984,8 +984,8 @@ class Engine:
                         "detection_max_s": self._parse_duration(
                             scenario.detection.get("time_max", "9999s"))})
                     metrics["attack_time"] = T0
-                    timeout_s = detection_timeout_s
                     console.print("[cyan]->[/cyan] Signal 'attack_started' emitted.")
+                    timeout_s = detection_timeout_s   # last: an interrupt before it never waits
         except Exception as e:
             # Label the phase that actually failed — never a bogus detonate=ERROR for a warmup
             # that raised, never initial_state_before=ERROR for a failure after a detonation.
