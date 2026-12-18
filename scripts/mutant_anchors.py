@@ -236,7 +236,8 @@ def named_faults(mc, root: Path, tracked: set[str]) -> list[str]:
     on the targets as the harness assembles them (TESTS, a lot's TESTS_ALSO at its end, a narrowed
     mutant's whole target: its nodes are narrowed_faults'), each fault naming the mutant and where
     its name is written. Else the unmutated run of the target fails (pytest: not found) and stops
-    the night's pass, or the release gate's — never seen before the push."""
+    the night's pass, or the release gate's — never seen before the push. A `-k` expression that
+    selects nothing is not read (a known limit)."""
     lots = getattr(mc, "LOTS", {})
     mutants = mc.MUTANTS + getattr(mc, "CONTROL", [])
     tests, whole, default = getattr(mc, "TESTS", {}), getattr(mc, "WHOLE", {}), getattr(mc, "INVARIANTS", "")
