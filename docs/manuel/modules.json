@@ -9537,6 +9537,19 @@
    "doc": "docs/sessions.md"
   },
   {
+   "id": "s-ancres-tests-nommes",
+   "composant": "socle",
+   "poste": "s-documenter",
+   "nom": "The check before a push says a test a mutant names that the tree no longer holds: its file gone or untracked, or a function, a class or a method its file no longer defines, a lot's TESTS_ALSO included, each fault naming the mutant and where the name is written; mutants M2625–M2627 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "MTN1"
+   ],
+   "issue": 2087,
+   "doc": "docs/sessions.md"
+  },
+  {
    "id": "s-frontiere-rouge-neutre",
    "composant": "socle",
    "poste": "s-documenter",
