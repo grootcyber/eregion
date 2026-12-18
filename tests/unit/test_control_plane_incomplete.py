@@ -380,13 +380,16 @@ def test_an_older_summary_card_with_caller_alone_reads_as_before():
 
 @pytest.mark.parametrize("rule_name", TWO)
 def test_the_individual_card_is_unchanged(workspace, rule_name):
-    """The witness: the five individual cards of the same poll read word for word as before."""
+    """The witness: the five individual cards of the same poll read word for word as before — CPW1 (#2024)
+    adds what was written after, here that no line carries it (these lines carry no body)."""
+    from glorfindel.card_wrote import NO_BODY
     p, rule, sent = _poller(rule_name)
     workspace += _ops(rule_name, 8)
     p.poll_once(rule)
     for i, sig in enumerate(sent[:5]):
         assert _listed(sig) == (f"Control plane: {RULES[rule_name][0]} (Success) by {OUTSIDER} "
-                                f"from 203.0.113.7 on {_target(rule_name, i)}.")
+                                f"from 203.0.113.7 on {_target(rule_name, i)}."
+                                f" What was written is not read: {NO_BODY}")
         assert sig["raw_signal"]["normalized_signal"]["resource"] == _target(rule_name, i)
 
 

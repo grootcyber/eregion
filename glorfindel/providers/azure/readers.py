@@ -12,6 +12,7 @@ from glorfindel.providers.azure.network import _no_nsg_failure
 from glorfindel.providers.azure.nsg import _shadowing_rules
 from glorfindel.providers.azure.public_ips import read_public_ips
 from glorfindel.providers.azure.quarantine import _is_quarantine_nsg
+from glorfindel.providers.azure.role_names import identity_vms
 from glorfindel.providers.azure.sdk import _enum_text, _is_iam_error, _is_not_found
 from glorfindel.response.ids import _parse_nic_resource_id, _parse_nsg_resource_id, _parse_vm_resource_id
 from glorfindel.response.policy import _ERR_MAX, _first_line
@@ -403,12 +404,11 @@ class ReadersMixin:
         return out
 
     def control_topology(self) -> dict:
-        """What a card of the control plane is filed on (AL1c, glorfindel/card_target.py), read
-        on Azure, read-only, each section on its own: `nsg_vms` (NSG id → the VMs it covers, by
-        a network interface or a subnet), `disk_vm` (disk id → the VM it is attached to, its
-        `managedBy`), `snapshot_source` (snapshot id → its `creationData.sourceResourceId` —
-        what the Activity Log's row never names). Every id lowercase. A section Azure did not
-        answer is None — never an empty map, which would say « nothing there »."""
+        """What a card of the control plane is filed on, or names (AL1c, CPW1: card_target.py, card_wrote.py), read
+        on Azure, read-only, each section on its own: `nsg_vms` (NSG id → the VMs it covers, by a NIC or a subnet),
+        `disk_vm` (disk id → its VM, its `managedBy`), `snapshot_source` (snapshot id → its `creationData.
+        sourceResourceId`, what the row never names), `identity_vms` (a VM's identities: role_names.py). Every id
+        lowercase. A section Azure did not answer is None — never an empty map, which would say « nothing there »."""
         if self.dry_run:
             return {}
         self._ensure_clients()
@@ -449,6 +449,7 @@ class ReadersMixin:
                 for s in self._compute.snapshots.list()}
         except Exception as e:
             _topology_warning("snapshots", e)
+        out["identity_vms"] = identity_vms(self._compute)       # CPW1: a principal that is a VM's identity
         return out
 
     def check_compute_access(self, resource_id: str) -> dict:

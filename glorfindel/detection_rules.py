@@ -29,7 +29,7 @@ from glorfindel.detectors import (  # noqa: E402  (after optional deps)
     plane_of,
 )
 from glorfindel import auditd, card_target, correlation, expected_sudo, lateral, own_channel, read_budget, rule_ceiling  # noqa: E402
-from glorfindel import card_rows, corroboration, corroboration_wait, rule_probation, rule_title  # noqa: E402
+from glorfindel import card_rows, card_wrote, corroboration, corroboration_wait, rule_probation, rule_title  # noqa: E402
 from glorfindel import dedicated_backends as dedicated  # noqa: E402
 from eregion_core import rule_routing  # noqa: E402
 
@@ -1914,6 +1914,7 @@ class RulePoller:
         dry_run: bool = False,
         ip_owners: Callable[[], dict] | None = None,
         topology=None,
+        role_names=None,
         channel: Callable[[], "own_channel.Channel | None"] | None = None,
         exercise: Callable[[], "tuple[own_channel.Channel | None, str]"] | None = None,
         runs_dir=None,
@@ -1950,6 +1951,9 @@ class RulePoller:
         # AL1c (#597): what a card of the control plane is filed on — the VMs an NSG covers, a
         # disk's VM, a snapshot's source (glorfindel/card_target.Topology, read on Azure, cached).
         self._topology = topology
+        # CPW1 (#2024): a custom role's name, read on Azure and cached (glorfindel/card_wrote.RoleNames) — None: not
+        # read (a dry run), the card says so.
+        self._role_names = role_names
         self._detectors: dict[str, object] = {}
         # Dedup state: self._status[rule]["dispatched"][target] = {row identity: epoch}
         # — persisted, so a restart doesn't dispatch (and act on) a detection still
@@ -2590,6 +2594,9 @@ class RulePoller:
             resource_id, asset_name = sorted(targets, key=lambda t: t[1])[0]
             attribution = "unattributed"
         ts_compact = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+        # CPW1 (#2024): what a role assignment or a NSG write wrote — display only: never the dedup (the row's
+        # identity is read before), the severity, the mode nor the action.
+        wrote = card_wrote.of_row(row, self._topology, self._role_names) if plane == "control" else None
         grave = control and _grave(row)
         # COR1: a brute force followed by a login from its address — an account compromised.
         grave = grave or row.get("Correlation") == correlation.COMPROMISED
@@ -2622,13 +2629,16 @@ class RulePoller:
                    if appliance and not control else {}),
                 **({"plane": plane} if control else {}),
                 **({"target": target} if target is not None else {}),
+                # CPW1 (#2024): what the operation wrote — a role assigned, a NSG's rules —, for the card only.
+                **({"wrote": wrote} if wrote else {}),
                 **({"probation_rule": True} if rule.probation_scope == rule_probation.ONLY else {}),   # LEV4
                 # IR1ca: a card of a rule on a dedicated backend (the test tenant) says its tenant.
                 **({"tenant": dedicated.card_tenant(rule)} if dedicated.card_tenant(rule) else {}),
             },
             "raw_signal": {
                 "detection_source": rule.source,
-                "first_result_row": row,
+                # CPW1: the bodies the two rules carry, read into `wrote` — never the row's (~8 k characters each).
+                "first_result_row": card_wrote.without_bodies(row),
                 "normalized_signal": normalize_row(row, ttp=rule.ttp),
             },
         }
