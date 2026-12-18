@@ -262,6 +262,27 @@ def test_to_judge_carries_the_verdicts_given_on_the_hypotheses_of_its_enquiry():
     assert by[old]["hypothesis_verdicts"] is None              # no enquiry served, no verdicts
 
 
+@pytest.mark.parametrize("hand", [5, True, {"a": 1}, "abc"])
+def test_to_judge_lists_a_card_whose_hypotheses_are_not_a_list_without_raising(hand):
+    """DOS12b (#2074): an enquiry whose hypotheses are not a list (a line written by hand, a bug to come) shows none —
+    hypothesis_verdict.hypotheses_of gives [], and TO JUDGE lists the card, its verdicts per hypothesis {}, never a
+    TypeError that would take the whole list down (and the bot's count). A list is read as before. M2330, M2331."""
+    from glorfindel import hypothesis_verdict
+    enq = {**_ENQ, "hypotheses": [{"id": "T1486-H1"}, "x", {"verdict": "confirme"}, {"id": "H" * 80}]}
+    assert hypothesis_verdict.hypotheses_of({"enquete": enq}) == ["T1486-H1", "H" * 60]
+    assert hypothesis_verdict.hypotheses_of({"enquete": {**_ENQ, "hypotheses": hand}}) == []
+    a = escalations.record(signal_id="rule-ransomware-disk-write-0123abcd", resource_id=VM.format("web"),
+                           action="isolate_vm", escalation_type="mode_hold", reason="r",
+                           rule_name="ransomware-disk-write", enquete=enq)
+    hypothesis_verdict.set_hypothesis_verdict(a, "T1486-H1", "right")
+    other = _card("db", signal_id="rule-ransomware-disk-write-4567cdef")
+    _rewrite(a, lambda e: e["enquete"].update(hypotheses=hand))
+    by = {c["id"]: c for c in escalations.to_judge()}
+    assert set(by) == {a, other}
+    assert by[a]["hypothesis_verdicts"] == {}                  # the verdict given no longer has a hypothesis shown
+    assert by[a]["enquete"]["hypotheses"] == hand              # served as written, never rewritten
+
+
 def test_a_since_without_a_time_zone_is_refused_never_compared():
     with pytest.raises(ValueError):
         escalations.to_judge(datetime.now())
