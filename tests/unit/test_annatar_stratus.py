@@ -1298,8 +1298,8 @@ def test_run_stratus_cycle_runs_all_phases_and_emits_attack_started(tmp_path, mo
     rpt = _report(tmp_path)
     assert rpt["result"] == "PASS"
     assert rpt["metrics"]["engine"] == "stratus"
-    assert rpt["metrics"]["detection"] == "unknown"      # control-plane detection is ID1
-    assert "ID1" in rpt["metrics"]["detection_note"]
+    assert rpt["metrics"]["detection"] == "unknown"      # no subscription: the directory's path
+    assert rpt["metrics"]["detection_note"].startswith("not measured: a directory run")   # SRD1
 
 
 def _dir_scenario(**over) -> Scenario:
