@@ -18,7 +18,9 @@ refuse always has holes). It reads, in the log of the PR's own CI (`ci.yml`, a `
 repository itself, never of a fork, on HEAD) and in that of main's `push` run on the commit the PR's CI
 merged into (`Merge HEAD into BASE`, as actions/checkout says it), for each « lint + tests » job (Python
 3.11, 3.12), with its « invariants » job of the same Python where the run has one (CIJ1, #1923: Azure's
-invariant machine left « lint + tests » for a job of its own; a run from before has none):
+invariant machine left « lint + tests » for a job of its own; a run from before has none). Each job's log is
+read through GitHub's API (`gh api repos/<owner>/<name>/actions/jobs/<id>/logs`, NGL1: `gh run view --log`
+gave 0 byte on the night's host); a log empty, or a call that fails, is a refusal that says so:
 - pytest's summary lines (« N passed, M skipped, K xfailed … in Ss »), the last of each step, summed over
   the steps of both jobs: as many steps read on both sides; the tests run (passed + failed + skipped + xfailed + xpassed) must
   rise by at least the `test*` functions the diff adds by name in the collected files under tests/ —
@@ -26,7 +28,8 @@ invariant machine left « lint + tests » for a job of its own; a run from befor
   and the deselected may not go up;
 - the mutants that `scripts/mutant_anchors.py` counts (« N mutants and C of the control set »), in the
   « lint + tests » job alone (the « invariants » job never runs it): neither number may go down.
-A line that cannot be read is a refusal; every gh call names the repository origin points to (--repo).
+A line that cannot be read is a refusal; every gh call names the repository origin points to (--repo; the
+API's call, which has no such option, names it in its path).
 That holds a test taken out of the run however it is done (a file moved where pytest does not look, an
 `__init__` on a class, a skip's condition widened, a plugin), as long as the CI ran it on Linux and no test
 renamed under the same count hides it (a test renamed is said by the diff); and a mutant taken out of
@@ -683,21 +686,42 @@ RISING = ("skipped", "xfailed", "deselected")
 SLUG = re.compile(r"github\.com[:/]([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+?)(?:\.git)?/?$")
 SUMMARY_LINE = re.compile(r"\b\d+ (?:passed|failed|skipped|xfailed|xpassed|deselected|errors?)\b[^\n]* in "
                           r"\d+(?:\.\d+)?s\b")
+# NGL1 (#2071): a job's log as the API gives it (GET /repos/{owner}/{repo}/actions/jobs/{id}/logs, measured on
+# 18/12): a byte order mark, then `timestamp message` lines, neither job nor step; each step that runs opens on
+# `##[group]Run <its command or action>` (its workflow name never shows), its header closed by `##[endgroup]`,
+# its output after. The set-up's lines come before the first; the post steps' after the last, without a mark.
+# Other groups (`##[group]Fetching the repository`) sit inside a step's output and open none.
+STEP_START = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z ##\[group\]Run ")
+BOM = "\ufeff"
 SUMMARY_PART = re.compile(r"\b(\d+) (passed|failed|skipped|xfailed|xpassed|deselected|errors?|warnings?)\b")
 ANCHORS_LINE = re.compile(r"\b(\d+) mutants and (\d+) of the control set\b")
 MERGED = re.compile(r"\bMerge ([0-9a-f]{40}) into ([0-9a-f]{40})\b")
 BASE_CONCLUSIONS = ("success", "failure")      # main red is what the night fixes: its counts still read
 
 
+def job_steps(log: str) -> list[list[str]]:
+    """A job's log (the API's) cut into its steps, in their order: the set-up's lines first, then one list
+    per `##[group]Run …` that opens a step (STEP_START)."""
+    steps: list[list[str]] = [[]]
+    for line in log.removeprefix(BOM).splitlines():
+        if STEP_START.match(line):
+            steps.append([])
+        steps[-1].append(line)
+    return steps
+
+
 def pytest_counts(log: str) -> dict[str, int] | None:
-    """pytest's summary lines of a job's log, the last of each step (`gh run view --log`: job, step, line —
-    a line a test prints earlier in its step, through capsys.disabled(), is never the one read), summed over
-    the steps, with `collected` and `lines` (the steps read); None when the log holds none."""
-    last: dict[str, str] = {}
-    for line in log.splitlines():
-        if SUMMARY_LINE.search(line):
-            fields = line.split("\t")
-            last[fields[1] if len(fields) >= 3 else ""] = line
+    """pytest's summary lines of a job's log, the last of each step (job_steps — a line a test prints
+    earlier in its step, through capsys.disabled(), is never the one read), summed over the steps, with
+    `collected` and `lines` (the steps read); None when the log holds none. A step mark a test would print
+    (`::group::Run …`, which the runner writes as one; or a carriage return, a line's end for splitlines(),
+    before a timestamp and `##[group]Run`) adds a step: the counts then differ from main's in `lines`, never
+    in a count read in its place."""
+    last: dict[int, str] = {}
+    for step, lines in enumerate(job_steps(log)):
+        for line in lines:
+            if SUMMARY_LINE.search(line):
+                last[step] = line
     if not last:
         return None
     total: Counter = Counter()
@@ -759,7 +783,7 @@ def compare_mutants(job: str, base: tuple | None, head: tuple | None) -> list[st
 
 
 def _gh(args: list[str]) -> str:
-    run = subprocess.run(["gh", *args], capture_output=True, text=True)
+    run = subprocess.run(["gh", *args], capture_output=True, text=True, encoding="utf-8", errors="replace")
     if run.returncode != 0:
         raise RuntimeError(f"gh {' '.join(args[:3])}: {run.stderr.strip() or run.returncode}")
     return run.stdout
@@ -775,10 +799,31 @@ def _ci_run(gh, *, event: str, commit: str, branch: str, conclusions=("success",
     return None
 
 
-def _job_logs(gh, run_id) -> dict[str, str]:
+def _job_logs(gh, api, run_id, slug: str, side: str) -> tuple[dict[str, str], list[str]]:
+    """The logs of a run's « lint + tests » and « invariants » jobs, each read through the API (NGL1, #2071:
+    `gh run view --log` gave 0 byte, code 0, on gh 2.45). `api`: gh without --repo, which `gh api` has not —
+    the path names the repository. A log empty, one without a step's mark, or a call that fails: left out,
+    and a refusal that says so, never a log with nothing to compare that would pass."""
     jobs = json.loads(gh(["run", "view", str(run_id), "--json", "jobs"])).get("jobs") or []
-    return {j["name"]: gh(["run", "view", str(run_id), "--job", str(j["databaseId"]), "--log"])
-            for j in jobs if j.get("name") in CI_JOBS or j.get("name") in MACHINE_JOBS.values()}
+    logs, out = {}, []
+    for j in jobs:
+        name = j.get("name")
+        if name not in CI_JOBS and name not in MACHINE_JOBS.values():
+            continue
+        try:
+            log = api(["api", f"repos/{slug}/actions/jobs/{j['databaseId']}/logs"])
+        except RuntimeError as e:
+            out.append(f"{name}: the job's log not read through the API on {side} ({e}): nothing to compare")
+            continue
+        if not log.removeprefix(BOM).strip():
+            out.append(f"{name}: the job's log is empty on {side} (read through the API): nothing to compare")
+            continue
+        if len(job_steps(log)) < 2:     # the API's marks gone: the whole job one step, on both sides unseen
+            out.append(f"{name}: no step's mark (##[group]Run) in the job's log on {side} (read through the API): "
+                       "its steps cannot be cut, nothing to compare")
+            continue
+        logs[name] = log
+    return logs, out
 
 
 def repo_slug(repo: Path) -> str:
@@ -807,7 +852,9 @@ def measure(pr: int, head: str, gh=_gh, slug: str = "", added: int = 0) -> list[
     run = _ci_run(gh, event="pull_request", commit=head, branch=view.get("headRefName") or "")
     if run is None:
         return [f"no green CI run of PR #{pr} on {head[:12]} (ci.yml, pull_request): nothing to compare"]
-    heads = _job_logs(gh, run["databaseId"])
+    heads, unread = _job_logs(gh, named, run["databaseId"], slug, "the PR")
+    if unread:
+        return unread
     merged = {m for log in heads.values() for m in MERGED.findall(log)}
     if len(merged) != 1 or next(iter(merged))[0] != head:
         return [f"the commit PR #{pr}'s CI merged into is not read (\"Merge {head[:12]} into ...\"): nothing to "
@@ -816,7 +863,9 @@ def measure(pr: int, head: str, gh=_gh, slug: str = "", added: int = 0) -> list[
     main_run = _ci_run(gh, event="push", commit=base, branch="main", conclusions=BASE_CONCLUSIONS)
     if main_run is None:
         return [f"no run of main's push CI on {base[:12]}, the commit PR #{pr}'s CI merged into: nothing to compare"]
-    bases = _job_logs(gh, main_run["databaseId"])
+    bases, unread = _job_logs(gh, named, main_run["databaseId"], slug, "main")
+    if unread:
+        return unread
     out = []
     for job in CI_JOBS:
         if job not in heads or job not in bases:

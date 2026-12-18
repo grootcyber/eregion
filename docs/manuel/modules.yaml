@@ -7369,6 +7369,16 @@ briques:
     issue: 1276
     doc: docs/sessions.md
 
+  - id: s-garde-nuit-journaux-api
+    composant: socle
+    poste: s-documenter
+    nom: "The night's guard reads each CI job's log through GitHub's API, cut into its steps as the API writes them; an empty log, a log without a step's mark or a call that fails is a refusal that says so, never a run with nothing to compare; mutants M2313–M2317 caught"
+    etat: main
+    release: "0.7"
+    lots: [NGL1]
+    issue: 2071
+    doc: docs/sessions.md
+
   - id: s-frontiere-rouge-neutre
     composant: socle
     poste: s-documenter

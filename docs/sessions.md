@@ -445,7 +445,22 @@ l'origine), et celui du run `push` de `main` sur le commit où cette CI a fusion
 job « lint + tests » (3.11 et 3.12), avec le job « invariants » du même Python quand le run en a un (CIJ1,
 #1923 : la machine d'invariants d'Azure y est sortie de « lint + tests » ; un run d'avant n'en a pas, la
 machine y est une étape de « lint + tests », et les deux formes comptent les mêmes étapes et les mêmes
-tests) :
+tests).
+
+**D'où viennent les journaux** (NGL1, #2071). Chaque job se lit par l'API de GitHub,
+`gh api repos/<owner>/<name>/actions/jobs/<id>/logs` : sur le poste de la nuit (gh 2.45),
+`gh run view --job <id> --log` rendait 0 octet, code 0, et toute PR était refusée par « summary line not
+read ». Le format de l'API, mesuré le 18/12 : une marque d'ordre d'octets, puis des lignes
+`horodatage texte`, sans nom de job ni d'étape ; chaque étape lancée s'ouvre sur `##[group]Run <sa
+commande ou son action>` (son `name:` du workflow n'y paraît jamais), son en-tête refermé par
+`##[endgroup]`, sa sortie ensuite. Les lignes de mise en route précèdent la première étape, celles des
+étapes de fin (`Post job cleanup.`) suivent la dernière, sans marque ; les autres groupes
+(`##[group]Fetching the repository`) sont dans la sortie d'une étape et n'en ouvrent aucune. La garde
+coupe donc le journal sur `##[group]Run `. **Un journal vide** (0 octet, ou que des blancs) ou un appel qui
+échoue est un refus qui le dit, par job et par côté (« <job>: the job's log is empty on the PR (read
+through the API): nothing to compare »), jamais un « summary line not read » ni un job sans rien à
+comparer qui passerait. Un journal sans aucune marque `##[group]Run ` aussi : si l'API cessait de les
+écrire, chaque job ne serait plus qu'une étape des deux côtés, comparée sans bruit. Ce qu'elle lit dans chaque job :
 - les lignes de résumé de pytest (« N passed, M skipped, K xfailed … in Ss ») : la dernière de chaque
   étape seulement (une ligne qu'un test imprime plus tôt dans son étape, par `capsys.disabled()`, n'est
   jamais celle qui compte), sommées sur les étapes des deux jobs (le refus nomme alors
@@ -459,7 +474,8 @@ tests) :
   un test lancé : il ne compte pas parmi eux) ;
 - le compte de `scripts/mutant_anchors.py` (« N mutants and C of the control set »), dans le seul job
   « lint + tests » (le job « invariants » ne le lance pas) : ni l'un ni l'autre ne doit baisser ;
-- une ligne qui ne se lit pas est un refus ; chaque appel à `gh` nomme le dépôt d'`origin` (`--repo`).
+- une ligne qui ne se lit pas est un refus ; chaque appel à `gh` nomme le dépôt d'`origin` (`--repo` ; celui
+  de l'API, qui n'a pas cette option, le nomme dans son chemin).
 
 Cela tient un test sorti du run (un fichier déplacé où pytest ne regarde pas, un `__init__` sur sa classe,
 la condition d'un saut élargie, un greffon), même couvert par des tests ajoutés, tant que la CI de Linux le
@@ -541,6 +557,11 @@ voit pas :
 - un module de tests que la garde ne tient pas, qui remplace à l'import un nom de la machine, un faux ou
   l'oracle (un `monkeypatch` au niveau du module, une affectation dans `fake_azure` depuis un autre test) :
   aucune liste de chemins ne tient ce cas, il revient à la relecture ;
+- la marque d'une étape est du texte du journal (NGL1) : un test qui imprime `::group::Run …` (le runner
+  l'écrit `##[group]Run …`), ou un retour chariot suivi d'un horodatage et de `##[group]Run …` (un `\r`
+  finit une ligne pour la garde), ouvre une étape de plus. Un compte imprimé avant la marque devient la dernière
+  ligne de la vraie étape, le vrai résumé celle de l'étape ajoutée : les étapes lues diffèrent de celles de
+  `main`, un refus ; imprimé après, le vrai résumé reste le dernier de son étape ;
 - `check` sans `--pr` rend 0 sur un diff propre, sans rien mesurer : c'est la règle du skill (la nuit passe
   toujours `--pr`, et ne fusionne pas sans) qui arrête la nuit, pas le code ;
 - dans les règles `deny` : `bash -c "…"`, `env git push --force`, `git push origin HEAD`, `git update-ref`,

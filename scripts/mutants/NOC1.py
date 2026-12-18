@@ -2,6 +2,7 @@
 (scripts/night_guard.py; docs/sessions.md, « La nuit »). M8018–M8029, then M8032–M8045 after the
 review's first round (the collection, the aliases, the reasons, the loader's child), M8053–M8062 after its
 second (the CI's counts against main's, the lots' selection, the root's modules).
+M8070 follows the line it mutates since NGL1 (#2071): a job's log, the API's, cut into its steps.
 """
 GUARD = "scripts/night_guard.py"
 _T = "tests/unit/test_night_guard.py"
@@ -157,8 +158,8 @@ MUTANTS += [
      "    if False:\n"),
     ("M8070", "every summary line of a step summed: one a test prints through capsys.disabled() covers a test "
               "out of the run (NOC1)", GUARD,
-     '            last[fields[1] if len(fields) >= 3 else ""] = line\n',
-     "            last[line] = line\n"),
+     "                last[step] = line\n",
+     "                last[line] = line\n"),
     ("M8071", "an allowed name rebound by an assignment let through: f = print, then f(...) (NOC1, C2)", GUARD,
      "        bound = node.id if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store) else \\\n",
      "        bound = None if isinstance(node, ast.Name) else \\\n"),
