@@ -168,6 +168,18 @@ def test_the_cards_verdict_is_read_as_the_truth_it_says_on_what_the_code_settled
     assert ap.du_carte(escalations.card_of(card["id"])) == []
 
 
+
+@pytest.mark.parametrize("hand", [5, True, {"a": 1}, "abc"])
+def test_a_stored_card_whose_hypotheses_are_not_a_list_teaches_nothing_never_raises(hand):
+    """DOS12b (#2074): the watch's pass reads the stored cards (du_carte) — an enquiry whose hypotheses are not a
+    list (a line written by hand) shows none: no event, never a TypeError that stops the pass. A list as before.
+    M2338."""
+    card = _card()
+    hypothesis_verdict.set_hypothesis_verdict(card["id"], "T1486-H2", "wrong")
+    judged = _judge_card(card, "right")
+    assert {le.hypothese for le in ap.du_carte(judged)} == {"T1486-H1", "T1486-H2"}
+    assert ap.du_carte({**judged, "enquete": {**judged["enquete"], "hypotheses": hand}}) == []
+
 # ── 3. The bench, with the confirmed verdict only; an exercise never teaches « it is an exercise » ──
 
 def _exercise_card(**kw) -> dict:
@@ -493,6 +505,17 @@ def test_the_bots_field_lists_the_hypotheses_escaped_within_its_limit():
     name, value = bot_hypotheses.field({**card, "enquete": q})
     assert len(value) <= 1024 and "<@123>" not in value and "**bold**" not in value
     assert bot_hypotheses.field({"id": "c", "enquete": None}) is None
+
+
+@pytest.mark.parametrize("hand", [5, True, {"a": 1}, "abc"])
+def test_the_bots_field_shows_no_hypothesis_when_they_are_not_a_list_never_raises(hand):
+    """DOS12b (#2074): a stored card whose enquiry's hypotheses are not a list (a line written by hand) — the bot's
+    embed shows no hypothesis (no field, no menu), never a TypeError on the card's message. M2339."""
+    from glorfindel import bot_hypotheses
+    card = _card()
+    assert {"T1486-H1", "T1486-H2"} <= {h["id"] for h in bot_hypotheses.hypotheses(card)}
+    forged = {**card, "enquete": {**card["enquete"], "hypotheses": hand}}
+    assert bot_hypotheses.hypotheses(forged) == [] and bot_hypotheses.field(forged) is None
 
 
 def test_the_bots_signature_carries_the_verdicts_per_hypothesis():
