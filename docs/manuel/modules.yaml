@@ -484,8 +484,9 @@ briques:
     composant: glorfindel
     poste: g-detecter
     nom: "A control-plane card says what was written: for a role assigned, the role by name (built-in by its public GUID, custom read on Azure and cached, a deleted definition said), the privileged mark (Owner, Contributor, User Access Administrator, Role Based Access Control Administrator), the principal and its type as written, named when Glorfindel, an operator, an injector or a discovered VM's identity, else unknown, and the scope; for a NSG, each rule, one open to any source marked and listed first, a whole-list write saying what changed is not known; the two shipped rules take the body on the operation's own lines, never under several callers; display only, never the dedup, the severity or the model; mutants M6132-M6139 caught, AL1d's and WCH1's re-anchored"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.10"
     lots: [CPW1]
     issue: 2024
     doc: docs/glorfindel.md
@@ -505,8 +506,9 @@ briques:
     composant: glorfindel
     poste: g-detecter
     nom: "A detection the watch read as the Stratus engine's exercise reaches its run: the return channel signs it for that run alone, filed on the dedicated subscription, once the watch's own reading (subscription, engine window, enrollment, the engine as the caller) is held against the run's window (confined to the subscription, one subscription target, a technique, believed, begun before the detection); a detection read real, whatever its why, or anchored on a VM is never signed; the console's Runs view, request follow and indicators attach the card the watch marked to the engine's run, a VM's card as before; the engine's run reads it since SRD1; mutants M2347-M2354 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.10"
     lots: [CHN1]
     issue: 2077
     doc: docs/glorfindel.md
@@ -4295,8 +4297,9 @@ briques:
     composant: annatar
     poste: a-attaquer
     nom: "A control-plane catalog entry the closed role cannot play is planned again, its wrong Graph probe removed; its shipped scenario is refused by its status at the resolve, before the binary, the arming, the executor and any cloud call; mutants M5201-M5204 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.10"
     lots: [FIC1]
     issue: 2084
     doc: docs/design/stratus-cible.md
@@ -4305,8 +4308,9 @@ briques:
     composant: annatar
     poste: a-attaquer
     nom: "A Stratus run on the dedicated subscription waits for its detection on the return channel after a clean teardown, the window still open, as an atomic run does (its technique, its subscription, from a T0 taken just before the detonation, a miss only under the heartbeat), then writes and carries its report again with it; its outcome says what it read; the directory path, a dry run, a run without Glorfindel, without detonation or with a dirty teardown never wait, their report says why; a wait that fails never raises a clean run; mutants M1532-M1539 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.10"
     lots: [SRD1]
     issue: 2090
     doc: docs/design/stratus-cible.md
@@ -5689,8 +5693,9 @@ briques:
     composant: console
     poste: k-juger
     nom: "A card's hypotheses are read only from a list: a card line whose hypotheses are a number, true or an object no longer takes TO JUDGE down for every card, nor the bot's count; the card stays listed with no hypothesis, the watch's learning pass draws nothing from it, the bot's embed shows no hypothesis; a list is read as before; mutants M2330-M2331 and M2338-M2339 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.10"
     lots: [DOS12b]
     issue: 2074
     doc: docs/design/console.md
@@ -5699,8 +5704,9 @@ briques:
     composant: console
     poste: k-juger
     nom: "The time of a card's decision is never moved by a note: the watch writes decided_at at the card's creation and on a decision made again only, never on a note (a reason brought up to date, an identity check, the door read); TO JUDGE serves it, the block since the decision reads it first, a card of before reads its last update as before; mutants M2332-M2337 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.10"
     lots: [DOS13]
     issue: 2076
     doc: docs/design/console.md
@@ -5753,8 +5759,9 @@ briques:
     composant: console
     poste: k-juger
     nom: "A card says which injector made the operation: the watch writes its name (Orodruin, Stratus engine) beside the caller, from the very reading that knew it an injector, display only; the purple badge names it, injector · Orodruin or injector · Stratus engine, on the card and as a group's author, a name unknown to the page raw, grey, escaped beside it, a card from before unchanged; mutants M2355-M2357 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.10"
     lots: [WHO5]
     issue: 2079
     doc: docs/design/console.md
@@ -7443,8 +7450,9 @@ briques:
     composant: glorfindel
     poste: g-verifier
     nom: "An isolation one NIC of which reads uncovered (our quarantine NSG altered, a pair gone) still reads the precedence of every other NIC a whole pair of ours covers: an allow before that pair is said bypassed, its card beside the drift's, instead of the drift alone (L1 of the deep run of 18/12, red on v0.6.3 already); a NIC one deny of ours holds whole is never said bypassed; the run's sequence and its shrinking frozen; mutants M2318, M2319, M2358, M2359 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.10"
     lots: [INV15]
     issue: 2083
     doc: docs/design/preuves.md
@@ -7453,8 +7461,9 @@ briques:
     composant: socle
     poste: s-documenter
     nom: "The night's guard reads each CI job's log through GitHub's API, cut into its steps as the API writes them; an empty log, a log without a step's mark or a call that fails is a refusal that says so, never a run with nothing to compare; mutants M2313–M2317 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.10"
     lots: [NGL1]
     issue: 2071
     doc: docs/sessions.md
@@ -7463,8 +7472,9 @@ briques:
     composant: socle
     poste: s-documenter
     nom: "The check before a push says a test a mutant names that the tree no longer holds: its file gone or untracked, or a function, a class or a method its file no longer defines, a lot's TESTS_ALSO included, each fault naming the mutant and where the name is written; mutants M2625–M2627 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.10"
     lots: [MTN1]
     issue: 2087
     doc: docs/sessions.md
@@ -7473,8 +7483,9 @@ briques:
     composant: socle
     poste: s-documenter
     nom: "The mutation harness never counts a run that measured nothing as a catch: pytest's exit 4 (a path or node not found) or 5 (no test selected, a -k that matches none) stops the pass naming the target and the exit, the release gate's skipped machine baselines included; a node's parameter id taken off before it is cut on ::; mutants M1325–M1328 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.10"
     lots: [MTN2]
     issue: 2091
     doc: docs/sessions.md
@@ -7483,8 +7494,9 @@ briques:
     composant: socle
     poste: s-documenter
     nom: "The night's guard compares each CI step with the same step of main, paired by its command, never a total: a step's gain no longer covers another's loss, a test added by name must show in the step that collects its file, a step on one side only is refused; mutants M2324–M2329 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.10"
     lots: [NGL2]
     issue: 2073
     doc: docs/sessions.md

@@ -4,6 +4,106 @@ Notable changes to Eregion. The format follows [Keep a Changelog](https://keepac
 
 ## [Unreleased]
 
+## [0.8.10] — 2026-12-18 — "what was written, and who wrote it"
+
+### Added
+- **A detection the watch reads as the Stratus engine's exercise reaches its run, on the return channel and in the console** (CHN1, #2077; `docs/glorfindel.md`, `docs/design/orodruin-contract.md`, « Le canal retour »). The watch reads once, as it dispatches a control-plane detection filed on no VM, the engine run its card will name (the dedicated subscription, the engine's window, the reader's enrollment, the engine as the caller) and hands it to the return channel, which holds it against that run's window (confined to the subscription, one subscription target, a technique, believed, begun before the detection) and signs the detection for that run alone, filed on `/subscriptions/<id>`. Never by the tags, never by a window alone: a detection the watch read real, whatever its why, is never signed; an unattributed data-plane row stays dropped; a VM's detection as before. The Runs view, a request's follow and the indicators attach the card the watch marked to the engine's run, its subscription enrolled as the watch reads it; a VM's card as before, a card said real never. An engine run does not read the channel yet: its report still says its detection unknown, until a red lot reads it.
+  - Tests: `tests/unit/test_engine_channel.py`, `tests/unit/test_console_exercises.py`, `tests/unit/test_watch_loop.py`; mutants M2347–M2354 (`scripts/mutants/CHN1.py`).
+- **A card of the control plane says what was written: the role assigned, the NSG's rules** (CPW1, #2024; `docs/glorfindel.md`, « Ce qui a été écrit », `docs/azure.md`). The cards « Azure role assigned » and « NSG changed outside Glorfindel » now carry a field `wrote`, and their reason a sentence « Wrote: … ». For a role: its name (a built-in role by its public GUID, a custom one read on Azure and cached, a deleted definition said, never named), the mark of a privileged role (Owner, Contributor, User Access Administrator, Role Based Access Control Administrator — one list, in one place), the principal and its type as written (never guessed), named when it is Glorfindel, an operator, an injector or a discovered VM's identity, else « unknown principal », and the scope (root, management group, subscription, resource group, resource). For a NSG: each rule (name, direction, access, priority, protocol, ports, sources, destinations), a rule open to any source marked and listed first; a write of the whole NSG says that what changed is not known. The two shipped rules take the body on the operation's own lines (the request on its Start line, a NSG's response on its Accept line, as measured on the bench on 18/12), never when its lines name several callers. Display only: never in the dedup, the severity, the mode or the action; nothing reaches the model; what cannot be read is said, an unreadable body shown at its start.
+  - **After deploying**, push the bench client rules again with `make imladris-client-rules`: the bench copy of `nsg-change-outside-glorfindel` (`infra/glorfindel-host/client_rules.bench.yaml`, the one that leaves the azurerm canary out, CAN2) has a new base. Until then the watch sets the copy still on Imladris aside (« stale copy ignored ») and runs the shipped rule without the exclusion: the canary's writes make cards again (`docs/operations.md`).
+  - Tests: `tests/unit/test_card_wrote.py`, `tests/unit/test_activity_operation_read.py`, `tests/unit/test_control_plane_incomplete.py`, `tests/unit/test_rule_title.py`; mutants M6132–M6139 (`scripts/mutants/CPW1.py`).
+
+### Changed
+- **A run of the Stratus engine on its dedicated subscription reads its detection on the return channel, and its report says it** (SRD1, #2090; `annatar/runner/stratus_detection.py`, `docs/design/stratus-cible.md` § 2, « La fenêtre »). After its teardown and a first report (detection `unknown`, its note saying the run waits), the run waits in the main thread, its exercise window still open, as an atomic run does: a detection the watch signed for this run (CHN1), of the scenario's technique, on its subscription without case, seen from T0, up to the scenario's timeout plus 120 s. T0 is taken just before the detonation, as on the local and atomic paths: the delay never counts the warmup, and a detection noted before the detonation is never the run's; a write of the warmup ingested after the detonation is set aside only because the rule does not read its operations; a miss only under a heartbeat that vouches for the wait and knows the window, then `detection_missed` is emitted; the channel's refusals are said (SEC21). It then writes and carries its report again (`detected` and its latency, `missed` or `unknown`, the refusals), and its outcome says what the wait read; its PASS/FAIL still depends only on the cycle's phases. It never waits on the directory's path (the channel signs nothing for a run of the dedicated tenant), in a dry run, `--without-glorfindel`, without a detonation or an emitted `attack_started`, nor after a dirty teardown (the bench said dirty at once): its report says why. A Ctrl-C during the wait leaves the first report and closes the window; any other failure of the wait or of the report after it never raises a run whose cycle was clean: `unknown`, its note says the wait failed, by the exception's type alone. A wire whose wait outlives its window and grace finds its run no longer in the heartbeat's windows: `unknown`, never a miss. Limit: a request's estimate of a technique wire (`TECHNIQUE_S`, 10 min) underestimates a Stratus wire that waits for its detection.
+  - Note on the CHN1 entry of this release: « An engine run does not read the channel yet » no longer holds; the engine's run reads it since SRD1.
+  - Tests: `tests/unit/test_annatar_stratus_detection.py`, `tests/unit/test_annatar_stratus.py`; mutants M1532–M1539 (`scripts/mutants/SRD1.py`).
+- **A card says which injector made the operation: « injector · Orodruin » or « injector · Stratus engine »** (WHO5,
+  #2079; `docs/glorfindel.md`, `docs/design/console.md`). The watch writes `who.injector` on a card of the control
+  plane: the name of the injector's line that recognised the caller, from the very reading that gave `known`
+  (`glorfindel/caller_who.py`, `_known`), only when `known` is « injector », else "" — several callers included. The
+  rest of `who` is unchanged, its keys in their order. Display only: no guard, no mode, no dedup reads it, nothing of
+  it reaches the model. The console's purple badge says the name, on the card and as a group's author; a name it does
+  not know is shown raw, grey, escaped beside « injector », never green; a card written before has the badge of before.
+  - Tests: `tests/unit/test_who_injector.py`, `tests/unit/test_activity_logs.py`, `tests/unit/test_console_judge_who.py`.
+
+### Fixed
+- **A card's hypotheses are read only from a list: TO JUDGE, the watch's pass and the bot** (DOS12b, #2074).
+  `hypothesis_verdict.hypotheses_of` iterated the enquiry's `hypotheses` whatever its type: a line written by hand
+  (`5`, `true`) raised a `TypeError` in `escalations.to_judge`, which took `/api/to-judge` down for every card, and
+  the bot's TO JUDGE count with it. Any other type now shows no hypothesis: the card stays listed, its
+  `hypothesis_verdicts` `{}`. The two other readers of a stored card follow the same rule: the watch's pass
+  (`enquiry/apprentissage.py`, `du_carte`) draws no event from such a card instead of stopping on it, and the bot's
+  embed (`bot_hypotheses.hypotheses`) shows no hypothesis field nor menu. A list is read as before (an item
+  without an `id` ignored, the id cut at 60). The watch always writes a list.
+  - Tests: `tests/unit/test_observation.py`, `tests/unit/test_enquiry_learning.py`.
+- **The time of a card's decision is never moved by a note: the block « since the decision » no longer says
+  « beside » for a note written after the dossier** (DOS13, #2076; `docs/design/console.md`, `docs/glorfindel.md`).
+  `dossier_view.since` dated the decision by the card's `updated_at`, which the watch also moves for a note
+  (`refresh`: the corroboration's wait, the drain, the reassertion; `note_identity_check`; `note_door_read`). A card
+  now carries `decided_at`, written at its creation (the value of `timestamp`) and by a decision made again only
+  (the material rewrite of `record`, which replaces its reason, its confidence and its enquiry); no note writes it.
+  `to_judge` serves it beside `timestamp` and `updated_at` (None on a card of before); its VM's window already gets
+  the whole card. The block reads `decided_at`, else `updated_at`, else `timestamp`: a card of before reads as it did.
+  - Tests: `tests/unit/test_dossier_console.py`, `tests/unit/test_observation.py`.
+- **A control-plane catalog entry that the closed role cannot play is `planned` again, and its run is refused before any cloud call** (FIC1, #2084; `technique_catalog.yaml`, `annatar/scenarios/`, `docs/design/stratus-cible.md` § 5). V31 had made every Stratus entry `implemented` on 11/12. One of them cannot run: the closed role of the dedicated identity holds only the actions measured for the other two control-plane techniques, none under `Microsoft.ManagedIdentity`, `Microsoft.Storage` or `Microsoft.Authorization`, while this entry's warmup creates a managed identity, a storage account and a role assignment, and assigns a directory role in the tenant (read in the pinned code, not measured). On Jonathan's decision of 18/12, the entry is `planned` again, with its reason in the catalog; its read-only Graph probe, wrong since R2a, is removed. V31's status guard refuses its run at the resolve, before the binary is read, before Orodruin is armed, before any executor, window or process: by `annatar run` and by the detonator of `make orodruin-stratus` alike. Its scenario stays shipped and says why it is refused. Other effects of the status: the entry leaves the ready techniques again (the coverage denominator, the indicators, the techniques `glorfindel propose-rules` offers, Dagorlad's Board, which no longer shows its red card as « available »); the synthesizer and the drill already refused every Stratus entry.
+  - Note on the V31 entry published under [0.8.8] (that section is left as published): it says « Until the dedicated Stratus scope … is coded, a control-plane run is therefore refused ». STS1 coded that scope in the same release: a control-plane run is no longer refused for that reason.
+  - Tests: `tests/unit/test_annatar_stratus.py`, `tests/unit/test_stratus_hardening.py`; mutants M5201–M5204 (`scripts/mutants/FIC1.py`).
+- **A NIC bypassed beside another NIC of the VM read uncovered is said bypassed** (INV15, #2083;
+  `docs/design/preuves.md`, `docs/design/reaffirmation.md` §3). The isolation check returned on its
+  « uncovered » path (our quarantine NSG read altered, a pair gone) before reading the precedence of the NICs a
+  whole pair of ours covers: a customer allow before that pair reached the NIC while only the drift was carded
+  (L1, the deep invariants run of 18/12, seed 557504092; red on v0.6.3 already). The precedence is now read for
+  every covered NIC on that path too (`_held_precedence`, `glorfindel/providers/azure/verify.py`), its bypass
+  added to `shadowed_by` once per allow, so the reassertion writes its bypass card beside the drift's; a NIC one
+  deny of ours holds whole is never said bypassed.
+  - Tests: `tests/unit/test_invariant_regressions.py` (the run's sequence and its shrinking),
+    `tests/unit/test_glorfindel.py`; mutants `scripts/mutants/INV15.py`.
+- **The check before a push says a test a mutant names that the tree no longer holds** (MTN1, #2087;
+  `docs/sessions.md`, « Avant de pousser »). Each mutant names the tests that must catch it: the harness's
+  own `TESTS`, a lot's `TESTS` and a lot's `TESTS_ALSO`. `scripts/mutant_anchors.py` read none of them
+  (only `scripts/mutants/narrowed.json`), so a test renamed or removed, or a test file renamed, passed
+  in silence; the unmutated run of its target then failed (pytest: not found) and stopped the night's
+  pass or the release gate — or, at the gate, which skips a machine's unmutated run, the mutant's own
+  run, whose `-k` selected nothing, was counted caught (refused since MTN2). It now reads every target as the harness assembles it, the control set
+  included: a file missing or untracked, or a node whose function, or whose class, its file no longer
+  defines, is a fault naming the mutant and where the name is written (the harness, a lot's file, or the
+  lot whose `TESTS_ALSO` added it). Read as text, never by pytest: a parameter's id (`[…]`) is not
+  read. The reading is shared with the narrowed nodes' check, which now checks a node's class too.
+  No stale name was found on `main`; the check adds well under a second. Mutants M2625–M2627.
+  - Tests: `tests/unit/test_mutant_anchors.py`.
+- **The mutation harness never counts a run that measured nothing as a catch** (MTN2, #2091;
+  `docs/sessions.md`, « Tes mutants, tous attrapés »). `scripts/mutation_check.py` counted a mutant
+  caught as soon as pytest exited non-zero, exit 5 (no test selected: a `-k` whose test was renamed)
+  and exit 4 (a test path or node not found) included. Elsewhere the unmutated run of the target
+  stopped the pass first; but the release gate's `--skip-machine-baseline` leaves out that run for a
+  machine's file, and there such a mutant was counted caught. Exit 4 or 5 now raises, as a copy that
+  cannot import does: the pass stops, naming the target and the exit — never a catch, never a
+  survivor. A failed test (1) or a broken collection (2) is still a catch. The unmutated run still
+  stops a shard on it (exit 2), now saying « no test selected » or « not found » rather than
+  « fails »; so does `--narrow`'s. `scripts/mutant_anchors.py` takes a parameter's id off a node
+  before cutting it on `::`, so an id that holds one no longer cuts the name; the tree's check of the
+  tests a mutant names now gives its true reason to skip in a copy the harness measures (no `.git`).
+  Mutants M1325–M1328.
+  - Tests: `tests/unit/test_mutant_timeout.py`, `tests/unit/test_mutant_anchors.py`.
+- **The night's guard reads each CI job's log through GitHub's API, and says an empty log** (NGL1, #2071;
+  `docs/sessions.md`, « La garde »). `gh run view --job … --log` gave 0 byte, exit 0, on the night's host
+  (gh 2.45), so every pull request was refused by « pytest's summary line not read ». Each job's log now
+  comes from `gh api repos/<owner>/<name>/actions/jobs/<id>/logs` (the repository in the path: `gh api` has
+  no `--repo`), cut into its steps on `##[group]Run …` as the API's format was measured; the last summary
+  line of each step still counts alone. An empty log, a log without any step's mark, or a call that fails
+  is a refusal that says so, by job and side, never taken for a run with nothing to compare.
+  - Tests: `tests/unit/test_night_guard.py` (an anonymised extract of a real log frozen).
+- **The night's guard compares each CI step with the same step of main, never a total** (NGL2, #2073;
+  `docs/sessions.md`, « La garde »). A step run without xdist could print a summary of its own (« 9999
+  passed ») and leave with `os._exit(0)`: the inflated sum covered tests dropped from another step. Steps are now
+  paired by their command (the script lines of their header, never their `env:`), then by rank; a step on one
+  side only, or a different number of steps of one command, is refused. In each step, `collected` never goes
+  down and must rise by the tests the diff adds by name in the files that step collects (exactly, when the
+  step names only `.py` files); `skipped`, `xfailed` and `deselected` never go up. A test added where its
+  step's command cannot be read, or in a file no step runs, is refused. The « invariants » job (CIJ1) is still
+  read, for runs from before and after it.
+  - Tests: `tests/unit/test_night_guard.py`; mutants M2324–M2329 (`scripts/mutants/NGL2.py`).
+
 ## [0.8.9] — 2026-12-18 — "the off-window warning beside its authors"
 
 ### Changed
