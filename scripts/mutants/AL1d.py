@@ -42,9 +42,18 @@ _NEXT = {"nsg": "  - name: role-assignment-write\n",
 _RUN = '      | extend WatchedCaller = "glorfindel"\n'
 
 
+# CPW1 (#2024): the two rules that show what was written take its body after the fill, and project it.
+_WRITE_COMMENT = "      // CPW1: a body only when the operation's lines name one caller — never another's write shown.\n"
+_WRITE = {"nsg": _WRITE_COMMENT + '      | extend WriteRequest = iif(Callers > 1, "", WriteRequest),\n'
+                 '               WriteResponse = iif(Callers > 1, "", WriteResponse)\n',
+          "role": _WRITE_COMMENT + '      | extend WriteRequest = iif(Callers > 1, "", WriteRequest)\n'}
+_WRITE_COLUMNS = {"nsg": ", WriteRequest, WriteResponse", "role": ", WriteRequest"}
+
+
 def _tail(rule: str, keep: str = _KEEP, extend: str = _EXTEND) -> str:
     """The end of a rule's query, unique by the line that follows it."""
-    return keep + _COMMENT + extend + _PROJECT + _NEXT[rule]
+    project = _PROJECT.replace("CorrelationId\n", "CorrelationId" + _WRITE_COLUMNS.get(rule, "") + "\n", 1)
+    return keep + _COMMENT + extend + _WRITE.get(rule, "") + project + _NEXT[rule]
 
 
 MUTANTS = [
