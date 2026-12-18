@@ -219,6 +219,8 @@ def test_to_judge_carries_the_enquiry_and_the_times_of_its_decision():
     assert card["enquete"] == _ENQ                               # as written, never rewritten
     assert card["timestamp"] == stored["timestamp"] and card["timestamp"]
     assert card["updated_at"] == later
+    # DOS13 (#2076): the time of its decision, written at its creation, moved by no rewrite of a note.
+    assert card["decided_at"] == stored["timestamp"]
 
 
 def test_to_judge_a_card_of_before_without_enquiry_nor_times_stays_as_it_was():
@@ -227,12 +229,12 @@ def test_to_judge_a_card_of_before_without_enquiry_nor_times_stays_as_it_was():
     a = _card("web")
     b = _card("db", signal_id="rule-ransomware-disk-write-4567cdef")
     before = [(c["id"], c["first_seen"], c["reason"]) for c in escalations.to_judge()]
-    _rewrite(a, lambda e: [e.pop(k, None) for k in ("timestamp", "updated_at", "enquete")])
+    _rewrite(a, lambda e: [e.pop(k, None) for k in ("timestamp", "updated_at", "decided_at", "enquete")])
     _rewrite(b, lambda e: e.update(enquete="a line"))
     cards = escalations.to_judge()
     assert [(c["id"], c["first_seen"], c["reason"]) for c in cards] == before
     by = {c["id"]: c for c in cards}
-    assert (by[a]["enquete"], by[a]["timestamp"], by[a]["updated_at"]) == (None, None, None)
+    assert (by[a]["enquete"], by[a]["timestamp"], by[a]["updated_at"], by[a]["decided_at"]) == (None, None, None, None)
     assert by[b]["enquete"] is None and by[b]["timestamp"]
 
 

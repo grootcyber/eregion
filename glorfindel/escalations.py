@@ -861,6 +861,8 @@ def record(
                     if explanation:
                         e["explanation"] = explanation
                     e["updated_at"] = now
+                    # DOS13 (#2076): a decision made again — the only rewrite that moves its time; a note never does.
+                    e["decided_at"] = now
                 # FS1a, FS1b: seen again — signed again past an age. SEC-B: from the watch's own
                 # decision, its port included, never the card's; the card then says that decision.
                 if _propose(e, _decision(action, resource_id, escalation_type, action_params)):
@@ -891,6 +893,9 @@ def record(
     esc = {
         "id": str(uuid.uuid4()),
         "timestamp": now,
+        # DOS13 (#2076): the time of the card's decision — moved by a decision made again (`material`, above) only,
+        # never by a note (`refresh`, `note_identity_check`, `note_door_read`), as `updated_at` is.
+        "decided_at": now,
         "first_seen": now,
         "last_seen": now,
         "occurrences": 1,
@@ -1048,7 +1053,7 @@ def resolve(escalation_id: str, note: str = "") -> None:
 def refresh(escalation_id: str, reason: str, **fields) -> bool:
     """A pending card's text brought up to what it says now (SEC13: a check's last error),
     its first text kept in `first_reason`; `fields` written beside it. False when the card
-    no longer waits."""
+    no longer waits. A note: its `updated_at` moves, never its `decided_at` (DOS13)."""
     if not _STORE.exists():
         return False
     lines, done = _lines_to_rewrite(), False
@@ -1857,7 +1862,9 @@ def to_judge(since: datetime | None = None, limit: int = 100) -> list[dict]:
 
     DOS12 (#2036): each card carries its ``enquete``, ``timestamp`` and ``updated_at`` — what the console's block
     « since the decision » reads (`eregion_console/dossier_view.since`), in TO JUDGE as in its VM's window; with its
-    enquiry, its ``hypothesis_verdicts`` (None without an enquiry)."""
+    enquiry, its ``hypothesis_verdicts`` (None without an enquiry). DOS13 (#2076): and its ``decided_at``, the time
+    of its decision — written at its creation and by a decision made again, never by a note (``updated_at`` moves
+    with `refresh`, `note_identity_check`, `note_door_read`); the block reads it first. None on a card of before."""
     since = _aware(since)
     out = []
     escs = all_escalations()
@@ -1886,6 +1893,8 @@ def to_judge(since: datetime | None = None, limit: int = 100) -> list[dict]:
             # JUG1: what the console opens a line on — the card's steps, and what an action taken
             # alone did and how it was checked.
             "suggested_steps", "executed", "run_id", "signal_id",
+            # DOS13 (#2076): the time of its decision, that no note moves — read first by the block (None: before).
+            "decided_at",
             # DOS12 (#2036): the card's time and its last decision's (a card fired again), for the console's block
             # « since the decision » (dossier_view.since) — None on a card of before.
             "timestamp", "updated_at")}
