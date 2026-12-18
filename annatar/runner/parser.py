@@ -128,7 +128,7 @@ class ScenarioParser:
         # type, or a vm_name, is a misauthoring — refused here, at authoring, before any run. The
         # engine's own fail-closed checks (annatar/engines/stratus.py) still run at run time; the
         # detection grounding a miss would use (detection.hints) is the scenario author's to give,
-        # not forced here (a stratus run's control-plane detection is measured at ID1).
+        # not forced here: they ground the engine run's miss (detection_missed, SRD1).
         if engine == "stratus":
             target = data.get("target")
             if isinstance(target, dict) and (
