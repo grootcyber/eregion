@@ -136,6 +136,11 @@ def _not_dedicated(env):
     return _detection(ee._row(ee.ELSEWHERE)), [ee._stratus_window()]
 
 
+def _window_elsewhere(env):
+    """The engine's window on a subscription that is not the dedicated one: never the engine's exercise."""
+    return _detection(ee._row(ee.ELSEWHERE)), [ee._stratus_window(sub=ee.ELSEWHERE)]
+
+
 def _no_confinement(env):
     return _detection(), [ee._stratus_window(confinement=None)]
 
@@ -162,6 +167,20 @@ def _engine_unset(env):
     return _detection(), [ee._stratus_window()]
 
 
+def _protected_unreadable(env):
+    env.delenv("AZURE_SUBSCRIPTION_ID")          # the bench's unknown: the forbidden ones are not known
+    return _detection(), [ee._stratus_window()]
+
+
+def _engine_unreadable(env):
+    env.setenv("EREGION_STRATUS_OBJECT_ID", "nope")
+    return _detection(), [ee._stratus_window()]
+
+
+def _several_callers(env):
+    return _detection(ee._row(Callers=2)), [ee._stratus_window()]
+
+
 def _before_the_window(env):
     start = ee._now() - timedelta(minutes=10)
     return _detection(ee._row(at=start - timedelta(minutes=5))), [ee._stratus_window(start=start)]
@@ -173,15 +192,32 @@ def _refused_by_reader(env):
                                              start=now - timedelta(hours=2 * i, minutes=10)) for i in range(7)]
 
 
-@pytest.mark.parametrize("case", [_unset, _unreadable, _forbidden, _not_dedicated, _no_confinement, _a_fault,
-                                  _another_caller, _orodruin_calls, _no_caller, _engine_unset, _before_the_window,
-                                  _refused_by_reader])
-def test_the_same_detection_the_watch_reads_real_is_never_signed(env, case):
-    """Whatever its `why` (the configuration, the subscription, the window, the caller, the time, the reader):
-    the card says real, the channel signs nothing, and the heartbeat vouches for none."""
+@pytest.mark.parametrize("case, why", [
+    (_unset, "stratus_subscription_unset"),
+    (_unreadable, "stratus_subscription_unreadable"),
+    (_protected_unreadable, "protected_subscriptions_unreadable"),
+    (_forbidden, "stratus_subscription_forbidden"),
+    (_not_dedicated, ""),                                   # no window names its subscription: nothing to say
+    (_window_elsewhere, "not_the_dedicated_subscription"),
+    (_no_confinement, "window_not_stratus"),
+    (_a_fault, "window_not_stratus"),
+    (_another_caller, "not_engine"),
+    (_orodruin_calls, "not_engine"),
+    (_no_caller, "no_caller"),
+    (_several_callers, "several_callers"),
+    (_engine_unset, "engine_unset"),
+    (_engine_unreadable, "engine_unreadable"),
+    (_before_the_window, ""),                               # no window live at the row's time
+    (_refused_by_reader, "window_refused_by_reader"),
+])
+def test_the_same_detection_the_watch_reads_real_is_never_signed(env, case, why):
+    """Whatever its `why` (the configuration, the subscription, the window, the caller, the time, the reader —
+    each of caller_who.WINDOW_WHY the engine's window can give, the one its card says): the card says real, the
+    channel signs nothing, and the heartbeat vouches for none."""
     signal, windows = case(env)
     ee._windows(env, *windows)
     assert agent._cycle_source(signal) == REAL
+    assert ee._why(signal)[0] == why
     assert engine_exercise.signed_run(signal) == ""
     c = _published(env, signal, *windows)
     assert _delivered(c) == {} and not any(_covers(c).values())
