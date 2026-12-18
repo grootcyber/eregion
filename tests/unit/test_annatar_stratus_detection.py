@@ -307,3 +307,23 @@ def test_no_wait_waits_only_on_a_clean_detonated_run_of_the_subscription():
     assert _no_wait(checks={**_CLEAN, "revert": "INTERRUPTED"}).startswith(
         "not measured: the teardown")
     assert "cleanup not run" in _no_wait(checks={"detonate": "PASS"})
+
+
+def test_what_the_channel_signs_for_the_engine_run_is_what_the_run_reads(tmp_path, channel,
+                                                                        signed_channel, monkeypatch):
+    """The reader held against CHN1's writer: the watch notes a control-plane detection it read as
+    this run's exercise; the channel files it, against the run's own window (still open, read at
+    the wait), under the window's one target — the run counts it, its latency from T0."""
+    noted = {"event": "detection", "signal_id": "rule-bastion-00000001", "ttp": TTP,
+             "resource_id": f"{SUB_SCOPE}/resourceGroups/stratus-red-team-abc1/providers/x/y",
+             "detected_at": _iso(channel.start + 75), "rule": "r", "watch_run_id": "w",
+             watch_channel.ENGINE_RUN: RUN}
+
+    def read_named(run_id, **k):
+        channel.reads.append(run_id)
+        delivered = watch_channel.Publisher._deliveries(noted, [_window(tmp_path)])
+        return [signed_channel.sign(body, run, 0) for run, body in delivered if run == run_id]
+
+    monkeypatch.setattr(watch_channel, "read_named", read_named)
+    out, _ = _run(tmp_path)
+    assert (out.detection, out.detection_latency_s) == ("detected", 75.0)
