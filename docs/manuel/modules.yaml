@@ -5665,6 +5665,16 @@ briques:
     issue: 2074
     doc: docs/design/console.md
 
+  - id: k-dossier-since-decided-at
+    composant: console
+    poste: k-juger
+    nom: "The time of a card's decision is never moved by a note: the watch writes decided_at at the card's creation and on a decision made again only, never on a note (a reason brought up to date, an identity check, the door read); TO JUDGE serves it, the block since the decision reads it first, a card of before reads its last update as before; mutants M2332-M2337 caught"
+    etat: main
+    release: "0.7"
+    lots: [DOS13]
+    issue: 2076
+    doc: docs/design/console.md
+
   - id: k-enquiry-kept-open
     composant: console
     poste: k-juger
