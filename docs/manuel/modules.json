@@ -5533,7 +5533,7 @@
    "id": "a-stratus-detection-canal-retour",
    "composant": "annatar",
    "poste": "a-attaquer",
-   "nom": "A Stratus run on the dedicated subscription waits for its detection on the return channel after a clean teardown, the window still open, as an atomic run does (its technique, its subscription, from T0, a miss only under the heartbeat), then writes and carries its report again with it; its outcome says what it read; the directory path, a dry run, a run without Glorfindel, without detonation or with a dirty teardown never wait, their report says why; mutants M1532-M1537 caught",
+   "nom": "A Stratus run on the dedicated subscription waits for its detection on the return channel after a clean teardown, the window still open, as an atomic run does (its technique, its subscription, from a T0 taken just before the detonation, a miss only under the heartbeat), then writes and carries its report again with it; its outcome says what it read; the directory path, a dry run, a run without Glorfindel, without detonation or with a dirty teardown never wait, their report says why; a wait that fails never raises a clean run; mutants M1532-M1539 caught",
    "etat": "main",
    "release": "0.7",
    "lots": [
