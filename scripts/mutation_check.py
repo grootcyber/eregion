@@ -5,7 +5,9 @@ found — or, for a lot of the eighth pass, a bug its specification names, as an
 text replacement in a throwaway copy of the repository, then runs its tests on it:
 tests/unit/test_invariants.py, or the tests named for it in TESTS. A mutant the suite fails on is CAUGHT; one it
 passes on SURVIVES. A mutant whose text no longer matches the code is STALE (fix the
-mutant, the code moved) — never counted as caught.
+mutant, the code moved) — never counted as caught. A run that measured nothing — a module the
+copy cannot import, or pytest's exit 4 (a path or node not found) or 5 (no test selected, a `-k`
+that matches none) — is never a catch either: it stops the pass, said (MTN2, NO_MEASURE).
 
     python scripts/mutation_check.py                       # push budget (60), 3 rounds
     python scripts/mutation_check.py --examples 1000 --rounds 2
@@ -10912,6 +10914,28 @@ def unmeasurable(stdout: str) -> str | None:
     return None
 
 
+# MTN2 (#2091): pytest's exits that measure nothing, each said as it is. A run that ends on one is
+# never a catch: a mutant whose target's `-k` no longer selects a test (a test renamed) was counted
+# caught at the release gate, whose `--skip-machine-baseline` leaves out the unmutated run of a
+# machine's file (baseline_of) — the run that stops the pass everywhere else. Any other non-zero
+# exit is a catch, as before: a test failed (1), or the mutant broke the collection (2).
+NO_MEASURE = {
+    4: "a test path or node not found, or an option pytest refused (pytest exit 4)",
+    5: "no test selected — a -k that matches none, a file without a test (pytest exit 5)",
+}
+
+
+class NoMeasure(RuntimeError):
+    """A run of a copy that measured nothing (MTN2): raised as a copy that cannot import is, the
+    pass stopped — never a catch, never a survivor."""
+
+
+def no_measure(target: str, code: int) -> str | None:
+    """Why a run of `target` that exited `code` measured nothing (MTN2), or None."""
+    why = NO_MEASURE.get(code)
+    return None if why is None else f"{target}: {why} — no measure, never a catch"
+
+
 # CI6e, second review: set in every run of a copy the harness measures. The tree's meta-test
 # (tests/unit/test_mutant_anchors.py: every mutant of the tree applies) skips there, said: in a
 # mutated copy the mutant applied has left its own text, and the test would catch every mutant whose
@@ -11124,12 +11148,16 @@ def _pytest(copy: Path, examples: int, target: str, *more: str, seed: int | None
 def _run(copy: Path, examples: int, show: bool = False, target: str = INVARIANTS, seed: int | None = None,
          timeout: float | None = None) -> bool:
     """True if `target` (test paths, space-separated) FAILS on this copy (the mutant is caught);
-    Hung past `timeout` seconds (MTO1)."""
+    Hung past `timeout` seconds (MTO1); NoMeasure when pytest selected or found no test (MTN2)."""
     proc = _pytest(copy, examples, target, "-x", seed=seed, timeout=timeout)
     missing = unmeasurable(proc.stdout)
     if missing:
         # pytest's output, carried by a traceback past main()'s streams: `##[` broken here (MTO1).
         raise RuntimeError(neutral(f"{missing}\n{proc.stdout[-2000:]}"))
+    refused = no_measure(target, proc.returncode)
+    if refused:
+        said = f"{proc.stdout or ''}{getattr(proc, 'stderr', '') or ''}"
+        raise NoMeasure(neutral(f"{refused}\n{said[-2000:]}"))
     if show and proc.returncode != 0:
         print("\n".join(line for line in proc.stdout.splitlines() if line.startswith("E ")) or proc.stdout[-3000:])
     return proc.returncode != 0
@@ -11881,8 +11909,9 @@ def narrow(file: str, todo: list, examples: int, rounds: int, jobs: int, path: P
         _copy_repo(pristine)
         shutil.copytree(pristine, base)
         try:
-            if _pytest(base, examples, file, seed=seed, timeout=timeout).returncode != 0:
-                say(f"{file} fails on the UNMUTATED code — fix that first")
+            code = _pytest(base, examples, file, seed=seed, timeout=timeout).returncode
+            if code != 0:
+                say(f"{no_measure(file, code) or file + ' fails'} on the UNMUTATED code — fix that first")
                 return 2
         except Hung as stuck:
             say(f"{file} HUNG on the UNMUTATED code: no verdict within {stuck.seconds:g}s (seed {seed}) — "
@@ -12130,6 +12159,8 @@ def _main(argv: list[str] | None = None) -> int:
                 failed = _run(unmutated_copy, args.examples, show=True, target=run, seed=seed, timeout=bound)
             except Hung:
                 failed = HUNG           # MTO1: no measure either, said apart
+            except NoMeasure as refused:
+                failed = str(refused).splitlines()[0]   # MTN2: what pytest found to run, said; stops as before
             return failed, time.monotonic() - started
 
         def measure(mutant):
@@ -12180,6 +12211,8 @@ def _main(argv: list[str] | None = None) -> int:
             if ran[run][0] == HUNG:
                 print(f"{run} HUNG on the UNMUTATED code: no verdict within {bound:g}s (--mutant-timeout, seed "
                       f"{seed}), its run killed — find what hangs: this shard measured nothing")
+            elif isinstance(ran[run][0], str):
+                print(f"{ran[run][0]} on the UNMUTATED code — fix that first: this shard measured nothing")
             else:
                 print(f"{run} fails on the UNMUTATED code — fix that first: this shard measured nothing")
         if failing:

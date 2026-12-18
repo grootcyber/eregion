@@ -480,6 +480,16 @@ briques:
     issue: 2021
     doc: docs/glorfindel.md
 
+  - id: g-plan-controle-ecrit
+    composant: glorfindel
+    poste: g-detecter
+    nom: "A control-plane card says what was written: for a role assigned, the role by name (built-in by its public GUID, custom read on Azure and cached, a deleted definition said), the privileged mark (Owner, Contributor, User Access Administrator, Role Based Access Control Administrator), the principal and its type as written, named when Glorfindel, an operator, an injector or a discovered VM's identity, else unknown, and the scope; for a NSG, each rule, one open to any source marked and listed first, a whole-list write saying what changed is not known; the two shipped rules take the body on the operation's own lines, never under several callers; display only, never the dedup, the severity or the model; mutants M6132-M6139 caught, AL1d's and WCH1's re-anchored"
+    etat: main
+    release: "0.7"
+    lots: [CPW1]
+    issue: 2024
+    doc: docs/glorfindel.md
+
   - id: g-fenetre-moteur-abonnement
     composant: glorfindel
     poste: g-detecter
@@ -7457,6 +7467,16 @@ briques:
     release: "0.7"
     lots: [MTN1]
     issue: 2087
+    doc: docs/sessions.md
+
+  - id: s-harnais-sans-mesure
+    composant: socle
+    poste: s-documenter
+    nom: "The mutation harness never counts a run that measured nothing as a catch: pytest's exit 4 (a path or node not found) or 5 (no test selected, a -k that matches none) stops the pass naming the target and the exit, the release gate's skipped machine baselines included; a node's parameter id taken off before it is cut on ::; mutants M1325–M1328 caught"
+    etat: main
+    release: "0.7"
+    lots: [MTN2]
+    issue: 2091
     doc: docs/sessions.md
 
   - id: s-garde-nuit-par-etape

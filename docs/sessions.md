@@ -157,8 +157,10 @@ lire le contenu.
        neuf : `git add -N` d'abord. Ce qui suivrait la garde du harnais n'est jamais mesuré (54 mutants
        l'étaient le 02/11, MCG) ; `tests/unit/test_mutant_anchors.py` échoue alors. Une raison
        illisible aussi est une faute (CI6e), et un test qu'un mutant nomme (son `TESTS`, un
-       `TESTS_ALSO`) quand son fichier a disparu ou ne le définit plus (MTN1) : le run non muté de sa
-       cible échouerait, à la nuit ou à la porte de release seulement. La CI le relance sur chaque PR et chaque push sur `main`
+       `TESTS_ALSO`) quand son fichier a disparu ou ne le définit plus (MTN1) : sans ce contrôle, la passe
+       s'arrêterait à la nuit ou à la porte de release seulement, sur le run non muté de sa cible ou,
+       à la porte, qui saute celui d'une machine (`--skip-machine-baseline`), sur le run du mutant
+       lui-même, refusé (MTN2). La CI le relance sur chaque PR et chaque push sur `main`
        (CI10b, `ci.yml`, « Mutants anchored to this tree ») : un mutant qu'une autre fusion a rendu
        périmé se voit à la fusion, plus à la porte suivante. Le lancer avant de pousser reste la règle.
    - **Tes mutants, tous attrapés.** Depuis CI6e (#553), la porte de release et la mesure du lundi sont
@@ -167,7 +169,10 @@ lire le contenu.
      jamais une raison pour faire passer la porte. Une raison `TIMING:` nomme le test de course qui
      l'attrape par moments (`test_…`, `mutant_anchors.py` l'exige) ; un `TIMING` attrapé à aucun tour
      d'un run est dit à part par le total, sans rouge. Un survivant se tue d'abord par un test. Un run
-     `--only` sur tes mutants sort en 1 s'il en reste un.
+     `--only` sur tes mutants sort en 1 s'il en reste un. Un run qui ne mesure rien n'est jamais une
+     prise (MTN2) : un module que la copie n'importe pas, ou pytest qui sort en 4 (un chemin ou un nœud
+     introuvable) ou en 5 (aucun test choisi, un `-k` qui ne choisit plus rien) arrête la passe et le
+     dit, cible et sortie nommées.
    - **La plage de mutants** se demande toujours à l'Orchestre : deux fichiers de lot ne se gênent plus
      dans le texte, mais un même id pris deux fois reste une faute, vue à la fusion seulement.
 5. **Pousser et ouvrir la PR.**

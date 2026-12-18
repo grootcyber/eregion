@@ -150,6 +150,11 @@ make imladris-status                         # tout tourne ? lit le jeton sur la
                                              # puis le budget du modèle tel que la watch le tient (STB1, « Le budget du modèle dans la watch »)
 make imladris-push                           # host_env.py --check d'abord : refuse un host.env sans jeton de la console (et dit, sans refuser, une variable de never_target vide, NT1)
 make imladris-client-rules                  # WL1 : les règles du banc (infra/glorfindel-host/client_rules.bench.yaml) fondues dans la couche du client d'Imladris, par nom ; la watch redémarre (README, « La couche du client du banc »)
+                                             # à relancer après chaque déploiement qui change une règle livrée recopiée au banc
+                                             # (sa base_sha256 bouge) : sinon la watch écarte la copie restée sur Imladris (« stale copy
+                                             # ignored ») et la règle livrée tourne sans l'exclusion du banc. CPW1 : la copie
+                                             # de nsg-change-outside-glorfindel change de base ; sans ce geste, les écritures du canari
+                                             # azurerm (CAN2) redonnent des cartes
 make imladris-cd-install                     # le CD d'Imladris (H1) : agent dans ~/.eregion-cd/, timer désactivé ; README, « Le CD d'Imladris »
 make imladris-cd-check                       # à blanc : vérifie, construit à côté, préflight (config sous A3), sans basculer
 make imladris-cd-enable                      # puis : toute release publiée se déploie (5 min), retour arrière si malade

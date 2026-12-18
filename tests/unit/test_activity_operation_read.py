@@ -27,6 +27,7 @@ documentation addresses (RFC 5737). No Azure, no model.
 from __future__ import annotations
 
 import json
+import re
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 
@@ -78,6 +79,9 @@ OPS = {**RULES, RESTOREPOINT: RESTOREPOINT_OP}
 COLUMNS = ["TimeGenerated", "OperationNameValue", "ActivityStatusValue", "Succeeded", "Callers", "Caller",
            "CallerIpAddress", "CallerAppId", "CallerObjectId", "_ResourceId", "ResourceGroup",
            "CorrelationId"]
+# CPW1 (#2024): what the operation wrote, its body as its lines carry it — the two rules that show it.
+WRITE_COLUMNS = {"nsg-change-outside-glorfindel": ["WriteRequest", "WriteResponse"],
+                 "role-assignment-write": ["WriteRequest"]}
 
 NOW = datetime.now(timezone.utc)
 
@@ -163,7 +167,7 @@ def test_the_ordinary_operation_is_one_row_its_latest_line(rule):
     rows = _run(rule, [_line(rule, "Start", 6), _line(rule, "Success", 5)])
     assert len(rows) == 1
     row = rows[0]
-    assert list(row) == COLUMNS                                    # the same columns, plus Succeeded
+    assert list(row) == COLUMNS + WRITE_COLUMNS.get(rule, [])     # the same columns, plus Succeeded
     assert (row["ActivityStatusValue"], row["Succeeded"]) == ("Success", 1)
     assert (row["Caller"], row["CallerObjectId"], row["CorrelationId"]) == (OUTSIDER, OUTSIDER_OID, "c-1")
     assert row["TimeGenerated"] == NOW - timedelta(minutes=5)
@@ -200,8 +204,13 @@ def test_the_three_rules_share_one_form():
     """The same reading of an operation, word for word, in each rule: from its `summarize`
     to its last line."""
     def form(query):
-        return query[query.index("| summarize"):]
+        # CPW1: the body each rule shows (its own columns) set aside — the reading of the operation stays one.
+        text = query[query.index("| summarize"):]
+        lines = [ln for ln in text.splitlines() if not re.search(r"CPW1|^\s*(\| extend )?Write(Request|Response) =", ln)]
+        text = re.sub(r",(\n\s*by CorrelationId)", r"\1", "\n".join(lines))
+        return re.sub(r"(, WriteRequest)?(, WriteResponse)?$", "", text.rstrip())
     forms = {rule: form(SHIPPED[rule]["query"]) for rule in RULES}
+    assert all("WriteRequest = take_anyif(LineRequest" in SHIPPED[r]["query"] for r in WRITE_COLUMNS)
     first = forms["nsg-change-outside-glorfindel"]
     assert "Succeeded = countif(" in first and "take_anyif(Caller, " in first
     assert all(f == first for f in forms.values())

@@ -31,8 +31,8 @@ def _shared_private_ips():
 
 def _shared_topology():
     """What a card of the control plane is filed on (AL1c, glorfindel/card_target.py): the VMs an
-    NSG covers, a disk's VM, a snapshot's source — read on Azure by the connector made at the
-    first need, cached."""
+    NSG covers, a disk's VM, a snapshot's source, a VM's identities (CPW1: a principal a card of a role
+    assigned names) — read on Azure by the connector made at the first need, cached."""
     from glorfindel.card_target import Topology
     made: list = []
 
@@ -43,6 +43,13 @@ def _shared_topology():
         connector = made[0]
         return connector.control_topology()
     return Topology(listing)
+
+
+def _role_names():
+    """CPW1 (#2024): a custom role's name, for a card of a role assigned — read on Azure at the first need, cached
+    (glorfindel/card_wrote.RoleNames)."""
+    from glorfindel.card_wrote import reader
+    return reader()
 
 
 def _say_inert(console, rules, dry_run: bool) -> None:
@@ -144,8 +151,10 @@ class Rules:
                 # Private IP → VM (the shared listing, above): routes a row made FROM a
                 # VM (T1041 storage calls) to that VM.
                 # What a card of the control plane is filed on (AL1c): read on Azure, cached.
+                # CPW1: a custom role's name on a card of a role assigned, read on Azure, cached.
                 self._rule_poller = RulePoller(rules, rule_dispatch, dry_run=dry_run, ip_owners=ip_owners,
                                                topology=None if dry_run else _shared_topology(),
+                                               role_names=None if dry_run else _role_names(),
                                                runs_dir=self.runs_dir)
                 self._rule_poller.start()
                 self._start_discovery(_glorfindel_cfg)

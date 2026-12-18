@@ -639,6 +639,7 @@ def record(
     forensic: dict | None = None,
     audit_hint: dict | None = None,
     who: dict | None = None,
+    wrote: dict | None = None,
     rows: list[dict] | None = None,
     rows_omitted: int = 0,
     rows_since: str | None = None,
@@ -664,6 +665,12 @@ def record(
     known caller (an operator, Glorfindel, an injector: WHO2) and, in an exercise window, why the card is real
     all the same (`window`, WHO2). For the console; display only. Never part of the dedup: two
     rows that fold today fold still. None: no key, the card as it was; a card written before WHO1 has none.
+
+    `wrote` (CPW1, #2024, glorfindel/card_wrote.py): on a card of the control plane, what the operation wrote — a
+    role assigned (the role, the principal, the scope, a privileged role's mark) or a NSG's rules (each rule, one
+    open to any source marked), and what could not be read (`limits`). For the console; display only, as `who`:
+    never part of the dedup, the severity, the mode nor the action. None: no key; a card written before CPW1 has
+    none.
 
     `forensic` (ISO10c, #1698): on a card that proposes `isolate_vm`, the signal's sources within a declared
     forensic source (`forensic_signal_sources`, `forensic_note`, `forensic_sources_unread`:
@@ -880,6 +887,8 @@ def record(
                     e["audit_hint"] = dict(audit_hint)          # SEC-A3e: the latest hint, never a proof
                 if who:
                     e["who"] = dict(who)                        # WHO1: the latest caller, never the dedup's
+                if wrote:
+                    e["wrote"] = dict(wrote)                    # CPW1: the latest write, never the dedup's
                 if rows is not None:                            # UND1: the card's entries, the latest
                     held, n_omitted, since = _rows_of(e["id"], rows, rows_omitted, rows_since, rows_card, rows_fresh)
                     e["rows"], e["rows_omitted"] = [dict(r) for r in held], int(n_omitted)
@@ -953,6 +962,8 @@ def record(
         esc["audit_hint"] = dict(audit_hint)            # SEC-A3e: a hint, never a proof
     if who:
         esc["who"] = dict(who)                          # WHO1: who made the operation, for the console
+    if wrote:
+        esc["wrote"] = dict(wrote)                      # CPW1: what the operation wrote, for the console
     if rows is not None:                                # UND1: one entry per address, for the console
         held, n_omitted, since = _rows_of(esc["id"], rows, rows_omitted, rows_since, rows_card, rows_fresh)
         esc["rows"], esc["rows_omitted"] = [dict(r) for r in held], int(n_omitted)
@@ -1887,7 +1898,8 @@ def to_judge(since: datetime | None = None, limit: int = 100) -> list[dict]:
             # SLF1: a detection attributed to no VM — the line says so, never its anchor's name.
             "attribution",
             # WHO1: who made a control-plane operation, for TO JUDGE (JUG8) — None on a card of before.
-            "who",
+            # CPW1: what it wrote — None on a card of before.
+            "who", "wrote",
             # UND1: a card undecided_detection's entries and the decision it follows — None on a card of before.
             "rows", "rows_omitted", "rows_since", "dedup_of",
             # JUG1: what the console opens a line on — the card's steps, and what an action taken

@@ -665,14 +665,14 @@ def carried_columns(query: str, base: frozenset = ROUTING_COLUMNS) -> frozenset 
 # to both files, and loads the bench's copy with a GUID: a shipped rule changed turns it red, never a fill taken or
 # lost in silence.
 SHIPPED_ADDRESS_FILLS = frozenset({
-    "5f3893602f38977078ee720e599b0b494d8a2b28c7dabcefe7f9cf172abbce4e",   # nsg-change-outside-glorfindel
-    "d4c5ee695de8108b8630c06f05ee0271bdbf88380945456e8efb766ac263109c",   # role-assignment-write
+    "b1706cc18e0a4704cdd19be4424e490bb95cf6d0d61709b45413d9dfcd91e986",   # nsg-change-outside-glorfindel
+    "ac0436b6e2ee11828bc7fb6000838343940c026681a6fef4d2ca88ae0d76b288",   # role-assignment-write
     "58e068158395ba82b3c79d1e6540f4d294d25b8916bca8d8563646733e054e6b",   # snapshot-by-unexpected-caller
     "085c331f7f514e4f9ef1ef92789aeb420dc7357a62633274c68911022419e71b",   # restorepoint-by-unexpected-caller
     "5a3a242f46cb0d94be77a57176999ed7cb0d05839c2e4ed50e858a8e911f6e19",   # run-command-by-glorfindel-outside-…
     "0fce917fc16821e16f2cf0ba65cc7234a1467fe5cbeb6abe97631931c49086f2",   # run-command-by-external-caller
     "983ac46b9f50becadb293bb3bf4b815aec9321629dcc06df83de55f801fb839e",   # bastion-shareable-link-created
-    "841931cb2323e1c33a5b652808cdf5c859d094bd3b8c8f4b6b59f11d5ffb7163",   # nsg-change-outside-glorfindel (bench)
+    "3a3c7bc14476209bf79565d5ee038c70d3598b634cd93bc3abda9bb3c931bfc1",   # nsg-change-outside-glorfindel (bench)
 })
 
 
