@@ -886,3 +886,57 @@ def test_the_dedicated_enrollment_is_the_watch_s_own_code_never_a_copy(monkeypat
         raise RuntimeError("unreadable")
     monkeypatch.setattr(engine_exercise, "config", _fail)
     assert board.dedicated_enrollment()(_SUB) is False
+
+
+# CHN1 (#2077): Runs attaches to the engine's run a card filed on no VM that the watch marked its exercise (its
+# `source` and `exercise_run`), its window the engine's on the dedicated subscription enrolled as the watch reads
+# it — never by the tags, never a card said real, never a window forged without its confinement.
+_GROUP = f"{_SUB}/resourceGroups/rg-engine"
+
+
+def _engine_card(runs, run_id, *, at, source="exercise", attribution="unattributed"):
+    rec = {"timestamp": _iso(at + timedelta(seconds=20)), "source": source,
+           "exercise_run": run_id if source == "exercise" else "",
+           "signal": {"signal_id": f"rule-t1651-{run_id}", "event": "detection", "ttp": "T1651",
+                      "resource_id": _GROUP, "timestamp": _iso(at),
+                      "context": {"rule_name": "run-command", "attribution": attribution, "plane": "control"}},
+           "reasoning": "r", "confidence": 0.9, "action": "snapshot", "escalate": True,
+           "outcome": {"status": "escalated", "executed": False}, "resolved_autonomy_mode": "human_only"}
+    with open(runs / "engine_debug.jsonl", "a") as f:
+        f.write(json.dumps(rec) + "\n")
+
+
+def _engine_cycles(runs, client, monkeypatch, *, env=None, confinement="stratus-subscription", **card) -> dict:
+    from eregion_core import exercise
+    monkeypatch.setattr(exercise, "_enrollment_check", lambda rid: True)     # the tags: never what attaches it
+    for name, value in {"AZURE_SUBSCRIPTION_ID": _BENCH, "EREGION_PROTECTED_SUBSCRIPTIONS": _PROTECTED,
+                        "EREGION_STRATUS_SUBSCRIPTION": _DEDICATED, **(env or {})}.items():
+        monkeypatch.setenv(name, value)
+    start = NOW - timedelta(minutes=5)
+    w = _window(runs, "sub-1", start=start, targets=(_SUB,))
+    if confinement:
+        (runs / "exercises" / "sub-1.json").write_text(json.dumps({**w, "confinement": confinement}))
+    _window(runs, "vm-1", start=start)
+    _cycle(runs, "vm", at=start + timedelta(minutes=1))
+    _engine_card(runs, "sub-1", at=start + timedelta(minutes=1), **card)
+    got = client.get("/api/exercises").json()
+    return {w["run_id"]: [c["resource_id"] for c in w["cycles"]] for w in got["exercises"]}
+
+
+def test_runs_attaches_the_engine_s_card_the_watch_marked_to_its_run(runs, client, monkeypatch):
+    got = _engine_cycles(runs, client, monkeypatch)
+    assert got["sub-1"] == [_GROUP]
+    assert got["vm-1"] == [VM]                                     # a VM's card, as before
+
+
+@pytest.mark.parametrize("env, confinement, card", [
+    ({"EREGION_STRATUS_SUBSCRIPTION": ""}, "stratus-subscription", {}),            # the watch marks nothing
+    ({"EREGION_STRATUS_SUBSCRIPTION": _DEDICATED, "AZURE_SUBSCRIPTION_ID": _DEDICATED}, "stratus-subscription", {}),
+    (None, "stratus-subscription", {"source": "real"}),                            # the watch said real
+    (None, "stratus-subscription", {"attribution": "asset"}),
+    (None, None, {}),                                                               # a window forged, unconfined
+    (None, "vm", {}),
+])
+def test_runs_never_attaches_another_card_to_the_engine_s_run(runs, client, monkeypatch, env, confinement, card):
+    got = _engine_cycles(runs, client, monkeypatch, env=env, confinement=confinement, **card)
+    assert got["sub-1"] == [] and got["vm-1"] == [VM]

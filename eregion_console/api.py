@@ -2685,7 +2685,7 @@ async def exercises(since: str = "7d", injector: str = "") -> dict:
 
 
 def _exercises(start: datetime | None, injector: str) -> dict:
-    from eregion_core.exercise import covering_runs, is_enrolled, last_moment
+    from eregion_core.exercise import is_enrolled, last_moment
     now = datetime.now(timezone.utc)
     windows = [w for w in _read_windows()
                if start is None or (_iso(w.get("start")) or now) >= start
@@ -2694,10 +2694,8 @@ def _exercises(start: datetime | None, injector: str) -> dict:
         return {"exercises": []}
     starts = [s for w in windows if (s := _iso(w.get("start")))]
     cycles = _watch_cycles(min(starts).timestamp() if starts else None)
-    by_run: dict[str, list[dict]] = {}
-    for c in cycles:
-        for rid in covering_runs(c["resource_id"], c["signal_at"], windows):
-            by_run.setdefault(rid, []).append(c)
+    dedicated = board.dedicated_enrollment()   # STP3, CHN1: the engine's subscription, as the watch reads it
+    by_run = board.cycles_by_run(cycles, windows, dedicated)   # CHN1: and the engine's cards the watch marked
     from glorfindel import escalations as esc_module
     cards: dict[str, list[dict]] = {}
     for e in esc_module.all_escalations():
@@ -2712,7 +2710,7 @@ def _exercises(start: datetime | None, injector: str) -> dict:
     # exercise for Glorfindel (H-1). STP3 (#2060): the engine's dedicated subscription by the watch's own code,
     # only in a window confined to it, as its name (stop_target): the watch marks no other window there.
     shown = [w for w in windows if not injector or w.get("injector") == injector]
-    vms, dedicated = sorted({t for w in shown for t in w["targets"]}), board.dedicated_enrollment()
+    vms = sorted({t for w in shown for t in w["targets"]})
     tagged = {t: is_enrolled(t) for t in vms}
     out = []
     for w in sorted(shown, key=lambda w: str(w.get("start")), reverse=True)[:200]:
@@ -3351,7 +3349,8 @@ def _follow(request_id: str, req, status: dict | None, unreadable: str = "") -> 
                          {str(w["run_id"]): _window_state(w, now) for w in mine},
                          _watch_cycles(since), reports, cards, to_judge, now=now, catalog=catalog_,
                          liftings=_manual_liftings(since), others=ind.read_runs(reports_at, since),
-                         begun=begun, unreadable=unreadable, held=_held_windows())
+                         begun=begun, unreadable=unreadable, held=_held_windows(),
+                         dedicated=board.dedicated_enrollment())   # CHN1: the engine's cards, as the watch reads them
 
 
 @app.get("/api/dagorlad/stop")

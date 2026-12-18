@@ -26,6 +26,7 @@ names no VM, and its window is gone after a week.
 """
 from __future__ import annotations
 
+import re
 import statistics
 from bisect import bisect_left, bisect_right
 from datetime import datetime, timedelta, timezone
@@ -37,6 +38,8 @@ from eregion_core.run_report import CONTAINING as DISRUPTIVE
 from eregion_core.run_report import epoch as _ts
 
 WINDOW_DAYS = 30
+# CHN1: a run's target that is a subscription's scope — the Stratus engine's (eregion_console/board.py).
+_SUBSCRIPTION_SCOPE = re.compile(r"/subscriptions/[^/]+", re.IGNORECASE)
 # The detection a run counted was measured from the watch's own record (annatar/runner/
 # detection.py): its signal time is the run's attack time plus that latency, to rounding.
 MATCH_SLACK_S = 5.0
@@ -127,7 +130,9 @@ def decision_of(run: dict, cycles) -> dict | None:
     The record of the run's own technique (its experiment, which for an attack is its
     ``mitre``), seen at the run's attack time plus its latency to a few seconds, on the run's
     VM when its report names one (``metrics.resource_id``, C1); among several, the closest to
-    that time."""
+    that time. CHN1 (#2077): a run whose report names a subscription (the Stratus engine's, on its dedicated
+    one) takes a card filed on no VM — the card's resource is what the row names, never the subscription — when
+    the watch marked it this run's exercise (``engine_marked``); a run on a VM, as before."""
     if run["kind"] != "technique" or run["detection"] != "detected" or run["latency"] is None:
         return None
     if run.get("experiment", run["ttp"]) != run["ttp"]:
@@ -140,11 +145,20 @@ def decision_of(run: dict, cycles) -> dict | None:
     lo = bisect_left(times, seen_at - MATCH_SLACK_S)
     hi = bisect_right(times, seen_at + MATCH_SLACK_S)
     vm = str(run.get("resource_id") or "").lower()
+    engine = bool(_SUBSCRIPTION_SCOPE.fullmatch(vm))     # CHN1: a run on a subscription, the engine's
     found = [(t, c) for t, c in zip(times[lo:hi], cands[lo:hi])
-             if not vm or str(c.get("resource_id") or "").lower() == vm]
+             if not vm or str(c.get("resource_id") or "").lower() == vm or (engine and engine_marked(c, run["run_id"]))]
     best = min(found, key=lambda tc: (abs(tc[0] - seen_at), tc[0]))[1] if found else None
     index.memo[run["run_id"]] = best
     return best
+
+
+def engine_marked(cycle: dict, run_id: str) -> bool:
+    """CHN1 (#2077): a cycle filed on no VM (its resource id the card's, never the run's target) that the watch
+    marked an exercise of this run — the Stratus engine's, its every control held by the watch
+    (glorfindel/engine_exercise.py, WHO2: the engine as the caller). Never a cycle on a VM, nor one said real."""
+    return (cycle.get("attribution") == "unattributed" and cycle.get("source") == "exercise"
+            and bool(run_id) and cycle.get("exercise_run") == run_id)
 
 
 def liftings_of(cycles, manual=()) -> list[tuple]:
