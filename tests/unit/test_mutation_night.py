@@ -294,9 +294,42 @@ def test_an_unmutated_machine_red_on_one_seed_makes_the_night_no_measure(tmp_pat
 def test_a_part_that_collects_no_test_is_no_catch(tmp_path, monkeypatch, capsys):
     _world(monkeypatch, tmp_path, CATCHES)
     monkeypatch.setattr(mc, "_pytest", lambda copy, examples, target, *more, seed=None: types.SimpleNamespace(
-        stdout="", returncode=night.NO_TEST))
+        stdout="", returncode=5))
     assert night.main(["--seed", str(SEED), "--only", "MA"]) == 2
-    assert "collects no test" in capsys.readouterr().out
+    assert "no test selected" in capsys.readouterr().out
+
+
+# ── MTN3 (#2096): the night judges a run by the harness's own rule (mutation_check.judged) ──────
+
+_BROKEN = ("__________ ERROR collecting tests/unit/test_x.py __________\n"
+           "E   SyntaxError: expected 'except' or 'finally' block\n1 error in 0.1s\n")
+_NO_COLLECTOR = "ERROR: found no collectors for tests/unit/test_x.py::test_a\n"
+
+
+def _night_exits(monkeypatch, code: int, stdout: str = "", stderr: str = ""):
+    monkeypatch.setattr(mc, "_pytest", lambda copy, examples, target, *more, seed=None: types.SimpleNamespace(
+        stdout=stdout, stderr=stderr, returncode=code))
+
+
+@pytest.mark.parametrize("code, stdout, stderr, caught", [
+    (4, _BROKEN, _NO_COLLECTOR, True),      # the mutant broke the module the node is in: caught
+    (5, _BROKEN, "", True),
+    (1, "1 failed\n", "", True),
+    (0, "1 passed\n", "", False),
+])
+def test_the_night_counts_a_collection_error_a_catch_as_the_harness_does(tmp_path, monkeypatch, code, stdout,
+                                                                          stderr, caught):
+    _night_exits(monkeypatch, code, stdout, stderr)
+    assert night._caught(tmp_path, 1, "tests/unit/test_x.py::test_a", 1) is caught
+
+
+@pytest.mark.parametrize("code, stderr", [(4, "ERROR: not found: tests/unit/test_x.py::test_gone\n"),
+                                          (5, "")])
+def test_the_night_refuses_an_exit_4_or_5_without_a_collection_error(tmp_path, monkeypatch, code, stderr):
+    """Exit 4 was counted a catch by the night's own copy of the rule (MTN2's known limit): no more."""
+    _night_exits(monkeypatch, code, "no tests ran in 0.01s\n", stderr)
+    with pytest.raises(mc.NoMeasure, match=f"pytest exit {code}"):
+        night._caught(tmp_path, 1, "tests/unit/test_x.py::test_gone", 1)
 
 
 def test_the_list_measures_nothing(tmp_path, monkeypatch, capsys):

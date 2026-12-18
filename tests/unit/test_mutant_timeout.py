@@ -525,6 +525,63 @@ def test_a_test_that_fails_is_still_a_catch_and_a_pass_still_a_survival(tmp_path
     assert mc._run(tmp_path, 1, target="tests/unit/test_x.py") is caught
 
 
+# ── MTN3 (#2096): an exit 4 or 5 on a collection error the mutant caused is a catch ──────────────
+# What pytest 9 says for a node of a module the mutant broke (measured on M3805, the 0.8.10's gate).
+_COLLECTING = ("\n==================================== ERRORS ====================================\n"
+               "_________________ ERROR collecting tests/unit/test_mutation_shards.py _________________\n"
+               "E   SyntaxError: expected 'except' or 'finally' block\n"
+               "=========================== short test summary info ============================\n"
+               "ERROR tests/unit/test_mutation_shards.py\n1 error in 1.36s\n")
+_NO_COLLECTORS = "ERROR: found no collectors for /tmp/M3805/tests/unit/test_mutation_shards.py::test_a\n"
+
+
+@pytest.mark.parametrize("code, stdout, stderr", [(4, _COLLECTING, _NO_COLLECTORS), (5, _COLLECTING, "")])
+def test_an_exit_4_or_5_on_a_collection_error_is_a_catch(tmp_path, monkeypatch, code, stdout, stderr):
+    """The mutant broke the module the test reads (a SyntaxError, an error raised on import): caught."""
+    _exits(monkeypatch, code, stdout, stderr)
+    assert mc._run(tmp_path, 1, target="tests/unit/test_mutation_shards.py::test_a") is True
+    assert mc.collect_error(stdout + stderr) == "tests/unit/test_mutation_shards.py"
+
+
+@pytest.mark.parametrize("code, stdout, stderr", [
+    (4, "no tests ran in 0.05s\n", "ERROR: not found: /tmp/M0/tests/unit/test_x.py::test_gone\n"),
+    (4, "no tests ran in 0.05s\n", "ERROR: file or directory not found: tests/unit/test_gone.py\n"),
+    (5, "1 deselected in 0.01s\n", ""),
+    (4, "1 error in 0.1s\nERROR tests/unit/test_x.py\n", _NO_COLLECTORS),   # a summary is no header
+])
+def test_an_exit_4_or_5_without_a_collection_error_is_still_no_measure(tmp_path, monkeypatch, code, stdout,
+                                                                         stderr):
+    _exits(monkeypatch, code, stdout, stderr)
+    with pytest.raises(mc.NoMeasure, match=f"pytest exit {code}"):
+        mc._run(tmp_path, 1, target="tests/unit/test_x.py::test_gone")
+
+
+def test_a_node_not_found_beside_a_broken_module_is_still_no_measure(tmp_path, monkeypatch):
+    """Something the target names is simply not there (a test renamed): no measure, even though
+    another of its modules broke — fix the target first."""
+    _exits(monkeypatch, 4, _COLLECTING, "ERROR: not found: /tmp/M0/tests/unit/test_x.py::test_gone\n"
+                                        "(no match in any of [<Module test_x.py>])\n" + _NO_COLLECTORS)
+    with pytest.raises(mc.NoMeasure, match="pytest exit 4"):
+        mc._run(tmp_path, 1, target="tests/unit/test_mutation_shards.py::test_a tests/unit/test_x.py::test_gone")
+
+
+def test_the_session_s_own_collection_header_is_no_module_broken(tmp_path, monkeypatch):
+    """pytest writes « ERROR collecting test session » beside a module's when -x stops the collection:
+    alone, it says no module the mutant broke."""
+    _exits(monkeypatch, 4, "____________ ERROR collecting test session ____________\n2 errors in 0.1s\n")
+    with pytest.raises(mc.NoMeasure):
+        mc._run(tmp_path, 1, target="tests/unit/test_x.py::test_a")
+
+
+def test_an_unmutated_run_that_cannot_collect_still_stops_the_shard(monkeypatch, capsys):
+    """The baseline is unchanged: a collection error on the unmutated code stops the pass (2)."""
+    _one_mutant(monkeypatch, "tests/unit/test_mutation_shards.py::test_a")
+    _exits(monkeypatch, lambda copy: 4 if copy.name == "base" else 1, _COLLECTING, _NO_COLLECTORS)
+    assert mc.main(["--rounds", "1", "--jobs", "1", "--seed", "3"]) == 2
+    assert ("tests/unit/test_mutation_shards.py::test_a fails on the UNMUTATED code — fix that first"
+            in capsys.readouterr().out)
+
+
 def test_a_module_the_copy_cannot_import_is_still_refused_first(tmp_path, monkeypatch):
     """unmeasurable, before the exit is read: its line said, whatever the exit."""
     _exits(monkeypatch, 5, "E   ModuleNotFoundError: No module named 'nowhere'\n")

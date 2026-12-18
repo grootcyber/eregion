@@ -7,7 +7,8 @@ tests/unit/test_invariants.py, or the tests named for it in TESTS. A mutant the 
 passes on SURVIVES. A mutant whose text no longer matches the code is STALE (fix the
 mutant, the code moved) — never counted as caught. A run that measured nothing — a module the
 copy cannot import, or pytest's exit 4 (a path or node not found) or 5 (no test selected, a `-k`
-that matches none) — is never a catch either: it stops the pass, said (MTN2, NO_MEASURE).
+that matches none) — is never a catch either: it stops the pass, said (MTN2, NO_MEASURE). Unless
+pytest says a module it could not collect: the mutant broke what the test reads — caught (MTN3).
 
     python scripts/mutation_check.py                       # push budget (60), 3 rounds
     python scripts/mutation_check.py --examples 1000 --rounds 2
@@ -10918,7 +10919,8 @@ def unmeasurable(stdout: str) -> str | None:
 # never a catch: a mutant whose target's `-k` no longer selects a test (a test renamed) was counted
 # caught at the release gate, whose `--skip-machine-baseline` leaves out the unmutated run of a
 # machine's file (baseline_of) — the run that stops the pass everywhere else. Any other non-zero
-# exit is a catch, as before: a test failed (1), or the mutant broke the collection (2).
+# exit is a catch, as before: a test failed (1), or the mutant broke the collection (2) — and so is
+# an exit 4 or 5 on a collection error pytest says (MTN3, collect_error).
 NO_MEASURE = {
     4: "a test path or node not found, or an option pytest refused (pytest exit 4)",
     5: "no test selected — a -k that matches none, a file without a test (pytest exit 5)",
@@ -10930,10 +10932,52 @@ class NoMeasure(RuntimeError):
     pass stopped — never a catch, never a survivor."""
 
 
-def no_measure(target: str, code: int) -> str | None:
-    """Why a run of `target` that exited `code` measured nothing (MTN2), or None."""
+# MTN3 (#2096): a mutant that breaks the collection of a test module (a SyntaxError, an error raised
+# on import) makes pytest exit 4 when its target names a node of that module (« found no collectors »),
+# not 2 — the release gate of the 0.8.10 stopped on four such catches (M3423, M3805, M6587, M7511).
+# The signal is pytest's own report of the module it could not collect: the header its terminal
+# writes for a failed collection report (_pytest/terminal.py, summary_errors), alone on its line —
+# never written for a node renamed, a `-k` that matches none, a path not found. « test session » is
+# left out: pytest writes it beside a module's, when `-x` stops the collection. And a run that also
+# says a path or a node not found stays no measure: something it was given is simply not there.
+COLLECT_ERROR = re.compile(r"^_+ ERROR collecting (?!test session _)(\S.*?) _+$", re.M)
+NOT_FOUND = re.compile(r"^ERROR: (?:not found|file or directory not found|module or package not found): ", re.M)
+
+
+def collect_error(said: str) -> str | None:
+    """The module a run's output (stdout and stderr) says pytest could not collect (MTN3), when
+    nothing it was given was not found; else None."""
+    found = COLLECT_ERROR.search(said)
+    return None if found is None or NOT_FOUND.search(said) else found.group(1)
+
+
+def no_measure(target: str, code: int, said: str) -> str | None:
+    """Why a run of `target` that exited `code`, saying `said`, measured nothing (MTN2), or None:
+    an exit 4 or 5 on a collection error the run says is a catch (MTN3)."""
     why = NO_MEASURE.get(code)
-    return None if why is None else f"{target}: {why} — no measure, never a catch"
+    if why is None or collect_error(said):
+        return None
+    return f"{target}: {why} — no measure, never a catch"
+
+
+def output_of(proc) -> str:
+    """What a run of pytest said: its stdout, then its stderr (a usage error goes there)."""
+    return f"{proc.stdout or ''}{getattr(proc, 'stderr', '') or ''}"
+
+
+def judged(target: str, proc) -> bool:
+    """True if this run of `target` FAILED (the mutant is caught): the one rule of the harness and of
+    the night (scripts/mutation_night.py). Raises when it measured nothing — a module the copy cannot
+    import (RuntimeError), pytest's exit 4 or 5 without a collection error (NoMeasure, MTN2, MTN3)."""
+    missing = unmeasurable(proc.stdout)
+    if missing:
+        # pytest's output, carried by a traceback past main()'s streams: `##[` broken here (MTO1).
+        raise RuntimeError(neutral(f"{missing}\n{proc.stdout[-2000:]}"))
+    said = output_of(proc)
+    refused = no_measure(target, proc.returncode, said)
+    if refused:
+        raise NoMeasure(neutral(f"{refused}\n{said[-2000:]}"))
+    return proc.returncode != 0
 
 
 # CI6e, second review: set in every run of a copy the harness measures. The tree's meta-test
@@ -11148,19 +11192,13 @@ def _pytest(copy: Path, examples: int, target: str, *more: str, seed: int | None
 def _run(copy: Path, examples: int, show: bool = False, target: str = INVARIANTS, seed: int | None = None,
          timeout: float | None = None) -> bool:
     """True if `target` (test paths, space-separated) FAILS on this copy (the mutant is caught);
-    Hung past `timeout` seconds (MTO1); NoMeasure when pytest selected or found no test (MTN2)."""
+    Hung past `timeout` seconds (MTO1); NoMeasure when pytest selected or found no test without a
+    collection error (MTN2, MTN3: judged)."""
     proc = _pytest(copy, examples, target, "-x", seed=seed, timeout=timeout)
-    missing = unmeasurable(proc.stdout)
-    if missing:
-        # pytest's output, carried by a traceback past main()'s streams: `##[` broken here (MTO1).
-        raise RuntimeError(neutral(f"{missing}\n{proc.stdout[-2000:]}"))
-    refused = no_measure(target, proc.returncode)
-    if refused:
-        said = f"{proc.stdout or ''}{getattr(proc, 'stderr', '') or ''}"
-        raise NoMeasure(neutral(f"{refused}\n{said[-2000:]}"))
-    if show and proc.returncode != 0:
+    failed = judged(target, proc)
+    if show and failed:
         print("\n".join(line for line in proc.stdout.splitlines() if line.startswith("E ")) or proc.stdout[-3000:])
-    return proc.returncode != 0
+    return failed
 
 
 def apply_mutant(mutant, copy: Path) -> str | None:
@@ -11909,9 +11947,10 @@ def narrow(file: str, todo: list, examples: int, rounds: int, jobs: int, path: P
         _copy_repo(pristine)
         shutil.copytree(pristine, base)
         try:
-            code = _pytest(base, examples, file, seed=seed, timeout=timeout).returncode
-            if code != 0:
-                say(f"{no_measure(file, code) or file + ' fails'} on the UNMUTATED code — fix that first")
+            proc = _pytest(base, examples, file, seed=seed, timeout=timeout)
+            if (code := proc.returncode) != 0:
+                say(f"{no_measure(file, code, output_of(proc)) or file + ' fails'} on the UNMUTATED code — "
+                    f"fix that first")
                 return 2
         except Hung as stuck:
             say(f"{file} HUNG on the UNMUTATED code: no verdict within {stuck.seconds:g}s (seed {seed}) — "
