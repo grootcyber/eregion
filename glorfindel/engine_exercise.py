@@ -255,3 +255,25 @@ def source(signal: dict, *, env=None, windows: list[dict] | None = None) -> Sour
         return each[0]
     said = [s for s in real if s.why]
     return said[0] if said else Source(exercise.REAL)
+
+
+def signed_run(signal: dict) -> str:
+    """CHN1 (#2077): the run of the engine whose exercise this detection is, as its card says it — "" for any
+    other. Read once by the watch where it dispatches the detection (glorfindel/watch/dispatch.py), passed to the
+    return channel (eregion_core/watch_channel.py ``note``, ``engine_run``), which cannot read it itself (D1). Only
+    a detection the RulePoller files on no VM (`unattributed`, AL3); its source this module's exercise (1 to 3:
+    the dedicated subscription, the engine's window, the reader's enrollment) kept by the caller (4, WHO2:
+    `caller_who.source`, the engine made the operation) — the reading of `agent._cycle_source`, written on its
+    card. A source `real`, whatever its `why`, a VM's window, a row of the data plane anchored on a VM: "".
+    Never raises: ""."""
+    try:
+        if (signal.get("context") or {}).get("attribution") != "unattributed":
+            return ""
+        from glorfindel import agent, caller_who
+        window = agent._window_source(signal)       # a control-plane row filed on no VM: `source`, above
+        if window[0] != exercise.EXERCISE or getattr(window, "injector", "") != ENGINE:
+            return ""
+        made = caller_who.source(window, agent._card_who(signal, False, window))
+        return str(made[1]) if made[0] == exercise.EXERCISE else ""
+    except Exception:
+        return ""

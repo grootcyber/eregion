@@ -13,6 +13,7 @@ from rich.markup import escape as _esc_markup
 from eregion_core.signals import Signal
 from glorfindel import action_breaker as _ab
 from glorfindel import decision_queue as _dq
+from glorfindel import engine_exercise as _engine_exercise
 from glorfindel import internet_seen
 from glorfindel import lift_signals
 from glorfindel import model_budget as _mb
@@ -262,8 +263,8 @@ class Dispatcher:
     def _rule_dispatch(self, signal_data: dict) -> None:
         """A detection of the RulePoller: noted on the return channel (memory only, never raises),
         then to its queue — never held by the runs/ channel's bounds."""
-        if self.watch_channel is not None:
-            self.watch_channel.note(signal_data)  # memory only, never raises
+        if self.watch_channel is not None:      # memory only, never raises; CHN1: the engine's run, as its card
+            self.watch_channel.note(signal_data, engine_run=_engine_exercise.signed_run(signal_data))
         lift_signals.note(signal_data)            # LEV3, case 2: its moment, for the lift after a restore
         internet_seen.note(signal_data)           # BLK1: its Internet addresses' blocks renewed (never raises)
         sig = Signal(**{

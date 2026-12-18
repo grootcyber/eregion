@@ -309,6 +309,42 @@ def dedicated_enrollment():
     return (lambda _rid: False) if cfg.refusal else engine_exercise.Enrollment(cfg.subscription)
 
 
+def engine_runs(cycle: dict, windows: list[dict], dedicated) -> list[str]:
+    """CHN1 (#2077): the run of the Stratus engine a cycle filed on no VM is an exercise of — as the watch marked
+    it (its ``source`` exercise and its ``exercise_run``: the dedicated subscription, the engine's window, the
+    engine as the caller, glorfindel/engine_exercise.py and WHO2), held against that run's window as the watch
+    reads it: confined to the dedicated subscription, its one target that subscription enrolled by the watch's
+    own code (``dedicated``: ``dedicated_enrollment``), believed, begun by the cycle's signal — its end the
+    watch's to read, at the row's own time, which a row read late keeps (never the poller's). [] for any other:
+    a cycle on a VM (``covering_runs``, as before), one the watch said real, a window forged on the subscription
+    without the watch's mark, or the mark of a run whose window is not the engine's."""
+    from eregion_core.exercise import window_refusal
+    from eregion_core.run_report import epoch
+    run, at = str(cycle.get("exercise_run") or ""), epoch(cycle.get("signal_at"))
+    if cycle.get("source") != "exercise" or not run or cycle.get("attribution") != "unattributed" or at is None:
+        return []
+    for w in windows:
+        targets = w.get("targets") if isinstance(w.get("targets"), list) else []
+        if (str(w.get("run_id")) == run and len(targets) == 1 and w.get("kind") == "technique"
+                and stop_target(w, targets[0]) == DEDICATED_SUBSCRIPTION and dedicated(targets[0])
+                and not w.get("refusal") and not window_refusal(w)
+                and (start := epoch(w.get("start"))) is not None and start <= at):
+            return [run]
+    return []
+
+
+def cycles_by_run(cycles: list[dict], windows: list[dict], dedicated) -> dict[str, list[dict]]:
+    """The watch's cycles of each run (``/api/exercises``): on a VM, every window covering it at its signal
+    (``covering_runs``, the return channel's rule, the tags); CHN1, filed on no VM, the engine's run the watch
+    marked (``engine_runs``)."""
+    from eregion_core.exercise import covering_runs
+    by_run: dict[str, list[dict]] = {}
+    for c in cycles:
+        for rid in covering_runs(c["resource_id"], c["signal_at"], windows) + engine_runs(c, windows, dedicated):
+            by_run.setdefault(rid, []).append(c)
+    return by_run
+
+
 def detection_target(window: dict | None, detection: dict) -> str:
     """STP3 (#2060): how the Runs view names the resource of a detection on a run's return channel — as
     « Stop all » names the run's window target it is (its case and a final slash aside): ``DEDICATED_SUBSCRIPTION``
