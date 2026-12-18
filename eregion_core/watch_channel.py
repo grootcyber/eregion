@@ -18,7 +18,14 @@ Two kinds of blob:
   what came before it, and says which.
 - ``detections/<run_id>/<signal_id>.json`` — one per (window, detection), only for a VM
   the watch attributed the detection to and that a window covers at the detection's time.
-  Never the rest of the fleet.
+  Never the rest of the fleet. CHN1 (#2077): and a detection of the control plane filed on no VM
+  that the watch itself read as the Stratus engine's exercise (glorfindel/engine_exercise.py
+  ``signed_run``: the dedicated subscription, the engine's window, the reader's enrollment, the
+  engine as the caller — what its card says), passed to ``note`` as ``engine_run``: this module
+  cannot read it (D1). Delivered for that run alone, its window the engine's on that subscription
+  (``_engine_window``), filed on the window's one target, ``/subscriptions/<id>`` — never by the
+  tags, never by a window alone. A run of the engine does not read it yet (its report says its
+  detection ``unknown``): what it is signed for is the day a red lot reads it.
 
 Both signed by the watch's key (eregion_core/watch_key.py), each under its own domain: the
 heartbeat since SEC19, each detection since SEC21 (#530) — its run, its signal, what was seen and
@@ -58,8 +65,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from eregion_core.terminal import literal
 
-from eregion_core.exercise import (GRACE_AFTER_S, MAX_DURATION_S, covering_runs, live,
-                                   load_windows)
+from eregion_core.exercise import (GRACE_AFTER_S, MAX_DURATION_S, STRATUS_SUBSCRIPTION, confinement_of,
+                                   covering_runs, live, load_windows, window_refusal)
 from eregion_core.exercise_channel import MAX_BLOB_BYTES, MAX_BLOBS, MAX_LISTING_BYTES, \
     Budget, auth_headers, fetch
 
@@ -98,6 +105,10 @@ MAX_DETECTIONS_BYTES = 8 * 1024 * 1024
 _SAFE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]*$")
 # SLF1 (#929): an Entra object id, as a token's `oid` claim writes it.
 _OID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
+# CHN1 (#2077): a subscription's scope, the one target of the Stratus engine's window; and the key, in a
+# detection noted, of the engine's run the watch read it for (never signed: what is signed is its run).
+_SUBSCRIPTION = re.compile(r"^/subscriptions/[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$")
+ENGINE_RUN = "_engine_run"
 
 
 def channel_url() -> str:
@@ -173,19 +184,24 @@ class Publisher:
             self._writer = token_object_id(header.removeprefix("Bearer "))
         return self._writer
 
-    def note(self, signal: dict) -> None:
+    def note(self, signal: dict, engine_run: str = "") -> None:
+        """``engine_run``: CHN1, the run of the Stratus engine the watch read this detection an exercise of
+        (glorfindel/engine_exercise.py ``signed_run``), "" for any other."""
         try:
-            self._note(signal)
+            self._note(signal, engine_run)
         except Exception as e:  # never into the RulePoller
             # A detection lost is a restart of what the watch can vouch for: no run
             # attacked before now can conclude to a miss.
             self.since = _now().isoformat()
             self._report(f"detection not noted: {e}")
 
-    def _note(self, signal: dict) -> None:
+    def _note(self, signal: dict, engine_run: str = "") -> None:
         ctx = signal.get("context") or {}
-        # An unattributed row is anchored on an arbitrary VM: it names none.
-        if signal.get("event") != "detection" or ctx.get("attribution") != "asset":
+        # An unattributed row is anchored on an arbitrary VM: it names none — save one of the control plane
+        # the watch read as the engine's exercise (CHN1), which goes to that run alone.
+        attribution = ctx.get("attribution")
+        engine = str(engine_run or "") if attribution == "unattributed" else ""
+        if signal.get("event") != "detection" or not (attribution == "asset" or _SAFE.match(engine)):
             return
         record = {
             "event": "detection",
@@ -198,6 +214,8 @@ class Publisher:
         }
         if not _SAFE.match(record["signal_id"]):
             return
+        if engine:
+            record[ENGINE_RUN] = engine
         with self._lock:
             self._noted.append(record)
 
@@ -214,12 +232,12 @@ class Publisher:
 
         waiting = 0
         for r in noted:
-            for run in covering_runs(r["resource_id"], r["detected_at"], windows):
+            for run, body in self._deliveries(r, windows):
                 if (run, r["signal_id"]) in self._sent:
                     continue
                 try:
                     self._write(f"{DETECTIONS}/{run}/{r['signal_id']}.json",
-                                self._signed_detection({**r, "exercise_run": run}))
+                                self._signed_detection({**body, "exercise_run": run}))
                     self._sent.add((run, r["signal_id"]))
                 except Exception as e:
                     waiting += 1
@@ -243,6 +261,18 @@ class Publisher:
         }, now))
         self._last_beat = now
         self._report("")
+
+    @staticmethod
+    def _deliveries(r: dict, windows: list[dict]) -> list[tuple[str, dict]]:
+        """(run, what is signed for it) of a detection noted: each window covering its VM (``covering_runs``,
+        the reader's enrollment: the tags); CHN1, one the watch read as the engine's exercise, its run alone,
+        filed on that window's one target — and none when the window is not the engine's (``_engine_window``)."""
+        if ENGINE_RUN not in r:
+            return [(run, r) for run in covering_runs(r["resource_id"], r["detected_at"], windows)]
+        run = r[ENGINE_RUN]
+        target = _engine_window(run, r["detected_at"], windows)
+        body = {k: v for k, v in r.items() if k != ENGINE_RUN}
+        return [(run, {**body, "resource_id": target})] if target else []
 
     def _covers(self, runs: list[str], sent: set[tuple[str, str]]) -> dict[str, list[str]]:
         """SEC21b (#535): for each window the heartbeat knows, the sorted ``signal_id`` of every
@@ -323,6 +353,25 @@ class Publisher:
             print(literal(f"[watch-channel] {error or 'delivering again'} "
                           f"at {datetime.now():%H:%M:%S}"))
         self.last_error = error
+
+
+def _engine_window(run: str, when, windows: list[dict]) -> str:
+    """CHN1: the one target of the run's window when that window is the Stratus engine's — confined to its
+    subscription (``stratus-subscription``), its one target a subscription's scope, a technique, believed,
+    begun by ``when`` —, else "". What the watch read (``engine_run``) is held against the windows it delivers
+    for: never a VM's window, never one gone, never one begun after the detection. Its end is the watch's to
+    read: at the row's own time (glorfindel/engine_exercise.py), which a row read late keeps — never at
+    ``when``, the poller's."""
+    at = _when(when)
+    for w in windows:
+        targets = w.get("targets") if isinstance(w.get("targets"), list) else []
+        start = _when(w.get("start"))
+        if (w.get("run_id") == run and confinement_of(w) == STRATUS_SUBSCRIPTION and len(targets) == 1
+                and _SUBSCRIPTION.match(str(targets[0])) and w.get("kind") == "technique"
+                and not w.get("refusal") and not window_refusal(w)
+                and at is not None and start is not None and start <= at):
+            return str(targets[0]).lower()
+    return ""
 
 
 def start(*, interval: float = TICK_S) -> Publisher | None:
