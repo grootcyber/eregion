@@ -7,6 +7,8 @@ naming them; so is a lot's file without a mutant, or whose TESTS names another's
 a reason (a mutant's sixth field) whose mark the harness does not read (CI6e, #553): its mutant
 would be taken for an unknown survivor; so is a TIMING reason that names no race test (test_…); so is an entry of
 scripts/mutants/narrowed.json that no longer applies, or names a test its file lost (CI10a); so is
+a test a mutant names (its TESTS, a lot's TESTS_ALSO) that its file no longer defines, or whose
+file the tree lost (MTN1, #2087: read as text, a parameter's id `[…]` not read); so is
 the control floor's file, scripts/mutants/control.json (CTL1, #1516), untracked, unreadable, naming a
 floor mutant the tree lost, or leaving a control survivor without its reason.
 
@@ -161,6 +163,35 @@ def uncollected(root: Path, nodes: list[str]) -> list[str]:
             if n not in collected and not any(c.startswith(n + "[") for c in collected)]
 
 
+DEF = re.compile(r"^\s*(?:async\s+)?def\s+(\w+)\s*\(", re.M)   # a function, a method (indented)
+CLASS = re.compile(r"^\s*class\s+(\w+)\s*[(:]", re.M)
+
+
+def _defined(root: Path, path: str, cache: dict) -> tuple[frozenset, frozenset] | None:
+    """The functions (`def`, `async def`, a method's too) and the classes a test file defines, read
+    as text, once per file; None when it cannot be read."""
+    if path not in cache:
+        try:
+            text = (root / path).read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            cache[path] = None
+        else:
+            cache[path] = (frozenset(DEF.findall(text)), frozenset(CLASS.findall(text)))
+    return cache[path]
+
+
+def defines(root: Path, node: str, cache: dict) -> bool:
+    """Whether its file defines this node, `file::test` or `file::Class::test`: the function, and
+    each class it is in. Read as text, never by pytest: a parameter's id (`[…]`) is not read, and a
+    method is taken as defined when its class and a `def` of its name are, wherever that `def` is
+    (known limits; `uncollected` asks pytest)."""
+    path, _, rest = node.partition("::")
+    *classes, name = rest.split("::")
+    name = name.split("[")[0]
+    found = _defined(root, path, cache)
+    return bool(name) and found is not None and name in found[0] and all(c in found[1] for c in classes)
+
+
 def narrowed_faults(mc, root: Path, collect: bool = False) -> list[str]:
     """CI10a: an entry of scripts/mutants/narrowed.json that no longer applies (its mutant gone, or
     its lot's target no longer the whole file it was measured on: `--narrow` it again), or a node
@@ -169,7 +200,7 @@ def narrowed_faults(mc, root: Path, collect: bool = False) -> list[str]:
     load = getattr(mc, "load_narrowed", None)
     if load is None:
         return []
-    whole, faults = getattr(mc, "WHOLE", {}), []
+    whole, faults, cache = getattr(mc, "WHOLE", {}), [], {}
     entries = load(root / NARROWED)
     if collect:
         nodes = [n for mid, e in entries.items() if mid in whole for n in e["tests"].split()]
@@ -183,14 +214,51 @@ def narrowed_faults(mc, root: Path, collect: bool = False) -> list[str]:
                           f"no longer {entry['whole']}): run --narrow {entry['whole']} again")
             continue
         for node in entry["tests"].split():
-            path, _, rest = node.partition("::")
-            name = rest.split("::")[-1].split("[")[0]
-            try:
-                text = (root / path).read_text(encoding="utf-8")
-            except OSError:
-                text = ""
-            if not name or not re.search(rf"^\s*(?:async\s+)?def\s+{re.escape(name)}\s*\(", text, re.M):
-                faults.append(f"{mid}: its narrowed test {node} is not defined in {path}: run --narrow again")
+            if not defines(root, node, cache):
+                faults.append(f"{mid}: its narrowed test {node} is not defined in {node.partition('::')[0]}: "
+                              "run --narrow again")
+    return faults
+
+
+OPTION_ARGS = ("-k", "-m", "-p", "-o")   # a target's options that take the next word
+
+
+def named(target: str) -> list[str]:
+    """The tests a target names — its files, its nodes (`file::test`, `file::Class::test[id]`) —,
+    its options and their arguments (`-k drain`) aside, as the harness passes them to pytest."""
+    words = target.split()
+    return [w for i, w in enumerate(words) if not w.startswith("-") and not (i and words[i - 1] in OPTION_ARGS)]
+
+
+def named_faults(mc, root: Path, tracked: set[str]) -> list[str]:
+    """MTN1 (#2087): a test a mutant names that the tree no longer holds — its file gone or untracked
+    (the harness copies only `git ls-files`), or a node its file no longer defines (`defines`). Read
+    on the targets as the harness assembles them (TESTS, a lot's TESTS_ALSO at its end, a narrowed
+    mutant's whole target: its nodes are narrowed_faults'), each fault naming the mutant and where
+    its name is written. Else the unmutated run of the target fails (pytest: not found) and stops
+    the night's pass, or the release gate's — never seen before the push. A `-k` expression that
+    selects nothing is not read (a known limit)."""
+    lots = getattr(mc, "LOTS", {})
+    mutants = mc.MUTANTS + getattr(mc, "CONTROL", [])
+    tests, whole, default = getattr(mc, "TESTS", {}), getattr(mc, "WHOLE", {}), getattr(mc, "INVARIANTS", "")
+    at = places(mutants, lots)
+    also = {(mid, w): f"TESTS_ALSO of {rel}" for rel, lot in lots.items()
+            for mid, t in lot["TESTS_ALSO"].items() for w in named(t)}
+    cache: dict = {}
+    faults, seen = [], set()
+    for m in mutants:
+        mid, lost = m[0], set()
+        for word in named(whole.get(mid, tests.get(mid, default))):
+            path = word.partition("::")[0]
+            if (mid, word) in seen or path in lost:
+                continue
+            seen.add((mid, word))
+            where = also.get((mid, word), at.get(mid, [HARNESS])[0])
+            if not ((path in tracked and (root / path).is_file()) or (root / path).is_dir()):
+                lost.add(path)
+                faults.append(f"{mid}: its test file {path} is missing, or not tracked by git ({where})")
+            elif "::" in word and not defines(root, word, cache):
+                faults.append(f"{mid}: its test {word} is not defined in {path} ({where})")
     return faults
 
 
@@ -223,6 +291,7 @@ def check(root: Path) -> list[str]:
     faults += [f for m in mutants if (f := _fault(m, getattr(mc, "RENAME", None), root, tracked))]
     faults += after_guard((root / "scripts/mutation_check.py").read_text())
     faults += reason_faults(mutants, tuple(getattr(mc, "KNOWN_MARKS", ())))
+    faults += named_faults(mc, root, tracked)
     faults += narrowed_faults(mc, root, collect=True)
     faults += floor_faults(mc, tracked)
     if (root / NARROWED).exists() and NARROWED not in tracked:
