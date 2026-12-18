@@ -186,8 +186,8 @@ def defines(root: Path, node: str, cache: dict) -> bool:
     method is taken as defined when its class and a `def` of its name are, wherever that `def` is
     (known limits; `uncollected` asks pytest)."""
     path, _, rest = node.partition("::")
-    *classes, name = rest.split("::")
-    name = name.split("[")[0]
+    # The id first (MTN2): one may hold `::` itself, which would cut the name.
+    *classes, name = rest.partition("[")[0].split("::")
     found = _defined(root, path, cache)
     return bool(name) and found is not None and name in found[0] and all(c in found[1] for c in classes)
 

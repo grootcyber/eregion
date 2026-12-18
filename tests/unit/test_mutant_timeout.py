@@ -484,3 +484,96 @@ def test_an_unmeasurable_copy_s_output_is_carried_without_a_runner_command(tmp_p
                                         ("no command", "no command")])
 def test_neutral_breaks_each_runner_command(text, said):
     assert mc.neutral(text) == said and "##[" not in mc.neutral(text)
+
+
+# ── MTN2 (#2091): pytest's exit 4 or 5 measured nothing — never a catch ─────────────────────
+
+def _exits(monkeypatch, code: int, stdout: str = "", stderr: str = "", seen: list | None = None):
+    """_pytest faked: every run of a copy exits `code`, saying `stdout` and `stderr`."""
+    def pytest_(copy, examples, target, *more, seed=None, timeout=None):
+        if seen is not None:
+            seen.append((copy.name, target))
+        return mc.subprocess.CompletedProcess([], code(copy) if callable(code) else code, stdout, stderr)
+    monkeypatch.setattr(mc, "_pytest", pytest_)
+
+
+def test_a_run_that_selected_no_test_is_refused_never_a_catch(tmp_path, monkeypatch):
+    """Exit 5: a `-k` that matches no test (one renamed) — no measure, said with its target and exit."""
+    _exits(monkeypatch, 5, "1 deselected in 0.01s\n##[error] x\n")
+    with pytest.raises(mc.NoMeasure) as raised:
+        mc._run(tmp_path, 1, target="tests/unit/test_x.py -k gone")
+    said = str(raised.value)
+    assert isinstance(raised.value, RuntimeError)          # as a copy that cannot import (unmeasurable)
+    assert said.startswith("tests/unit/test_x.py -k gone: no test selected") and "pytest exit 5" in said
+    assert "1 deselected" in said and "##[" not in said
+
+
+def test_a_run_that_found_no_target_is_refused_never_a_catch(tmp_path, monkeypatch):
+    """Exit 4: a path or a node not found — pytest says it on stderr, carried."""
+    _exits(monkeypatch, 4, "", "ERROR: file or directory not found: tests/unit/test_gone.py\n")
+    with pytest.raises(mc.NoMeasure) as raised:
+        mc._run(tmp_path, 1, target="tests/unit/test_gone.py")
+    said = str(raised.value)
+    assert said.startswith("tests/unit/test_gone.py: a test path or node not found") and "pytest exit 4" in said
+    assert "file or directory not found: tests/unit/test_gone.py" in said
+
+
+@pytest.mark.parametrize("code, caught", [(0, False), (1, True), (2, True)])
+def test_a_test_that_fails_is_still_a_catch_and_a_pass_still_a_survival(tmp_path, monkeypatch, code, caught):
+    """1, a test failed; 2, the mutant broke the collection: caught. 0: it survives the run."""
+    _exits(monkeypatch, code, "1 failed\n" if code else "1 passed\n")
+    assert mc._run(tmp_path, 1, target="tests/unit/test_x.py") is caught
+
+
+def test_a_module_the_copy_cannot_import_is_still_refused_first(tmp_path, monkeypatch):
+    """unmeasurable, before the exit is read: its line said, whatever the exit."""
+    _exits(monkeypatch, 5, "E   ModuleNotFoundError: No module named 'nowhere'\n")
+    with pytest.raises(RuntimeError, match="No module named 'nowhere'") as raised:
+        mc._run(tmp_path, 1, target="tests/unit/test_x.py")
+    assert not isinstance(raised.value, mc.NoMeasure)
+
+
+def _one_mutant(monkeypatch, target: str):
+    mutants = [("M0", "bug 0", "code.py", "line 0\n", "LINE 0\n")]
+    monkeypatch.setattr(mc, "MUTANTS", mutants)
+    monkeypatch.setattr(mc, "CONTROL", [])
+    monkeypatch.setattr(mc, "TESTS", {"M0": target})
+    monkeypatch.setattr(mc, "_copy_repo", lambda dest: (dest.mkdir(parents=True), (dest / "code.py").write_text(
+        "line 0\n")))
+
+
+def test_at_the_gate_a_k_that_selects_nothing_on_a_machine_stops_the_pass(monkeypatch):
+    """The counter-proof: `--skip-machine-baseline` leaves out the unmutated run of a machine's file
+    (baseline_of) — the one run that said it before. The mutant's own run now stops the pass: never
+    CAUGHT."""
+    target = "tests/unit/test_invariants.py -k no_test_is_named_so"
+    assert mc.machine(target) and mc.baseline_of(target, True) == ""
+    _one_mutant(monkeypatch, target)
+    seen: list = []
+    _exits(monkeypatch, 5, "1 deselected\n", seen=seen)
+    with pytest.raises(mc.NoMeasure, match="no_test_is_named_so: no test selected"):
+        mc.main(["--rounds", "1", "--jobs", "1", "--seed", "3", "--skip-machine-baseline"])
+    assert [name for name, _ in seen] == ["M0"]                 # no unmutated run: the mutant's said it
+
+
+def test_an_unmutated_run_that_selected_nothing_says_so_and_stops_the_shard(monkeypatch, capsys):
+    """The unmutated run stops on it as before (2); its line says what pytest found, never « fails »."""
+    _one_mutant(monkeypatch, "tests/unit/test_x.py -k gone")
+    _exits(monkeypatch, lambda copy: 5 if copy.name == "base" else 1)
+    assert mc.main(["--rounds", "1", "--jobs", "1", "--seed", "3"]) == 2
+    out = capsys.readouterr().out
+    assert ("tests/unit/test_x.py -k gone: no test selected — a -k that matches none, a file without a test "
+            "(pytest exit 5) — no measure, never a catch on the UNMUTATED code — fix that first: this shard "
+            "measured nothing") in out
+    assert "fails on the UNMUTATED code" not in out
+
+
+def test_narrow_says_what_pytest_found_on_the_unmutated_code(tmp_path, monkeypatch):
+    monkeypatch.setattr(mc, "_copy_repo", lambda dest: (dest.mkdir(parents=True), (dest / "code.py").write_text("a\n")))
+    said: list = []
+    _exits(monkeypatch, 4)
+    assert mc.narrow("tests/unit/test_gone.py", [], 1, 1, 1, path=tmp_path / "n.json", say=said.append, seed=1) == 2
+    assert said[-1].startswith("tests/unit/test_gone.py: a test path or node not found")
+    _exits(monkeypatch, 1)
+    assert mc.narrow("tests/unit/test_cd.py", [], 1, 1, 1, path=tmp_path / "n.json", say=said.append, seed=1) == 2
+    assert said[-1] == "tests/unit/test_cd.py fails on the UNMUTATED code — fix that first"
