@@ -231,13 +231,13 @@ class Publisher:
         self._sent = {s for s in self._sent if s[1] in kept}
 
         waiting = 0
-        for r in noted:
-            for run, body in self._deliveries(r, windows):
+        for each in noted:
+            for run, r in self._deliveries(each, windows):     # r: what is signed for run (CHN1)
                 if (run, r["signal_id"]) in self._sent:
                     continue
                 try:
                     self._write(f"{DETECTIONS}/{run}/{r['signal_id']}.json",
-                                self._signed_detection({**body, "exercise_run": run}))
+                                self._signed_detection({**r, "exercise_run": run}))
                     self._sent.add((run, r["signal_id"]))
                 except Exception as e:
                     waiting += 1
@@ -268,7 +268,10 @@ class Publisher:
         the reader's enrollment: the tags); CHN1, one the watch read as the engine's exercise, its run alone,
         filed on that window's one target — and none when the window is not the engine's (``_engine_window``)."""
         if ENGINE_RUN not in r:
-            return [(run, r) for run in covering_runs(r["resource_id"], r["detected_at"], windows)]
+            covered = []
+            for run in covering_runs(r["resource_id"], r["detected_at"], windows):
+                covered.append((run, r))
+            return covered
         run = r[ENGINE_RUN]
         target = _engine_window(run, r["detected_at"], windows)
         body = {k: v for k, v in r.items() if k != ENGINE_RUN}

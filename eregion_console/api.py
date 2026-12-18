@@ -3348,9 +3348,9 @@ def _follow(request_id: str, req, status: dict | None, unreadable: str = "") -> 
     return follow.follow(request_id, wires, status, windows,
                          {str(w["run_id"]): _window_state(w, now) for w in mine},
                          _watch_cycles(since), reports, cards, to_judge, now=now, catalog=catalog_,
+                         dedicated=board.dedicated_enrollment(),   # CHN1: the engine's cards, as the watch reads them
                          liftings=_manual_liftings(since), others=ind.read_runs(reports_at, since),
-                         begun=begun, unreadable=unreadable, held=_held_windows(),
-                         dedicated=board.dedicated_enrollment())   # CHN1: the engine's cards, as the watch reads them
+                         begun=begun, unreadable=unreadable, held=_held_windows())
 
 
 @app.get("/api/dagorlad/stop")

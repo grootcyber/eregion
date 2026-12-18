@@ -127,10 +127,11 @@ def _first_own(window: dict, ttp: str, cycles: list[dict], enrolled, dedicated=N
     dedicated = dedicated or (lambda _rid: False)
     found = [c for c in cycles if c.get("event") == "detection" and c.get("action")
              and ttp and c.get("ttp") == ttp
-             and (((not c.get("attribution") or c.get("attribution") == "asset")
-                   and window["run_id"] in covering_runs(c.get("resource_id") or "", c.get("signal_at"),
-                                                         [window], enrolled=enrolled))
-                  or window["run_id"] in board.engine_runs(c, [window], dedicated))]
+             and (not c.get("attribution") or c.get("attribution") == "asset")
+             and window["run_id"] in covering_runs(c.get("resource_id") or "", c.get("signal_at"),
+                                                   [window], enrolled=enrolled)]
+    found += [c for c in cycles if c.get("event") == "detection" and c.get("action") and ttp
+              and c.get("ttp") == ttp and window["run_id"] in board.engine_runs(c, [window], dedicated)]
     return min(found, key=lambda c: (epoch(c.get("signal_at")) or 0.0)) if found else None
 
 

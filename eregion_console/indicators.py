@@ -145,9 +145,11 @@ def decision_of(run: dict, cycles) -> dict | None:
     lo = bisect_left(times, seen_at - MATCH_SLACK_S)
     hi = bisect_right(times, seen_at + MATCH_SLACK_S)
     vm = str(run.get("resource_id") or "").lower()
-    engine = bool(_SUBSCRIPTION_SCOPE.fullmatch(vm))     # CHN1: a run on a subscription, the engine's
     found = [(t, c) for t, c in zip(times[lo:hi], cands[lo:hi])
-             if not vm or str(c.get("resource_id") or "").lower() == vm or (engine and engine_marked(c, run["run_id"]))]
+             if not vm or str(c.get("resource_id") or "").lower() == vm]
+    if _SUBSCRIPTION_SCOPE.fullmatch(vm):       # CHN1: a run on a subscription, the engine's — its marked cards too
+        found += [(t, c) for t, c in zip(times[lo:hi], cands[lo:hi])
+                  if engine_marked(c, run["run_id"]) and str(c.get("resource_id") or "").lower() != vm]
     best = min(found, key=lambda tc: (abs(tc[0] - seen_at), tc[0]))[1] if found else None
     index.memo[run["run_id"]] = best
     return best

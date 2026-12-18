@@ -61,11 +61,11 @@ def _detection(row=None, *, attribution="unattributed", sid=SID, at=None) -> dic
             "signal_id": sid}
 
 
-def _vm_detection(*, attribution="asset", sid="rule-vm-1") -> dict:
+def _vm_detection(*, attribution="asset", sid="rule-vm-1", **row) -> dict:
     """A detection inside a VM (the data plane): `asset`, or `unattributed` anchored on an arbitrary VM."""
     return {"resource_id": ee.VM, "timestamp": ee._now().isoformat(), "ttp": "T1486", "event": "detection",
             "signal_id": sid, "context": {"plane": "data", "attribution": attribution, "rule_name": "r"},
-            "raw_signal": {"first_result_row": {"Computer": "vm-a"}}}
+            "raw_signal": {"first_result_row": {"Computer": "vm-a", **row}}}
 
 
 def _published(env, signal, *windows, engine_run=None) -> FakeContainer:
@@ -191,10 +191,13 @@ def test_a_data_plane_detection_anchored_on_a_vm_stays_dropped(env):
     """An `unattributed` row inside a VM names none (AL3): never signed, even with the VM's window — and a run
     passed for it is the VM's window's, never the engine's."""
     env.setattr(exercise, "_enrollment_check", lambda rid: True)
-    signal = _vm_detection(attribution="unattributed")
     ee._windows(env, ee._vm_window())
-    assert engine_exercise.signed_run(signal) == ""
-    assert _delivered(_published(env, signal, ee._vm_window())) == {}
+    # Even when its row names Orodruin, which the card keeps an exercise of the VM's window: never the engine's.
+    by_orodruin = _vm_detection(attribution="unattributed", Caller=ee.ORODRUIN, CallerObjectId=ee.ORODRUIN)
+    assert agent._window_source(by_orodruin) == ("exercise", "orodruin-run")
+    for signal in (_vm_detection(attribution="unattributed"), by_orodruin):
+        assert engine_exercise.signed_run(signal) == ""
+        assert _delivered(_published(env, signal, ee._vm_window())) == {}
     assert _delivered(_published(env, signal, ee._vm_window(), engine_run="orodruin-run")) == {}
 
 
