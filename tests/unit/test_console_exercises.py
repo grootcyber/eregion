@@ -59,11 +59,13 @@ def client(runs):
 
 
 def _window(runs, run_id, *, injector="annatar", kind="technique", experiment="T1110.001 ssh",
-            targets=(VM,), start, end=None, expires=None):
+            targets=(VM,), start, end=None, expires=None, confinement=None):
     w = {"run_id": run_id, "injector": injector, "kind": kind, "experiment": experiment,
          "targets": [t.lower() for t in targets], "start": _iso(start),
          "end": _iso(end) if end else None,
          "expires": _iso(expires or start + timedelta(hours=2))}
+    if confinement is not None:     # CHN1: written with its window, so its file's time is set below like any other
+        w["confinement"] = confinement
     path = runs / "exercises" / f"{run_id}.json"
     path.write_text(json.dumps(w))
     # As its injector wrote it: at its end, else its start (SEC-A1, V-21) — never in the future.
@@ -913,13 +915,15 @@ def _engine_cycles(runs, client, monkeypatch, *, env=None, confinement="stratus-
                         "EREGION_STRATUS_SUBSCRIPTION": _DEDICATED, **(env or {})}.items():
         monkeypatch.setenv(name, value)
     start = NOW - timedelta(minutes=5)
-    w = _window(runs, "sub-1", start=start, targets=(_SUB,))
-    if confinement:
-        (runs / "exercises" / "sub-1.json").write_text(json.dumps({**w, "confinement": confinement}))
+    # Its confinement written with the window, never rewritten after it: a file rewritten now carries a start
+    # FUTURE_SKEW_S back, which the console refuses as antedated (SEC-A1, V-21) once the clock has moved on.
+    _window(runs, "sub-1", start=start, targets=(_SUB,), confinement=confinement)
     _window(runs, "vm-1", start=start)
     _cycle(runs, "vm", at=start + timedelta(minutes=1))
     _engine_card(runs, "sub-1", at=start + timedelta(minutes=1), **card)
     got = client.get("/api/exercises").json()
+    # Both windows believed: what attaches the card or not is the watch's mark, never a window refused.
+    assert {w["run_id"]: w["refusal"] for w in got["exercises"]} == {"sub-1": "", "vm-1": ""}
     return {w["run_id"]: [c["resource_id"] for c in w["cycles"]] for w in got["exercises"]}
 
 
