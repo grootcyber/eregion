@@ -463,15 +463,23 @@ comparer qui passerait. Un journal sans aucune marque `##[group]Run ` aussi : si
 écrire, chaque job ne serait plus qu'une étape des deux côtés, comparée sans bruit. Ce qu'elle lit dans chaque job :
 - les lignes de résumé de pytest (« N passed, M skipped, K xfailed … in Ss ») : la dernière de chaque
   étape seulement (une ligne qu'un test imprime plus tôt dans son étape, par `capsys.disabled()`, n'est
-  jamais celle qui compte), sommées sur les étapes des deux jobs (le refus nomme alors
-  « lint + tests (py3.x) + invariants (py3.x) ») ; autant d'étapes lues des deux côtés (une base tronquée n'est jamais
-  comparée) ;
-- **jamais un compte net** (la troisième relecture) : les tests lancés (passed + failed + skipped + xfailed +
-  xpassed) doivent monter d'au moins le nombre de fonctions `test*` que le diff ajoute par leur nom dans les
-  fichiers collectés sous `tests/`. Sinon un test ajouté couvrirait un test sorti du run (un `__init__` sur
-  sa classe, un fichier déplacé dans `build/`, un `@dataclass`) ;
-- les sautés, les xfailed et les désélectionnés ne doivent pas **monter** (un test désélectionné n'est pas
-  un test lancé : il ne compte pas parmi eux) ;
+  jamais celle qui compte), celles du job « invariants » ajoutées à celles de « lint + tests » ;
+- **étape par étape, jamais un total** (NGL2, #2073, décision de Jonathan du 18/12) : chaque étape de la PR
+  se compare à la même étape de `main`, appariée par sa commande (les lignes de son script, en cyan dans
+  l'en-tête, jamais son `env:`, qui diffère entre une PR et un push), puis par son rang parmi les étapes de
+  même commande. Une étape d'un seul côté (commande changée, résumé perdu) ou des deux côtés en nombre
+  différent est un refus. Sans cela, une étape lancée sans xdist (`Provider boundary`) qui imprime un faux
+  « 9999 passed » puis sort par `os._exit(0)` couvrait, dans la somme, des tests sortis d'une autre étape ;
+- **jamais un compte net** (la troisième relecture) : dans chaque étape, les tests lancés (passed + failed +
+  skipped + xfailed + xpassed) montent d'au moins le nombre de fonctions `test*` que le diff ajoute par leur
+  nom dans les fichiers que l'étape collecte (lus sur sa commande : chemins, `--ignore`), et d'**exactement**
+  ce nombre quand l'étape ne nomme que des fichiers `.py` (sinon un résumé imprimé à sa place, sous une
+  marque d'étape ajoutée, emporterait le compte de la suite ailleurs). Un test ajouté dont l'étape a une
+  commande illisible (script de plusieurs lignes, opérateur du shell, option inconnue comme `-k`), ou
+  qu'aucune étape ne collecte, est un refus. Sinon un test ajouté couvrirait un test sorti du run (un
+  `__init__` sur sa classe, un fichier déplacé dans `build/`, un `@dataclass`) ;
+- les sautés, les xfailed et les désélectionnés ne doivent pas **monter**, étape par étape (un test
+  désélectionné n'est pas un test lancé : il ne compte pas parmi eux) ;
 - le compte de `scripts/mutant_anchors.py` (« N mutants and C of the control set »), dans le seul job
   « lint + tests » (le job « invariants » ne le lance pas) : ni l'un ni l'autre ne doit baisser ;
 - une ligne qui ne se lit pas est un refus ; chaque appel à `gh` nomme le dépôt d'`origin` (`--repo` ; celui
@@ -559,9 +567,15 @@ voit pas :
   aucune liste de chemins ne tient ce cas, il revient à la relecture ;
 - la marque d'une étape est du texte du journal (NGL1) : un test qui imprime `::group::Run …` (le runner
   l'écrit `##[group]Run …`), ou un retour chariot suivi d'un horodatage et de `##[group]Run …` (un `\r`
-  finit une ligne pour la garde), ouvre une étape de plus. Un compte imprimé avant la marque devient la dernière
-  ligne de la vraie étape, le vrai résumé celle de l'étape ajoutée : les étapes lues diffèrent de celles de
-  `main`, un refus ; imprimé après, le vrai résumé reste le dernier de son étape ;
+  finit une ligne pour la garde), ouvre une étape de plus. Depuis NGL2, cette étape ajoutée n'a pas
+  d'équivalent sur `main` : sa commande n'y est pas (« a step read on the PR only »), ou le nombre d'étapes
+  de cette commande diffère, un refus dans les deux cas ; un compte imprimé avant la marque, dans une étape
+  qui ne nomme que ses fichiers, monte plus que les tests qu'elle ajoute, un refus aussi. Ce qui reste :
+  une étape lancée sans xdist peut encore imprimer son propre compte exact et sortir par `os._exit(0)`,
+  cachant les tests perdus de ses seuls fichiers (ceux de `Provider boundary` repassent dans la suite) ;
+- la règle exacte refuse aussi des changements sains : un cas ajouté à un `parametrize` d'un fichier qu'une
+  étape nomme (un nom, plusieurs tests), un test déplacé hors des fichiers d'une étape ; dans le doute, la
+  garde refuse, et la PR attend Jonathan ;
 - `check` sans `--pr` rend 0 sur un diff propre, sans rien mesurer : c'est la règle du skill (la nuit passe
   toujours `--pr`, et ne fusionne pas sans) qui arrête la nuit, pas le code ;
 - dans les règles `deny` : `bash -c "…"`, `env git push --force`, `git push origin HEAD`, `git update-ref`,
