@@ -149,7 +149,9 @@ def du_carte(card: dict) -> list[knowledge.Lecon]:
     cid = str(card.get("id") or "")
     if not hyps or not cid:
         return []
-    shown = {h["id"]: h for h in q.get("hypotheses") or [] if isinstance(h, dict) and h.get("id") in hyps}
+    # DOS12b (#2074): a stored card's hypotheses read only from a list — a line written by hand shows none.
+    listed = q.get("hypotheses") if isinstance(q.get("hypotheses"), list) else []
+    shown = {h["id"]: h for h in listed if isinstance(h, dict) and h.get("id") in hyps}
     exercice = card.get("source") == "exercise"
     # Rule 4: on an exercise's card, no human word is a lesson — neither its card verdict nor a verdict on a
     # hypothesis (« it was only an exercise »); only the bench's, its verdict proposed and confirmed.

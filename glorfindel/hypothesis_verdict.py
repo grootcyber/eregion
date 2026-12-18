@@ -29,9 +29,14 @@ NOTE_MAX = 300
 
 
 def hypotheses_of(card: dict) -> list[str]:
-    """The ids of the hypotheses the card's enquiry shows — the only ones a verdict may be given on."""
+    """The ids of the hypotheses the card's enquiry shows — the only ones a verdict may be given on. DOS12b (#2074):
+    read only from a list (the watch writes one, `enquiry/decision.py`); anything else — a line written by hand, a
+    number, a string — shows none, never an error that would take TO JUDGE down for every card."""
     q = card.get("enquete") if isinstance(card, dict) and isinstance(card.get("enquete"), dict) else {}
-    return [str(h["id"])[:60] for h in q.get("hypotheses") or [] if isinstance(h, dict) and h.get("id")]
+    hyps = q.get("hypotheses")
+    if not isinstance(hyps, list):
+        return []
+    return [str(h["id"])[:60] for h in hyps if isinstance(h, dict) and h.get("id")]
 
 
 def of(card: dict) -> dict[str, dict]:

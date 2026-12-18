@@ -7286,6 +7286,19 @@
    "doc": "docs/design/console.md"
   },
   {
+   "id": "k-to-judge-hypotheses-list-only",
+   "composant": "console",
+   "poste": "k-juger",
+   "nom": "A card's hypotheses are read only from a list: a card line whose hypotheses are a number, true or an object no longer takes TO JUDGE down for every card, nor the bot's count; the card stays listed with no hypothesis, the watch's learning pass draws nothing from it, the bot's embed shows no hypothesis; a list is read as before; mutants M2330-M2331 and M2338-M2339 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "DOS12b"
+   ],
+   "issue": 2074,
+   "doc": "docs/design/console.md"
+  },
+  {
    "id": "k-enquiry-kept-open",
    "composant": "console",
    "poste": "k-juger",
