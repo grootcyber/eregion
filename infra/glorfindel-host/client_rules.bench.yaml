@@ -77,7 +77,7 @@ rules:
     assets: [auto]
     interval_s: 60
     expected_latency_s: 1200
-    base_sha256: 03f9c0f5493ec276b708f809d3cc1ab6b44ab7ee338b283b05d6476fc47660d6
+    base_sha256: 6d16986bf667ae5eea41f8f69114286e01bd4c1b5a24d0ee30b8f95fd3eae6eb
     env_guids: [EREGION_RULE_CANARY_APPID]
     query: |
       AzureActivity
@@ -89,6 +89,10 @@ rules:
           "MICROSOFT.NETWORK/NETWORKSECURITYGROUPS/SECURITYRULES/DELETE")
       | extend CallerAppId = tostring(parse_json(Claims).appid),
                CallerObjectId = tostring(parse_json(Claims)["http://schemas.microsoft.com/identity/claims/objectidentifier"])
+      // CPW1: what the operation wrote, as its lines carry it — the request on its Start line, for a NSG
+      // the response on its Accept line (Success lines carry neither).
+      | extend LineRequest = tostring(Properties_d.requestbody),
+               LineResponse = tostring(Properties_d.responseBody)
       // A line that names its caller (its Caller, or ids in Claims), and who, the three as one.
       | extend Named = isnotempty(Caller) or isnotempty(CallerAppId) or isnotempty(CallerObjectId),
                CallerKey = strcat(Caller, "|", CallerAppId, "|", CallerObjectId)
@@ -100,7 +104,9 @@ rules:
           NamedCaller = take_anyif(Caller, Named),
           NamedCallerIp = take_anyif(CallerIpAddress, Named and isnotempty(CallerIpAddress)),
           NamedCallerAppId = take_anyif(CallerAppId, Named),
-          NamedCallerObjectId = take_anyif(CallerObjectId, Named)
+          NamedCallerObjectId = take_anyif(CallerObjectId, Named),
+          WriteRequest = take_anyif(LineRequest, isnotempty(LineRequest)),
+          WriteResponse = take_anyif(LineResponse, isnotempty(LineResponse))
           by CorrelationId, OperationNameValue, _ResourceId
       | where Succeeded > 0 or ActivityStatusValue !in~ ("Failure", "Failed")
       // A latest line that names no caller takes the caller its operation's lines name, the
@@ -113,6 +119,9 @@ rules:
                CallerIpAddress = iif(Fill, NamedCallerIp, CallerIpAddress),
                CallerAppId = iif(Fill, NamedCallerAppId, CallerAppId),
                CallerObjectId = iif(Fill, NamedCallerObjectId, CallerObjectId)
+      // CPW1: a body only when the operation's lines name one caller — never another's write shown.
+      | extend WriteRequest = iif(Callers > 1, "", WriteRequest),
+               WriteResponse = iif(Callers > 1, "", WriteResponse)
       // CAN2 (#605), the bench only: the azurerm canary's runs (infra/canary/jit-terraform/), which
       // create and delete their throwaway NSGs in rg-eregion-canary under the canary's own principal.
       // Set aside only when both hold, read on the row as it is now — the operation's latest line, its
@@ -129,7 +138,7 @@ rules:
             and (CallerAppId =~ "${EREGION_RULE_CANARY_APPID}" or Caller =~ "${EREGION_RULE_CANARY_APPID}")
             and Caller !contains "@")
       | project TimeGenerated, OperationNameValue, ActivityStatusValue, Succeeded, Callers, Caller, CallerIpAddress,
-                CallerAppId, CallerObjectId, _ResourceId, ResourceGroup, CorrelationId
+                CallerAppId, CallerObjectId, _ResourceId, ResourceGroup, CorrelationId, WriteRequest, WriteResponse
 
   # entra-sp-unusual-signin : la règle livrée, recopiée à l'identique, plus une exclusion — les
   # connexions du canari azurerm (.github/workflows/canary-azurerm.yml) depuis les runners hébergés

@@ -396,13 +396,14 @@ def test_a_title_changed_leaves_a_copy_s_fingerprint_any_other_field_changes_it(
 
 
 def test_the_bench_copies_keep_their_fingerprint_and_declare_the_title():
-    """The fingerprints the copies held before RTT1a — the shipped rules' without their title."""
+    """The fingerprints the copies held before RTT1a — the shipped rules' without their title (the NSG rule's
+    since CPW1, which added the body of what was written)."""
     from pathlib import Path
 
     from glorfindel.detection_rules import base_rule_sha256
     bench = Path(__file__).resolve().parents[2] / "infra" / "glorfindel-host" / "client_rules.bench.yaml"
     copies = {r["name"]: r for r in yaml.safe_load(bench.read_text())["rules"]}
-    before = {"nsg-change-outside-glorfindel": "03f9c0f5493ec276b708f809d3cc1ab6b44ab7ee338b283b05d6476fc47660d6",
+    before = {"nsg-change-outside-glorfindel": "6d16986bf667ae5eea41f8f69114286e01bd4c1b5a24d0ee30b8f95fd3eae6eb",
               "entra-sp-unusual-signin": "0753f48defbcc8b8dea9744ffba7fd7f4bca4bfd79b2a58d55344061e86b2fd2"}
     for name, sha in before.items():
         assert copies[name]["base_sha256"] == sha == base_rule_sha256(SHIPPED[name])

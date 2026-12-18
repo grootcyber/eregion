@@ -14,7 +14,7 @@ from rich.markup import escape as _esc_markup
 
 from glorfindel import action_breaker, learned_threshold   # DJA1: the actions' breaker; CAL1: the learned threshold
 from glorfindel import block_cut     # ISO6b: a blocked address's sessions cut, only when it was seen to log in
-from glorfindel import corroboration     # SEC-A3b: the proof from another source, beside the signal, never in it
+from glorfindel import card_wrote, corroboration   # CPW1: what was written; SEC-A3b: the proof from another source
 from glorfindel import guards     # POL1: the table of the guards, in their order — the policy read in one place
 from glorfindel import probation_decision   # LEV4: a detection on a VM in probation, decided by the code (§6.3)
 from glorfindel.action_target import suspicious_ip as _extract_suspicious_ip   # the address a block takes
@@ -883,8 +883,7 @@ def _caller_said(norm: dict, row: dict) -> str:
     return caller_who.named(norm, row, several=_named_callers(row) > 1)
 
 
-# CPT1 (#930): what a card of the control plane says of an operation its row names nobody and
-# nothing for.
+# CPT1 (#930): what a card of the control plane says of an operation its row names nobody and nothing for.
 INCOMPLETE_TELEMETRY = "Incomplete telemetry"
 
 
@@ -996,6 +995,7 @@ def _control_plane_text(signal: dict) -> tuple[str, list[str]]:
     # the card says so, and to read each line.
     if _named_callers(row) > 1:
         what += f" Its lines name {_named_callers(row)} callers (a CorrelationId reused?): read each before concluding."
+    what += card_wrote.said((signal.get("context") or {}).get("wrote"))     # CPW1: what was written, display only
     steps = ["Check in the Activity Log who made this operation, and why"
              + (f" (CorrelationId {row['CorrelationId']})" if row.get("CorrelationId") else "") + "."]
     if _incomplete_telemetry(signal):
@@ -2392,6 +2392,7 @@ def escalate_to_human(state: GlorfindelState) -> GlorfindelState:
             and not (state.get("outcome") or {}).get("forensic_note") else None,
             audit_hint=_audit_hint(signal),     # SEC-A3e: what the audit's table found, a hint, never a proof
             who=state.get("who") if escalation_type == "control_plane_change" else None,     # WHO1: display only
+            wrote=(signal.get("context") or {}).get("wrote") if escalation_type == "control_plane_change" else None,
             # AL1c: what a card of the control plane or of an identity is filed on — whatever its
             # type (a cycle that failed on one is filed there too).
             target=_card_target(signal),

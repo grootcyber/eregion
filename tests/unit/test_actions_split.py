@@ -37,6 +37,7 @@ def test_every_module_of_the_split_is_in_the_facade():
     on_disk.discard("glorfindel.providers.azure.identity_contract")  # the identity executor's contract (IR1b): neither
     on_disk.discard("glorfindel.providers.azure.identity_arm")  # its Azure roles read at its start (IR1cb): neither
     on_disk.discard("glorfindel.providers.azure.subscriptions")  # a subscription's readable name (SUBN1): neither
+    on_disk.discard("glorfindel.providers.azure.role_names")  # a role's name, a VM's identities, for a card (CPW1): neither
     on_disk.discard("glorfindel.providers.azure.entra_last")  # the last event Entra holds, read by Graph (LOGF2): neither
     # The identity executor's write in Graph and its evidence read again (IR1cf): the service `identity`'s, never
     # the watch's — the watch never writes in Entra ID (SEC7), so never in reach of its façade.

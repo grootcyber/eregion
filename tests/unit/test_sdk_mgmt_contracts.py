@@ -101,6 +101,8 @@ INVENTORY = {
     "compute.virtual_machines.instance_view": "recovery, rare — power state (recovery; DET1's measure, --live), Run Command's word",
     "compute.disks.get": "recovery — the OS disk's creation time",
     "compute.disks.list": "rare — card target",
+    # CPW1 (#2024): the principal a role was assigned to, named when it is a VM's identity (role_names.py).
+    "compute.virtual_machines.list_all": "rare — card wrote: each VM's system and user-assigned identities (CPW1)",
     "compute.snapshots.list": "rare — card target",
     "compute.snapshots.get": "rare — an older snapshot's verification",
     "compute.virtual_machine_extensions.list": "recovery, action — replayable scripts",
