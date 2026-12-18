@@ -7108,7 +7108,7 @@
   "tests/unit/test_annatar_stratus.py::test_executor_reverifies_binary_before_each_phase": 6,
   "tests/unit/test_annatar_stratus.py::test_executor_run_home_is_writable_and_close_removes_it": 5,
   "tests/unit/test_annatar_stratus.py::test_executor_run_home_uses_the_exec_tmpfs_when_present": 12,
-  "tests/unit/test_annatar_stratus.py::test_fic_identity_scenario_is_valid_and_resolves_to_the_catalog": 5,
+  "tests/unit/test_annatar_stratus.py::test_fic_identity_scenario_is_valid_and_planned_in_the_catalog": 5,
   "tests/unit/test_annatar_stratus.py::test_graph_probe_defaults_to_expect_absent": 4,
   "tests/unit/test_annatar_stratus.py::test_graph_probe_holds_on_absence_and_presence": 4,
   "tests/unit/test_annatar_stratus.py::test_graph_probe_reads_and_is_declared_not_counted": 6,

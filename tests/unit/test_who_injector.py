@@ -42,7 +42,7 @@ UNKNOWN = ("unknown", "")
 def env(monkeypatch):
     """No identity known but those a test names."""
     for name in ("EREGION_INJECTOR_OBJECT_ID", "EREGION_OPERATOR_OBJECT_ID", "GLORFINDEL_SERVICE_PRINCIPALS",
-                 "GLORFINDEL_OWN_CALLERS", "AZURE_CLIENT_ID"):
+                 "GLORFINDEL_OWN_CALLERS", "AZURE_CLIENT_ID", "EREGION_STRATUS_OBJECT_ID", "EREGION_STRATUS_CLIENT_ID"):
         monkeypatch.delenv(name, raising=False)
     return monkeypatch
 
@@ -307,3 +307,111 @@ def test_the_watch_line_carries_who_and_the_t0_guard_reads_the_injectors_gesture
     assert containment.by_injector(line) is injector
     seen = containment.view(line)["seen_at"]
     assert containment.first_sight([line], VM, seen - 60, seen + 60) == (None if injector else seen)
+
+
+# ── WHO5 (#2079): which injector, on the card ─────────────────────────────────────────────
+
+ENG = "a9999999-b999-c999-d999-e99999999999"       # the Stratus engine's object id, a placeholder
+ENG_APP = "a1010101-b101-c101-d101-e10101010101"   # its application, a placeholder
+_WHO4_KEYS = ("name", "read_in", "oid", "app", "ip", "at", "status", "marks", "known")
+
+
+@pytest.fixture()
+def lines(env):
+    """Orodruin's line and the engine's, each its own ids; the operator and Glorfindel known too."""
+    env.setenv("EREGION_INJECTOR_OBJECT_ID", INJ)
+    env.setenv("EREGION_STRATUS_OBJECT_ID", ENG)
+    env.setenv("EREGION_STRATUS_CLIENT_ID", ENG_APP)
+    env.setenv("EREGION_OPERATOR_OBJECT_ID", OPER)
+    env.setenv("GLORFINDEL_OWN_CALLERS", OWN)
+    _window(env, REAL)
+    return env
+
+
+def _who(row):
+    return agent._card_who(_control(row), False)
+
+
+def test_the_card_names_orodruin_or_the_stratus_engine(lines):
+    """M2355: `injector` the name of the injector's line — Orodruin by its object id, the engine by its object id,
+    then by its application alone; `known` « injector » beside it, as before."""
+    for row, name in (({"Caller": INJ, "CallerObjectId": INJ}, "Orodruin"),
+                      ({"CallerObjectId": INJ.upper()}, "Orodruin"),
+                      ({"Caller": ENG, "CallerObjectId": ENG}, "Stratus engine"),
+                      ({"CallerAppId": ENG_APP.upper()}, "Stratus engine")):
+        who = _who(row)
+        assert (who["known"], who["injector"]) == ("injector", name), row
+    assert tuple(who) == (*_WHO4_KEYS, "injector")
+    summary = _who({"OmittedOperations": [{"CallerObjectId": ENG}, {"CallerObjectId": ENG.upper()}]})
+    assert (summary["known"], summary["injector"]) == ("injector", "Stratus engine")
+
+
+@pytest.mark.parametrize("row", [
+    {"Caller": "ops@example.org", "CallerObjectId": OPER},
+    {"Caller": OWN, "CallerObjectId": OWN},
+    {"Caller": INJ, "CallerObjectId": INJ, "GlorfindelIdentity": True},
+    {"Caller": OTHER, "CallerObjectId": OTHER},
+    {"Caller": "someone@example.org"},
+    {},
+    {"Caller": INJ, "CallerObjectId": INJ, "Callers": 2},
+    {"Caller": ENG, "CallerObjectId": ENG, "Callers": 3},
+    {"OmittedOperations": [{"CallerObjectId": INJ}, {"CallerObjectId": ENG}]},
+    {"OmittedOperations": [{"CallerObjectId": INJ}, {"CallerObjectId": OTHER}]},
+], ids=["operator", "glorfindel", "glorfindel's mark", "unknown", "a name", "none", "several", "several, engine",
+        "summary, two injectors", "summary, mixed"])
+def test_no_injector_named_but_on_an_injectors_card(lines, row):
+    """An operator, Glorfindel, an unknown caller, several callers: `injector` is "" — `known` is no injector."""
+    who = _who(row)
+    assert who["known"] != "injector" and who["injector"] == ""
+
+
+def test_an_id_of_two_lists_is_never_named_an_injector(lines):
+    """The graver reading wins (WHO2): an id the operator's list and an injector's both name is the operator's,
+    never an injector's name beside it."""
+    lines.setenv("EREGION_INJECTOR_OBJECT_ID", f"{INJ},{OPER},{OWN}")
+    assert (_who({"CallerObjectId": OPER})["known"], _who({"CallerObjectId": OPER})["injector"]) == ("operator", "")
+    assert (_who({"CallerObjectId": OWN})["known"], _who({"CallerObjectId": OWN})["injector"]) == ("glorfindel", "")
+
+
+def test_the_name_comes_from_the_reading_that_gave_known_never_a_second(lines, monkeypatch):
+    """M2356: one reading of the injectors' lines per card — a second, which could differ (the configuration read
+    again between the two), never names the card's injector."""
+    answers = iter([("Orodruin", "injector host"), ("Stratus engine", "dedicated-subscription injector")])
+    calls = []
+
+    def read(oid, app):
+        calls.append((oid, app))
+        return next(answers)
+    monkeypatch.setattr(caller_who, "_injector", read)
+    who = _who({"Caller": INJ, "CallerObjectId": INJ})
+    assert (who["known"], who["injector"]) == ("injector", "Orodruin") and len(calls) == 1
+
+
+@pytest.mark.parametrize("variable", list(_VARIABLES))
+def test_the_rest_of_who_is_as_before_injector_only_added(env, variable):
+    """Over every caller of the table: `who` but `injector` is WHO4's — its keys in their order, `known` the public
+    reading's; `injector` the name of the injector's line exactly when `known` is « injector »."""
+    if _VARIABLES[variable] is not None:
+        env.setenv("EREGION_INJECTOR_OBJECT_ID", _VARIABLES[variable])
+    env.setenv("EREGION_OPERATOR_OBJECT_ID", OPER)
+    env.setenv("GLORFINDEL_OWN_CALLERS", OWN)
+    _window(env, REAL)
+    read = injector_identity.from_env()
+    for caller, row in _CALLERS.items():
+        who = _who(row)
+        assert tuple(who) == (*_WHO4_KEYS, "injector"), caller
+        made = read.of(who["oid"], who["app"])
+        assert who["injector"] == (made[0] if who["known"] == "injector" else ""), caller
+
+
+def test_display_only_the_decision_but_who_unchanged(lines, monkeypatch):
+    """No mode, no guard, no action reads `injector`: the decision with the name or without it is the same but its
+    `who`, and that `who` differs by its `injector` only; the signal never holds it."""
+    signal = {**_control({"Caller": INJ, "CallerObjectId": INJ}), "event": "detection"}
+    named = agent._control_plane_decision({"signal": signal})
+    monkeypatch.setattr(caller_who, "_name", lambda k, made: "")
+    plain = agent._control_plane_decision({"signal": signal})
+    assert named["who"]["injector"] == "Orodruin" and plain["who"]["injector"] == ""
+    assert {k: v for k, v in named.items() if k != "who"} == {k: v for k, v in plain.items() if k != "who"}
+    assert {**named["who"], "injector": ""} == plain["who"]
+    assert "injector" not in named["signal"]

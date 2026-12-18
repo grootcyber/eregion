@@ -951,7 +951,8 @@ def test_respond_on_an_activity_query_of_another_source_is_the_control_plane(mon
 OPERATOR_OID = "c5555555-d555-e555-f555-a55555555555"
 OTHER_APP = "d6666666-e666-f666-a666-b66666666666"
 SOMEONE_OID = "e7777777-f777-a777-b777-c77777777777"
-WHO_KEYS = ("name", "read_in", "oid", "app", "ip", "at", "status", "marks", "known")
+# WHO5 (#2079): `injector` after `known`, "" but on an injector's card (tests/unit/test_who_injector.py).
+WHO_KEYS = ("name", "read_in", "oid", "app", "ip", "at", "status", "marks", "known", "injector")
 
 
 @pytest.fixture()
@@ -981,13 +982,13 @@ def test_who_names_the_caller_with_every_key_its_ids_in_lower_case(who_env):
     assert tuple(who) == WHO_KEYS
     assert who == {"name": OUTSIDER, "read_in": "caller", "oid": OPERATOR_OID, "app": OTHER_APP,
                    "ip": "203.0.113.7", "at": "2026-10-27T10:00:00Z", "status": "Success",
-                   "marks": [], "known": ""}
+                   "marks": [], "known": "", "injector": ""}
 
 
 def test_a_field_the_row_does_not_give_is_an_empty_text_never_none(who_env):
     who = _who_of(Caller=None, CallerIpAddress=None, ActivityStatusValue=None, TimeGenerated=None)
     assert {k: v for k, v in who.items() if k != "marks"} == dict.fromkeys(
-        ("name", "read_in", "oid", "app", "ip", "at", "status", "known"), "")
+        ("name", "read_in", "oid", "app", "ip", "at", "status", "known", "injector"), "")
     assert who["marks"] == []
 
 
@@ -1104,7 +1105,8 @@ def test_a_summary_card_names_its_caller_when_every_operation_has_the_same(who_e
         _row(corr="c-2", ts="2026-10-27T10:03:00Z", CallerObjectId=OPERATOR_OID, target=f"{NSG}/securityrules/b"),
         _row(corr="c-3", ts="2026-10-27T10:02:00Z", CallerObjectId=OPERATOR_OID, target=f"{NSG}/securityrules/c"))
     assert who == {"name": OUTSIDER, "read_in": "caller", "oid": OPERATOR_OID, "app": "", "ip": "203.0.113.7",
-                   "at": "2026-10-27T10:03:00Z", "status": "Success", "marks": [], "known": "operator"}
+                   "at": "2026-10-27T10:03:00Z", "status": "Success", "marks": [], "known": "operator",
+                   "injector": ""}
 
 
 def test_a_summary_card_of_several_callers_says_so_and_names_none(who_env):
@@ -1157,7 +1159,8 @@ def test_two_lines_of_one_operation_from_two_addresses_are_one_card(tmp_path, mo
     cards = escalations.pending()
     assert len(cards) == 1 and cards[0]["escalation_type"] == "control_plane_change"
     assert cards[0]["who"] == {"name": OUTSIDER, "read_in": "caller", "oid": "", "app": "", "ip": "203.0.113.7",
-                               "at": "2026-10-27T10:10:00Z", "status": "Start", "marks": [], "known": ""}
+                               "at": "2026-10-27T10:10:00Z", "status": "Start", "marks": [], "known": "",
+                               "injector": ""}
 
 
 def test_who_is_never_part_of_the_stores_dedup(who_env):

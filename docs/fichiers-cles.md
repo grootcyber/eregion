@@ -321,7 +321,9 @@ glorfindel/
   caller_who.py         → WHO1 : qui a fait l'opération, le champ `who` d'une carte du plan de contrôle (nom, lu
                           où, oid/app en minuscules, ip, at, status, marques, known) ; affichage seul, jamais dans
                           la dédup ; la lecture que `_caller_said` partage. WHO2 : `known` = injector (Orodruin),
-                          la marque `not_by_injector`, `source` (EXERCISE vérifie l'appelant) et `who.window`
+                          la marque `not_by_injector`, `source` (EXERCISE vérifie l'appelant) et `who.window` ;
+                          WHO5 : `who.injector`, le nom de l'injecteur (Orodruin, Stratus engine), de la même
+                          lecture que `known` (`_known`), affichage seul
   injector_identity.py  → WHO2 : l'identité de l'injecteur (EREGION_INJECTOR_OBJECT_ID, oid ou app, en minuscules) ;
                           vide ou illisible → aucune carte du plan de contrôle n'est un exercice, et elle le dit
                           ; WSUB1 : la ligne du moteur Stratus (EREGION_STRATUS_OBJECT_ID, EREGION_STRATUS_CLIENT_ID)
