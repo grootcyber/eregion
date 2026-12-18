@@ -46,14 +46,15 @@ _RUN = '      | extend WatchedCaller = "glorfindel"\n'
 _WRITE_COMMENT = "      // CPW1: a body only when the operation's lines name one caller — never another's write shown.\n"
 _WRITE = {"nsg": _WRITE_COMMENT + '      | extend WriteRequest = iif(Callers > 1, "", WriteRequest),\n'
                  '               WriteResponse = iif(Callers > 1, "", WriteResponse)\n',
-          "role": _WRITE_COMMENT + '      | extend WriteRequest = iif(Callers > 1, "", WriteRequest)\n'}
-_WRITE_COLUMNS = {"nsg": ", WriteRequest, WriteResponse", "role": ", WriteRequest"}
+          "role": _WRITE_COMMENT + '      | extend WriteRequest = iif(Callers > 1, "", WriteRequest)\n',
+          "snapshot": ""}
+_WRITE_COLUMNS = {"nsg": ", WriteRequest, WriteResponse", "role": ", WriteRequest", "snapshot": ""}
 
 
 def _tail(rule: str, keep: str = _KEEP, extend: str = _EXTEND) -> str:
     """The end of a rule's query, unique by the line that follows it."""
-    project = _PROJECT.replace("CorrelationId\n", "CorrelationId" + _WRITE_COLUMNS.get(rule, "") + "\n", 1)
-    return keep + _COMMENT + extend + _WRITE.get(rule, "") + project + _NEXT[rule]
+    project = _PROJECT.replace("CorrelationId\n", "CorrelationId" + _WRITE_COLUMNS[rule] + "\n", 1)
+    return keep + _COMMENT + extend + _WRITE[rule] + project + _NEXT[rule]
 
 
 MUTANTS = [
