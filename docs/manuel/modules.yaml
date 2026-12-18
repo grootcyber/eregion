@@ -7479,6 +7479,16 @@ briques:
     issue: 2091
     doc: docs/sessions.md
 
+  - id: s-harnais-erreur-de-collecte
+    composant: socle
+    poste: s-documenter
+    nom: "A collection error a mutant causes is a catch again: pytest's exit 4 or 5 that says a module it could not collect (a SyntaxError, an error raised on import) counts caught, one without it stays no measure, a node not found beside it too; the night judges by the same rule and now refuses exit 4 as well; the 0.8.10's gate catches M3423, M3805, M6587, M7511 again; mutants M1356–M1359 caught"
+    etat: main
+    release: "0.7"
+    lots: [MTN3]
+    issue: 2096
+    doc: docs/sessions.md
+
   - id: s-garde-nuit-par-etape
     composant: socle
     poste: s-documenter

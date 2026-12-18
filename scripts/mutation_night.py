@@ -45,8 +45,9 @@ others — a mutant added or removed moves no other one, and each is measured on
 seed, and the fixed tests of the share once: a red base makes the night no measure (exit 2).
 
 Exit: 0 measured — with `--json`, whatever it found (the workflow reads the file); without, 1 when a
-mutant is fragile; 2 when the unmutated code fails, a part collects no test, or `--only` names a
-mutant the list does not hold (each said, with why).
+mutant is fragile; 2 when the unmutated code fails, a part measures nothing (pytest's exit 4 or 5
+without a collection error: mutation_check.judged, MTN3), or `--only` names a mutant the list does
+not hold (each said, with why).
 """
 from __future__ import annotations
 
@@ -69,7 +70,6 @@ import mutation_check as mc  # noqa: E402  (a script beside this one, not a pack
 PARTS = 7          # a share each night, the whole list in a week
 SEEDS = 3
 EXAMPLES = 500     # the release gate's
-NO_TEST = 5        # pytest's exit status when it collected no test
 _MACHINE_TESTS: dict[str, frozenset | None] = {}
 
 
@@ -191,15 +191,10 @@ def _count(text: str) -> int:
 
 
 def _caught(copy: Path, examples: int, target: str, seed: int | None) -> bool:
-    """True when `target` fails on this copy, as mutation_check._run measures it — but a target
-    that collects no test is no measure, never a catch: it raises."""
-    proc = mc._pytest(copy, examples, target, "-x", seed=seed)
-    missing = mc.unmeasurable(proc.stdout)
-    if missing:
-        raise RuntimeError(f"{missing}\n{proc.stdout[-2000:]}")
-    if proc.returncode == NO_TEST:
-        raise RuntimeError(f"{target}: collects no test")
-    return proc.returncode != 0
+    """True when `target` fails on this copy, judged by mutation_check's own rule (judged, MTN3): a
+    run that measured nothing — pytest's exit 4 or 5 without a collection error, a module the copy
+    cannot import — raises, never a catch."""
+    return mc.judged(target, mc._pytest(copy, examples, target, "-x", seed=seed))
 
 
 def measure(item: dict, copy: Path, examples: int, seeds: list[int]) -> dict:
