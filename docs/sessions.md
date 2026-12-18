@@ -172,7 +172,11 @@ lire le contenu.
      `--only` sur tes mutants sort en 1 s'il en reste un. Un run qui ne mesure rien n'est jamais une
      prise (MTN2) : un module que la copie n'importe pas, ou pytest qui sort en 4 (un chemin ou un nœud
      introuvable) ou en 5 (aucun test choisi, un `-k` qui ne choisit plus rien) arrête la passe et le
-     dit, cible et sortie nommées.
+     dit, cible et sortie nommées. Sauf quand pytest y dit un module qu'il n'a pas pu collecter
+     (`ERROR collecting <fichier>`, une `SyntaxError` ou une erreur levée à l'import) et rien
+     d'introuvable : le mutant a cassé ce que le test lit, c'est une prise (MTN3). La passe de nuit
+     juge par la même règle (`mutation_check.judged`) ; le run non muté qui ne collecte pas arrête
+     toujours la passe.
    - **La plage de mutants** se demande toujours à l'Orchestre : deux fichiers de lot ne se gênent plus
      dans le texte, mais un même id pris deux fois reste une faute, vue à la fusion seulement.
 5. **Pousser et ouvrir la PR.**
