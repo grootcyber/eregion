@@ -327,3 +327,41 @@ def test_what_the_channel_signs_for_the_engine_run_is_what_the_run_reads(tmp_pat
     monkeypatch.setattr(watch_channel, "read_named", read_named)
     out, _ = _run(tmp_path)
     assert (out.detection, out.detection_latency_s) == ("detected", 75.0)
+
+
+# ── T0: just before the detonation, never before the warmup ─────────────────────────────
+
+def _slow_warmup_run(tmp_path, channel, warmup_s: float):
+    """A warmup that lasts ``warmup_s`` on the engine's clock (a Bastion takes minutes)."""
+    ex, r, _ = _fake_executor(tmp_path)
+    warmup, detonate = ex.warmup, ex.detonate
+    at = {}
+
+    def slow():
+        out = warmup()
+        channel.clock.sleep(warmup_s)
+        return out
+
+    def detonating():
+        at["detonate"] = channel.clock.now
+        detonate()
+
+    ex.warmup, ex.detonate = slow, detonating
+    out = Engine()._run_stratus(_scenario(), RUN, _session(tmp_path), r, executor=ex)
+    return out, at["detonate"]
+
+
+def test_t0_is_taken_just_before_the_detonation_never_before_the_warmup(tmp_path, channel):
+    channel.detections = [_detection(channel.start + 600 + 42)]
+    out, detonated_at = _slow_warmup_run(tmp_path, channel, 600)
+    assert detonated_at == channel.start + 600
+    m = _report(tmp_path)["metrics"]
+    assert m["attack_time"] == detonated_at
+    assert (out.detection, out.detection_latency_s, m["detection_latency_s"]) == ("detected", 42.0, 42.0)
+
+
+def test_a_detection_raised_by_the_warmup_is_never_the_runs(tmp_path, channel):
+    """The warmup's own writes may fire a rule: seen before the detonation, never this run's."""
+    channel.detections = [_detection(channel.start + 300)]
+    out, _ = _slow_warmup_run(tmp_path, channel, 600)
+    assert out.detection == "missed"

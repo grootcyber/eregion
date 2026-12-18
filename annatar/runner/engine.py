@@ -937,7 +937,7 @@ class Engine:
             **({CONFINEMENT: STRATUS_SUBSCRIPTION} if subscription else {}),
         }
         metrics.update(watch_gate.without_metrics(self.without_glorfindel))
-        T0 = time.time()
+        T0 = time.time()  # provisional: the attack's T0 is taken just before detonate, below
         timeout_s = 0.0   # SRD1: the detection's timeout, once attack_started is emitted
         attack_error = None
         attempted = False   # warmup was journaled: cleanup must run, whatever happens next
@@ -972,6 +972,7 @@ class Engine:
                     return self._lost(run_id, lost)
                 console.print(f"[cyan]->[/cyan] Detonate {resolved.technique_id}...")
                 tried_detonate = True
+                T0 = time.time()   # never the warmup's minutes in the latency, nor its detections
                 executor.detonate()
                 detonated = True
                 checks["detonate"] = "PASS"
