@@ -573,9 +573,14 @@ voit pas :
   qui ne nomme que ses fichiers, monte plus que les tests qu'elle ajoute, un refus aussi. Ce qui reste :
   une étape lancée sans xdist peut encore imprimer son propre compte exact et sortir par `os._exit(0)`,
   cachant les tests perdus de ses seuls fichiers (ceux de `Provider boundary` repassent dans la suite) ;
+- le job « invariants » est une telle étape, d'avant NGL2 : sans processus parallèles, il importe le code
+  du produit, et la suite exclut `test_invariants.py` ; un faux résumé suivi d'une sortie en 0 y masquerait
+  toute la machine, et la règle exacte l'accepterait. Ce qui le couvre aujourd'hui : la relecture 5.5 lit
+  le diff, et la garde refuse un diff qui touche la machine à invariants (plus haut) ;
 - la règle exacte refuse aussi des changements sains : un cas ajouté à un `parametrize` d'un fichier qu'une
-  étape nomme (un nom, plusieurs tests), un test déplacé hors des fichiers d'une étape ; dans le doute, la
-  garde refuse, et la PR attend Jonathan ;
+  étape nomme (un nom, plusieurs tests), un test déplacé hors des fichiers d'une étape, une machine ajoutée
+  à `test_invariants.py` (aucun nom ajouté, un test collecté de plus : rare, et du côté sûr) ; dans le
+  doute, la garde refuse, et la PR attend Jonathan ;
 - `check` sans `--pr` rend 0 sur un diff propre, sans rien mesurer : c'est la règle du skill (la nuit passe
   toujours `--pr`, et ne fusionne pas sans) qui arrête la nuit, pas le code ;
 - dans les règles `deny` : `bash -c "…"`, `env git push --force`, `git push origin HEAD`, `git update-ref`,
