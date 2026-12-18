@@ -2487,7 +2487,8 @@ décisions) :
   `why`, `said`, `glorfindel/caller_who.py` `with_window` ; marques `not_by_injector`, WHO2, et
   `not_stratus_exercise`, WSUB1). La console les montrait en badges gris bruts, la raison seulement dans la phrase
   grise. **Les badges nommés** : « injector » en violet, jamais en vert, un fait et pas un verdict (lequel, Orodruin
-  ou le moteur, la ligne de l'Activity Log le dit : la console ne lit aucun nom) ; « ⚠ not the injector » et « ⚠ not
+  ou le moteur, la ligne de l'Activity Log le dit : la console ne lit aucun nom ; depuis WHO5, ci-dessous, la watch
+  l'écrit dans `who.injector`) ; « ⚠ not the injector » et « ⚠ not
   the Stratus engine » en ambre, chacun avec son title. **La ligne window**, sous who, carte repliée, quand la watch a
   écrit une fenêtre : le run, un lien vers sa page (`/runs/<id>`), et la phrase de la watch telle qu'elle l'écrit
   (`said`, à défaut sa clé `why`, brute), jamais réécrite, coupée à deux lignes et entière dans son title ; rien
@@ -2507,6 +2508,18 @@ décisions) :
   d'un groupe chargé ne le coupent jamais (WHO4, #2068, mutant M2311, `scripts/mutants/WHO4.py`). Aucun changement dans `glorfindel/`. Une carte sans `who` est dessinée comme avant, à
   l'octet ; tout ce qui vient de la watch passe par `_attr` (`eregion_console/static/judge_who.js`). Tests
   `tests/unit/test_console_who_window.py` ; mutants M2162–M2168, `scripts/mutants/WHO3.py`.
+- **Quel injecteur** (WHO5, #2079 ; Jonathan, le 18/12, « Un lot XS, dans la 0.8.10 »). Le badge violet disait
+  « injector » sans dire lequel, et hors fenêtre rien sur la carte repliée ne disait quelle identité avait servi. La
+  watch écrit désormais `who.injector`, le nom de l'injecteur qu'elle a reconnu, de la même lecture que `known`
+  (`docs/glorfindel.md`, WHO5) ; la console le lit tel quel, jamais dans la phrase de la carte. **Le badge** devient
+  « injector · Orodruin » ou « injector · Stratus engine », en violet, sur la carte (repliée et dépliée) et comme
+  auteur sur la ligne d'un groupe ; son title dit l'identité (`EREGION_INJECTOR_OBJECT_ID`, ou
+  `EREGION_STRATUS_OBJECT_ID` ou `_CLIENT_ID`) et ne renvoie plus à la ligne de l'Activity Log. **Un nom que la page
+  ne connaît pas** : « injector » en violet, et le nom à côté, brut, gris, échappé (`_attr`), jamais en vert. **Une
+  carte d'avant WHO5** (sans `who.injector`, ou vide) : le badge d'avant, à l'octet. Le nom n'est lu que quand
+  `known` vaut « injector ». Aucune API ne filtrait les clés de `who` (`/api/state`, `/api/to-judge`,
+  `escalations.to_judge`, `who_view.with_seen` le transmettent entier). Tests `tests/unit/test_console_judge_who.py` ;
+  mutant M2357, `scripts/mutants/WHO5.py`.
 - **Le Skip** : vue, jamais jugée — acquittée, hors de To judge, jamais un verdict (`escalations.skip`, la route
   `POST /api/escalations/{id}/skip` dans `eregion_console/judging.py`, hors d'`api.py`, qui en descend de 29 lignes). Le
   rapport la compte non jugée et dit combien (`skipped`) ; la mémoire n'en lit rien. Dans Discord, **↷ Skip**
