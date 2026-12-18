@@ -854,42 +854,61 @@ HEAD = "a" * 40
 BASE = "b" * 40
 
 
+AT = "2026-11-27T05:00:00.0000000Z"
+PROVIDER = "python -m pytest tests/unit/test_provider_boundary.py -q"
+SUITE = "python -m pytest tests/ -q -n 4 --dist load --ignore=tests/unit/test_invariants.py"
+MACHINE_RUN = "python -m pytest tests/unit/test_invariants.py -q -o faulthandler_timeout=480"
+
+
+def api_log(steps):
+    """A job's log as the API gives it (NGL1, measured on 18/12: GET …/actions/jobs/<id>/logs): a byte order
+    mark, `timestamp line` rows, neither job nor step; the set-up's groups first, each step opened by
+    `##[group]Run <its command>` and its header closed, then its output; the post steps last, unmarked.
+    `steps`: (command, its output's lines)."""
+    rows = ["Current runner version: '2.338.2'", "##[group]Operating System", "Ubuntu", "##[endgroup]"]
+    for command, lines in steps:
+        rows += [f"##[group]Run {command}", "shell: /usr/bin/bash -e {0}", "##[endgroup]", *lines]
+    rows += ["Post job cleanup.", "Cleaning up orphan processes"]
+    return "\ufeff" + "\n".join(f"{AT} {row}" for row in rows) + "\n"
+
+
+def checkout(head=HEAD, base=BASE, merged=True):
+    return ("actions/checkout@v6", ["##[group]Checking out the ref"]
+            + ([f"HEAD is now at 1234567 Merge {head} into {base}"] if merged else []) + ["##[endgroup]"])
+
+
 def ci_log(job="lint + tests (py3.12)", passed=10700, skipped=8, xfailed=0, deselected=0, mutants=6163, control=32,
            head=HEAD, base=BASE, merged=True, anchors=True, summary=True, machine=True):
-    """A job's log as `gh run view --job … --log` gives it: job, step, timestamp, line. `machine`: Azure's
-    invariant machine a step of this job, as before CIJ1 (#1923); after it, the machine has its own job."""
-    at = "2026-11-27T05:00:00.0000000Z"
-    rows = []
-    if merged:
-        rows.append(("Run actions/checkout", f"HEAD is now at 1234567 Merge {head} into {base}"))
+    """A « lint + tests » job's log, the API's format (api_log). `machine`: Azure's invariant machine a step
+    of this job, as before CIJ1 (#1923); after it, the machine has its own job."""
+    steps = [checkout(head, base, merged)]
     if anchors:
-        rows.append(("Mutants anchored to this tree", f"{mutants} mutants and {control} of the control set "
-                                                       "(285 lot file(s) in scripts/mutants/), 0 fault(s)"))
-    rows.append(("Provider boundary", "3 passed in 0.52s"))
-    rows.append(("Tests", f"4 workers [{passed} items]"))
+        steps.append(("python scripts/mutant_anchors.py", [f"{mutants} mutants and {control} of the control set "
+                                                           "(285 lot file(s) in scripts/mutants/), 0 fault(s)"]))
+    steps.append((PROVIDER, ["3 passed in 0.52s"]))
+    tests = [f"4 workers [{passed} items]"]
     if summary:
         parts = [f"{passed} passed", f"{skipped} skipped"] + ([f"{xfailed} xfailed"] if xfailed else []) + (
             [f"{deselected} deselected"] if deselected else []) + ["44 warnings"]
-        rows.append(("Tests", ", ".join(parts) + " in 180.52s (0:03:00)"))
+        tests.append(", ".join(parts) + " in 180.52s (0:03:00)")
+    steps.append((SUITE, tests))
     if machine:
-        rows.append(("Azure's invariant machine", "1 passed in 300.01s (0:05:00)"))
-    return "\n".join(f"{job}\t{step}\t{at} {line}" for step, line in rows) + "\n"
+        steps.append((MACHINE_RUN, ["1 passed in 300.01s (0:05:00)"]))
+    return api_log(steps)
 
 
 def machine_log(job="invariants (py3.12)", passed=1, head=HEAD, base=BASE, summary=True):
     """The log of CIJ1's « invariants » job: checked out as the PR's CI merged it, the machine alone, never
     mutant_anchors.py."""
-    at = "2026-11-27T05:00:00.0000000Z"
-    rows = [("Run actions/checkout", f"HEAD is now at 1234567 Merge {head} into {base}")]
-    if summary:
-        rows.append(("Azure's invariant machine", f"{passed} passed in 300.01s (0:05:00)"))
-    return "\n".join(f"{job}\t{step}\t{at} {line}" for step, line in rows) + "\n"
+    return api_log([checkout(head, base), (MACHINE_RUN, [f"{passed} passed in 300.01s (0:05:00)"] if summary else [])])
 
 
 class FakeGh:
-    """gh, as the guard calls it: the PR, its CI's run, main's push run, their jobs and logs. Never GitHub."""
+    """gh, as the guard calls it: the PR, its CI's run, main's push run, their jobs and their logs through the
+    API. Never GitHub. Like gh, `gh api` refuses --repo. `failing`: the jobs (run, name) whose log's call
+    fails."""
 
-    def __init__(self, pr=None, pr_runs=None, main_runs=None, head=None, base=None):
+    def __init__(self, pr=None, pr_runs=None, main_runs=None, head=None, base=None, failing=()):
         self.pr = pr if pr is not None else {"isCrossRepository": False, "headRefOid": HEAD, "headRefName": "lot/n1",
                                              "baseRefName": "main"}
         self.pr_runs = pr_runs if pr_runs is not None else [
@@ -899,6 +918,10 @@ class FakeGh:
         self.logs = {"1": head or {}, "2": base or {}}
         # The jobs a run lists: those of its logs when given (CIJ1: the « invariants » ones, or not), else CI_JOBS.
         self.jobs = {run: sorted(given) or list(ng.CI_JOBS) for run, given in self.logs.items()}
+        # Each job's id, as the API's path names it: the run's and the job's number.
+        self.ids = {f"{run}{i:02d}": (run, name) for run, names in self.jobs.items()
+                    for i, name in enumerate([*names, "notify"])}
+        self.failing = set(failing)
         self.calls = []
 
     def __call__(self, args):
@@ -908,12 +931,19 @@ class FakeGh:
         if args[:2] == ["run", "list"]:
             event = args[args.index("--event") + 1]
             return json.dumps(self.pr_runs if event == "pull_request" else self.main_runs)
-        if args[:2] == ["run", "view"] and "--log" in args:
-            run, job = args[args.index("--job") + 1].split(":")
+        if args[:1] == ["api"]:
+            if "--repo" in args:
+                raise RuntimeError("gh api: unknown flag: --repo")
+            m = re.fullmatch(rf"repos/{SLUG}/actions/jobs/(\d+)/logs", args[1])
+            if len(args) != 2 or m is None or m.group(1) not in self.ids:
+                raise RuntimeError(f"gh api {args[1:]}: HTTP 404: Not Found")
+            run, job = self.ids[m.group(1)]
+            if (run, job) in self.failing:
+                raise RuntimeError("gh api: HTTP 502: Bad Gateway")
             return self.logs[run].get(job, ci_log(job))
         if args[:2] == ["run", "view"]:
-            return json.dumps({"jobs": [{"name": n, "databaseId": f"{args[2]}:{n}"} for n in self.jobs[args[2]]]
-                               + [{"name": "notify", "databaseId": f"{args[2]}:notify"}]})
+            return json.dumps({"jobs": [{"name": n, "databaseId": int(i)} for i, (r, n) in self.ids.items()
+                                        if r == args[2]]})
         raise AssertionError(args)
 
 
@@ -1007,8 +1037,7 @@ def test_a_test_out_of_the_run_covered_by_a_test_added_is_refused():
 
 def test_main_s_run_cut_short_is_never_compared():
     """The review's third round, C1: a base log without its « Tests » summary would count 4 tests on main."""
-    base = {job: "\n".join(line for line in ci_log(job).splitlines() if "\tTests\t" not in line or "workers" in line)
-            for job in ng.CI_JOBS}
+    base = {job: ci_log(job, summary=False) for job in ng.CI_JOBS}
     said = measured(FakeGh(head=logs(), base=base))
     assert said == [f"{job}: pytest's summary lines read on 2 step(s) on main, 3 on the PR: a run cut short is never "
                     "compared" for job in ng.CI_JOBS]
@@ -1016,10 +1045,8 @@ def test_main_s_run_cut_short_is_never_compared():
 
 def test_a_summary_line_a_test_prints_in_its_step_is_never_the_one_read():
     """capsys.disabled() prints in the step without xdist: only the last summary of each step counts."""
-    forged = {job: ci_log(job).replace(
-        f"{job}\tProvider boundary\t2026-11-27T05:00:00.0000000Z 3 passed in 0.52s",
-        f"{job}\tProvider boundary\t2026-11-27T05:00:00.0000000Z 500 passed in 1.00s\n"
-        f"{job}\tProvider boundary\t2026-11-27T05:00:00.0000000Z 3 passed in 0.52s") for job in ng.CI_JOBS}
+    forged = {job: ci_log(job).replace(f"{AT} 3 passed in 0.52s",
+                                       f"{AT} 500 passed in 1.00s\n{AT} 3 passed in 0.52s") for job in ng.CI_JOBS}
     assert ng.pytest_counts(forged[ng.CI_JOBS[0]])["collected"] == 10712
     said = measured(FakeGh(head=forged, base=logs()), added=1)
     assert said and all("a test left the run" in r for r in said)
@@ -1036,8 +1063,8 @@ def test_the_invariants_job_is_read_with_the_lint_and_tests_of_its_python():
     assert measured(FakeGh(head=logs(), base=split_logs())) == []
     gh = FakeGh(head=split_logs(), base=split_logs())
     measured(gh)
-    read = [c[c.index("--job") + 1] for c in gh.calls if "--log" in c]
-    assert sorted(read) == sorted(f"{run}:{j}" for run in "12" for j in (*ng.CI_JOBS, *ng.MACHINE_JOBS.values()))
+    read = [gh.ids[c[1].split("/")[-2]] for c in gh.calls if c[0] == "api"]
+    assert sorted(read) == sorted((run, j) for run in "12" for j in (*ng.CI_JOBS, *ng.MACHINE_JOBS.values()))
 
 
 def test_a_test_out_of_the_invariants_job_is_refused():
@@ -1080,10 +1107,116 @@ def test_the_tests_added_by_name_are_counted_in_collected_files_under_tests_only
                            Change(None, "infra/x/test_x.py", None, TESTS_A)]) == 0
 
 
+# NGL1 (#2071): an extract of a « lint + tests (py3.12) » job's log read through the API on main's push run of
+# 17/12 (measured on 18/12), lines cut out, anonymised (the repository, the commits): its format frozen.
+REAL_API_LOG = "\ufeff" + "\n".join([
+    "2026-12-17T15:11:18.4852771Z Current runner version: '2.338.2'",
+    "2026-12-17T15:11:18.4880204Z ##[group]Runner Image Provisioner",
+    "2026-12-17T15:11:18.4886644Z ##[endgroup]",
+    "2026-12-17T15:11:19.2508607Z ##[group]Run actions/checkout@0000000000000000000000000000000000000000",
+    "2026-12-17T15:11:19.2509767Z with:",
+    "2026-12-17T15:11:19.2510279Z   repository: o/eregion",
+    "2026-12-17T15:11:19.2521503Z ##[endgroup]",
+    "2026-12-17T15:11:19.7082557Z ##[group]Fetching the repository",
+    "2026-12-17T15:11:22.5662687Z ##[endgroup]",
+    "2026-12-17T15:11:22.5767349Z ##[group]Checking out the ref",
+    f"2026-12-17T15:11:22.8492000Z HEAD is now at 1234567 Merge {HEAD} into {BASE}",
+    "2026-12-17T15:11:22.8501919Z ##[endgroup]",
+    "2026-12-17T15:12:09.8857659Z ##[group]Run ruff check .",
+    "2026-12-17T15:12:09.8858144Z \x1b[36;1mruff check .\x1b[0m",
+    "2026-12-17T15:12:09.8880649Z shell: /usr/bin/bash -e {0}",
+    "2026-12-17T15:12:09.8884813Z ##[endgroup]",
+    "2026-12-17T15:12:10.2682405Z All checks passed!",
+    "2026-12-17T15:12:10.2746967Z ##[group]Run python scripts/mutant_anchors.py",
+    "2026-12-17T15:12:10.2776100Z ##[endgroup]",
+    "2026-12-17T15:12:21.6298118Z 9170 mutants and 32 of the control set (618 lot file(s) in scripts/mutants/), 0 "
+    "fault(s)",
+    "2026-12-17T15:12:21.6644300Z ##[group]Run python -m pytest tests/unit/test_provider_boundary.py -q",
+    "2026-12-17T15:12:21.6672695Z ##[endgroup]",
+    "2026-12-17T15:12:29.6518202Z ======================== 9 passed, 13 warnings in 5.96s ========================",
+    "2026-12-17T15:12:29.9645117Z ##[group]Run actions/cache/restore@v5",
+    "2026-12-17T15:12:29.9653045Z ##[endgroup]",
+    "2026-12-17T15:12:30.4423455Z ##[group]Run python -m pytest tests/ -q -n 4 --dist load "
+    "--ignore=tests/unit/test_invariants.py -o faulthandler_timeout=480",
+    "2026-12-17T15:12:30.4452864Z ##[endgroup]",
+    "2026-12-17T15:13:58.5659485Z 4 workers [27198 items]",
+    "2026-12-17T15:13:59.1735217Z ........................................................................ [  0%]",
+    "2026-12-17T15:34:16.0669956Z ========= 27175 passed, 23 skipped, 57 warnings in 1304.60s (0:21:44) ==========",
+    "2026-12-17T15:34:17.3344046Z Post job cleanup.",
+    "2026-12-17T15:34:17.8245024Z Cleaning up orphan processes",
+]) + "\n"
+
+
+def test_the_api_s_format_measured_on_a_real_log_is_read():
+    """NGL1: the steps cut on `##[group]Run …` (the set-up first, the groups inside a step's output opening
+    none, the post steps unmarked), the byte order mark ignored; the counts, the mutants and the merge read."""
+    steps = ng.job_steps(REAL_API_LOG)
+    assert [s[0].split("Z ", 1)[1] for s in steps] == [
+        "Current runner version: '2.338.2'",
+        "##[group]Run actions/checkout@0000000000000000000000000000000000000000", "##[group]Run ruff check .",
+        "##[group]Run python scripts/mutant_anchors.py",
+        "##[group]Run python -m pytest tests/unit/test_provider_boundary.py -q",
+        "##[group]Run actions/cache/restore@v5",
+        "##[group]Run python -m pytest tests/ -q -n 4 --dist load --ignore=tests/unit/test_invariants.py "
+        "-o faulthandler_timeout=480"]
+    assert steps[-1][-1].endswith("Cleaning up orphan processes")
+    got = ng.pytest_counts(REAL_API_LOG)
+    assert (got["passed"], got["skipped"], got["collected"], got["lines"]) == (27184, 23, 27207, 2)
+    assert ng.mutant_counts(REAL_API_LOG) == (9170, 32)
+    assert ng.MERGED.findall(REAL_API_LOG) == [(HEAD, BASE)]
+    assert measured(FakeGh(head={job: REAL_API_LOG for job in ng.CI_JOBS},
+                           base={job: REAL_API_LOG for job in ng.CI_JOBS})) == []
+
+
+def test_a_job_s_log_is_read_through_the_api_at_its_path_without_repo():
+    """NGL1: `gh run view --log` gave 0 byte on gh 2.45; each job's log comes from GET
+    repos/<owner>/<name>/actions/jobs/<id>/logs — `gh api` has no --repo, the path names the repository."""
+    gh = FakeGh(head=split_logs(), base=split_logs())
+    assert measured(gh) == []
+    api = [c for c in gh.calls if c[0] == "api"]
+    assert len(api) == 8 and not [c for c in gh.calls if "--log" in c]
+    assert all(len(c) == 2 and re.fullmatch(rf"repos/{SLUG}/actions/jobs/\d+/logs", c[1]) for c in api)
+
+
+def test_an_empty_log_or_a_call_that_fails_is_a_refusal_that_says_so():
+    """NGL1: 0 byte (or only blanks, the byte order mark) is never « a summary line not read » that would
+    look like a run to compare, nor a job with nothing to compare that passes: a refusal, by job and side."""
+    job = ng.CI_JOBS[0]
+    for empty in ("", "\ufeff", "\n  \n"):
+        said = measured(FakeGh(head={**logs(), job: empty}, base=logs()))
+        assert said == [f"{job}: the job's log is empty on the PR (read through the API): nothing to compare"]
+        said = measured(FakeGh(head=split_logs(), base={**split_logs(), ng.MACHINE_JOBS[job]: empty}))
+        assert said == [f"{ng.MACHINE_JOBS[job]}: the job's log is empty on main (read through the API): nothing "
+                        "to compare"]
+    said = measured(FakeGh(head=logs(), base=logs(), failing={("1", job)}))
+    assert said == [f"{job}: the job's log not read through the API on the PR (gh api: HTTP 502: Bad Gateway): "
+                    "nothing to compare"]
+    said = measured(FakeGh(head={j: "" for j in ng.CI_JOBS}, base=logs()))
+    assert said == [f"{j}: the job's log is empty on the PR (read through the API): nothing to compare"
+                    for j in ng.CI_JOBS]
+
+
+def test_a_step_mark_a_test_prints_never_puts_its_count_in_place():
+    """`::group::Run …` printed by a test is written by the runner as a step's mark: a count printed before
+    it would be the last of the real step, the real summary that of a step more — the steps then differ from
+    main's, a refusal; printed after a mark, the real summary is still the last of its step."""
+    fake = f"{AT} 99999 passed in 1.00s\n{AT} ##[group]Run x\n{AT} 4 workers"
+    forged = {job: ci_log(job, passed=10690).replace(f"{AT} 4 workers", fake) for job in ng.CI_JOBS}
+    said = measured(FakeGh(head=forged, base=logs()))
+    assert said == [f"{job}: pytest's summary lines read on 3 step(s) on main, 4 on the PR: a run cut short is "
+                    "never compared" for job in ng.CI_JOBS]
+    after = {job: ci_log(job, passed=10690).replace(f"{AT} 4 workers", f"{AT} ##[group]Run x\n{AT} 99999 passed in "
+                                                    f"1.00s\n{AT} 4 workers") for job in ng.CI_JOBS}
+    assert ng.pytest_counts(after[ng.CI_JOBS[0]])["collected"] == 10702
+    assert all("a test left the run" in r for r in measured(FakeGh(head=after, base=logs())))
+
+
 def test_every_gh_call_names_the_repository_of_origin():
+    """By --repo; the API's call, which has no such option, by its path (NGL1)."""
     gh = FakeGh(head=logs(), base=logs())
     assert measured(gh) == []
-    assert gh.calls and all(c[-2:] == ["--repo", SLUG] for c in gh.calls)
+    assert gh.calls and all(c[-2:] == ["--repo", SLUG] for c in gh.calls if c[0] != "api")
+    assert all(c[1].startswith(f"repos/{SLUG}/") for c in gh.calls if c[0] == "api")
     with pytest.raises(ValueError, match="not said"):
         ng.measure(7, HEAD, FakeGh(), slug="")
 
