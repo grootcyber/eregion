@@ -45,7 +45,7 @@ MUTANTS = [
      "        return RunOutcome(run_id, self._detection_result,   # SRD1: what the wait read\n",
      "        return RunOutcome(run_id, \"unknown\",   # SRD1: what the wait read\n"),
     ("M1538", "T0 taken before the warmup again — its minutes counted in the latency, a detection "
-     "its own writes raise taken for the run's (SRD1 review)",
+     "noted before the detonation taken for the run's (SRD1 review)",
      ENGINE_RUN,
      "                T0 = time.time()   # never the warmup's minutes in the latency, nor its detections\n",
      ""),
