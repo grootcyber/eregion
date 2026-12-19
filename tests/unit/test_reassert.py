@@ -1613,6 +1613,32 @@ def test_an_isolation_half_back_then_gone_again_is_said_again():
     assert len(_drift_cards("pending")) == 1 and len(_drift_cards()) == 2
 
 
+def test_an_isolation_turned_then_taken_off_is_said_again():
+    """INV17 (#2088), L1: an inbound deny of ours turned into a group's (the NIC uncovered, nothing gone), said; its
+    pair taken off — worse than the card, said again; acknowledged; put back as it was (turned), then taken off
+    again: a new card, once. The check said the NIC alone in both cases, « no worse than its card », the VM open
+    again unsaid: it says the rules its state records gone beside it (verify.py, `_recorded_gone`)."""
+    _isolated()
+    turned = {"verified": False, "uncovered_nics": ["nic-a"]}
+    off = {"verified": False, "uncovered_nics": ["nic-a"], "missing_rules": ["glorfindel-iso-a", "glorfindel-iso-a-out"]}
+    c = _connector(turned)
+    reassert_active(c, _HUMAN)
+    assert len(_drift_cards("pending")) == 1
+    c.verify_isolation.return_value = off
+    reassert_active(c, _HUMAN)
+    assert len(_drift_cards("pending")) == 1 and len(_drift_cards()) == 2, "worse than its card: said again"
+    escalations.resolve(_drift_cards("pending")[0]["id"])     # the operator
+    reassert_active(c, _HUMAN)
+    assert not _drift_cards("pending")
+    c.verify_isolation.return_value = turned                  # put back as it was
+    reassert_active(c, _HUMAN)
+    assert not _drift_cards("pending")
+    c.verify_isolation.return_value = off                     # taken off again
+    for _ in range(3):
+        reassert_active(c, _HUMAN)
+    assert len(_drift_cards("pending")) == 1 and len(_drift_cards()) == 3
+
+
 @pytest.mark.parametrize("outcome", ["failed", "partial"])
 def test_an_isolation_put_back_short_half_back_then_gone_again_is_said_again(outcome):
     """INV10 (#1861), L1, outside human_only: the put-back fails (its card says what the check read gone), or

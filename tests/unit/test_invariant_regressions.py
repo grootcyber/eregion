@@ -12618,6 +12618,60 @@ def test_n1219a_the_unblock_looks_on_the_nsg_of_its_perimeter_taken_off_the_subn
     _replay(monkeypatch, _n1219a_net(), *_N1219A_FOUND[found])
 
 
+# INV17 (#2088), L1: the deep run of the night of 19/12 (run 50469785357, Linux slice 2, seed 798709393), on unmutated
+# code (cabe5df1d). web of rg-app2 isolated by rules on nsg-tier, its inbound deny narrowed by someone to a group no one
+# is in (ISO5): the NIC read uncovered, said; then its pair taken off by the test (the outbound deny held its traffic),
+# said; acknowledged; put back as it was, during a full disk; taken off again — unsaid. The check said the NIC alone
+# whether its deny was turned or its pair gone: « no worse than its card » (`iso_worse`), the VM open again in silence.
+# The run's sequence as Hypothesis printed it (`run`), then three steps by removing steps while the base code stayed
+# red with this L1 (`shrunk`). Red since v0.7.5 (the first with `a_deny_made_a_group`); the seed of #2088's first
+# night (557504092) is INV15's cause, green on origin/main 82d116582.
+_INV17_TIER = _NSG.format(rg="rg-net", name="nsg-tier")
+_INV17_ASG = "/subscriptions/s/resourceGroups/rg-net/providers/Microsoft.Network/applicationSecurityGroups/asg-nobody"
+
+
+def _inv17_net() -> dict:
+    ssh, out, lat = _tpl("allow-ssh", 100), _tpl("allow-lateral-out", 100), _tpl("deny-lateral-in", 130)
+    return {"subnet_nsg": [ssh, out, lat], "edge_nsg": [ssh, lat], "tier_rules": [lat],
+            "nics": {"web-nic": {"own": "tier", "rules": [ssh, out], "policy": True},
+                     "db-nic-0": {"own": None, "rules": [ssh], "policy": False},
+                     "db-nic-1": {"own": None, "rules": [ssh, lat], "policy": True},
+                     "api-nic": {"own": "dedicated", "rules": [_tpl("allow-https", 100), lat], "policy": False}},
+            "windows": None, "config": {"quarantine": False, "forensic": [], "rg": "", "readable": True},
+            "legacy": None, "data_subnet": None, "data_primary": False, "data_shared": False, "tag_allow": None}
+
+
+_INV17_RUN = (
+    ("block_turned_then_reasserted", WEB1, WEB1, None, "both", 22,
+     (_INV17_TIER, "glorfindel-block-192-31-196-7-web-web-nic-eac6a0ca6f60403dd58999aa40946459"), "non_disruptive"),
+    ("release", WEB1, WEB1, None),
+    ("perimeters_on_two_subnets",),
+    ("operator_acknowledges", 0),
+    ("perimeter_lifted_beside_a_block", WEB1, WEB1, (4, "before-429"), WEB2, True, WEB2, 22),
+    ("orphan_sweep", ("nic.get", "always-429"), "human_only"),
+    ("block_perimeter", WEB1, WEB1, None, True),
+    ("a_deny_made_a_group", WEB2, WEB2, ("nic.get", "always-429"), "isolate",
+     (_INV17_TIER, "glorfindel-iso-web-web-nic-02f385c8928d26d4248239ce6a9ddf29"), "source", _INV17_ASG, "human_only"),
+    ("access_changes", False), ("access_changes", False), ("access_changes", True),
+    ("time_passes",),
+    ("reassert_by_vm", "human_only", "human_only", "human_only", "human_only", "human_only", None),
+    ("address_reused", WEB1, WEB1, None, False, 22, False, "rg-app1", "web", False),
+    *(("time_passes",),) * 8,
+    ("said_then_back_after_a_full_disk", "gone", WEB2, WEB2, None, True, (1, "from-full")))
+_INV17_FOUND = {"run": _INV17_RUN, "shrunk": tuple(_INV17_RUN[i] for i in (7, 10, 22))}
+
+
+@pytest.mark.parametrize("found", sorted(_INV17_FOUND))
+def test_inv17_an_isolation_turned_then_taken_off_is_said_again(monkeypatch, found):
+    """INV17 (#2088), L1: an isolation whose inbound deny someone turned into a group's (said: the NIC uncovered),
+    its pair then taken off, acknowledged, put back as it was and taken off again: the check names the rules its
+    state records gone beside the uncovered NIC (verify.py, `_recorded_gone`), worse than what still holds of its
+    card — said again (`iso_worse`). Red on `origin/main` 82d116582, cabe5df1d and v0.7.5 to v0.8.9: « L1: the
+    isolation of …/rg-app2/…/web vanished from Azure; the reassertion neither put it back nor said so », both
+    variants. Red under M1585 and M1588."""
+    _replay(monkeypatch, _inv17_net(), *_INV17_FOUND[found])
+
+
 # INV16 (#2101), I3: the deep run of main of the night of 19/12 (run 50469785357, macOS, seed 383861705), on
 # cabe5df1d — the oracle's, never the product's. Db--01 isolated by rules, the quarantine off (db-nic-1's pair on
 # nsg-data, the data subnet's NSG), its state lost, then blocked: the block's pair of the same NIC written on nsg-data
