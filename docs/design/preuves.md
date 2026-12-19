@@ -7524,6 +7524,37 @@ jamais lue), **M2319** (lue seulement à côté d'une demi-paire déjà dite) pa
 (l'allow nommée deux fois) par les tests unitaires. **Reste** : sur ce chemin, une carte couverte dont la
 préséance est illisible n'est pas dite ; seul le contournement certain s'ajoute.
 
+**INV17 (19/12, #2088) : une isolation tournée, puis ôtée, jamais redite (L1).** La nuit d'invariants du
+19/12 (run 50469785357, tranche 2 Linux, sur cabe5df1d, graine 798709393) : L1 revient à la fin de
+`said_then_back_after_a_full_disk`, après INV15. Ce n'est pas la cause d'INV15 : la graine 557504092 de
+l'issue, rejouée à 500 séquences sur `origin/main` 82d116582, est verte ; celle-ci y reste rouge. web de
+rg-app2 est isolée par règles sur nsg-tier. Quelqu'un tourne notre refus entrant vers une source groupe de
+sécurité d'application (`a_deny_made_a_group`) : la carte est lue non couverte, et c'est dit. Le test ôte
+ensuite la paire, l'opérateur acquitte ; la paire est remise telle quelle sous un disque plein, puis ôtée
+de nouveau : rien n'est dit. **Le produit.** Sur le chemin « non couverte », `verify_isolation` rendait
+`uncovered_nics` seul, jamais les règles parties : la paire tournée et la paire ôtée se lisaient pareil
+(`{'verified': False, 'uncovered_nics': ['web-nic']}` à chaque passe). `iso_worse` (INV10) ne voyait rien
+de pire que la carte, l'épisode restait ouvert, et la VM rouverte n'était pas dite. L'oracle est juste
+(A0) : le journal du test dit qu'il a ôté les règles, et les flux évalués passent. La séquence réduite
+(trois étapes) est rouge sur cabe5df1d, v0.8.9, v0.8.5, v0.8.2, v0.8.1, v0.8.0, v0.7.6 et v0.7.5, la
+première version qui a `a_deny_made_a_group` : un défaut ancien, rarement atteint. **Correctif**
+(`providers/azure/verify.py`) : le chemin « non couverte » rend aussi `missing_rules`, les règles que
+l'état enregistre et qui manquent au NSG qui gouverne une carte lue en entier et non couverte
+(`_recorded_gone`, comme le chemin contourné de L1B) ; une carte illisible ne revendique rien. Aucune
+lecture de plus : les listes de règles sont en cache. `_iso_gone` lit déjà `missing_rules` : la paire ôtée
+est pire que la carte, et redite. La carte de remise nomme maintenant les règles manquantes à côté de la
+carte non couverte. **La preuve** : `test_inv17_an_isolation_turned_then_taken_off_is_said_again`, la
+séquence du run (23 étapes) et sa réduction à trois, rouges toutes deux sans le correctif ; deux tests de
+`test_glorfindel.py` (le refus tourné, puis la moitié, puis toute la paire partie ; une carte illisible à
+côté, et une carte tenue au placement périmé, qui ne revendiquent rien) ; un test de `test_reassert.py`
+(tournée, acquittée, ôtée : redite). Le rejeu de la graine à 500 séquences est vert (172 s).
+Mutants (`scripts/mutants/INV17.py`) : **M1585** (les règles parties jamais lues sur ce chemin) par la
+séquence figée et le test de `verify` ; **M1586** (toutes les cartes revendiquent, la tenue comprise) et
+**M1587** (les règles dites seulement sans carte illisible) par le test de la carte illisible ; **M1588**
+(l'épisode ne compare que les cartes, jamais les règles) par la séquence figée et le test de la
+réaffirmation. **Reste** : une carte illisible ne revendique rien, une disparition derrière elle attend
+une lecture ; l'épisode ne vit qu'en mémoire.
+
 **PRB1 (06/12, #1802) : une règle de probation écrite sous un 429, laissée après sa fin.** La porte de
 la release 0.8.0 (run 47708004362, PR de version #1787, sur 28f32ef2) a fait tomber I7 sous Azure,
 graine 954205983 : « probation rules of …/rg-edge/…/api left after its end:

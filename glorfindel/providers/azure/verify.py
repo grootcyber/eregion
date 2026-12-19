@@ -32,6 +32,7 @@ class VerifyMixin:
         held: set[str] = set()           # NICs our quarantine NSG holds — nothing to compare
         found: dict[str, list[tuple]] = {}     # nic_id → [(nsg_rg, nsg_name, inbound deny name)]
         halves: list[dict] = []          # half pairs of ours an allow passes, on uncovered NICs
+        bare: list[dict] = []            # the NICs no pair of ours covers, read whole (INV17)
         cache: dict = {}
         for t0 in targets:
             unknown = bool(t0.get("subnet_unreadable"))
@@ -75,6 +76,7 @@ class VerifyMixin:
                 # Not found: missing for sure, or only unreadable (no claim either way).
                 (unreadable if unknown else uncovered).append(t0["nic_short"])
                 halves += [f for f in half if f not in halves] if not unknown else []
+                bare += [] if unknown else [t0]
 
         if uncovered:
             # The NICs a pair of ours covers, their precedence read all the same (INV15, #2083): an allow
@@ -82,7 +84,12 @@ class VerifyMixin:
             # quarantine NSG read altered, a pair gone) — the drift said, the bypass never.
             covered = [t for t in targets if t["nic_id"] in found]
             halves += [f for f in self._held_precedence(covered, found, cache)[0] if f not in halves]
+            # The rules its state records, absent from an NSG that governs an uncovered NIC (INV17, #2088): a
+            # NIC uncovered by a deny of ours turned (its source a group), then its pair taken off, read the
+            # same — said for the first, the second « not worse » than its card, the VM open again unsaid (L1).
+            gone = self._recorded_gone(resource_id, vm_name, bare, cache)
             return {"verified": False, "method": "nsg_check", "uncovered_nics": uncovered,
+                    **({"missing_rules": gone} if gone else {}),
                     # What is left of a pair, an allow before it (L1C, #369): said with
                     # what is gone — the bypass was never read while the pair was half gone.
                     **({"shadowed_by": halves} if halves else {}),
