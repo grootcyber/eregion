@@ -1153,7 +1153,18 @@ class IsolationMachine(RuleBasedStateMachine):
         no trace and no NIC of web names, and I7 judged them left by the unblock. An NSG off a subnet is
         loose for the VM when it governs none of its NICs now. A NIC of the VM with no NSG at all keeps the
         stricter judgement — an NSG loose only when it governs nothing anywhere —: the unblock may look for
-        its rules on every NSG (`_unplaced_blocks`), the release does (`swept`)."""
+        its rules on every NSG (`_unplaced_blocks`), the release does (`swept`).
+
+        The release judged on its own rules (INV16, #2101: the deep run of main, 19/12, run 50469785357, macOS,
+        seed 383861705): an NSG is loose for a NIC's mark when every rule of ours named for it there was written
+        out of the lift's trace — for the release, every isolation rule (`glorfindel-iso`), the only ones it
+        lifts and I3 judges (`_named_leftovers`). The block's rules of the same NIC there counted too: Db--01
+        isolated by rules (db-nic-1's pair on nsg-data), its state lost, then blocked — the block's pair written
+        on nsg-data after the loss, by the block, its entry placing db-nic-1 there —, then nsg-data taken off its
+        subnet. The isolation pair, written before the loss and named by no trace of the release, was read in its
+        reach because the block wrote beside it later: the block entry read as the release's trace by another
+        way (RSM3's night above, M7571), and a true « released » failed I3. The unblock (I7) keeps every rule of
+        ours, as before: a stricter judgement no unblock was found to fail."""
         from .fake_azure import nsg_id
         attached = {key(x) for x in [*(s["nsg"] for s in self.fake.subnets.values()),
                                      *(n["nsg"] for n in self.fake.nics.values())] if x}
@@ -1181,6 +1192,7 @@ class IsolationMachine(RuleBasedStateMachine):
 
         def untraced(at: int) -> bool:
             return at < lost_at or any(a <= at < b for a, b in spans)
+        mine = "glorfindel-iso" if kind == "iso" else "glorfindel-"     # the lift's own rules (INV16)
         out = set()
         for g in loose:
             for n in self.fake.vms[key(vm)]["nics"]:
@@ -1190,7 +1202,7 @@ class IsolationMachine(RuleBasedStateMachine):
                     continue                        # a bare NIC's: loose only if it governs nothing (REL068)
                 for mk in _nic_marks(n):
                     ours = [r for r in self.fake.nsgs.get(g, {}).get("rules", {})
-                            if r.startswith("glorfindel-") and mk in r]
+                            if r.startswith(mine) and mk in r]
                     if ours and all((g, r) in written and untraced(written[(g, r)]) for r in ours):
                         out.add((g, mk))
         return frozenset(out)

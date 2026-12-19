@@ -7555,6 +7555,34 @@ séquence figée et le test de `verify` ; **M1586** (toutes les cartes revendiqu
 réaffirmation. **Reste** : une carte illisible ne revendique rien, une disparition derrière elle attend
 une lecture ; l'épisode ne vit qu'en mémoire.
 
+**INV16 (19/12, #2101) : la levée jugée sur ses propres règles (I3, l'oracle).** Le run profond de `main`
+du 19/12 (run 50469785357, macOS, graine 383861705, sur cabe5df1d) : « I3: release said released,
+…/Db--01 is not back to its design », à la levée du démontage. Db--01 isolée par règles, la quarantaine
+coupée : la paire de db-nic-1 sur nsg-data, le NSG du sous-réseau data ; son état perdu ; puis bloquée : la
+paire du blocage de la même carte écrite à côté, sur nsg-data, après la perte, l'entrée l'y plaçant ; puis
+le client ôte nsg-data de son sous-réseau. La levée ne trouve rien qui nomme nsg-data (ni son état, perdu, ni
+un NSG qui gouverne une carte de la VM, ni le balayage, db-nic-1 gardant son NSG à elle), dit `released`, et
+la paire d'isolement reste sur un NSG qui ne gouverne plus rien. **C'était l'oracle.** Le journal du test le
+dit (A0) : les règles d'isolement écrites avant la perte de l'état, celles du blocage après. `_loose` (le
+hors-de-portée d'E7) demandait que toutes nos règles de la carte sur ce NSG soient écrites hors trace ; il
+lisait l'isolement et le blocage ensemble, et la fraîcheur du blocage gardait la paire d'isolement dans la
+portée de la levée — l'entrée de blocage relue comme la trace de la levée par un autre chemin, ce que la
+nuit de RSM3 (25/11, M7571) avait écarté : la levée ne lit jamais une entrée pour savoir où chercher. I3 ne
+juge que les règles `glorfindel-iso` (`_named_leftovers`). **Correctif** (`tests/unit/test_invariants.py`,
+`_loose`) : la levée est jugée sur ses seules règles d'isolement ; le déblocage (I7) sur toutes les nôtres,
+comme avant. Le code de Glorfindel ne change pas. Rouge depuis 34f230c06 (#1059, 25/11), où le pas
+`customer_changes_subnet_nsg` et cette ligne de l'oracle sont arrivés ensemble : les trois pas écrits à la
+main sont rouges sur v0.6.8, v0.7.0, v0.8.0, v0.8.9 et cabe5df1d. **La preuve** :
+`test_inv16_a_block_written_after_the_loss_is_not_the_releases_trace`, la séquence du run (29 pas), quatre
+pas qui en restent rouges et trois écrits à la main, rouges tous trois sur `main` 82d116582 ;
+`test_inv16_the_release_and_the_unblock_are_each_judged_on_their_reach` (la paire d'isolement hors de
+portée de la levée, celle du blocage dans celle du déblocage). Le rejeu de la graine à 500 séquences, rouge
+sur 82d116582, est vert. Mutants (`scripts/mutants/INV16.py`) : **M1365** (le défaut remis), **M1366** (la
+levée jugée sur les règles du blocage), **M1367** (les deux sortes échangées). Le déblocage jugé sur les
+seules règles d'isolement n'est pas écrit : équivalent dès que l'entrée place la carte sur ce NSG (`traced`
+l'ôte de `loose` avant toute règle lue). **Reste** : le relâchement ne vaut que pour une règle d'isolement
+écrite hors trace ; une règle d'isolement écrite après la perte, hors faute, reste exigée de la levée.
+
 **PRB1 (06/12, #1802) : une règle de probation écrite sous un 429, laissée après sa fin.** La porte de
 la release 0.8.0 (run 47708004362, PR de version #1787, sur 28f32ef2) a fait tomber I7 sous Azure,
 graine 954205983 : « probation rules of …/rg-edge/…/api left after its end:

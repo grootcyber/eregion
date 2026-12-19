@@ -9662,6 +9662,19 @@
    "doc": "docs/design/preuves.md"
   },
   {
+   "id": "g-levee-jugee-sur-ses-regles",
+   "composant": "glorfindel",
+   "poste": "g-verifier",
+   "nom": "The invariants machine judges a release on its own rules: a block written beside an isolation pair after the state was lost no longer keeps that pair, on an NSG taken off its subnet, in the release's reach (I3 of the deep run of 19/12, the oracle's, red since 34f230c06, v0.6.8); the unblock still judged on every rule of ours; Glorfindel's code unchanged; the run's sequence, its shrinking and three steps by hand frozen; mutants M1365-M1367 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "INV16"
+   ],
+   "issue": 2101,
+   "doc": "docs/design/preuves.md"
+  },
+  {
    "id": "s-garde-nuit-journaux-api",
    "composant": "socle",
    "poste": "s-documenter",
