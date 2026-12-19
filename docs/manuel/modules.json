@@ -9649,6 +9649,19 @@
    "doc": "docs/azure.md"
   },
   {
+   "id": "g-isolation-tournee-puis-otee",
+   "composant": "glorfindel",
+   "poste": "g-verifier",
+   "nom": "An isolation one NIC of which reads uncovered (our deny turned toward a group) also says the rules of its pair gone once someone takes them off: the reassertion reads it worse than its card and says it again, never the VM open again unsaid (L1 of the night of 19/12, red since v0.7.5); a NIC that can't be read claims nothing; the run's sequence and its shrinking frozen; mutants M1585-M1588 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "INV17"
+   ],
+   "issue": 2088,
+   "doc": "docs/design/preuves.md"
+  },
+  {
    "id": "s-garde-nuit-journaux-api",
    "composant": "socle",
    "poste": "s-documenter",
