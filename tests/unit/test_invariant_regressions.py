@@ -12616,3 +12616,120 @@ def test_n1219a_the_unblock_looks_on_the_nsg_of_its_perimeter_taken_off_the_subn
     rules of …/web left after unblock: ['nsg-subnet/glorfindel-block-192-31-196-7-web-web-nic-80ab3c', …-out] », both
     variants. Red under M4425."""
     _replay(monkeypatch, _n1219a_net(), *_N1219A_FOUND[found])
+
+
+# INV16 (#2101), I3: the deep run of main of the night of 19/12 (run 50469785357, macOS, seed 383861705), on
+# cabe5df1d — the oracle's, never the product's. Db--01 isolated by rules, the quarantine off (db-nic-1's pair on
+# nsg-data, the data subnet's NSG), its state lost, then blocked: the block's pair of the same NIC written on nsg-data
+# after the loss, its entry placing db-nic-1 there. The customer takes nsg-data off the data subnet. The teardown's
+# release says `released` and leaves db-nic-1's isolation pair on nsg-data, an NSG that governs nothing and that
+# nothing the release reads names — the block entry is the unblock's trace (RSM3's night above, M7571). The oracle
+# read that pair in the release's reach because the block's rules beside it were written after the loss (`_loose`
+# mixed the two kinds). The run's sequence as Hypothesis printed it (`run`), four steps of it still red on the base
+# oracle (`shrunk`), and the same world in three steps written by hand (`by_hand`). The three steps red from
+# 34f230c06 (#1059, 25/11: the step `customer_changes_subnet_nsg` and the oracle's line, together) to cabe5df1d —
+# v0.6.8, v0.7.0, v0.8.0, v0.8.9 —; the step doesn't exist before it.
+_INV16_DATA = _NSG.format(rg="rg-net", name="nsg-data")
+_INV16_B1 = "/subscriptions/s/resourceGroups/rg-app1/providers/Microsoft.Compute/virtualMachines/batch"
+_INV16_B2 = "/subscriptions/s/resourceGroups/rg-app2/providers/Microsoft.Compute/virtualMachines/batch"
+_INV16_N0 = "/subscriptions/s/resourceGroups/rg-app1/providers/Microsoft.Network/networkSecurityGroups/nsg-db-nic-0"
+
+
+def _inv16_net() -> dict:
+    ssh, https, out, lat = (_TEMPLATES[n] for n in ("allow-ssh", "allow-https", "allow-lateral-out", "deny-lateral-in"))
+    n = _net(subnet_nsg=[_rule("allow-ssh", 100, ssh)],
+             tier_rules=[_rule("allow-ssh", 100, ssh), _rule("deny-lateral-in", 130, lat)],
+             web_nic={"rules": [_rule("allow-ssh", 100, ssh)]},
+             db_nic_0={"own": "dedicated"},
+             db_nic_1={"own": "dedicated", "rules": [_rule("allow-ssh", 100, ssh), _rule("allow-lateral-out", 100, out),
+                                                     _rule("deny-lateral-in", 130, lat)]},
+             api_nic={"rules": [_rule("allow-ssh", 100, ssh), _rule("allow-lateral-out", 100, out)]},
+             data_subnet=[_rule("allow-https", 1100, https), _rule("deny-lateral-in", 130, lat)])
+    return {**n, "data_primary": False, "data_shared": False, "tag_allow": None}
+
+
+_INV16_RUN = (
+    ("block_turned_then_reasserted", WEB1, WEB1, None, "both", 22,
+     (_SUBNET, "glorfindel-block-192-31-196-7-web-web-nic-eac6a0ca6f60403dd58999aa40946459"), "non_disruptive"),
+    ("access_changes", False),
+    ("reset_from_azure", WEB1, WEB1, None),
+    ("turned_perimeter_left_out", WEB1, WEB1, None, WEB2, WEB2, 22, True, True,
+     "human_only", "human_only", "human_only", "human_only", (_SUBNET, "glorfindel-block-192-31-196-7"),
+     *("human_only",) * 9),
+    ("lose_everything", DB, DB, None, WEB1, "stop"),
+    ("access_changes", False),
+    ("deleted_released_by_the_cli", API, API, None, True, API, API, (15, "after-crash")),
+    ("turned_then_address_reused", WEB2, WEB2, ("vm.get", "always-429"), None, "vm", None,
+     (_SUBNET, "glorfindel-block-192-31-196-7-web-web-nic-02f385c8928d26d4248239ce6a9ddf29"), "non_disruptive",
+     True, False, "rg-app1", "batch", None, "Linux", False, "human_only"),
+    ("reset_from_azure", WEB1, key(WEB1), (15, "after-429")),
+    ("turned_then_address_reused", _INV16_B1, key(_INV16_B1), None, 22, "both", None,
+     (_SUBNET, "glorfindel-block-192-31-196-7"), "non_disruptive", True, False, "rg-app2", "batch", _INV16_N0,
+     "Linux", True, "non_disruptive", "non_disruptive"),
+    ("deleted_released_by_the_cli", False, WEB2, key(WEB2), (10, "before-429")),
+    ("block_after_a_login_seen", _INV16_B2, key(_INV16_B2), ("subnet.get", "always-429"), "v4", False, 22),
+    ("lose_everything", WEB1, key(WEB1), ("vm.get", "always-429"), DB, "stop"),
+    ("a_way_narrowed_then_turned", WEB1, WEB1, 22, True,
+     (_SUBNET, "glorfindel-block-192-31-196-7-web-web-nic-eac6a0ca6f60403dd58999aa40946459-out"), "port",
+     "non_disruptive"),
+    ("guest_agent_held", False),
+    ("deleted_released_by_the_cli", False, _INV16_B1, key(_INV16_B1), (7, "after-429")),
+    ("unblock", _INV16_B2, key(_INV16_B2), ("nic.get", "always-429")),
+    ("unblock", DB, DB, (3, "after-429")),
+    ("lose_everything", _INV16_B2, key(_INV16_B2), ("vm.get", "always-429"), API, "reisolate+redeploy"),
+    ("blocked_again_after_an_acknowledged_drift", DB, DB, None, None, WEB1, False, DB, 22, "non_disruptive"),
+    ("config_changes", {"quarantine": False, "readable": True, "forensic": ["10.9.0.0/16"], "rg": "rg-sec"}, False),
+    ("blocked_again_after_an_acknowledged_drift", WEB1, WEB1, (3, "before-crash"), 22, _INV16_B2, True, WEB1, None,
+     "human_only"),
+    ("block_after_a_login_seen", DB, key(DB), ("nic.get", "always-429"), "v4", False, 22),
+    ("customer_changes_subnet_nsg", _SUBNET_DATA, "off"),
+    ("kept_at_the_lift", _INV16_B2, _INV16_B2, ("rule.list", "always-429"), "reset", True, "unblock", 22),
+    ("reset_from_azure", WEB1, key(WEB1), None),
+    ("a_way_narrowed_then_turned", DB, key(DB), None, False,
+     (_INV16_DATA, "glorfindel-block-192-31-196-7-db--01-1226071a55648029598364adf7c4dd07"), "port", "non_disruptive"),
+    ("guest_agent_held", True),
+    ("create_vm", "westeurope", "rg-new", "web", _INV16_N0, "Linux"))
+_INV16_BY_HAND = (
+    ("lose_everything", DB, DB, None, DB, "stop"),
+    ("blocked_again_after_an_acknowledged_drift", DB, DB, None, None, WEB1, False, DB, 22, "non_disruptive"),
+    ("customer_changes_subnet_nsg", _SUBNET_DATA, "off"))
+_INV16_FOUND = {"run": _INV16_RUN,
+                "shrunk": tuple(_INV16_RUN[i] for i in (4, 12, 19, 23)),
+                "by_hand": _INV16_BY_HAND}
+
+
+@pytest.mark.parametrize("found", sorted(_INV16_FOUND))
+def test_inv16_a_block_written_after_the_loss_is_not_the_releases_trace(monkeypatch, found):
+    """INV16 (#2101), I3: an isolation pair written before the state was lost, on an NSG then taken off its subnet,
+    the block's pair of the same NIC written beside it after the loss: the release is judged on its own rules
+    (`_loose`, `glorfindel-iso`) — the block's, fresh, never bring the isolation's back into its reach. Every variant
+    red on `origin/main` 82d116582 and on cabe5df1d: « I3: release said released, …/Db--01 is not back to its design ».
+    Red under M1365, M1366 and M1367 (`by_hand`; `shrunk` under M1365)."""
+    _replay(monkeypatch, _inv16_net(), *_INV16_FOUND[found])
+
+
+def _inv16_the_lift_is_judged_on_its_own_rules(m):
+    """After the three steps: db-nic-1's isolation pair and block pair both on nsg-data, that NSG on no subnet any
+    more, the state lost, the block entry placing db-nic-1 on nsg-data. The isolation pair, written before the loss,
+    is out of the release's reach (the block's rules beside it change nothing); the block pair, its entry placing it
+    there, stays in the unblock's (I7) — the unblock judged on every rule of ours, as before."""
+    from glorfindel import actions
+
+    from .test_invariants import _nic_hash
+    mark = _nic_hash(_DB_NIC1)
+    on = set(m.fake.nsgs[key(_INV16_DATA)]["rules"])
+    assert {r for r in on if r.startswith("glorfindel-iso-db--01-") and mark in r}, f"the isolation pair: {on}"
+    assert {r for r in on if r.startswith("glorfindel-block-") and mark in r}, f"the block pair: {on}"
+    assert m.fake.subnets[key(_SUBNET_DATA)]["nsg"] is None and m._state(DB) is None
+    entry = next(e for e in actions._load_block_entries(DB) if e.get("ip") == ATTACKER)
+    assert {"nsg_rg": "rg-net", "nsg_name": "nsg-data"}.items() <= next(
+        p for p in entry["placements"] if key(p["nic_id"]) == _DB_NIC1).items(), entry
+    assert (key(_INV16_DATA), mark) in m._loose(DB, "iso"), "the isolation pair: out of the release's reach"
+    assert (key(_INV16_DATA), mark) not in m._loose(DB, "block"), "the entry places db-nic-1 there: the unblock's reach"
+
+
+def test_inv16_the_release_and_the_unblock_are_each_judged_on_their_reach(monkeypatch):
+    """The oracle itself, on the hand-written world: the release's reach read on the isolation rules alone, the
+    unblock's on every rule of ours. Red under M1365 (every rule of ours read for the release), M1366 (the block's
+    read for it) and M1367 (the two kinds swapped)."""
+    _night_25_11(monkeypatch, _inv16_net(), _INV16_BY_HAND, check=_inv16_the_lift_is_judged_on_its_own_rules)
