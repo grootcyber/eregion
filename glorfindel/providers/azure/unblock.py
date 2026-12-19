@@ -3,6 +3,7 @@ verify_block_ip in verify_block.py since I4B).
 """
 from __future__ import annotations
 
+from glorfindel.providers.azure.away import entry_placements
 from glorfindel.providers.azure.grouped_names import grouped_mark, is_grouped_name
 from glorfindel.providers.azure.nsg import (
     _ip_scoped,
@@ -375,8 +376,7 @@ class UnblockMixin:
         VMs: its hash, or an older name aimed at its addresses."""
         if not resource_id:
             return {}
-        placed = [p for e in _load_block_entries(resource_id) if e.get("ip") == ip
-                  for p in e.get("placements") or [] if isinstance(p, dict)]
+        placed = entry_placements([e for e in _load_block_entries(resource_id) if e.get("ip") == ip], targets)
         if not placed:
             return {}
         out: dict[str, list[dict]] = {}

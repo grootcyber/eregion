@@ -7457,6 +7457,16 @@ briques:
     issue: 2083
     doc: docs/design/preuves.md
 
+  - id: g-deblocage-nsg-du-perimetre-ote
+    composant: glorfindel
+    poste: g-verifier
+    nom: "An unblock and reset --from-azure also look for the VM's NICs on the NSG of a perimeter entry, once the customer has taken it off the subnet: an earlier version's pair of the VM there is taken, or said by its name when unproven, never left behind an unblocked (I7 of the night of 19/12, on unmutated code); the run's sequence and its shrinking frozen; mutants M4425-M4428 caught"
+    etat: main
+    release: "0.7"
+    lots: [N1219a]
+    issue: 2099
+    doc: docs/azure.md
+
   - id: s-garde-nuit-journaux-api
     composant: socle
     poste: s-documenter

@@ -15,6 +15,22 @@ from glorfindel.response.state import _recorded_original, _UNKNOWN
 from glorfindel.response.unread import _own_unread
 
 
+def entry_placements(entries: list[dict], targets: list[dict]) -> list[dict]:
+    """Where the block entries place the VM's NICs, for the NSGs out of their sight (REL068, INV1): each
+    placement — and each NIC on the NSG of a perimeter entry (`scoped` False, `nsg`), its subnet's when it was
+    laid. The perimeter pair is taken off there by its name; a rule of a NIC under its own name there (a VM
+    block before the promotion, an earlier version's whose entry the state lost) went unseen once the customer
+    put another NSG on the subnet: `unblocked` said, the rule left (N1219a, #2099). Read as an NSG shared with
+    other VMs, as every view of `_out_of_sight_views`: its hash taken, an older name only when proven."""
+    placed = [p for e in entries for p in e.get("placements") or [] if isinstance(p, dict)]
+    for e in entries:
+        nsg = str(e.get("nsg") or "")
+        if e.get("scoped") is False and "/" in nsg:
+            rg, name = nsg.split("/", 1)
+            placed += [{"nic_id": t0["nic_id"], "nsg_rg": rg, "nsg_name": name} for t0 in targets]
+    return placed
+
+
 class AwayRulesMixin:
     """_away_rules, _away_split, _left_quarantine_rules, _reset_originals (part of AzureConnector)."""
 

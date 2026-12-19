@@ -857,3 +857,98 @@ def test_the_unblock_reads_once_an_nsg_both_its_entry_and_the_quarantine_name(mo
     assert out["status"] == "unblocked", out
     assert _ours_on(f, own) == []
     assert len(calls) == len(set(calls)), calls
+
+
+# N1219a (#2099, the Mutants run of 19/12, seed 819118191): a perimeter block's NSG taken off the subnet. Its pair
+# went by its name; a rule of the VM's NIC under its own name there — its VM block before the promotion, an earlier
+# version's whose entry was lost — went unseen: `unblocked` said, the rule left (I7). The unblock and the reset read
+# that NSG for the VM's NICs now (`entry_placements`), as an NSG shared with other VMs.
+
+def _perimeter_then_subnet_nsg_replaced(monkeypatch, name: str, dst: str = "10.0.0.4", own: bool = False):
+    """web on app, governed by nsg-subnet alone; a pair of web-nic's under `name` (a base) on nsg-subnet, that no
+    entry records; web blocked on its subnet (the perimeter pair on nsg-subnet); then the customer puts
+    nsg-subnet-b on app in its place."""
+    from glorfindel.actions import _load_block_entries
+
+    from .fake_azure import ATTACKER
+    from .test_invariants import _TEMPLATES
+    monkeypatch.setenv("GLORFINDEL_QUARANTINE_NSG", "0")
+    f = FakeAzure()
+    s_nsg = f.add_nsg("rg-net", "nsg-subnet", [_rule("allow-lateral-out", 100, _TEMPLATES["allow-lateral-out"])])
+    subnet = f.add_subnet("rg-net", "vnet-hub", "app", s_nsg)
+    nic_nsg = f.add_nsg("rg-app1", "nsg-web", [_rule("allow-https", 100, _TEMPLATES["allow-https"])]) if own else None
+    f.add_vm("rg-app1", "web", [{"rg": "rg-app1", "name": "web-nic", "ips": ["10.0.0.4"], "subnet": subnet,
+                                 "nsg": nic_nsg}])
+    c = AzureConnector(dry_run=False, read_only=False)
+    c._network, c._compute = f.network, f.compute
+    c._subscription_id = "s"
+    c.recent_changes = lambda *a, **k: []
+    f._put_rule(f.nsgs[key(s_nsg)], {**_record(name, "Deny", "Inbound", ATTACKER, dst), "priority": 140})
+    f._put_rule(f.nsgs[key(s_nsg)], {**_record(f"{name}-out", "Deny", "Outbound", dst, ATTACKER), "priority": 140})
+    assert c.block_suspicious_ip(ATTACKER, WEB, scope="subnet")["status"] == "blocked"
+    [entry] = _load_block_entries(WEB)
+    assert entry["scoped"] is False and entry["nsg"].lower() == "rg-net/nsg-subnet" and not entry["placements"], entry
+    f.subnets[key(subnet)]["nsg"] = f.add_nsg("rg-net", "nsg-subnet-b")
+    # Blocked again for itself, on nsg-subnet-b: the entry places web-nic there (its NIC known, never looked for
+    # on every NSG as a bare NIC whose block nothing places, `_unplaced_blocks`) — the machine's world.
+    assert c.block_suspicious_ip(ATTACKER, WEB, scope="vm")["status"] == "blocked"
+    [entry] = _load_block_entries(WEB)
+    assert len(entry["placements"]) == 1 and entry["nsg"].lower() == "rg-net/nsg-subnet", entry
+    return f, c, s_nsg
+
+
+def _web_base(older: bool = False) -> str:
+    bases = AzureConnector()._older_rule_bases if older else AzureConnector()._placement_rule_bases
+    return bases("glorfindel-block-192-31-196-7", "web", "web-nic", WEB_NIC)[0]
+
+
+@pytest.mark.parametrize("own", [False, True], ids=["bare-nic", "own-nsg"])
+def test_the_unblock_takes_off_its_nics_rule_on_the_nsg_of_its_perimeter_taken_off_the_subnet(monkeypatch, own):
+    """Under the NIC's hash: web's, taken off with the perimeter pair — `unblocked`, nothing of ours left there.
+    Before: the perimeter pair alone went, `unblocked` said, web-nic's pair left. Red under M4425."""
+    from glorfindel.actions import _load_block_entries
+
+    from .fake_azure import ATTACKER
+    f, c, s_nsg = _perimeter_then_subnet_nsg_replaced(monkeypatch, _web_base(), own=own)
+    out = c.unblock_ip(ATTACKER, WEB)
+    assert out["status"] == "unblocked", out
+    assert _ours_on(f, s_nsg) == [], out
+    assert "allow-lateral-out" in f.nsgs[key(s_nsg)]["rules"] and _load_block_entries(WEB) == []
+
+
+@pytest.mark.parametrize("own", [False, True], ids=["bare-nic", "own-nsg"])
+def test_the_unblock_says_an_older_name_on_the_nsg_of_its_perimeter_taken_off_the_subnet(monkeypatch, own):
+    """The machine's case: under an earlier version's name, its entry lost — nothing proves it web's (SEC-H): left,
+    and said with the command that takes it off — `unblock_partial`, never `unblocked` in silence. Red under M4425."""
+    from .fake_azure import ATTACKER
+    older = _web_base(older=True)
+    f, c, s_nsg = _perimeter_then_subnet_nsg_replaced(monkeypatch, older, dst="10.0.0.9", own=own)
+    out = c.unblock_ip(ATTACKER, WEB)
+    assert out["status"] == "unblock_partial", out
+    assert any(older in s and "version antérieure" in s and "az network nsg rule delete" in s
+               for s in out["failed"]), out
+    assert _ours_on(f, s_nsg) == sorted([older, f"{older}-out"]), out
+
+
+@pytest.mark.parametrize("own", [False, True], ids=["bare-nic", "own-nsg"])
+def test_the_reset_takes_off_its_nics_rule_on_the_nsg_of_its_perimeter_taken_off_the_subnet(monkeypatch, own):
+    """`reset --from-azure` reads it too: `swept`, web-nic's pair taken off there; the perimeter pair kept, said
+    (`kept_perimeter`: the operator's decision, as before). Red under M4426."""
+    f, c, s_nsg = _perimeter_then_subnet_nsg_replaced(monkeypatch, _web_base(), own=own)
+    out = c.sweep_vm_rules(WEB)
+    assert out["status"] == "swept", out
+    assert any(_web_base() in d for d in out["deleted"]), out
+    assert _ours_on(f, s_nsg) == ["glorfindel-block-192-31-196-7", "glorfindel-block-192-31-196-7-out"], out
+
+
+def test_a_vm_block_entry_adds_no_view_of_its_mirrored_nsg():
+    """A VM block's entry mirrors its first placement in `nsg`: no perimeter there (`scoped` True), its NICs placed
+    by its placements alone — `entry_placements` adds nothing; a perimeter's, its NSG for every NIC. Red under
+    M4427 and M4428."""
+    from glorfindel.providers.azure.away import entry_placements
+    p = {"nic_id": WEB_NIC, "nsg_rg": "rg-net", "nsg_name": "nsg-subnet", "rule": "r"}
+    other = nic_id("rg-app1", "web-nic-2")
+    targets = [{"nic_id": WEB_NIC}, {"nic_id": other}]
+    assert entry_placements([{"nsg": "rg-net/nsg-subnet", "scoped": True, "placements": [p]}], targets) == [p]
+    assert entry_placements([{"nsg": "rg-net/nsg-subnet", "scoped": False, "placements": []}], targets) == [
+        {"nic_id": n, "nsg_rg": "rg-net", "nsg_name": "nsg-subnet"} for n in (WEB_NIC, other)]
