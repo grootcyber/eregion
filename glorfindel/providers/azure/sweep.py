@@ -4,6 +4,7 @@ The NSG listing the watch's pass shares, and one quarantine NSG read by its id (
 """
 from __future__ import annotations
 
+from glorfindel.providers.azure.away import entry_placements
 from glorfindel.providers.azure.block_names import vm_block_prefix
 from glorfindel.providers.azure.grouped_names import is_grouped_name
 from glorfindel.providers.azure.fallback_reach import unlisted_behind
@@ -85,8 +86,7 @@ class SweepMixin:
         # off the subnet, or put another in its place (REL068): the unblock goes there (its placements first),
         # and the reset clears that entry once done. Without this view, `swept` with nothing taken off, the
         # entry cleared, the pair left on that NSG with nothing to trace it any more.
-        placed = [p for e in _load_block_entries(resource_id) for p in e.get("placements") or []
-                  if isinstance(p, dict)]
+        placed = entry_placements(_load_block_entries(resource_id), targets)     # a perimeter's NSG too (N1219a)
         if placed:
             looked = {(v["nsg_rg"].lower(), v["nsg_name"].lower(), v["nic_id"].rstrip("/").lower()) for v in views}
             views += [v for v in self._out_of_sight_views(targets, {"placements": placed})
