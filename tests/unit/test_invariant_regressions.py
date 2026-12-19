@@ -12553,3 +12553,66 @@ def test_inv15_a_nic_bypassed_beside_one_uncovered_is_said(monkeypatch, found):
     under M2318 (the covered NICs' precedence not read beside an uncovered one) and M2319 (read only beside a half
     pair already said)."""
     _replay(monkeypatch, _inv15_net(), *_INV15_FOUND[found])
+
+
+# N1219a (#2099), I7: the Mutants run of the night of 19/12 (run 50432877116, shard 12/14, seed 819118191), on
+# unmutated code. web of rg-app2 blocked by an earlier version — its pair on nsg-subnet under the older name
+# (`…-web-web-nic-80ab3c`) —, its block entry lost at a lift, the VM block promoted to a perimeter on nsg-subnet,
+# then the customer replaces the app subnet's NSG by nsg-subnet-b and web is blocked again there. The unblock took off
+# nsg-subnet-b's pair and the perimeter's (by its name), said `unblocked`, and never looked on nsg-subnet for web-nic's
+# names: the older pair stayed, neither taken nor said. The run's sequence, shrunk by Hypothesis on the base code
+# (`run`), then to six steps by removing steps while the base code stayed red with this I7 (`shrunk`).
+_N1219A_SUB = _NSG.format(rg="rg-net", name="nsg-subnet")
+_N1219A_Q = _NSG.format(rg="rg-app1", name="nsg-glorfindel-quarantine-westeurope")
+
+
+def _n1219a_net() -> dict:
+    ssh, https, out = (_TEMPLATES[n] for n in ("allow-ssh", "allow-https", "allow-lateral-out"))
+    n = _net(subnet_nsg=[_rule("allow-ssh", 100, ssh), _rule("allow-lateral-out", 100, out)],
+             web_nic={"policy": True},
+             api_nic={"rules": [_rule("allow-ssh", 100, ssh), _rule("allow-lateral-out", 100, out)], "policy": True},
+             data_subnet=[_rule("allow-https", 100, https), _rule("allow-lateral-out", 100, out)])
+    return {**n, "config": {"quarantine": True, "readable": True, "rg": "", "forensic": []},
+            "data_primary": False, "data_shared": False, "tag_allow": ("AzureCloud", "Inbound", 105)}
+
+
+_N1219A_RUN = (
+    ("deleted_unknown_then_released", DB, DB, None, (1, "before-429")),
+    ("time_passes",), ("time_passes",), ("time_passes",),
+    ("address_reused", WEB1, WEB1, None, True, False, "rg-new", "batch", None, "Linux", True, None, "human_only"),
+    ("time_passes",),
+    ("customer_changes_subnet_nsg",
+     "/subscriptions/s/resourcegroups/rg-edge/providers/microsoft.network/virtualnetworks/vnet-edge/subnets/edge", "off"),
+    ("an_earlier_version_isolates_or_blocks", WEB2, WEB2, None, "block", 22),
+    ("time_passes",), ("time_passes",), ("time_passes",), ("time_passes",), ("time_passes",),
+    ("a_deny_made_a_group", WEB2, WEB2, None, "isolate", (_N1219A_Q, "glorfindel-quarantine-deny-out"), "source",
+     "/subscriptions/s/resourceGroups/rg-net/providers/Microsoft.Network/applicationSecurityGroups/asg-nobody",
+     "non_disruptive"),
+    ("kept_at_the_lift", WEB2, WEB2, None, "release",
+     (_N1219A_SUB, "glorfindel-iso-web-web-nic-02f385c8928d26d4248239ce6a9ddf29"),
+     "/subscriptions/s/resourcegroups/rg-app2/providers/microsoft.network/networkinterfaces/web-nic", 0, 4, "rg-new",
+     "batch", True),
+    ("promoted_beside_a_turned_block", WEB2, WEB2, None, 22,
+     (_N1219A_SUB, "glorfindel-block-192-31-196-7-web-web-nic-02f385c8928d26d4248239ce6a9ddf29"), False,
+     "/subscriptions/s/resourceGroups/rg-net/providers/Microsoft.Network/virtualNetworks/vnet-hub/subnets/data",
+     "rg-app1", "api", "Linux"),
+    ("customer_changes_subnet_nsg",
+     "/subscriptions/s/resourcegroups/rg-net/providers/microsoft.network/virtualnetworks/vnet-hub/subnets/app",
+     "replaced"),
+    ("time_passes",), ("time_passes",),
+    ("said_then_back_after_a_full_disk", "bypass", WEB2, WEB2, None, False, 22,
+     (200, _NSG.format(rg="rg-net", name="nsg-subnet-b")), "allow-azurecloud"),
+    ("time_passes",))
+_N1219A_FOUND = {"run": _N1219A_RUN,
+                 "shrunk": tuple(_N1219A_RUN[i] for i in (4, 7, 14, 15, 16, 19))}
+
+
+@pytest.mark.parametrize("found", sorted(_N1219A_FOUND))
+def test_n1219a_the_unblock_looks_on_the_nsg_of_its_perimeter_taken_off_the_subnet(monkeypatch, found):
+    """N1219a (#2099), I7: a block entry promoted to a perimeter on the subnet's NSG, that NSG then taken off the
+    subnet by the customer and the VM blocked again on the new one: the unblock reads the perimeter's NSG as one of
+    the NSGs out of its sight (away.py, `entry_placements`) — the older version's pair of the VM's NIC there taken,
+    or said with its name when unproven, never left behind a `unblocked`. Red on `origin/main` cabe5df1d: « I7: block
+    rules of …/web left after unblock: ['nsg-subnet/glorfindel-block-192-31-196-7-web-web-nic-80ab3c', …-out] », both
+    variants. Red under M4425."""
+    _replay(monkeypatch, _n1219a_net(), *_N1219A_FOUND[found])
