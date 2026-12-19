@@ -902,7 +902,7 @@ def _web_base(older: bool = False) -> str:
     return bases("glorfindel-block-192-31-196-7", "web", "web-nic", WEB_NIC)[0]
 
 
-@pytest.mark.parametrize("own", [False, True], ids=["no NSG of its own", "its own NSG"])
+@pytest.mark.parametrize("own", [False, True], ids=["bare-nic", "own-nsg"])
 def test_the_unblock_takes_off_its_nics_rule_on_the_nsg_of_its_perimeter_taken_off_the_subnet(monkeypatch, own):
     """Under the NIC's hash: web's, taken off with the perimeter pair — `unblocked`, nothing of ours left there.
     Before: the perimeter pair alone went, `unblocked` said, web-nic's pair left. Red under M4425."""
@@ -916,7 +916,7 @@ def test_the_unblock_takes_off_its_nics_rule_on_the_nsg_of_its_perimeter_taken_o
     assert "allow-lateral-out" in f.nsgs[key(s_nsg)]["rules"] and _load_block_entries(WEB) == []
 
 
-@pytest.mark.parametrize("own", [False, True], ids=["no NSG of its own", "its own NSG"])
+@pytest.mark.parametrize("own", [False, True], ids=["bare-nic", "own-nsg"])
 def test_the_unblock_says_an_older_name_on_the_nsg_of_its_perimeter_taken_off_the_subnet(monkeypatch, own):
     """The machine's case: under an earlier version's name, its entry lost — nothing proves it web's (SEC-H): left,
     and said with the command that takes it off — `unblock_partial`, never `unblocked` in silence. Red under M4425."""
@@ -930,7 +930,7 @@ def test_the_unblock_says_an_older_name_on_the_nsg_of_its_perimeter_taken_off_th
     assert _ours_on(f, s_nsg) == sorted([older, f"{older}-out"]), out
 
 
-@pytest.mark.parametrize("own", [False, True], ids=["no NSG of its own", "its own NSG"])
+@pytest.mark.parametrize("own", [False, True], ids=["bare-nic", "own-nsg"])
 def test_the_reset_takes_off_its_nics_rule_on_the_nsg_of_its_perimeter_taken_off_the_subnet(monkeypatch, own):
     """`reset --from-azure` reads it too: `swept`, web-nic's pair taken off there; the perimeter pair kept, said
     (`kept_perimeter`: the operator's decision, as before). Red under M4426."""
@@ -944,7 +944,7 @@ def test_the_reset_takes_off_its_nics_rule_on_the_nsg_of_its_perimeter_taken_off
 def test_a_vm_block_entry_adds_no_view_of_its_mirrored_nsg():
     """A VM block's entry mirrors its first placement in `nsg`: no perimeter there (`scoped` True), its NICs placed
     by its placements alone — `entry_placements` adds nothing; a perimeter's, its NSG for every NIC. Red under
-    M4427."""
+    M4427 and M4428."""
     from glorfindel.providers.azure.away import entry_placements
     p = {"nic_id": WEB_NIC, "nsg_rg": "rg-net", "nsg_name": "nsg-subnet", "rule": "r"}
     other = nic_id("rg-app1", "web-nic-2")

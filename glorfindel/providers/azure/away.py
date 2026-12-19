@@ -25,7 +25,7 @@ def entry_placements(entries: list[dict], targets: list[dict]) -> list[dict]:
     placed = [p for e in entries for p in e.get("placements") or [] if isinstance(p, dict)]
     for e in entries:
         nsg = str(e.get("nsg") or "")
-        if isinstance(e, dict) and e.get("scoped") is False and "/" in nsg:
+        if e.get("scoped") is False and "/" in nsg:
             rg, name = nsg.split("/", 1)
             placed += [{"nic_id": t0["nic_id"], "nsg_rg": rg, "nsg_name": name} for t0 in targets]
     return placed
