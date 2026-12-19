@@ -2583,6 +2583,50 @@ def test_one_allow_before_a_half_and_a_whole_pair_is_named_once(monkeypatch):
     assert out["uncovered_nics"] == ["nic-a"] and [s["rule"] for s in out["shadowed_by"]] == ["allow-ssh"], out
 
 
+def _grouped(rule):
+    """One of our denies narrowed to an application security group on its source (ISO5): still a deny, it covers
+    no one the group does not hold — the NIC uncovered, its rule present."""
+    rule.source_address_prefix = None
+    rule.source_application_security_groups = [MagicMock(id="/subscriptions/s/resourceGroups/rg/providers/"
+                                                            "Microsoft.Network/applicationSecurityGroups/asg-nobody")]
+    return rule
+
+
+def test_an_uncovered_nic_says_the_rules_of_its_pair_gone(monkeypatch):
+    """INV17 (#2088), L1: a NIC uncovered says which rules its state records are gone from an NSG that governs it —
+    an inbound deny turned into a group's reads uncovered, nothing gone; the pair taken off reads uncovered too, and
+    said the same (only the NIC), the reassertion read it « no worse than its card »: the VM open again unsaid."""
+    from glorfindel.actions import _save_isolation_state
+    base = _iso_name()
+    _save_isolation_state(_RID, {"resource_id": _RID, "placements": [_iso_placement("nic-a", "nsg-nic", base)]})
+    target = [_nic_target(nsg_name="nsg-nic", scope="nic")]
+    turned = [_grouped(_deny_pair(base, 101, ip="10.0.0.5")[0]), _deny_pair(base, 101, ip="10.0.0.5")[1]]
+    out = _verifying(monkeypatch, target, {"nsg-nic": turned})
+    assert out["uncovered_nics"] == ["nic-a"] and "missing_rules" not in out, out
+    out = _verifying(monkeypatch, target, {"nsg-nic": turned[:1]})
+    assert out["uncovered_nics"] == ["nic-a"] and out["missing_rules"] == [f"{base}-out"], out
+    out = _verifying(monkeypatch, target, {"nsg-nic": []})
+    assert out["uncovered_nics"] == ["nic-a"] and out["missing_rules"] == [base, f"{base}-out"], out
+
+
+def test_an_uncovered_nic_beside_an_unreadable_one_says_only_its_own_rules_gone(monkeypatch):
+    """INV17: only a NIC read uncovered answers for what is gone — one whose listing failed claims nothing (A0),
+    one held claims nothing, whatever stale placement it keeps."""
+    from glorfindel.actions import _save_isolation_state
+    ia, ib = _iso_name("nic-a"), _iso_name("nic-b")
+    _save_isolation_state(_RID, {"resource_id": _RID, "placements": [
+        _iso_placement("nic-a", "nsg-a", ia), _iso_placement("nic-b", "nsg-b", ib)]})
+    out = _verifying(monkeypatch, _two_nics(b_nsg="nsg-b"), {"nsg-a": [], "nsg-b": RuntimeError("429")})
+    assert out["uncovered_nics"] == ["nic-a"] and out["unreadable_nics"] == ["nic-b"], out
+    assert out["missing_rules"] == [ia, f"{ia}-out"], out
+    _save_isolation_state(_RID, {"resource_id": _RID, "placements": [
+        _iso_placement("nic-a", "nsg-a", ia), _iso_placement("nic-b", "nsg-b", ib),
+        _iso_placement("nic-b", "nsg-subnet", ib, "subnet")]})     # nic-b's, stale: a `terraform apply` emptied it
+    out = _verifying(monkeypatch, _two_nics(b_nsg="nsg-b", alt_nsg={"nsg_rg": "rg", "nsg_name": "nsg-subnet"}),
+                     {"nsg-a": [], "nsg-b": _deny_pair(ib, 100, ip="10.0.0.6"), "nsg-subnet": []})
+    assert out["uncovered_nics"] == ["nic-a"] and out["missing_rules"] == [ia, f"{ia}-out"], out
+
+
 def _altered(rule, how):
     """One of our denies edited by hand, still a deny: narrowed to a port, to a protocol, or
     to another address (`how`)."""

@@ -80,7 +80,10 @@ def test_a_rule_taken_off_after_its_write_is_not_reposed(monkeypatch):
     assert [r["outcome"] for r in report] == ["partial"], report
     (card,) = _cards("isolate_vm")
     assert card["reason"] == report[0]["detail"]
-    assert "does not hold whole: read again, it does not hold (without isolation: web-nic-0)" in card["reason"], card
+    # The inbound deny named, as the check reads it gone beside the NIC uncovered (INV17); the outbound one never.
+    assert ("does not hold whole: read again, it does not hold (without isolation: web-nic-0; rules missing or "
+            "altered: glorfindel-iso-web-web-nic-0-") in card["reason"], card
+    assert "-out" not in card["reason"].split("rules missing or altered:", 1)[1].split(")", 1)[0], card
     assert "put back once" not in card["reason"] and "will alert" not in card["reason"]
     state = _load_isolation_state(_AZ_WEB)
     assert state.get("reasserted_at") and state.get("drift_alerted_at") and state["isolated_at"] == since
