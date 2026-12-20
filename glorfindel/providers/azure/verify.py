@@ -13,6 +13,12 @@ from glorfindel.response.policy import _ERR_MAX, _first_line
 from glorfindel.response.state import _held_in_quarantine, _load_isolation_state, _UNKNOWN, StateUnreadable
 
 
+def _quarantine_view(t0: dict) -> set[tuple[str, str]]:
+    """The NSG of our quarantine the NIC carries, as (rg, name) in lowercase — none: an empty set."""
+    q = t0.get("quarantine") or {}
+    return {(q["nsg_rg"].lower(), q["nsg_name"].lower())} if q.get("nsg_rg") and q.get("nsg_name") else set()
+
+
 class VerifyMixin:
     """The isolation's verifications (part of AzureConnector)."""
 
@@ -70,8 +76,9 @@ class VerifyMixin:
                 found[t0["nic_id"]] = hits
             elif q and t0["nic_short"] in {a.split(" ", 1)[0] for a in altered}:
                 # Our quarantine NSG tampered with: put back by the reassertion, which
-                # re-applies an isolation that is "missing".
+                # re-applies an isolation that is "missing". What its state records gone is read too (N1220c).
                 uncovered.append(t0["nic_short"])
+                bare += [] if unknown else [t0]
             else:
                 # Not found: missing for sure, or only unreadable (no claim either way).
                 (unreadable if unknown else uncovered).append(t0["nic_short"])
@@ -182,12 +189,19 @@ class VerifyMixin:
         record: never said gone (L1B, review)."""
         state = _load_isolation_state(resource_id) or {}
         views = {t0["nic_id"].rstrip("/").lower(): {(v["nsg_rg"].lower(), v["nsg_name"].lower())
-                                                    for v in self._nic_nsg_views(t0)}
+                                                    for v in self._nic_nsg_views(t0)} | _quarantine_view(t0)
                  for t0 in targets}
+        # Our quarantine NSG on the NIC, read altered, governs it too (N1220c, #2106): a pair of ours written there
+        # while it was read as the NIC's own (its tag taken off, N1220a) held the VM; taken off once the card was
+        # acknowledged, it read the same — the NIC uncovered, nothing more — and the VM open again went unsaid (L1).
+        quarantines = {t0["nic_id"].rstrip("/").lower(): _quarantine_view(t0) for t0 in targets}
         gone: list[str] = []
         for p in state.get("placements") or []:
             names = [n for n in (p.get("rule_in"), p.get("rule_out")) if n]
             where = (str(p.get("nsg_rg") or "").lower(), str(p.get("nsg_name") or "").lower())
+            nic = (p.get("nic_id") or "").rstrip("/").lower()
+            if p.get("kind") == "quarantine" and where in quarantines.get(nic, ()):
+                continue        # the quarantine's own denies, not a pair: read by content (`quarantine_altered`, Q6)
             if not names or where not in views.get((p.get("nic_id") or "").rstrip("/").lower(), set()):
                 continue
             rules = self._list_rules(cache, p["nsg_rg"], p["nsg_name"])
