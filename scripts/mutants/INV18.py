@@ -8,8 +8,13 @@ quarantine_origin.py), in our group, by its name, its tag ours, and looks there 
 
 M3606 never reads it (the defect back); M3607 reads an NSG not ours (Q6); M3608 takes a read that fails for
 « nothing there » (a `released` never verified); M3609 reads the VM's group, never the configured one; M3738
-reads it for a NIC that carries it now (a read for nothing: the search passes by an NSG the NIC carries); M3739
-reads it, its rules never searched. M3606–M3609, M3738, M3739 (the range M5203–M5210 given was already FIC1's and CMD1's)."""
+reads it for a NIC that carries it now (a read for nothing: the search passes by an NSG the NIC carries — the
+guard is `_left_quarantine_rules`'s, not this line's: the line keeps the cost only); M3739 reads it, its rules
+never searched. M3606–M3609, M3738, M3739 (the range M5203–M5210 given was already FIC1's and CMD1's).
+
+Review r1: M3266 lets an unreadable config pass in silence — the VM's group read, a `released` while the pair
+stays on the configured group's quarantine NSG (never `released` on a read that fails, the maintainer's decision
+of 20/12); M3267 reads our quarantine again for each NIC of the region (one read per region, its cost)."""
 _REL = "glorfindel/providers/azure/release.py"
 _QO = "glorfindel/providers/azure/quarantine_origin.py"
 _AWAY = "glorfindel/providers/azure/away.py"
@@ -34,14 +39,23 @@ MUTANTS = [
      "`released` (INV18)", _QO,
      "            q_rg = self._quarantine_settings()[1] or vm_rg     # the configured group (INV18)\n",
      "            q_rg = vm_rg\n"),
-    ("M3738", "our quarantine of the region read for a NIC that carries it now, a read for nothing (the search "
-     "passes by an NSG the NIC carries: its rules there may be all that cuts it off) (INV18)", _QO,
+    ("M3738", "our quarantine of the region read for a NIC that carries it now: a read for nothing, its cost "
+     "only (the rules there are kept by `_left_quarantine_rules`, which passes by any NSG the NIC carries) "
+     "(INV18)", _QO,
      "            if key in now or (known and (known[0].lower(), known[1].lower()) == key):\n",
      "            if known and (known[0].lower(), known[1].lower()) == key:\n"),
     ("M3739", "our quarantine of the region read, the NIC's rules there never searched: the pair left behind a "
      "`released` (INV18)", _AWAY,
      "                yield t0, r, keep\n",
      "                pass\n"),
+    ("M3266", "an unreadable config passed in silence: the VM's group read, a `released` while the pair stays on "
+     "the configured group's quarantine NSG (INV18, review r1)", _QO,
+     "                failed.append(unread)             # the configured group never read: never `released`\n",
+     "                pass\n"),
+    ("M3267", "our quarantine of the region read again for each NIC: one read per region no more (INV18, "
+     "review r1)", _QO,
+     "            if key not in read:\n",
+     "            if True:\n"),
 ]
 
 TESTS = {
@@ -52,4 +66,6 @@ TESTS = {
     "M3609": f"{_U}test_the_configured_quarantine_group_is_the_one_read",
     "M3738": f"{_U}test_a_nic_still_in_our_quarantine_keeps_its_rules_there",
     "M3739": f"{_PROVED} {_SEQ}[run] {_SEQ}[shrunk]",
+    "M3266": f"{_U}test_an_unreadable_config_is_said_never_released",
+    "M3267": f"{_U}test_two_nics_of_one_region_read_our_quarantine_once",
 }
