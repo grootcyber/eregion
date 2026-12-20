@@ -118,18 +118,22 @@ class OriginMixin:
         by hand, its state lost or written over by a re-isolation that never saw it there (case 3 of
         N1220b): its NSG back, the release swept only what governs it and said `released`. Looked for
         in the group our quarantine NSGs are made in only (the configured one, else the VM's, as
-        `_bare_nic_original`), by its name, and only when its tag says it is ours (Q6): never an NSG a
+        `_bare_nic_original`; the config unreadable, the VM's is read and the release said not verified:
+        the configured group unknown, never a `released` on a read that fails), by its name, and only when
+        its tag says it is ours (Q6): never an NSG a
         block entry names (RSM3), nor anyone's of that name elsewhere. Not read for a NIC that carries
         it now (its rules there may be all that cuts it off), nor for one whose quarantine the release
         already knows (`left`), nor for a bare one (_away_rules looks everywhere). Returns (NIC id,
         lowercase → (group, name); what failed: a read that fails is said, the release not verified).
         One read per region, its rules kept in `cache` for the search (_left_quarantine_rules)."""
         from glorfindel.providers.azure.quarantine import QUARANTINE_NSG_PREFIX
-        q_rg = vm_rg
+        from glorfindel.response.policy import _ERR_MAX, _first_line
+        q_rg, unread = vm_rg, ""
         try:
             q_rg = self._quarantine_settings()[1] or vm_rg     # the configured group (INV18)
-        except Exception:
-            pass                                  # the config unreadable: the default group, the VM's
+        except Exception as exc:              # the config unreadable: the VM's group read, the rest unknown
+            unread = (f"{vm_rg}: configuration unreadable, quarantine group unknown (only the VM's read), "
+                      f"release not verified: {_first_line(exc)[:_ERR_MAX]}")
         out: dict = {}
         failed: list[str] = []
         read: dict = {}
@@ -144,6 +148,8 @@ class OriginMixin:
                 now.add((t0["quarantine"]["nsg_rg"].lower(), t0["quarantine"]["nsg_name"].lower()))
             if key in now or (known and (known[0].lower(), known[1].lower()) == key):
                 continue
+            if unread and unread not in failed:
+                failed.append(unread)             # the configured group never read: never `released`
             if key not in read:
                 read[key] = self._our_quarantine(q_rg, name, cache, failed)
             if read[key]:

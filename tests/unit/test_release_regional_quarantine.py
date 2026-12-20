@@ -186,3 +186,26 @@ def test_a_nic_still_in_our_quarantine_keeps_its_rules_there(monkeypatch):
     assert out["status"] == "release_partial", out
     assert _iso_on(f, q) == sorted([base, f"{base}-out"])
     assert reads == [], f"our quarantine read by region for a NIC that carries it: {reads}"
+
+
+def test_an_unreadable_config_is_said_never_released(monkeypatch):
+    """The config unreadable (ConfigError): the configured quarantine group unknown. The VM's group is still read,
+    but the release says it is not verified — never `released` on a read that fails (the maintainer's decision of
+    20/12): the pair on the configured group's quarantine NSG stays, said. The config readable again, the retry
+    takes it off. Red under M3266 (the line taken out: `released`, the pair left on rg-sec)."""
+    from glorfindel.config import ConfigError
+    f, c, own, q, base = _world(monkeypatch, q_rg="rg-sec")
+
+    def unreadable():
+        raise ConfigError("glorfindel-config.yaml: isolation.quarantine_rg: not a string")
+    c._quarantine_settings = unreadable
+    out = c.release_isolation(WEB)
+    assert out["status"] == "release_partial", out
+    said = [s for s in out["failed"] if "configuration unreadable" in s]
+    assert len(said) == 1 and "quarantine group unknown" in said[0] and "release not verified" in said[0], out
+    assert _iso_on(f, q) == sorted([base, f"{base}-out"])
+    c._quarantine_settings = lambda: (True, "rg-sec")
+    out = c.release_isolation(WEB)
+    assert out["status"] == "released", out
+    assert _iso_on(f, q) == []
+
