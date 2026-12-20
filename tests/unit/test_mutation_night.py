@@ -189,12 +189,12 @@ def _world(monkeypatch, tmp_path, catches: dict, fixed_catches=(), base_fails=No
     def pytest_(copy, examples, target, *more, seed=None):
         runs.append((copy.name, target, seed))
         if copy.name == "base":
-            return types.SimpleNamespace(stdout="", returncode=1 if base_fails and base_fails(target, seed) else 0)
+            return types.SimpleNamespace(stdout="", stderr="", returncode=1 if base_fails and base_fails(target, seed) else 0)
         code = (copy / "code.py").read_text()
         mid = next(m[0] for m in mutants if f"LINE {m[0]}" in code)
         caught = ((F in target and mid in fixed_catches) or (H in target and seed in drawn.get(mid, ()))
                   or (M in target and seed in catches.get(mid, ())))
-        return types.SimpleNamespace(stdout="", returncode=1 if caught else 0)
+        return types.SimpleNamespace(stdout="", stderr="", returncode=1 if caught else 0)
     monkeypatch.setattr(mc, "_pytest", pytest_)
     return runs
 
@@ -294,9 +294,11 @@ def test_an_unmutated_machine_red_on_one_seed_makes_the_night_no_measure(tmp_pat
 def test_a_part_that_collects_no_test_is_no_catch(tmp_path, monkeypatch, capsys):
     _world(monkeypatch, tmp_path, CATCHES)
     monkeypatch.setattr(mc, "_pytest", lambda copy, examples, target, *more, seed=None: types.SimpleNamespace(
-        stdout="", returncode=5))
+        stdout="", stderr="", returncode=5))
     assert night.main(["--seed", str(SEED), "--only", "MA"]) == 2
-    assert "no test selected" in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert f"✗ the UNMUTATED code: {M}: {mc.NO_MEASURE[5]} — fix that first" in out
+    assert "never a catch" not in out           # MTN4: the unmutated run says pytest's motif alone
 
 
 # ── MTN3 (#2096): the night judges a run by the harness's own rule (mutation_check.judged) ──────
