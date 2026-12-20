@@ -8142,7 +8142,9 @@ MUTANTS += [
 # the NIC on its own NSG, said `released` with the pair there; and a rule its placement had just
 # kept was said twice. M3067–M3069.
 _I3R_RETRY = (f"{_I3R_UNIT}::test_the_retry_of_a_release_that_couldnt_read_the_quarantine_nsg_looks_there_again "
-              f"{_I3R_UNIT}::test_the_retry_of_a_release_whose_delete_failed_on_the_quarantine_nsg_takes_it_off")
+              f"{_I3R_UNIT}::test_the_retry_of_a_release_whose_delete_failed_on_the_quarantine_nsg_takes_it_off "
+              # I3T (#2128): since INV18 the region's quarantine read took the pair off as well — the group moved
+              f"{_I3R_UNIT}::test_the_retry_reads_the_quarantine_nsg_a_partial_release_kept_the_group_moved")
 MUTANTS += [
     ("M3067", "a partial release never writes the quarantine NSGs it left unswept: its retry says `released`, the "
               "pair there (I3R, review)", REL,
@@ -8157,8 +8159,10 @@ TESTS.update({
     "M3067": _I3R_RETRY, "M3068": _I3R_RETRY,
     "M3069": f"{_I3R_UNIT}::test_a_rule_its_placement_kept_on_the_quarantine_nsg_is_said_once",
     "M3060": f"{_I3R_SEQ} {_I3R_UNIT}",
-    "M3061": f"{_I3R_SEQ} {_I3R_UNIT}::test_a_nics_rules_on_the_quarantine_nsg_it_leaves_go_with_a_stateless_release",
-    "M3062": f"{_I3R_UNIT}::test_a_nics_rules_on_the_quarantine_nsg_it_leaves_go_with_a_release_by_its_state",
+    "M3061": (f"{_I3R_SEQ} {_I3R_UNIT}::test_a_nics_rules_on_the_quarantine_nsg_it_leaves_go_with_a_stateless_release "
+              f"{_I3R_UNIT}::test_a_stateless_release_takes_off_the_pair_on_the_quarantine_nsg_it_leaves_the_group_moved"),
+    "M3062": (f"{_I3R_UNIT}::test_a_nics_rules_on_the_quarantine_nsg_it_leaves_go_with_a_release_by_its_state "
+              f"{_I3R_UNIT}::test_a_release_by_its_state_takes_off_the_pair_on_the_quarantine_nsg_it_leaves_the_group_moved"),
     "M3063": (f"{_I3R_UNIT}::test_a_nic_held_in_the_quarantine_keeps_its_rules_there "
               f"{_I3R_UNIT}::test_a_nic_held_in_the_quarantine_by_its_state_keeps_its_rules_there"),
     "M3064": f"{_I3R_UNIT}::test_a_bare_nics_rule_kept_on_the_quarantine_nsg_it_left_is_said_once",
