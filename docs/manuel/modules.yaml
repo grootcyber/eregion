@@ -7446,6 +7446,16 @@ briques:
     issue: 1276
     doc: docs/sessions.md
 
+  - id: s-nuit-attend-ses-executants
+    composant: socle
+    poste: s-documenter
+    nom: "The night's pass waits for its subagents: claude -p no longer stops them ten minutes after its last turn (two nights cut, 19/12 and 20/12), the unit sets CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0 and stays bounded by its five hours and the pass's cap; in effect after the maintainer's next make night-install; mutants M1750-M1753 caught"
+    etat: main
+    release: "0.7"
+    lots: [NGT3]
+    issue: 2107
+    doc: docs/sessions.md
+
   - id: g-contournement-a-cote-non-couverte
     composant: glorfindel
     poste: g-verifier
