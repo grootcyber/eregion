@@ -7612,6 +7612,27 @@ l'unblock (« rules left », I3) et celui du reset lisent `_block_rules_for` san
 blocage qui ne tiendrait la carte que par son groupe, laissée par un déblocage, ne s'y lirait pas — les y
 ajouter rendrait ces contrôles plus stricts, un changement à mesurer à part.
 
+**N1220b, la seconde trouvaille (20/12) : une carte trouvée nue, sa paire laissée sur la quarantaine qu'elle
+quitte (I3, le produit).** L'oracle corrigé, la même graine rejouée reste rouge plus loin, au démontage : « I3:
+release said released, …/rg-app1/…/Db--01 is not back to its design ». Rouge aussi sur `main` d01d88439 et sur
+la branche de N1220a (la réaffirmation et `verify`, une autre cause). Le monde du test le dit : la carte de
+Db--01 est dans notre NSG de quarantaine ; isolée de nouveau là, sa paire y est écrite ; l'état de l'isolement
+perdu ; quelqu'un ôte le NSG de quarantaine de la carte, qui reste nue. La levée lit notre tag sur le NSG de
+quarantaine (U2), rend à la carte son NSG et dit `released` ; la paire reste sur le NSG de quarantaine, qui ne
+gouverne plus la carte. **C'était le produit** : le balayage hors de vue (D80, `_away_rules`) ne lit que les
+cartes encore nues, et la quarantaine quittée (I3R, `left`) n'était notée que pour une carte que la levée sort
+elle-même de la quarantaine, jamais pour une carte trouvée nue. **Correctif**
+(`glorfindel/providers/azure/release.py`, `_sweep_isolation`) : la quarantaine qu'une carte nue quitte est
+notée aussi ; ses règles y sont cherchées et retirées avec les gardes d'I3R, ou la levée dit `release_partial`
+et l'état partiel garde ce NSG (`quarantines_left`). I3 inchangé. **La preuve** :
+`test_left_bare_its_pair_on_the_quarantine_goes_with_the_release` (`tests/unit/test_release_bare_nic.py`, hors
+de la machine : l'état perdu, rouge sans le correctif ; l'état gardé, le contrôle) ;
+`test_n1220b_left_bare_its_pair_on_the_quarantine_goes_with_the_release` (la séquence du run, 19 pas, et 5 qui
+en restent rouges). Mutant **M3729** (la quarantaine quittée d'une carte nue plus notée). **Reste** :
+`verify_release` et `reset --from-azure`, sans état, ne savent pas non plus qu'une carte trouvée nue a quitté
+notre quarantaine (ils ne lisent que `quarantines_left` et les placements de l'état) : sur un reset, une paire
+laissée là ne se lirait pas — un cas que la machine ne tire pas, à mesurer à part.
+
 **PRB1 (06/12, #1802) : une règle de probation écrite sous un 429, laissée après sa fin.** La porte de
 la release 0.8.0 (run 47708004362, PR de version #1787, sur 28f32ef2) a fait tomber I7 sous Azure,
 graine 954205983 : « probation rules of …/rg-edge/…/api left after its end:

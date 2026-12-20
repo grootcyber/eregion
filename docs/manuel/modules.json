@@ -9688,6 +9688,19 @@
    "doc": "docs/design/preuves.md"
   },
   {
+   "id": "g-levee-carte-nue-quarantaine-quittee",
+   "composant": "glorfindel",
+   "poste": "g-agir",
+   "nom": "A release that finds a NIC bare and gives it back its NSG from our quarantine NSG's tag also looks on that quarantine NSG for the NIC's pair, written there while it sat in it, its state lost: removed, or the release partial and the NSG kept for the retry (I3 of the Mutants run of 20/12, the product's, found once the oracle was fixed); mutant M3729 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "N1220b"
+   ],
+   "issue": 2105,
+   "doc": "docs/azure.md"
+  },
+  {
    "id": "s-garde-nuit-journaux-api",
    "composant": "socle",
    "poste": "s-documenter",
