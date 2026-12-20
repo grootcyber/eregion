@@ -4,10 +4,10 @@ original recorded nowhere since and our quarantine group changed, was left by th
 every quarantine NSG of ours, in a group the release never reads (SEC-H): refused and said by a way out the
 operator, its one round gone, never took. The operator now puts its NSG back by hand, as before the releases
 (INV7). What the release owes in that world stays measured: the « none » of the NSG a NIC carries is followed
-wherever the configuration points now (glorfindel/providers/azure/release.py). M9667.
+wherever the configuration points now (glorfindel/providers/azure/release_origin.py since INV18). M9667.
 Measured by the sequence frozen in tests/unit/test_invariant_regressions.py (INV4).
 """
-REL = "glorfindel/providers/azure/release.py"
+REL = "glorfindel/providers/azure/release_origin.py"   # out of release.py (INV18)
 _R = "tests/unit/test_invariant_regressions.py"
 
 MUTANTS = [

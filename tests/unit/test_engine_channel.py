@@ -192,7 +192,9 @@ def _refused_by_reader(env):
                                              start=now - timedelta(hours=2 * i, minutes=10)) for i in range(7)]
 
 
-@pytest.mark.parametrize("case, why", [
+# Each case and the `why` its card says — written by hand, one per key of caller_who.WINDOW_WHY the engine's
+# window can give (test_each_why_the_engines_window_can_give_has_its_case).
+_WHY_CASES = [
     (_unset, "stratus_subscription_unset"),
     (_unreadable, "stratus_subscription_unreadable"),
     (_protected_unreadable, "protected_subscriptions_unreadable"),
@@ -209,7 +211,10 @@ def _refused_by_reader(env):
     (_engine_unreadable, "engine_unreadable"),
     (_before_the_window, ""),                               # no window live at the row's time
     (_refused_by_reader, "window_refused_by_reader"),
-])
+]
+
+
+@pytest.mark.parametrize("case, why", _WHY_CASES)
 def test_the_same_detection_the_watch_reads_real_is_never_signed(env, case, why):
     """Whatever its `why` (the configuration, the subscription, the window, the caller, the time, the reader —
     each of caller_who.WINDOW_WHY the engine's window can give, the one its card says): the card says real, the
@@ -221,6 +226,17 @@ def test_the_same_detection_the_watch_reads_real_is_never_signed(env, case, why)
     assert engine_exercise.signed_run(signal) == ""
     c = _published(env, signal, *windows)
     assert _delivered(c) == {} and not any(_covers(c).values())
+
+
+def test_each_why_the_engines_window_can_give_has_its_case():
+    """TSU1 (#2119): the list above covers every key of caller_who.WINDOW_WHY but the three a VM's window alone
+    gives — Orodruin's: `refusal` says NOT_ENGINE, never NOT_INJECTOR, in the engine's window, and its line read
+    the engine's (ENGINE_UNSET, ENGINE_UNREADABLE), never Orodruin's (injector_identity.INJECTORS). A key added
+    to WINDOW_WHY without its case here is red. Red under M4664."""
+    from glorfindel import caller_who, injector_identity
+    vm_only = {caller_who.NOT_INJECTOR, injector_identity.UNSET, injector_identity.UNREADABLE}
+    assert vm_only <= set(caller_who.WINDOW_WHY)
+    assert {why for _, why in _WHY_CASES if why} == set(caller_who.WINDOW_WHY) - vm_only
 
 
 def test_a_data_plane_detection_anchored_on_a_vm_stays_dropped(env):

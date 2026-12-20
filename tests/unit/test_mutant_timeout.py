@@ -520,6 +520,19 @@ def test_a_run_that_found_no_target_is_refused_never_a_catch(tmp_path, monkeypat
     assert "file or directory not found: tests/unit/test_gone.py" in said
 
 
+def test_a_no_measure_copied_or_pickled_keeps_its_why_and_its_text():
+    """DOC25 (#2114): copied, or pickled across a process pool, an exception is rebuilt as `cls(*args)` —
+    with `said` alone in its args, NoMeasure would raise a TypeError there, its `why` lost (latent: the
+    harness's pool is threads, nothing copies it today). M4519: `said` alone."""
+    import copy
+    import pickle
+    first = mc.NoMeasure("tests/unit/test_x.py: no test selected — no measure, never a catch", "tests/unit/test_x.py")
+    for again in (copy.copy(first), pickle.loads(pickle.dumps(first))):
+        assert isinstance(again, mc.NoMeasure)
+        assert again.why == "tests/unit/test_x.py"
+        assert str(again) == str(first) == "tests/unit/test_x.py: no test selected — no measure, never a catch"
+
+
 @pytest.mark.parametrize("code, caught", [(0, False), (1, True), (2, True)])
 def test_a_test_that_fails_is_still_a_catch_and_a_pass_still_a_survival(tmp_path, monkeypatch, code, caught):
     """1, a test failed; 2, the mutant broke the collection: caught. 0: it survives the run."""

@@ -87,6 +87,7 @@ NET = "glorfindel/providers/azure/network.py"
 QUA = "glorfindel/providers/azure/quarantine.py"
 ISO = "glorfindel/providers/azure/isolation.py"
 REL = "glorfindel/providers/azure/release.py"
+RELO = "glorfindel/providers/azure/release_origin.py"   # the original NSG's helpers, out of release.py (INV18)
 VER = "glorfindel/providers/azure/verify.py"
 UNB = "glorfindel/providers/azure/unblock.py"
 VBL = "glorfindel/providers/azure/verify_block.py"   # out of unblock.py (I4B)
@@ -278,7 +279,7 @@ MUTANTS = [
     ("M32", "an outbound allow before a block counted as exposure (A0)", NSG,
      '                    port is None or direction == "outbound" or _rule_covers_port(r, port)),',
      '                    port is None or (direction == "inbound" and _rule_covers_port(r, port))),'),
-    ("M33", "an unowned old fixed-name rule on a non-dedicated NSG ignored (A0)", REL,
+    ("M33", "an unowned old fixed-name rule on a non-dedicated NSG ignored (A0)", RELO,
      '        if not (t.get("sharing_unknown") or _ip_scoped(t)):\n            return []',
      '        if True:\n            return []'),
     ("M34", "verify_release ignores the old single-NSG state (A0)", VER,
@@ -1803,7 +1804,7 @@ MUTANTS += [
 # measured by the two-host sequences frozen in test_invariant_regressions.py (TESTS below).
 MUTANTS += [
     ("M1040", "the release follows the state's 'none' over a tag naming the NSG: the NIC left bare (I8S)",
-     REL, '            return original if original is not None else self._tag_over_none(p, p["nic_id"])\n',
+     RELO, '            return original if original is not None else self._tag_over_none(p, p["nic_id"])\n',
      "            return original\n"),        # moved into _planned_origin by LEV3 (tour 3)
     ("M1041", "the release's sweep follows the state's 'none' for a NIC in a quarantine its placement doesn't "
               "name (host 2's, another group): left bare (I8S)", REL,
@@ -1812,7 +1813,7 @@ MUTANTS += [
     ("M1042", "a 429 on our tag: the re-isolation writes the state's 'none' over it (I8S)", QUA,
      "            if original is not _UNKNOWN and not tag_unread:\n",
      "            if original is not _UNKNOWN:\n"),
-    ("M1043", "a tag that can't be read reads as 'none' at the release: the NIC left bare (I8S)", REL,
+    ("M1043", "a tag that can't be read reads as 'none' at the release: the NIC left bare (I8S)", RELO,
      "            if _is_not_found(exc):\n                return None\n            raise\n",
      "            return None\n"),
     ("M1044", "reset follows the state's 'none' over the tag of a NIC in quarantine (I8S)",
@@ -1842,7 +1843,7 @@ MUTANTS += [
 # or the NSG reads as another VM's alone, and the reset takes that VM's older isolation.
 MUTANTS += [
     ("M960", "the original NSG's sharing read without the NIC away from it: an older version's "
-             "isolation of the VM still on it swept by the reset (I4F)", REL,
+             "isolation of the VM still on it swept by the reset (I4F)", RELO,
      '        sharing = self._nsg_sharing(o_rg, o_name, away_nic=t0["nic_id"])\n',
      "        sharing = self._nsg_sharing(o_rg, o_name)\n"),
     ("M961", "a NIC away not counted among its NSG's (I4F)", NET,
@@ -2625,14 +2626,14 @@ MUTANTS += [
      "                return self._tag_over_none(q, nic_id)\n"
      "            except Exception:\n"
      "                return None\n"),
-    ("M1102", "an original gone says only that it wasn't found: no way out (ISU)", REL,
+    ("M1102", "an original gone says only that it wasn't found: no way out (ISU)", RELO,
      "        if not original:\n            return exc\n", "        return exc\n"),
     ("M1103", "the tag set to 'none' offered while the state names the original: a way out that "
-              "changes nothing (ISU)", REL,
+              "changes nothing (ISU)", RELO,
      'tag = "" if not q or (isinstance(recorded, str) and _same_id(recorded, original)) else (',
      'tag = "" if not q else ('),
     ("M1104", "an original that can't be read (403, 429) called gone: recreate an NSG that exists (ISU)",
-     REL, "            if not _is_not_found(read):\n                return exc\n", "            pass\n"),
+     RELO, "            if not _is_not_found(read):\n                return exc\n", "            pass\n"),
     ("M1105", "a NIC left bare whose recorded original is gone: the release says only 'not found' (ISU)",
      REL, '                                    raise self._original_gone(p, p["nic_id"], original, exc)\n',
      "                                    raise\n"),
@@ -10930,11 +10931,17 @@ NO_MEASURE = {
 class NoMeasure(RuntimeError):
     """A run of a copy that measured nothing (MTN2): raised as a copy that cannot import is, the
     pass stopped — never a catch, never a survivor. `why`: what pytest found, its target and its
-    exit alone (no_measure) — the unmutated run says only that (MTN4): « never a catch » is a mutant's."""
+    exit alone (no_measure) — the unmutated run says only that (MTN4): « never a catch » is a mutant's.
+    Both are its `args` (DOC25, #2114): a copy or a pickle (a process pool) rebuilds it as `cls(*args)`, and
+    with `said` alone it would raise a TypeError there, its `why` lost (latent: the harness's pool is threads,
+    nothing copies it today); its text stays `said`."""
 
     def __init__(self, said: str, why: str):
-        super().__init__(said)
+        super().__init__(said, why)
         self.why = why
+
+    def __str__(self) -> str:
+        return str(self.args[0])
 
 
 # MTN3 (#2096): a mutant that breaks the collection of a test module (a SyntaxError, an error raised
