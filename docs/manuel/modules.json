@@ -9714,6 +9714,19 @@
    "doc": "docs/azure.md"
   },
   {
+   "id": "g-remise-quarantaine-sans-tag",
+   "composant": "glorfindel",
+   "poste": "g-verifier",
+   "nom": "An isolation put back by the reassertion on our quarantine NSG stripped of its managed-by tag is never said put back once: its re-read names the NIC and that NSG, whose denies of Azure's DNS and IMDS the code can't judge, and the put-back is partial, nothing promised (I3 of the Mutants run of 20/12, on unmutated code, present since RW3); mutants M3675-M3677 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "N1220a"
+   ],
+   "issue": 2104,
+   "doc": "docs/design/reaffirmation.md"
+  },
+  {
    "id": "s-garde-nuit-journaux-api",
    "composant": "socle",
    "poste": "s-documenter",

@@ -710,6 +710,12 @@ def _reread_said(after: dict) -> str:
     block's re-read (A0). Only a put-back follows a check that read the isolation gone: a dry run, whose
     check reads nothing missing, never comes here."""
     verified = after.get("verified") if isinstance(after, dict) else None
+    # Held by its pairs, on a NIC whose NSG carries our quarantine's name without our tag (N1220a, #2104): its
+    # denies of Azure's DNS and IMDS are that NSG's, not judged — never « whole », never « put back once ».
+    unowned = (after.get("quarantine_unowned") or []) if verified is True else []
+    if unowned:
+        return (f"read again, {', '.join(str(n) for n in unowned)}: on an NSG named as Glorfindel's quarantine "
+                "but without its tag managed-by: glorfindel, its denies of Azure's DNS and IMDS not judged")
     if verified is True:
         return ""
     after = after if isinstance(after, dict) else {}
