@@ -505,6 +505,8 @@ def test_a_run_that_selected_no_test_is_refused_never_a_catch(tmp_path, monkeypa
     said = str(raised.value)
     assert isinstance(raised.value, RuntimeError)          # as a copy that cannot import (unmeasurable)
     assert said.startswith("tests/unit/test_x.py -k gone: no test selected") and "pytest exit 5" in said
+    assert said.splitlines()[0].endswith("(pytest exit 5) — no measure, never a catch")   # a mutant's run
+    assert raised.value.why == "tests/unit/test_x.py -k gone: " + mc.NO_MEASURE[5]          # its motif alone
     assert "1 deselected" in said and "##[" not in said
 
 
@@ -557,8 +559,11 @@ def test_an_exit_4_or_5_without_a_collection_error_is_still_no_measure(tmp_path,
 
 
 def test_a_node_not_found_beside_a_broken_module_is_still_no_measure(tmp_path, monkeypatch):
-    """Something the target names is simply not there (a test renamed): no measure, even though
-    another of its modules broke — fix the target first."""
+    """Something the target names is simply not there (a test renamed), and pytest says so: no
+    measure, even though another of its modules broke — fix the target first. pytest says it only
+    when it reaches the node: under -x, a module that broke before it in the target stops pytest
+    first, nothing is said not found, and the exit 4 is a catch — the mutant did break a module of
+    its target (MTN4)."""
     _exits(monkeypatch, 4, _COLLECTING, "ERROR: not found: /tmp/M0/tests/unit/test_x.py::test_gone\n"
                                         "(no match in any of [<Module test_x.py>])\n" + _NO_COLLECTORS)
     with pytest.raises(mc.NoMeasure, match="pytest exit 4"):
@@ -620,9 +625,8 @@ def test_an_unmutated_run_that_selected_nothing_says_so_and_stops_the_shard(monk
     assert mc.main(["--rounds", "1", "--jobs", "1", "--seed", "3"]) == 2
     out = capsys.readouterr().out
     assert ("tests/unit/test_x.py -k gone: no test selected — a -k that matches none, a file without a test "
-            "(pytest exit 5) — no measure, never a catch on the UNMUTATED code — fix that first: this shard "
-            "measured nothing") in out
-    assert "fails on the UNMUTATED code" not in out
+            "(pytest exit 5) on the UNMUTATED code — fix that first: this shard measured nothing") in out
+    assert "fails on the UNMUTATED code" not in out and "never a catch" not in out     # MTN4: its motif alone
 
 
 def test_narrow_says_what_pytest_found_on_the_unmutated_code(tmp_path, monkeypatch):
@@ -630,7 +634,53 @@ def test_narrow_says_what_pytest_found_on_the_unmutated_code(tmp_path, monkeypat
     said: list = []
     _exits(monkeypatch, 4)
     assert mc.narrow("tests/unit/test_gone.py", [], 1, 1, 1, path=tmp_path / "n.json", say=said.append, seed=1) == 2
-    assert said[-1].startswith("tests/unit/test_gone.py: a test path or node not found")
+    assert said[-1] == ("tests/unit/test_gone.py: a test path or node not found, or an option pytest refused "
+                        "(pytest exit 4) on the UNMUTATED code — fix that first")     # MTN4: its motif alone
     _exits(monkeypatch, 1)
     assert mc.narrow("tests/unit/test_cd.py", [], 1, 1, 1, path=tmp_path / "n.json", say=said.append, seed=1) == 2
     assert said[-1] == "tests/unit/test_cd.py fails on the UNMUTATED code — fix that first"
+
+
+# ── MTN4 (#2109): the follow-ups of MTN2 and MTN3 ─────────────────────────────────────────────────
+
+def test_stdout_and_stderr_are_read_each_on_its_own_lines(tmp_path, monkeypatch):
+    """A stdout whose last line has no end: the « not found » pytest writes on stderr is still read at
+    the start of its line — a node not found beside a broken module stays no measure."""
+    _exits(monkeypatch, 4, _COLLECTING.rstrip("\n"), "ERROR: not found: /tmp/M0/tests/unit/test_x.py::test_gone\n")
+    assert mc.output_of(mc.subprocess.CompletedProcess([], 4, "a", "b")) == "a\nb"
+    assert mc.output_of(mc.subprocess.CompletedProcess([], 4, None, None)) == "\n"
+    with pytest.raises(mc.NoMeasure, match="pytest exit 4"):
+        mc._run(tmp_path, 1, target="tests/unit/test_mutation_shards.py::test_a tests/unit/test_x.py::test_gone")
+
+
+def _junit(path: Path, names: list) -> None:
+    body = "".join(f'<testcase classname="tests.unit.test_cd" name="{n}" time="0.1"><failure message="x"/>'
+                   "</testcase>" for n in names)
+    path.write_text(f'<?xml version="1.0"?><testsuites><testsuite>{body}</testsuite></testsuites>')
+
+
+def test_narrow_stops_whole_on_a_run_of_its_nodes_that_measured_nothing(tmp_path, monkeypatch):
+    """`--narrow`: the run of the nodes read from the JUnit report measured nothing (pytest exit 4,
+    a node not found): the pass stops whole, raised, and narrowed.json is left as it was — never a
+    narrowing on a measure there was not."""
+    mutants = [("M0", "bug 0", "code.py", "a\n", "b\n")]
+    monkeypatch.setattr(mc, "MUTANTS", mutants)
+    monkeypatch.setattr(mc, "_copy_repo", lambda dest: (dest.mkdir(parents=True), (dest / "code.py").write_text("a\n")))
+    ran: list = []
+
+    def pytest_(copy, examples, target, *more, seed=None, timeout=None):
+        ran.append((copy.name, target, more))
+        if copy.name == "base":
+            return mc.subprocess.CompletedProcess([], 0, "1 passed\n", "")
+        if any(m.startswith("--junitxml=") for m in more):
+            _junit(Path(more[0].split("=", 1)[1]), ["test_a"])
+            return mc.subprocess.CompletedProcess([], 1, "1 failed\n", "")
+        return mc.subprocess.CompletedProcess([], 4, "no tests ran\n",
+                                              "ERROR: not found: /tmp/M0/tests/unit/test_cd.py::test_a\n")
+    monkeypatch.setattr(mc, "_pytest", pytest_)
+    path = tmp_path / "narrowed.json"
+    path.write_text('{"mutants": {}}\n')
+    with pytest.raises(mc.NoMeasure, match="tests/unit/test_cd.py::test_a: a test path or node not found"):
+        mc.narrow("tests/unit/test_cd.py", mutants, 1, 1, 1, path=path, say=lambda *a, **k: None, seed=1)
+    assert path.read_text() == '{"mutants": {}}\n'
+    assert [(name, target) for name, target, _ in ran][-1] == ("M0", "tests/unit/test_cd.py::test_a")

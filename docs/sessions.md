@@ -176,7 +176,13 @@ lire le contenu.
      (`ERROR collecting <fichier>`, une `SyntaxError` ou une erreur levée à l'import) et rien
      d'introuvable : le mutant a cassé ce que le test lit, c'est une prise (MTN3). La passe de nuit
      juge par la même règle (`mutation_check.judged`) ; le run non muté qui ne collecte pas arrête
-     toujours la passe.
+     toujours la passe, en disant le seul motif de pytest (MTN4). Deux limites connues (MTN4) : un
+     mutant qui fait lever un `conftest.py` à l'import fait sortir pytest en 4 sur « ImportError while
+     loading conftest », sans en-tête de collecte : c'est « no measure », pas une prise (le
+     `tests/unit/conftest.py` n'importe rien du dépôt au niveau du module ; seuls les mutants posés sur
+     un conftest sont concernés). Et sous `--skip-machine-baseline`, un fichier de machine qui ne
+     collecte déjà pas sur l'arbre non muté, nommé par nœud, fait compter pris chaque mutant de sa
+     cible : le job des invariants de la porte joue ces fichiers, il serait rouge.
    - **La plage de mutants** se demande toujours à l'Orchestre : deux fichiers de lot ne se gênent plus
      dans le texte, mais un même id pris deux fois reste une faute, vue à la fusion seulement.
 5. **Pousser et ouvrir la PR.**

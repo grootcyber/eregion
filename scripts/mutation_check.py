@@ -10929,7 +10929,12 @@ NO_MEASURE = {
 
 class NoMeasure(RuntimeError):
     """A run of a copy that measured nothing (MTN2): raised as a copy that cannot import is, the
-    pass stopped — never a catch, never a survivor."""
+    pass stopped — never a catch, never a survivor. `why`: what pytest found, its target and its
+    exit alone (no_measure) — the unmutated run says only that (MTN4): « never a catch » is a mutant's."""
+
+    def __init__(self, said: str, why: str):
+        super().__init__(said)
+        self.why = why
 
 
 # MTN3 (#2096): a mutant that breaks the collection of a test module (a SyntaxError, an error raised
@@ -10953,16 +10958,18 @@ def collect_error(said: str) -> str | None:
 
 def no_measure(target: str, code: int, said: str) -> str | None:
     """Why a run of `target` that exited `code`, saying `said`, measured nothing (MTN2), or None:
-    an exit 4 or 5 on a collection error the run says is a catch (MTN3)."""
+    an exit 4 or 5 on a collection error the run says is a catch (MTN3). The target and pytest's
+    motif only (MTN4): a mutant's run adds that it is never a catch (judged), the unmutated run not."""
     why = NO_MEASURE.get(code)
     if why is None or collect_error(said):
         return None
-    return f"{target}: {why} — no measure, never a catch"
+    return f"{target}: {why}"
 
 
 def output_of(proc) -> str:
-    """What a run of pytest said: its stdout, then its stderr (a usage error goes there)."""
-    return f"{proc.stdout or ''}{getattr(proc, 'stderr', '') or ''}"
+    """What a run of pytest said: its stdout, then its stderr (a usage error goes there), each on its
+    own lines (MTN4): a line of stderr read at its start (NOT_FOUND), never glued to stdout's last."""
+    return f"{proc.stdout or ''}\n{proc.stderr or ''}"
 
 
 def judged(target: str, proc) -> bool:
@@ -10976,7 +10983,7 @@ def judged(target: str, proc) -> bool:
     said = output_of(proc)
     refused = no_measure(target, proc.returncode, said)
     if refused:
-        raise NoMeasure(neutral(f"{refused}\n{said[-2000:]}"))
+        raise NoMeasure(neutral(f"{refused} — no measure, never a catch\n{said[-2000:]}"), neutral(refused))
     return proc.returncode != 0
 
 
@@ -11351,7 +11358,8 @@ def races(target: str) -> bool:
         found = racers(path)
         if found is None:
             return True
-        name = rest.split("::")[-1].split("[")[0] if rest else ""
+        # The parameter's id first (MTN4, as mutant_anchors.defines): one may hold `::` itself.
+        name = rest.partition("[")[0].split("::")[-1]
         if any(t == name if name else (not keys or any(k in t for k in keys)) for t in found):
             return True
     return False
@@ -12199,7 +12207,7 @@ def _main(argv: list[str] | None = None) -> int:
             except Hung:
                 failed = HUNG           # MTO1: no measure either, said apart
             except NoMeasure as refused:
-                failed = str(refused).splitlines()[0]   # MTN2: what pytest found to run, said; stops as before
+                failed = refused.why    # MTN2: what pytest found to run, said; stops as before (MTN4: its motif)
             return failed, time.monotonic() - started
 
         def measure(mutant):

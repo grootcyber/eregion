@@ -931,7 +931,7 @@ def test_every_run_of_a_copy_carries_the_harness_s_mark(tmp_path, monkeypatch):
 
     def run(cmd, cwd=None, env=None, timeout=None):
         seen.append(env)
-        return type("P", (), {"returncode": 0, "stdout": "1 passed"})()
+        return type("P", (), {"returncode": 0, "stdout": "1 passed", "stderr": ""})()
     monkeypatch.setattr(mc, "_spawn", run)
     monkeypatch.delenv(mc.MUTANT_RUN, raising=False)
     assert mc._run(tmp_path, 60, target="tests/unit/test_x.py") is False
@@ -1229,7 +1229,7 @@ def _narrowing(monkeypatch, catches: dict, narrow_catches: dict):
         if copy.name != "base":
             xml = Path(more[0].split("=", 1)[1])
             _junit(xml, [("tests.unit.test_cd", n, t, "failure") for n, t in catches.get(copy.name, [])])
-        return type("P", (), {"returncode": 0 if copy.name == "base" else 1, "stdout": ""})()
+        return type("P", (), {"returncode": 0 if copy.name == "base" else 1, "stdout": "", "stderr": ""})()
     monkeypatch.setattr(mc, "_pytest", pytest_)
     left: dict = dict(narrow_catches)
 
@@ -1416,6 +1416,17 @@ def test_a_target_whose_test_starts_a_thread_keeps_its_rounds(monkeypatch, tmp_p
     assert mc.rounds_of(m, f"{f} -k 'helper or plain'", 2) == 2
 
 
+def test_a_parameter_s_id_that_holds_a_double_colon_never_cuts_the_racing_test_s_name(monkeypatch, tmp_path):
+    """MTN4: a node's parameter id is taken off before it is cut on `::` (as mutant_anchors.defines):
+    `test_threads_itself[a::b]` races, its name is never read `b]`."""
+    _files(monkeypatch, tmp_path, {"tests/unit/test_t.py": _THREADS})
+    f = "tests/unit/test_t.py"
+    assert mc.races(f"{f}::test_threads_itself[a::b]")
+    assert mc.races(f"{f}::Kind::test_through_a_helper[x::y::z]")
+    assert not mc.races(f"{f}::test_plain[a::test_threads_itself]")
+    assert mc.rounds_of(("M1", "bug", "code.py", "a", "b"), f"{f}::test_threads_itself[a::b]", 2) == 2
+
+
 def test_the_races_on_this_tree_keep_their_rounds():
     """On the tree (the review's list): the stuck race (M1346), two isolations at once (M3550,
     M3553), the clients' eight threads, the runs channel's watchdog threads, the watch's thread
@@ -1461,10 +1472,10 @@ def test_narrow_copies_its_mutants_from_a_pristine_copy(tmp_path, monkeypatch):
     def pytest_(copy, examples, target, *more, seed=None, timeout=None):
         if copy.name == "base":
             (copy / ".hypothesis").mkdir()
-            return type("P", (), {"returncode": 0, "stdout": ""})()
+            return type("P", (), {"returncode": 0, "stdout": "", "stderr": ""})()
         seen.append((copy / ".hypothesis").exists())
         _junit(Path(more[0].split("=", 1)[1]), [("tests.unit.test_cd", "test_a", 1.0, "failure")])
-        return type("P", (), {"returncode": 1, "stdout": ""})()
+        return type("P", (), {"returncode": 1, "stdout": "", "stderr": ""})()
     monkeypatch.setattr(mc, "_pytest", pytest_)
     monkeypatch.setattr(mc, "_run", lambda copy, examples, show=False, target=mc.INVARIANTS, seed=None, timeout=None: True)
     monkeypatch.setattr(mc, "MUTANTS", mutants)

@@ -7533,12 +7533,22 @@ briques:
   - id: s-harnais-erreur-de-collecte
     composant: socle
     poste: s-documenter
-    nom: "A collection error a mutant causes is a catch again: pytest's exit 4 or 5 that says a module it could not collect (a SyntaxError, an error raised on import) counts caught, one without it stays no measure, a node not found beside it too; the night judges by the same rule and now refuses exit 4 as well; the 0.8.10's gate catches M3423, M3805, M6587, M7511 again; mutants M1356–M1359 caught"
+    nom: "A collection error a mutant causes is a catch again: pytest's exit 4 or 5 that says a module it could not collect (a SyntaxError, an error raised on import) counts caught, one without it stays no measure, a node pytest says not found beside it too (under -x, a module that broke before the node stops pytest first: a catch); the night judges by the same rule and now refuses exit 4 as well; the 0.8.10's gate catches M3423, M3805, M6587, M7511 again; mutants M1356–M1359 caught"
     etat: livree
     release: "0.7"
     version: "0.8.10"
     lots: [MTN3]
     issue: 2096
+    doc: docs/sessions.md
+
+  - id: s-harnais-suites-sans-mesure
+    composant: socle
+    poste: s-documenter
+    nom: "The follow-ups of MTN2 and MTN3 in the mutation harness: a racing test whose parameter id holds :: keeps its rounds (its id taken off before the name is cut); an unmutated run that measured nothing says pytest's motif alone, never 'never a catch', in a shard, --narrow and the night; stdout and stderr read each on its own lines; a run of --narrow's nodes that measures nothing stops the pass, narrowed.json untouched, now held by a test; two known limits written (a conftest that raises on import, a machine file that already does not collect under --skip-machine-baseline); mutants M4855–M4858 caught"
+    etat: main
+    release: "0.7"
+    lots: [MTN4]
+    issue: 2109
     doc: docs/sessions.md
 
   - id: s-garde-nuit-par-etape

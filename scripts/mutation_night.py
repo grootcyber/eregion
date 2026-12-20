@@ -45,9 +45,10 @@ others — a mutant added or removed moves no other one, and each is measured on
 seed, and the fixed tests of the share once: a red base makes the night no measure (exit 2).
 
 Exit: 0 measured — with `--json`, whatever it found (the workflow reads the file); without, 1 when a
-mutant is fragile; 2 when the unmutated code fails, a part measures nothing (pytest's exit 4 or 5
-without a collection error: mutation_check.judged, MTN3), or `--only` names a mutant the list does
-not hold (each said, with why).
+mutant is fragile; 2 when the unmutated code fails, the unmutated run of a part measures nothing
+(pytest's exit 4 or 5 without a collection error: mutation_check.judged, MTN3), or `--only` names a
+mutant the list does not hold (each said, with why); a mutant's run that measures nothing raises (a
+trace, exit 1, no night.json: MTN4).
 """
 from __future__ import annotations
 
@@ -321,6 +322,8 @@ def main(argv: list[str] | None = None) -> int:
             target, s = run
             try:
                 return None if not _caught(base, args.examples, target, s) else f"{target} fails on seed {s}"
+            except mc.NoMeasure as refused:
+                return refused.why      # what pytest found, its motif alone: never a catch is a mutant's (MTN4)
             except RuntimeError as exc:
                 return str(exc).splitlines()[0]
 
