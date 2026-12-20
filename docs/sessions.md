@@ -181,8 +181,9 @@ lire le contenu.
      loading conftest », sans en-tête de collecte : c'est « no measure », pas une prise (le
      `tests/unit/conftest.py` n'importe rien du dépôt au niveau du module ; seuls les mutants posés sur
      un conftest sont concernés). Et sous `--skip-machine-baseline`, un fichier de machine qui ne
-     collecte déjà pas sur l'arbre non muté, nommé par nœud, fait compter pris chaque mutant de sa
-     cible : le job des invariants de la porte joue ces fichiers, il serait rouge.
+     collecte déjà pas sur l'arbre non muté, nommé par nœud (pytest sort en 4) ou entier (il sort en 2, une
+     prise depuis toujours), fait compter pris chaque mutant de sa cible : le job des invariants de la porte
+     joue ces fichiers, il serait rouge.
    - **La plage de mutants** se demande toujours à l'Orchestre : deux fichiers de lot ne se gênent plus
      dans le texte, mais un même id pris deux fois reste une faute, vue à la fusion seulement.
 5. **Pousser et ouvrir la PR.**
@@ -638,8 +639,9 @@ claude -p "/elrond night" --name "Orchestre de nuit" --model claude-opus-5-5 \
 sous `flock` (une passe à la fois), `NoNewPrivileges` (aucun `sudo`), cinq heures au plus, son journal dans
 `~/.local/state/eregion-night/night.log`. **Elle attend ses exécutants** (NGT3, #2107) : `claude -p` arrête
 les tâches de fond dix minutes après le dernier tour, et deux nuits ont été coupées ainsi (19/12, 20/12) ;
-l'unité porte donc `CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0`, une attente sans plafond que bornent toujours
-les cinq heures et `--max-budget-usd`. La ligne ne prend effet qu'après un `make night-install` sur le poste,
+l'unité porte donc `CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0`, une attente sans plafond que bornent les seules
+cinq heures (`TimeoutStartSec`) : une attente inactive ne dépense rien, `--max-budget-usd` ne l'arrête jamais
+(il plafonne les tours, ceux des exécutants compris). La ligne ne prend effet qu'après un `make night-install` sur le poste,
 le geste de Jonathan. Il lit `.claude/settings.local.json` à la racine (l'identité de
 l'App, plus haut, « Basculer les sessions »), et `~/.local/bin` passe en tête du `PATH` (l'aiguilleur
 `gh`). Les gestes de Jonathan :

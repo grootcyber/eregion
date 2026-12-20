@@ -7611,6 +7611,16 @@ briques:
     issue: 2109
     doc: docs/sessions.md
 
+  - id: s-doc-suites-2012
+    composant: socle
+    poste: s-documenter
+    nom: "The docs take up the reviews' notes of INV15 to INV17, CHN1, CPW1, DOS13, N1219a, MTN4, NGT3, N1220a and N1220c: references recalibrated on main; the limits written (what the uncovered path leaves unread, the cache's case, the card said again after INV17, the release that leaves a pair the reset would take off, the decision time beside an older enquiry, the night's wait bounded by its timeout alone); CPW1's unmeasured readings grouped; two guards of a NIC not read whole held by a test, and NoMeasure copied or pickled with its why; mutants M4518, M4519, M1754 caught"
+    etat: main
+    release: "0.7"
+    lots: [DOC25]
+    issue: 2114
+    doc: docs/design/preuves.md
+
   - id: s-garde-nuit-par-etape
     composant: socle
     poste: s-documenter
