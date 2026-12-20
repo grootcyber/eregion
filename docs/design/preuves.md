@@ -7583,6 +7583,35 @@ seules règles d'isolement n'est pas écrit : équivalent dès que l'entrée pla
 l'ôte de `loose` avant toute règle lue). **Reste** : le relâchement ne vaut que pour une règle d'isolement
 écrite hors trace ; une règle d'isolement écrite après la perte, hors faute, reste exigée de la levée.
 
+**N1220b (20/12, #2105) : un blocage tenu par son groupe survit à la levée (I3, l'oracle).** Le run planifié
+« Mutants » de `main` du 20/12 (run 50569957522, tranche 8/14, graine 977682741, sur d01d88439), sur le code
+non muté : « I3: release said released, …/rg-app2/…/web is not back to its design », à la levée de
+`recover`. web bloquée sur son NSG à elle ; quelqu'un fait de la source du refus `-out` le groupe de sécurité
+d'application que porte sa carte (ISO5, `a_deny_made_a_group`) ; puis `kept_at_the_lift` : isolée, l'adresse
+de sa carte changée, l'état de l'isolement et l'entrée du blocage perdus, levée. La levée dit `released` et a
+raison : elle a ôté son isolement, la paire du blocage reste, comme un blocage survit à une levée. **C'était
+l'oracle.** Le monde du test le dit (A0) : le refus `-out` ferme encore à web la sortie vers l'attaquant par
+son groupe, le faux l'évalue ainsi ; le refus entrant ne vise plus que l'ancienne adresse. `_back_to_design`
+n'excuse les flux de l'attaquant que tant qu'un blocage tient — son entrée, ou une règle de blocage qui
+s'applique à une carte de la VM (`_block_rules_for`) ; cette règle ne se lisait qu'à ses adresses : l'entrée
+perdue, aucun blocage vu, et le flux fermé jugé hors du dessin. **Correctif**
+(`tests/unit/test_invariants.py`, `_block_rules_for(…, groups=True)`, appelé par `_back_to_design`) : une face
+faite d'un groupe que porte la carte la tient aussi ; un groupe qu'aucune carte ne porte (`asg-nobody`) ne
+tient rien. Les contrôles du déblocage et du reset gardent les seules adresses, comme avant. Le code de
+Glorfindel ne change pas ; I3 n'est pas affaibli : les flux autres que ceux de l'attaquant restent exigés tels
+que dessinés, et rien de plus ouvert. Rouge depuis ISO5 (c98bfa772, #1548, 03/12), où une face faite d'un
+groupe est arrivée : les trois pas écrits à la main sont rouges sur d01d88439, 4818d3897 (avant INV16) et
+v0.8.9, et le démontage de la séquence sur v0.8.0 ; INV16 n'y est pour rien. **La preuve** :
+`test_n1220b_a_block_held_by_its_group_outlives_the_release`, la séquence du run (23 pas), trois pas qui en
+restent rouges et trois écrits à la main, rouges tous trois sur `main` d01d88439 ;
+`test_n1220b_a_rule_held_by_a_group_is_read_only_where_the_nic_carries_it` (le groupe de la carte lu pour I3,
+pas pour le déblocage ni le reset ; `asg-nobody` lu nulle part). Mutants (`scripts/mutants/N1220b.py`) :
+**M3725** (le défaut remis à l'appel), **M3726** (aucun groupe lu), **M3727** (tout groupe lu, celui de
+personne compris), **M3728** (les groupes lus aussi par le déblocage et le reset). **Reste** : le contrôle de
+l'unblock (« rules left », I3) et celui du reset lisent `_block_rules_for` sans les groupes ; une règle de
+blocage qui ne tiendrait la carte que par son groupe, laissée par un déblocage, ne s'y lirait pas — les y
+ajouter rendrait ces contrôles plus stricts, un changement à mesurer à part.
+
 **PRB1 (06/12, #1802) : une règle de probation écrite sous un 429, laissée après sa fin.** La porte de
 la release 0.8.0 (run 47708004362, PR de version #1787, sur 28f32ef2) a fait tomber I7 sous Azure,
 graine 954205983 : « probation rules of …/rg-edge/…/api left after its end:

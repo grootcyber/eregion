@@ -9675,6 +9675,19 @@
    "doc": "docs/design/preuves.md"
   },
   {
+   "id": "g-blocage-tenu-par-son-groupe",
+   "composant": "glorfindel",
+   "poste": "g-verifier",
+   "nom": "The invariants machine sees a block whose deny holds the NIC by the application security group it carries: such a block outlives a release, and the attacker's flows it closes no longer fail a release that rightly says released (I3 of the Mutants run of 20/12, the oracle's, red since ISO5); a group no NIC carries holds nothing; the unblock's and the reset's checks unchanged; Glorfindel's code unchanged; the run's sequence, its shrinking and three steps by hand frozen; mutants M3725-M3728 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "N1220b"
+   ],
+   "issue": 2105,
+   "doc": "docs/design/preuves.md"
+  },
+  {
    "id": "s-garde-nuit-journaux-api",
    "composant": "socle",
    "poste": "s-documenter",
