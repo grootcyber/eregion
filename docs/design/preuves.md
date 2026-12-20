@@ -7717,6 +7717,25 @@ de N1220b, que la lecture par région rendait sans effet visible, est tué par l
 sortie de la quarantaine ; un NSG de quarantaine sans notre tag n'est jamais lu (la limite de N1220a) ; les noms
 hérités sans empreinte sont pris, sur ce NSG partagé par la région, sur leur nom et l'adresse (`docs/azure.md`).
 
+**SUI1 (20/12, #2125) : les petites suites des relectures du 20/12.** La carte trouvée nue sous une configuration
+illisible ne se rabat plus en silence sur le groupe de la VM pour lire l'original sur notre quarantaine : la levée
+dit la ligne d'INV18 (« configuration unreadable, quarantine group unknown … release not verified »), une seule
+fois même quand la lecture par région la dit aussi, `release_partial`, jamais `released` ; la configuration relue,
+la reprise lève. La clé du partage des listes de règles (`_list_rules`, `_our_quarantine`, `block_pair._rules_read`)
+est en minuscules, comme les noms d'Azure. M3609 (INV18) et M5200 (L1N) sont réancrés sur le code déplacé, leur
+sens inchangé. **La preuve** : `test_left_bare_an_unreadable_config_is_said_once_never_released`
+(`test_release_bare_nic.py`, les deux cartes nues, ou une seule) ; `test_an_nsg_named_in_two_casings_is_listed_once`
+et `test_the_rules_a_check_read_are_found_under_another_casing` (`test_release_regional_quarantine.py`) ;
+`test_the_unblock_leaves_a_homonyms_pair_under_a_shared_name_aimed_at_its_address` (`test_release_away.py`, le nom
+commun aux deux VM : seule l'adresse dans `_nic_owns` les distingue). Mutants (`scripts/mutants/SUI1.py`) :
+**M3646** (la configuration illisible tue pour la carte nue), **M3647** (dite deux fois), **M3648** (la clé du cache
+sensible à la casse), **M3649** (la phrase de `quarantine_unowned` plus affichée sous la ligne de la watch),
+**M3696** (la note retirée de la carte du disjoncteur), **M3697** (la ligne de la lecture par région redite),
+**M3698** (`_nic_owns` sans le contrôle de l'adresse), **M3699** (le cache lu sous la casse de l'entrée).
+**Reste** : les autres lecteurs de l'original d'une carte nue (`verify_release`, `reset --from-azure`, le déblocage
+hors de la carte, l'isolation) se rabattent encore en silence sur le groupe de la VM sous une configuration
+illisible.
+
 **N1220c (20/12, #2106) : une paire écrite dans notre quarantaine, ôtée après sa carte, jamais redite (L1).**
 La nuit du 20/12 (graine 373809783, sur du code non muté) : L1 à la fin de `said_then_back_after_a_full_disk`,
 api de rg-edge partie sans aucune carte. Ce n'est pas la cause de N1220a (#2104) : sur la branche de N1220a, la

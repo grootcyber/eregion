@@ -73,8 +73,8 @@ def judged_confidence(e: dict) -> float | None:
       a shift of 0.1 or more, a severity that rises, a compromise said) and whose `decided_at` lies
       after its verdict — the confidence judged is no longer on the card. CAL2 (#2116): `decided_at`
       is exact — the watch writes it at the card's creation and with each rewrite of its confidence,
-      in the same place (`record`'s material re-fire, the only write of a card's `confidence` after
-      its creation), and never with a note (`refresh`, `note_identity_check`, `note_door_read`) —
+      or of what it was judged on: its reason (`record`'s material re-fire, the only write of a card's
+      `confidence` after its creation, moves it at an equal confidence too), and never with a note (`refresh`, `note_identity_check`, `note_door_read`) —
       whereas `updated_at` moves with those notes too: a card noted after its verdict keeps the
       confidence judged, and counts. A card of before DOS13, without `decided_at`, is read on its
       `updated_at` as before (a note left out with a rewrite, the side to err on). Without both

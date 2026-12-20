@@ -9792,6 +9792,19 @@
    "doc": "docs/design/preuves.md"
   },
   {
+   "id": "g-suites-relectures-1220",
+   "composant": "glorfindel",
+   "poste": "g-agir",
+   "nom": "The small follow-ups of the reviews of 20/12, grouped: a release that finds a NIC bare under an unreadable config says it (the configured quarantine group unknown, release not verified), once, never released; the NSG rules read once per pass whatever the case Azure names them in; QUN1's two fixes and the address check of an unblock between homonyms held by a mutant; stale line references and docstrings brought to the code; mutants M3646-M3649 and M3696-M3699 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "SUI1"
+   ],
+   "issue": 2125,
+   "doc": "docs/azure.md"
+  },
+  {
    "id": "s-garde-nuit-journaux-api",
    "composant": "socle",
    "poste": "s-documenter",
