@@ -307,8 +307,10 @@ class UnblockMixin:
             if t0.get("subnet_unreadable"):
                 failed.append(f'{t0["nic_short"]} : NSG du subnet illisible, déblocage non vérifié')
             views = self._nic_nsg_views(t0)
+            # RET1 (#2132): `failed` handed down — a bare NIC's tag read in the VM's group alone, the config unreadable,
+            # said there once (`unblock_partial`), never an `unblocked` on a read that did not happen.
             try:
-                original = self._original_away(t0, rg)
+                original = self._original_away(t0, rg, failed)
             except Exception as exc:
                 failed.append(f'{t0["nic_short"]} : NSG d\'origine inconnu, déblocage non vérifié '
                               f"({_first_line(exc)[:_ERR_MAX]})")

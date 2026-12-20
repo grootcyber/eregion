@@ -107,12 +107,25 @@ def test_an_older_name_nothing_proves_is_left_and_said_with_the_command(monkeypa
 @pytest.mark.parametrize("tags", [{}, {"managed-by": "someone-else"}])
 def test_a_quarantine_nsg_not_ours_is_never_touched(monkeypatch, tags):
     """The NSG of our name without our tag (Q6): not ours — never swept, its rules as they are. What it may hold
-    stays unknown (N1220a's limit: an untagged NSG is never read as ours)."""
+    stays unknown (N1220a's limit: an untagged NSG is never read as ours). RET1 (#2132): said, never `released` —
+    the release passed it by in silence and said `released` while a pair of ours may stay there; now one line in
+    `failed`, in the words of `quarantine_unowned` (QUN1), the release partial, the NSG still untouched. Our tag
+    back (the operator), the retry takes the pair off. Red under M3382 (passed by in silence: `released`)."""
+    from glorfindel.providers.azure.quarantine import QUARANTINE_UNOWNED, QUARANTINE_UNOWNED_NOTE
     f, c, own, q, base = _world(monkeypatch, tags=tags)
     out = c.release_isolation(WEB)
-    assert out["status"] == "released", out
+    assert out["status"] == "release_partial", out
+    said = [s for s in out["failed"] if "nsg-glorfindel-quarantine-westeurope" in s]
+    assert len(said) == 1 and QUARANTINE_UNOWNED in said[0] and "never read" in said[0], out
+    assert "not looked for" in said[0] and "release not verified" in said[0], out
+    assert QUARANTINE_UNOWNED in QUARANTINE_UNOWNED_NOTE      # the same words as the check's (N1220a, QUN1)
     assert _iso_on(f, q) == sorted([base, f"{base}-out"])
-    assert _deletes_on(f, q) == []
+    assert _deletes_on(f, q) == [] and not [e for e in f.journal if e.get("nsg") == key(q)]
+    assert key(f.nics[key(NIC)]["nsg"]) == key(own)
+    f.nsgs[key(q)]["tags"] = dict(_TAG)
+    out = c.release_isolation(WEB)
+    assert out["status"] == "released", out
+    assert _iso_on(f, q) == []
 
 
 def test_an_nsg_of_our_name_in_another_group_is_never_read(monkeypatch):

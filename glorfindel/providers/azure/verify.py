@@ -346,7 +346,7 @@ class VerifyMixin:
             # another host's isolation (I8S).
             if original is _UNKNOWN or original is None:
                 try:
-                    tagged = self._bare_nic_original(t0, rg)[0]
+                    tagged = self._bare_nic_original(t0, rg, unknown)[0]     # the config unreadable: said (RET1)
                 except Exception as exc:
                     unknown.append(f'{t0["nic_short"]} : tag d\'origine illisible ({_first_line(exc)[:_ERR_MAX]})')
                     continue
