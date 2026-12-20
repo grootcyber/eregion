@@ -14,7 +14,8 @@
 #   counted; TimeoutStartSec bounds the pass in time (5 h: a release gate takes 30 to 60 min).
 # - The pass waits for its subagents (NGT3, #2107): claude -p stops its background tasks 10 min after the
 #   last turn unless CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0 (two nights cut, 19/12 and 20/12). Waiting
-#   without a ceiling stays bounded by TimeoutStartSec and --max-budget-usd.
+#   without a ceiling stays bounded by TimeoutStartSec alone: an idle wait spends nothing, so
+#   --max-budget-usd never ends it (it caps the turns, the subagents' included).
 # - One pass at a time: flock, the lock in ~/.local/state/eregion-night/; a second start while one runs
 #   exits at once.
 # - The App's identity: the pass reads .claude/settings.local.json at the repository's root (its env
