@@ -1,6 +1,4 @@
-"""release_isolation: undo every placement, then sweep each NIC for what the state
-doesn't know (moved from actions.py, A1).
-"""
+"""release_isolation: undo every placement, then sweep each NIC for what the state doesn't know (A1)."""
 from __future__ import annotations
 
 from glorfindel.providers.azure.gone_left import gone_left
@@ -432,8 +430,8 @@ class ReleaseMixin:
                     failed.append(f'{t0["nic_short"]}: NSG de quarantaine non retiré : '
                                   f"{_first_line(exc)[:_ERR_MAX]}")
             elif not q and not t0.get("own_nsg_id") and t0["nic_id"].rstrip("/").lower() not in held:
-                # Bare: taken off our NSG and left with none, the state lost or never
-                # written. Our tag still says what it carried (seventh review, U2).
+                # Bare: off our NSG, left with none, the state lost; our tag says what it carried (U2).
+                q_bare = None
                 try:
                     original, q_bare = self._bare_nic_original(t0, rg)
                     if q_bare is None:
@@ -456,6 +454,8 @@ class ReleaseMixin:
                 except Exception as exc:
                     failed.append(f'{t0["nic_short"]}: carte sans NSG, NSG d\'origine non remis : '
                                   f"{_first_line(exc)[:_ERR_MAX]}")
+                    if q_bare is not None and keep is not None:    # its pair there: the retry looks (N1220b)
+                        keep[t0["nic_id"].rstrip("/")] = [q_bare["nsg_rg"], q_bare["nsg_name"]]
         if restored:
             # A NIC in quarantine doesn't show its own NSG: the rules an earlier fallback
             # left there were out of sight until it came back (L24).

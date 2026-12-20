@@ -22,7 +22,7 @@ import pytest
 from glorfindel import actions
 from glorfindel.actions import AzureConnector
 
-from .fake_azure import FakeAzure, key, nic_id, vm_id
+from .fake_azure import FakeAzure, key, nic_id, throttled, vm_id
 
 WEB = vm_id("rg-app1", "web")
 NIC = nic_id("rg-app1", "web-nic")
@@ -181,24 +181,58 @@ def _its_pair_on(f, nsg: str) -> str:
     return name
 
 
-@pytest.mark.parametrize("state", ["lost", "kept"])
-def test_left_bare_its_pair_on_the_quarantine_goes_with_the_release(monkeypatch, state):
+@pytest.mark.parametrize("case", ["lost", "kept", "429", "changed"])
+def test_left_bare_its_pair_on_the_quarantine_goes_with_the_release(monkeypatch, case):
     """N1220b (#2105, the Mutants run of main, 20/12, seed 977682741): web in our quarantine with a pair of
     its own there, then someone takes the quarantine off and leaves the NIC bare. Its state lost, the
     release reads the original on our tag, puts nsg-web back — and said `released` with the pair still on
     the quarantine NSG: the NIC no longer bare, `_away_rules` passed it by; the quarantine it left was
     never added to what the sweep reads again (I3R's `left`). Red on `origin/main` d01d88439 (« lost »).
     Its state kept, the placement names the quarantine (`_quarantines_left`): green before, the control.
-    Red under M3729."""
-    f, c, web_nsg, _ = _world(monkeypatch)
+    Red under M3729 (« lost », « 429 »).
+
+    The partial paths (review r1), the state lost: « 429 », the pair's removal refused — `release_partial`,
+    the quarantine kept for the retry (`quarantines_left`), `verify_release` never « verified »; the retry
+    takes the pair off. « changed », the put-back written then another NSG on the NIC before it is read
+    again (« NSG d'origine non remis »), the pair's removal refused too (read bare, the NIC's pair is looked
+    for everywhere, D80: alone, the race takes it off) — the quarantine was noted only after a put-back
+    read back: the retry, the NIC no longer bare, looked for the pair nowhere and said `released` with it
+    left. Red without the fix (release.py, the bare branch's `except`: `keep`), and under M3737."""
+    f, c, web_nsg, new_nsg = _world(monkeypatch)
     nic, quarantine = _left_bare(f, c)
     name = _its_pair_on(f, quarantine)
-    if state == "lost":
+    if case != "kept":
         _lose_state()
+
+    def on_the_quarantine() -> list[str]:
+        return sorted(r for r in f.nsgs[key(quarantine)]["rules"] if r.startswith(name))
+    if case in ("429", "changed"):
+        f.chaos = lambda op, phase, write: (_ for _ in ()).throw(throttled(op)) if op == "rule.delete" else None
+    if case == "changed":
+        putting = c._put_back_bare
+
+        def then_another_nsg(nic_id_, original):
+            put = putting(nic_id_, original)
+            nic["nsg"] = new_nsg                     # another hand, right after our write: not read back as ours
+            return put
+        monkeypatch.setattr(c, "_put_back_bare", then_another_nsg)
     out = c.release_isolation(WEB)
+    if case in ("429", "changed"):
+        assert out["status"] == "release_partial", out
+        kept = (actions._load_isolation_state(WEB) or {}).get("quarantines_left") or {}
+        noted = [key("/".join(("/subscriptions/s/resourceGroups", g, "providers/Microsoft.Network",
+                                "networkSecurityGroups", n))) for g, n in kept.values()]
+        assert not on_the_quarantine() or noted == [key(quarantine)], (
+            f"partial, its pair left on the quarantine NSG and the NSG not kept for the retry: {kept}")
+        if case == "429":
+            assert on_the_quarantine() and noted == [key(quarantine)], kept
+            assert c.verify_release(WEB)["verified"] is False
+        f.chaos = lambda op, phase, write: None
+        monkeypatch.setattr(c, "_put_back_bare", AzureConnector._put_back_bare.__get__(c))
+        out = c.release_isolation(WEB)
     assert out["status"] == "released", out
-    assert key(nic["nsg"] or "") == key(web_nsg)
-    left = sorted(r for r in f.nsgs[key(quarantine)]["rules"] if r.startswith(name))
+    assert key(nic["nsg"] or "") == key(new_nsg if case == "changed" else web_nsg)
+    left = on_the_quarantine()
     assert left == [], f"released, its pair left on the quarantine NSG it no longer carries: {left}"
     assert any(r.startswith("glorfindel-quarantine-deny") for r in f.nsgs[key(quarantine)]["rules"]), \
         "our quarantine NSG keeps its denies for the next VM"
