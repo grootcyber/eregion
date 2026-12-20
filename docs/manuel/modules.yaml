@@ -7557,6 +7557,16 @@ briques:
     issue: 2104
     doc: docs/design/reaffirmation.md
 
+  - id: g-suites-tests-relectures
+    composant: glorfindel
+    poste: g-verifier
+    nom: "Three holes the reviews of the engine's channel and of N1219a left in their tests, held now: a reason the Stratus engine's window can give a real card, added without its case in the test's list, is red; the unblock and reset --from-azure of a VM leave another VM's block on the NSG of its perimeter taken off the subnet (that NSG still governing the other VM, a homonym included); no product code changed; mutants M4664-M4666 caught"
+    etat: main
+    release: "0.7"
+    lots: [TSU1]
+    issue: 2119
+    doc: docs/design/preuves.md
+
   - id: s-garde-nuit-journaux-api
     composant: socle
     poste: s-documenter

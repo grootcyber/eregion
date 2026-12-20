@@ -867,10 +867,12 @@ def test_the_unblock_reads_once_an_nsg_both_its_entry_and_the_quarantine_name(mo
 # version's whose entry was lost — went unseen: `unblocked` said, the rule left (I7). The unblock and the reset read
 # that NSG for the VM's NICs now (`entry_placements`), as an NSG shared with other VMs.
 
-def _perimeter_then_subnet_nsg_replaced(monkeypatch, name: str, dst: str = "10.0.0.4", own: bool = False):
+def _perimeter_then_subnet_nsg_replaced(monkeypatch, name: str, dst: str = "10.0.0.4", own: bool = False,
+                                        other: str = ""):
     """web on app, governed by nsg-subnet alone; a pair of web-nic's under `name` (a base) on nsg-subnet, that no
     entry records; web blocked on its subnet (the perimeter pair on nsg-subnet); then the customer puts
-    nsg-subnet-b on app in its place."""
+    nsg-subnet-b on app in its place. `other` (TSU1): a VM of that name in rg-data, on the subnet data that
+    nsg-subnet still governs, blocked first for itself (its NIC's pair on nsg-subnet, its own entry)."""
     from glorfindel.actions import _load_block_entries
 
     from .fake_azure import ATTACKER
@@ -886,6 +888,11 @@ def _perimeter_then_subnet_nsg_replaced(monkeypatch, name: str, dst: str = "10.0
     c._network, c._compute = f.network, f.compute
     c._subscription_id = "s"
     c.recent_changes = lambda *a, **k: []
+    if other:
+        data = f.add_subnet("rg-net", "vnet-hub", "data", s_nsg)
+        f.add_vm("rg-data", other, [{"rg": "rg-data", "name": f"{other}-nic", "ips": ["10.0.1.4"], "subnet": data,
+                                     "nsg": None}])
+        assert c.block_suspicious_ip(ATTACKER, vm_id("rg-data", other), scope="vm")["status"] == "blocked"
     f._put_rule(f.nsgs[key(s_nsg)], {**_record(name, "Deny", "Inbound", ATTACKER, dst), "priority": 140})
     f._put_rule(f.nsgs[key(s_nsg)], {**_record(f"{name}-out", "Deny", "Outbound", dst, ATTACKER), "priority": 140})
     assert c.block_suspicious_ip(ATTACKER, WEB, scope="subnet")["status"] == "blocked"
@@ -955,3 +962,49 @@ def test_a_vm_block_entry_adds_no_view_of_its_mirrored_nsg():
     assert entry_placements([{"nsg": "rg-net/nsg-subnet", "scoped": True, "placements": [p]}], targets) == [p]
     assert entry_placements([{"nsg": "rg-net/nsg-subnet", "scoped": False, "placements": []}], targets) == [
         {"nic_id": n, "nsg_rg": "rg-net", "nsg_name": "nsg-subnet"} for n in (WEB_NIC, other)]
+
+
+# TSU1 (#2119, after the review of N1219a): that NSG, read for web's NICs now, is shared — another VM's block may lie
+# there, nsg-subnet governing it still. Its pair is not web's: the unblock and the reset of web leave it.
+
+def _other_pair(other: str) -> list[str]:
+    """The pair `other`'s block wrote on nsg-subnet for its NIC: its first name, by that NIC's hash."""
+    base = AzureConnector()._placement_rule_bases("glorfindel-block-192-31-196-7", other, f"{other}-nic",
+                                                  nic_id("rg-data", f"{other}-nic"))[0]
+    return sorted([base, f"{base}-out"])
+
+
+@pytest.mark.parametrize("other", ["db", "web"], ids=["another-vm", "a-homonym"])
+@pytest.mark.parametrize("own", [False, True], ids=["bare-nic", "own-nsg"])
+def test_the_unblock_leaves_another_vms_block_on_the_nsg_of_its_perimeter_taken_off_the_subnet(monkeypatch, own,
+                                                                                              other):
+    """web's unblock takes off its NIC's pair and the perimeter pair there, nothing else: db's block (or a homonym
+    web's in rg-data, the same VM name, another NIC) stays whole, its entry kept — db still blocked. Red under
+    M4665."""
+    from glorfindel.actions import _load_block_entries
+
+    from .fake_azure import ATTACKER
+    f, c, s_nsg = _perimeter_then_subnet_nsg_replaced(monkeypatch, _web_base(), own=own, other=other)
+    theirs = _other_pair(other)
+    assert set(theirs) <= set(_ours_on(f, s_nsg)), _ours_on(f, s_nsg)
+    out = c.unblock_ip(ATTACKER, WEB)
+    assert out["status"] == "unblocked", out
+    assert _ours_on(f, s_nsg) == theirs, out
+    assert _load_block_entries(WEB) == [] and len(_load_block_entries(vm_id("rg-data", other))) == 1
+
+
+@pytest.mark.parametrize("other", ["db", "web"], ids=["another-vm", "a-homonym"])
+@pytest.mark.parametrize("own", [False, True], ids=["bare-nic", "own-nsg"])
+def test_the_reset_leaves_another_vms_block_on_the_nsg_of_its_perimeter_taken_off_the_subnet(monkeypatch, own,
+                                                                                            other):
+    """`reset --from-azure` of web, by design, takes off only what is web's on that NSG (its NICs' names, by their
+    hash: sweep_vm_rules) and keeps the perimeter pair, said (`kept_perimeter`): db's pair is no perimeter block
+    (a NIC's name, not web's), never taken nor said. Red under M4666."""
+    f, c, s_nsg = _perimeter_then_subnet_nsg_replaced(monkeypatch, _web_base(), own=own, other=other)
+    theirs = _other_pair(other)
+    out = c.sweep_vm_rules(WEB)
+    assert out["status"] == "swept", out
+    assert any(_web_base() in d for d in out["deleted"]), out
+    assert not any(n in str(v) for n in theirs for v in out.values()), out          # neither taken nor said
+    assert _ours_on(f, s_nsg) == sorted(["glorfindel-block-192-31-196-7", "glorfindel-block-192-31-196-7-out",
+                                         *theirs]), out
