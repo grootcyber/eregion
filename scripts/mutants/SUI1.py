@@ -44,7 +44,7 @@ MUTANTS = [
      "                                       ) if n)\n"),
     ("M3697", "the configuration unreadable said again by the search by region after a bare NIC said it (SUI1)",
      RELEASE,
-     "        failed += [s for s in r_failed if s not in failed]       # the config unreadable: said once (SUI1)\n",
+     "        failed += [s for s in r_failed if s not in failed]\n",             # SUI2: its comment above it
      "        failed += r_failed\n"),
     ("M3698", "an older name shared by homonyms taken without its address: another VM's pair taken off (SUI1)", NSG,
      "    return _enum_text(getattr(rule, \"access\", \"\")) == \"deny\" and name in names and _deny_applies(rule, ips)\n",
