@@ -436,7 +436,9 @@ def test_the_retry_reads_the_quarantine_nsg_a_partial_release_kept_the_group_mov
     out = c.release_isolation(WEB)
     assert out["status"] == "release_partial", out
     assert key(f.nics[key(WEB_NIC)]["nsg"]) == key(own) and _iso_on(f, q)
-    assert _load_isolation_state(WEB)["quarantines_left"]
+    # The quarantine NSG web-nic left, never our group of now (`rg-moved`): the retry reads there alone (SUI2, M1457)
+    assert [x.lower() for x in _load_isolation_state(WEB)["quarantines_left"][WEB_NIC]] == \
+        [q.split("/")[4].lower(), q.rsplit("/", 1)[-1].lower()]
     monkeypatch.setattr(f.network.security_rules, "list", real)
     out = c.release_isolation(WEB)
     assert out["status"] == "released", out
