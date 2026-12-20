@@ -858,6 +858,9 @@ de Jonathan du 23/11 et du 29/11 ; `glorfindel/learned_threshold.py`). `GLORFIND
 - **La table** : par action (`isolate_vm`, `block_suspicious_ip`, `snapshot`, `release_isolation`) et par
   tranche de confiance, les cartes jugées, le verdict humain pesant 0,8 et le banc confirmé (VP1) 1,0. La
   vérité d'une carte se lit par `apprentissage.verite` (ENQ6a) ; un exercice non confirmé n'apprend rien.
+  La confiance d'une carte est celle que le verdict a jugée (`calibration.judged_confidence`) : une carte
+  décidée de nouveau après son verdict n'en a plus, lue sur son `decided_at` (CAL2, #2116), que seule une
+  réécriture de sa confiance déplace, jamais une note ; une carte d'avant DOS13, sur son `updated_at`.
 - **Les cibles d'erreur** : isoler 5 %, bloquer 5 %, instantané 20 %, lever 2 %. **L'effectif minimal**
   d'une tranche, ⌈3 / cible⌉ (60, 60, 15, 150 verdicts pondérés) : la règle de trois.
 - **L'asymétrie** (la même qu'au §3.4 de la note de l'enquête) : trois erreurs pondérées de verdicts humains
