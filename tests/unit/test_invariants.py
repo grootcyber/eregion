@@ -1061,7 +1061,8 @@ class IsolationMachine(RuleBasedStateMachine):
 
     def _back_to_design(self, vm: str, own: bool = False) -> bool:
         """Every flow as designed — the attacker's excepted while a block of it stands
-        (a block legitimately closes them, and outlives a release). Read without what
+        (a block legitimately closes them, and outlives a release; one that holds the NIC
+        by its group stands too, N1220b). Read without what
         someone turned into an allow (_world): theirs, not Glorfindel's to have undone.
         One of ours left behind is still seen by its name (_named_leftovers)."""
         live, design = self._open(vm, own, untampered=True), self._designed(vm)
@@ -1071,7 +1072,7 @@ class IsolationMachine(RuleBasedStateMachine):
         if bare:                                   # nothing records what they carried
             live = frozenset(f for f in live if f[0] not in bare)
             design = frozenset(f for f in design if f[0] not in bare)
-        if actions._load_block_entries(vm) or self._block_rules_for(vm):
+        if actions._load_block_entries(vm) or self._block_rules_for(vm, groups=True):     # N1220b
             return ({f for f in live if f[3] != ATTACKER} == {f for f in design if f[3] != ATTACKER}
                     and live <= design)
         return live == design
@@ -1820,13 +1821,24 @@ class IsolationMachine(RuleBasedStateMachine):
         return frozenset(f for f in open_flows(self._world() if world is None else world, vm, ATTACKER_WAYS)
                          if f[2] == "out" or port is None or f[4] == port)
 
-    def _block_rules_for(self, vm: str, own: bool = False) -> list[str]:
+    def _block_rules_for(self, vm: str, own: bool = False, groups: bool = False) -> list[str]:
         """Glorfindel block rules for the attacker that apply to one of this VM's NICs.
         own=True: not those named for another NIC — a deleted VM's, aimed at an address
-        this VM got since (they are orphans: see orphans_are_reported)."""
+        this VM got since (they are orphans: see orphans_are_reported).
+
+        groups=True: a rule whose NIC's side someone made an application security group the NIC
+        carries (ISO5, `_narrowed_at_its_source`) applies to it too, as the fake evaluates it — for
+        I3's « a block stands » (`_back_to_design`, N1220b, #2105: the Mutants run of main, 20/12,
+        run 50569957522, shard 8/14, seed 977682741). web blocked on its own NSG, the `-out` deny's
+        source made the NIC's group, its address changed, the block's entry lost, then isolated and
+        released: the release said `released`, the `-out` deny still closed web's way out to the
+        attacker by its group, read by no address — the block that outlives a release seen as none,
+        and I3 failed a true « released ». The unblock's and the reset's checks keep the addresses
+        alone, as before."""
         others = self._other_marks(vm) if own else set()
         found = []
         for nic in self._nics(vm):
+            held = {_group_id(a) for ip in nic["ips"] for a in asgs_of(nic, ip)} if groups else set()
             # The NIC's own NSG counts even off the NIC (hidden by the quarantine) — not
             # for a NIC left bare that nothing ties to it any more (_untraceable).
             design = None if own and self._untraceable(vm, nic) else nic["design_nsg"]
@@ -1836,7 +1848,9 @@ class IsolationMachine(RuleBasedStateMachine):
                         continue
                     sides = [r.get("source_address_prefix"), r.get("destination_address_prefix"),
                              *(r.get("source_address_prefixes") or []), *(r.get("destination_address_prefixes") or [])]
-                    if (ATTACKER in sides and any(v in ("*", *nic["ips"]) for v in sides)
+                    named = {_group_id(a) for s in ("source", "destination")
+                             for a in r.get(f"{s}_application_security_groups") or []}
+                    if (ATTACKER in sides and (any(v in ("*", *nic["ips"]) for v in sides) or named & held)
                             and not self._owned_by(r["name"].lower(), others)):
                         found.append(r["name"])
         return found

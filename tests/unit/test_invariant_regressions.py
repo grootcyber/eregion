@@ -12787,3 +12787,116 @@ def test_inv16_the_release_and_the_unblock_are_each_judged_on_their_reach(monkey
     unblock's on every rule of ours. Red under M1365 (every rule of ours read for the release), M1366 (the block's
     read for it) and M1367 (the two kinds swapped)."""
     _night_25_11(monkeypatch, _inv16_net(), _INV16_BY_HAND, check=_inv16_the_lift_is_judged_on_its_own_rules)
+
+
+# N1220b (#2105), I3: the scheduled Mutants run of main of 20/12 (run 50569957522, shard 8/14, seed 977682741), on
+# d01d88439, on the code not mutated — the oracle's, never the product's. web (rg-app2) blocked on its own NSG, the
+# `-out` deny's source made the application security group its NIC carries (ISO5, `a_deny_made_a_group`), then
+# `kept_at_the_lift`: isolated, its NIC's address changed, the isolation's state and the block's entry lost, released.
+# The release says `released` and is right: it lifted its isolation; the block's pair stays, as a block outlives a
+# release. But the `-out` deny closes web's way out to the attacker by its group, read by no address, and the oracle's
+# « a block stands » (`_block_rules_for`) read addresses alone: no block seen, the attacker's flows judged as
+# designed, a true « released » failed I3. The run's sequence as Hypothesis printed it (`run`), three steps of it
+# (`shrunk`) and the same world in three steps written by hand (`by_hand`). Red on d01d88439, 4818d3897 and v0.8.9;
+# the teardown red on v0.8.0 too (its last step doesn't exist there): since ISO5 (c98bfa772, #1548, 03/12), where a
+# side made a group came in.
+_N1220B_WEB = _NSG.format(rg="rg-app2", name="nsg-web-nic")
+_N1220B_TIER = _NSG.format(rg="rg-net", name="nsg-tier")
+_N1220B_API1 = "/subscriptions/s/resourceGroups/rg-app1/providers/Microsoft.Compute/virtualMachines/api"
+_N1220B_GROUP = "/subscriptions/s/resourceGroups/{rg}/providers/Microsoft.Network/applicationSecurityGroups/{name}"
+_N1220B_NOBODY = _N1220B_GROUP.format(rg="rg-net", name="asg-nobody")
+_N1220B_ITS = _N1220B_GROUP.format(rg="rg-app2", name="asg-web-nic")
+_N1220B_BLOCK = "glorfindel-block-192-31-196-7-web-web-nic-02f385c8928d26d4248239ce6a9ddf29"
+_N1220B_ISO = "glorfindel-iso-web-web-nic-02f385c8928d26d4248239ce6a9ddf29"
+
+
+def _n1220b_net() -> dict:
+    ssh, https, out, lat = (_TEMPLATES[n] for n in ("allow-ssh", "allow-https", "allow-lateral-out", "deny-lateral-in"))
+    n = _net(tier_rules=[_rule("allow-https", 110, https), _rule("allow-lateral-out", 120, out),
+                         _rule("deny-lateral-in", 1300, lat)],
+             web_nic={"own": "dedicated", "policy": True,
+                      "rules": [_rule("allow-https", 100, https), _rule("allow-lateral-out", 1200, out),
+                                _rule("deny-lateral-in", 1300, lat)]},
+             db_nic_0={"policy": True, "rules": [_rule("allow-ssh", 101, ssh), _rule("deny-lateral-in", 1300, lat)]},
+             db_nic_1={"rules": [_rule("allow-ssh", 101, ssh), _rule("allow-https", 110, https)]},
+             api_nic={"own": "dedicated", "policy": True, "rules": [_rule("deny-lateral-in", 1300, lat)]})
+    return {**n, "config": {**n["config"], "rg": "rg-sec"}, "data_primary": True, "data_shared": True,
+            "tag_allow": None}
+
+
+_N1220B_RUN = (
+    ("an_earlier_version_isolates_or_blocks", WEB2, WEB2, ("nsg.get", "always-429"), "isolate"),
+    ("graph_card_before_a_disappearance", DB, key(DB), ("nsg.get", "always-429"), False, "human_only", 22),
+    ("access_changes", True),
+    ("a_deny_made_a_group", WEB1, WEB1, ("rule.list", "always-429"), "isolate",
+     (_N1220B_WEB, "glorfindel-iso-web-web-nic-80ab3c-out"), "destination", _N1220B_NOBODY, "non_disruptive"),
+    ("interrupted_release", DB, DB, (4, "before-429"), 7, "after-crash", True, "non_disruptive", (4, "after-429")),
+    ("block_perimeter", WEB1, WEB1, (2, "before-429"), True),
+    ("a_way_narrowed_then_turned", WEB1, WEB1, 22),
+    ("block_then_isolate", WEB2, key(WEB2), None, None, (13, "before-crash"), False, False),
+    ("release_by_the_cli", API, key(API), None),
+    ("customer_deletes_nsg", _N1220B_WEB),
+    ("customer_changes_ip", _nic("rg-app1", "db-nic-1"), 0, 4),
+    ("strip_quarantine_nsg",),
+    ("access_changes", False),
+    ("block_turned_then_reasserted", WEB2, key(WEB2), ("nsg.get", "always-429"), "vm", None,
+     (_N1220B_WEB, _N1220B_BLOCK), "non_disruptive"),
+    ("turned_perimeter_left_out", DB, DB, ("rule.list", "always-429")),
+    ("block_perimeter", API, API, ("subnet.get", "always-429"), False),
+    ("customer_adds_rule", _N1220B_TIER, "allow-https", 102),
+    ("a_deny_made_a_group", API, key(API), None, "perimeter", (_N1220B_WEB, f"{_N1220B_BLOCK}-out"), "source",
+     _N1220B_ITS, "human_only"),
+    ("redeploy_nic", _nic("rg-app1", "db-nic-1")),
+    ("kept_at_the_lift", WEB2, key(WEB2), None, "release", (_N1220B_WEB, _N1220B_ISO), _nic("rg-app2", "web-nic"), 0, 4,
+     "rg-app1", "api", None, "Windows", True),
+    ("guest_agent_held", False),
+    ("deleted_unknown_then_released", _N1220B_API1, key(_N1220B_API1), (5, "after-429"), (4, "after-429")),
+    ("recover",))
+_N1220B_BY_HAND = (
+    ("block", WEB2, WEB2, None, None),
+    ("tamper_with_our_rule", "group", (_N1220B_WEB, f"{_N1220B_BLOCK}-out"), "source", _N1220B_ITS),
+    ("kept_at_the_lift", WEB2, WEB2, None, "release", (_N1220B_WEB, _N1220B_ISO), _nic("rg-app2", "web-nic"), 0, 4,
+     "rg-app1", "api", None, "Linux", True))
+_N1220B_FOUND = {"run": _N1220B_RUN,
+                 "shrunk": tuple(_N1220B_RUN[i] for i in (7, 17, 19)),
+                 "by_hand": _N1220B_BY_HAND}
+
+
+@pytest.mark.parametrize("found", sorted(_N1220B_FOUND))
+def test_n1220b_a_block_held_by_its_group_outlives_the_release(monkeypatch, found):
+    """N1220b (#2105), I3: a block whose `-out` deny holds the NIC by the group it carries, its entry lost, then a
+    release that says `released`: the block stands (`_block_rules_for(…, groups=True)`), the attacker's flows it closes
+    are no departure from the design. Every variant red on `origin/main` d01d88439: « I3: release said released,
+    …/rg-app2/…/web is not back to its design ». Red under M3725 and M3726."""
+    _replay(monkeypatch, _n1220b_net(), *_N1220B_FOUND[found])
+
+
+def _n1220b_the_group_holds_the_nic(m):
+    """After the three steps: web's address changed, the block's entry and the isolation's state lost, the
+    isolation released. The block's inbound deny names web's old address (applies to it no more); its `-out` deny
+    holds web-nic by its group alone. « A block stands » for I3 reads it (`groups=True`); the unblock's and the
+    reset's checks, on the addresses alone, don't (M3728)."""
+    from glorfindel import actions
+
+    nic = m.fake.nics[_nic("rg-app2", "web-nic")]
+    rules = m.fake.nsgs[key(_N1220B_WEB)]["rules"]
+    out = rules[f"{_N1220B_BLOCK}-out"]
+    assert [g.id for g in out["source_application_security_groups"]] == [_N1220B_ITS], out
+    assert not set(rules[_N1220B_BLOCK]["destination_address_prefixes"] or []) & set(nic["ips"]), nic["ips"]
+    assert not actions._load_block_entries(WEB2) and m._state(WEB2) is None
+    assert m._block_rules_for(WEB2, groups=True) == [f"{_N1220B_BLOCK}-out"]
+    assert m._block_rules_for(WEB2) == [] and m._block_rules_for(WEB2, own=True) == []
+    assert m._released(WEB2, own=True), "the release lifted its isolation: the block outlives it"
+
+
+def test_n1220b_a_rule_held_by_a_group_is_read_only_where_the_nic_carries_it(monkeypatch):
+    """The oracle itself, on the hand-written world: a block deny of ours whose side someone made the NIC's own group
+    applies to it for I3; one made a group no NIC carries (`asg-nobody`) is read nowhere — the flow it closed opens,
+    as designed. Red under M3725 (« a block stands » on addresses alone), M3726 (groups never read), M3727 (any
+    group read) and M3728 (groups read by the unblock's and the reset's checks too)."""
+    _night_25_11(monkeypatch, _n1220b_net(), _N1220B_BY_HAND, check=_n1220b_the_group_holds_the_nic)
+    _night_25_11(monkeypatch, _n1220b_net(), (
+        _N1220B_BY_HAND[0],
+        ("tamper_with_our_rule", "group", (_N1220B_WEB, f"{_N1220B_BLOCK}-out"), "source", _N1220B_NOBODY),
+        _N1220B_BY_HAND[2]), check=lambda m: (m._block_rules_for(WEB2, groups=True) == []
+                                              and m._released(WEB2, own=True)) or pytest.fail("asg-nobody read"))
