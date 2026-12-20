@@ -7522,7 +7522,12 @@ séquences est vert. Mutants (`scripts/mutants/INV15.py`) : **M2318** (la prés�
 jamais lue), **M2319** (lue seulement à côté d'une demi-paire déjà dite) par la séquence figée ; **M2358**
 (chaque paire lue seule, un refus qui tient ne finit plus la lecture : un faux contournement), **M2359**
 (l'allow nommée deux fois) par les tests unitaires. **Reste** : sur ce chemin, une carte couverte dont la
-préséance est illisible n'est pas dite ; seul le contournement certain s'ajoute.
+préséance est illisible n'est pas dite ; seul le contournement certain s'ajoute — le premier élément de
+`_held_precedence`, rien d'autre (`verify.py:93`). Pour une carte couverte contournée, la dérive n'y est pas
+calculée (`missing_rules` du chemin contourné, L1B : `_recorded_gone` n'y lit que les cartes non couvertes),
+ni les écarts du repli (`fallback_gaps`, ISO7a). Rien de cela n'était lu avant INV15 ; `uncovered_nics` suffit
+à faire reposer l'isolation de la VM par la réaffirmation, ce qui compense en pratique (relecture d'INV15,
+écrit par DOC25).
 
 **INV17 (19/12, #2088) : une isolation tournée, puis ôtée, jamais redite (L1).** La nuit d'invariants du
 19/12 (run 50469785357, tranche 2 Linux, sur cabe5df1d, graine 798709393) : L1 revient à la fin de
@@ -7553,7 +7558,15 @@ séquence figée et le test de `verify` ; **M1586** (toutes les cartes revendiqu
 **M1587** (les règles dites seulement sans carte illisible) par le test de la carte illisible ; **M1588**
 (l'épisode ne compare que les cartes, jamais les règles) par la séquence figée et le test de la
 réaffirmation. **Reste** : une carte illisible ne revendique rien, une disparition derrière elle attend
-une lecture ; l'épisode ne vit qu'en mémoire.
+une lecture ; l'épisode ne vit qu'en mémoire. Cette garde (une carte non lue en entier hors de `bare`,
+`verify.py:86`) n'était tenue par aucun test : la carte illisible d'à côté était toujours une carte dont la
+liste échoue, et `_recorded_gone` ne revendique rien sur une liste illisible ; une carte au NSG lu, son
+sous-réseau illisible, la tient depuis DOC25 (M1754). « Aucune lecture de plus » vaut à casse égale : le cache
+des listes est rangé par `(nsg_rg, nsg_name)` tels quels (`network.py:90-91`), et `_recorded_gone` lit la
+liste au nom que l'état enregistre ; un placement écrit dans une autre casse que la carte relit la liste
+sur Azure, une lecture de plus, rien de faux (une liste illisible ne revendique rien). Une carte déjà dite
+ou acquittée sur la seule carte non couverte, pour une paire réellement ôtée, se lit pire après le
+déploiement d'INV17 (ses règles parties s'ajoutent) : elle est redite une fois, ce qui est voulu.
 
 **INV16 (19/12, #2101) : la levée jugée sur ses propres règles (I3, l'oracle).** Le run profond de `main`
 du 19/12 (run 50469785357, macOS, graine 383861705, sur cabe5df1d) : « I3: release said released,
@@ -7579,9 +7592,14 @@ pas qui en restent rouges et trois écrits à la main, rouges tous trois sur `ma
 portée de la levée, celle du blocage dans celle du déblocage). Le rejeu de la graine à 500 séquences, rouge
 sur 82d116582, est vert. Mutants (`scripts/mutants/INV16.py`) : **M1365** (le défaut remis), **M1366** (la
 levée jugée sur les règles du blocage), **M1367** (les deux sortes échangées). Le déblocage jugé sur les
-seules règles d'isolement n'est pas écrit : équivalent dès que l'entrée place la carte sur ce NSG (`traced`
-l'ôte de `loose` avant toute règle lue). **Reste** : le relâchement ne vaut que pour une règle d'isolement
-écrite hors trace ; une règle d'isolement écrite après la perte, hors faute, reste exigée de la levée.
+seules règles d'isolement n'est pas écrit : non attrapable par le monde figé, où l'entrée de blocage place
+la carte sur ce NSG (`traced` l'ôte de `loose` avant toute règle lue). **Reste** : le relâchement ne vaut
+que pour une règle d'isolement écrite hors trace ; une règle d'isolement écrite après la perte, hors faute,
+reste exigée de la levée. Et une asymétrie, voulue, du côté du produit (E7) : la levée laisse la paire
+d'isolement sur un NSG qui ne gouverne plus rien (nsg-data, ôté de son sous-réseau), là où le `reset`
+(`sweep.py:89`, N1219a) et le déblocage l'auraient ôtée ; si le client remet ce NSG sur son sous-réseau, la
+VM s'y retrouve isolée. Faire aller la levée où va le reset serait une décision de produit, contraire à
+RSM3 : la levée ne lit jamais une entrée pour savoir où chercher (relecture d'INV16, écrit par DOC25).
 
 **N1220c (20/12, #2106) : une paire écrite dans notre quarantaine, ôtée après sa carte, jamais redite (L1).**
 La nuit du 20/12 (graine 373809783, sur du code non muté) : L1 à la fin de `said_then_back_after_a_full_disk`,
