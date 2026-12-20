@@ -26,6 +26,7 @@ The code that lived here (4 394 lines) is split by concern, nothing changed in i
     quarantine_origin.py        the original NSG its tag keeps, a bare NIC's looked up (SEC-H)
     quarantine_refusal.py       a quarantine refused: remembered, read again at a put-back, not retried there (ISO36)
     isolation.py, release.py, verify.py      isolation by quarantine or by rules
+    release_origin.py           the original NSG a release puts back, the NIC seen from it (INV18)
     older.py                    an older version's isolation undone by its record (I4E)
     gone.py                     a VM gone: its NICs' rules looked for everywhere (I7S, I5R)
     gone_left.py                a VM gone with no state: the rules left for its NICs, taken off, or said (ISO22, ISO22b)
@@ -97,6 +98,7 @@ _MODULES = tuple(_importlib.import_module(name) for name in (
     "glorfindel.providers.azure.isolation",
     "glorfindel.providers.azure.gone_left",
     "glorfindel.providers.azure.release",
+    "glorfindel.providers.azure.release_origin",
     "glorfindel.providers.azure.older_names",
     "glorfindel.providers.azure.gone",
     "glorfindel.providers.azure.away",

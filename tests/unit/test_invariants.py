@@ -1059,9 +1059,11 @@ class IsolationMachine(RuleBasedStateMachine):
         return not any(key(p.get("nic_id")) == key(nic["id"]) and p.get("original_nsg_id")
                        for p in st.get("placements") or [])
 
-    def _back_to_design(self, vm: str, own: bool = False) -> bool:
+    def _back_to_design(self, vm: str, own: bool = False, groups: bool = False) -> bool:
         """Every flow as designed — the attacker's excepted while a block of it stands
-        (a block legitimately closes them, and outlives a release). Read without what
+        (a block legitimately closes them, and outlives a release; `groups`: a release's checks,
+        one that holds the NIC by its group stands too, N1220b — never the reset's, which takes
+        the blocks off too and must leave none behind). Read without what
         someone turned into an allow (_world): theirs, not Glorfindel's to have undone.
         One of ours left behind is still seen by its name (_named_leftovers)."""
         live, design = self._open(vm, own, untampered=True), self._designed(vm)
@@ -1071,7 +1073,7 @@ class IsolationMachine(RuleBasedStateMachine):
         if bare:                                   # nothing records what they carried
             live = frozenset(f for f in live if f[0] not in bare)
             design = frozenset(f for f in design if f[0] not in bare)
-        if actions._load_block_entries(vm) or self._block_rules_for(vm):
+        if actions._load_block_entries(vm) or self._block_rules_for(vm, groups=groups):     # N1220b
             return ({f for f in live if f[3] != ATTACKER} == {f for f in design if f[3] != ATTACKER}
                     and live <= design)
         return live == design
@@ -1207,7 +1209,7 @@ class IsolationMachine(RuleBasedStateMachine):
                         out.add((g, mk))
         return frozenset(out)
 
-    def _released(self, vm: str, own: bool = False) -> bool:
+    def _released(self, vm: str, own: bool = False, groups: bool = False) -> bool:
         # Glorfindel's own rules named for an untied NIC, on its own NSG off it, are out of
         # the release's reach — as I8 judges them (_isolation_recorded).
         untied = self._untied(vm)
@@ -1215,7 +1217,7 @@ class IsolationMachine(RuleBasedStateMachine):
                          if key(n["id"]) in untied and n["design_nsg"] for m in _nic_marks(n["id"]))
         skip |= self._loose(vm, "iso")         # the release's own trace: its state, never a block entry
         left = self._named_leftovers(self.fake.vms[key(vm)]["nics"], skip=skip)
-        return (self._back_to_design(vm, own) and self._nics_as_designed(vm) and self._state(vm) is None
+        return (self._back_to_design(vm, own, groups) and self._nics_as_designed(vm) and self._state(vm) is None
                 and not left and not self._held_unknown(vm))
 
     def _footprint(self, vm: str, untied: frozenset = frozenset()) -> set:
@@ -1638,7 +1640,8 @@ class IsolationMachine(RuleBasedStateMachine):
                     self._gone_marked_said(vm, out, writes)
         else:
             if out and out.get("status") == "released":
-                assert self._released(vm, own=True), f"I3: release said released, {vm} is not back to its design"
+                assert self._released(vm, own=True, groups=True), (
+                    f"I3: release said released, {vm} is not back to its design")
             if err is None:
                 self._isolation_recorded(vm, "release_isolation", released=True)
         # A deleted VM: only the rules its state recorded, as I3 judges its release above
@@ -1820,13 +1823,25 @@ class IsolationMachine(RuleBasedStateMachine):
         return frozenset(f for f in open_flows(self._world() if world is None else world, vm, ATTACKER_WAYS)
                          if f[2] == "out" or port is None or f[4] == port)
 
-    def _block_rules_for(self, vm: str, own: bool = False) -> list[str]:
+    def _block_rules_for(self, vm: str, own: bool = False, groups: bool = False) -> list[str]:
         """Glorfindel block rules for the attacker that apply to one of this VM's NICs.
         own=True: not those named for another NIC — a deleted VM's, aimed at an address
-        this VM got since (they are orphans: see orphans_are_reported)."""
+        this VM got since (they are orphans: see orphans_are_reported).
+
+        groups=True: a rule whose NIC's side someone made an application security group the NIC
+        carries (ISO5, `_narrowed_at_its_source`) applies to it too, as the fake evaluates it — for
+        I3's « a block stands » (`_back_to_design`, N1220b, #2105: the Mutants run of main, 20/12,
+        run 50569957522, shard 8/14, seed 977682741). web blocked on its own NSG, the `-out` deny's
+        source made the NIC's group, its address changed, the block's entry lost, then isolated and
+        released: the release said `released`, the `-out` deny still closed web's way out to the
+        attacker by its group, read by no address — the block that outlives a release seen as none,
+        and I3 failed a true « released ». Only for the release's checks (its I3, verify_release's; the
+        teardown's I7 strict again, INV18, Jonathan's decision of 20/12): the unblock's, the reset's (its I3: it takes the blocks off too, one held by a group left behind
+        must fail it, M3736) and U1's keep the addresses alone, as before."""
         others = self._other_marks(vm) if own else set()
         found = []
         for nic in self._nics(vm):
+            held = {_group_id(a) for ip in nic["ips"] for a in asgs_of(nic, ip)} if groups else set()
             # The NIC's own NSG counts even off the NIC (hidden by the quarantine) — not
             # for a NIC left bare that nothing ties to it any more (_untraceable).
             design = None if own and self._untraceable(vm, nic) else nic["design_nsg"]
@@ -1836,7 +1851,9 @@ class IsolationMachine(RuleBasedStateMachine):
                         continue
                     sides = [r.get("source_address_prefix"), r.get("destination_address_prefix"),
                              *(r.get("source_address_prefixes") or []), *(r.get("destination_address_prefixes") or [])]
-                    if (ATTACKER in sides and any(v in ("*", *nic["ips"]) for v in sides)
+                    named = {_group_id(a) for s in ("source", "destination")
+                             for a in r.get(f"{s}_application_security_groups") or []}
+                    if (ATTACKER in sides and (any(v in ("*", *nic["ips"]) for v in sides) or named & held)
                             and not self._owned_by(r["name"].lower(), others)):
                         found.append(r["name"])
         return found
@@ -4429,7 +4446,8 @@ class IsolationMachine(RuleBasedStateMachine):
             out = self.connector.release_isolation(vm)
             if out["status"] == "released":
                 if vm not in self.deleted:
-                    assert self._released(vm, own=True), f"I3: release said released, {vm} is not back to its design"
+                    assert self._released(vm, own=True, groups=True), (
+                        f"I3: release said released, {vm} is not back to its design")
                 break
             self._operator_takes_off_the_older_said(out)
         return out
@@ -4800,7 +4818,7 @@ class IsolationMachine(RuleBasedStateMachine):
             assert not self._undeclared(vm, iso), f"I3: verify_isolation True, {vm} reachable"
         rel, _ = self._run(fault, lambda: self.connector.verify_release(rid))
         if rel and rel.get("verified") is True:
-            assert self._back_to_design(vm, own=True) and self._nics_as_designed(vm), (
+            assert self._back_to_design(vm, own=True, groups=True) and self._nics_as_designed(vm), (
                 f"I3: verify_release True, {vm} not back to its design")
             held = self._held_unknown(vm)
             assert not held, f"I3: verify_release True, {held} of {vm} bare, their original unknown to a state"
