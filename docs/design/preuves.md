@@ -7658,6 +7658,36 @@ celles d'une autre carte de la VM qui en est déjà sortie, et sans état rien n
 correctif touche à ce que la levée lit sans état (notre NSG de quarantaine de la région, toujours ?) : une
 décision, pas un correctif de ce lot.
 
+**N1220c (20/12, #2106) : une paire écrite dans notre quarantaine, ôtée après sa carte, jamais redite (L1).**
+La nuit du 20/12 (graine 373809783, sur du code non muté) : L1 à la fin de `said_then_back_after_a_full_disk`,
+api de rg-edge partie sans aucune carte. Ce n'est pas la cause de N1220a (#2104) : sur la branche de N1220a, la
+graine reste rouge. Rejouée par son blob sur `origin/main` 953401a95, instrumentée : api est isolée par notre
+NSG de quarantaine ; une étape ôte ses deux refus, puis son tag `managed-by` (« out of sight: untagged ») ; la
+réaffirmation, en `non_disruptive`, remet l'isolation par règles dans ce NSG, lu comme le NSG de la carte (la
+limite que N1220a dit) — l'état enregistre la paire `glorfindel-iso-api-…` sur `nsg-glorfindel-quarantine-…`.
+Le tag revient : la carte est lue sous notre quarantaine, altérée, et `verify_isolation` la dit non couverte
+par la branche « quarantaine altérée », la paire là ou non ; cette branche ne passait pas par INV17
+(`_recorded_gone` ne lisait que les cartes `bare`, et le NSG de la quarantaine n'était pas dans les vues de la
+carte). La paire tenait la VM ; ôtée après l'acquittement de la carte, la vérification restait la même
+(`uncovered_nics`, `quarantine_altered`), `iso_worse` n'y voyait rien de pire, et la VM rouverte n'était pas
+dite. **Le produit** : l'oracle est juste (A0), le journal du test dit qu'il a ôté les règles et les flux
+évalués passent. **Correctif** (`providers/azure/verify.py`) : la carte lue sous notre quarantaine altérée,
+lue en entier, passe aussi par `_recorded_gone`, et le NSG de la quarantaine compte parmi ceux qui la
+gouvernent (`_quarantine_view`) ; les refus propres de la quarantaine (le placement `kind: quarantine`) n'y
+sont jamais lus comme une paire : leur contenu reste jugé par `quarantine_altered` (Q6). Une carte illisible
+ne revendique rien. **La preuve** : `test_a_pair_in_our_altered_quarantine_says_its_rules_gone`
+(`test_glorfindel.py` : la paire là, rien de parti ; ôtée, ses deux règles dites ; la quarantaine illisible,
+rien) et `test_a_pair_in_our_quarantine_taken_off_after_its_card_is_said_again` (`test_reassert_verified.py` :
+la paire écrite dans la quarantaine sans tag, le tag remis, la carte acquittée, la paire ôtée : une carte de
+plus), rouges tous deux sur 953401a95 ; le rejeu de la graine à 1 000 séquences, rouge sur 953401a95, est
+vert (1 044 séquences, 300 s). Aucune séquence de la machine n'est figée, ni l'oracle touché. Mutants
+(`scripts/mutants/N1220c.py`) : **M4515** (la carte sous quarantaine altérée ne revendique rien) et **M4516**
+(le NSG de la quarantaine hors des vues de la carte) par les deux tests ; **M4517** (les refus de la
+quarantaine lus comme une paire) par le test de `verify`. **Non daté** par mesure : la branche « quarantaine
+altérée » n'a jamais rendu `missing_rules`, et ce chemin n'existe que depuis INV17 (19/12). **Reste** : la
+paire écrite dans un NSG de quarantaine sans tag est la limite de N1220a, non corrigée ici ; ce lot dit sa
+disparition, il ne l'empêche pas.
+
 **PRB1 (06/12, #1802) : une règle de probation écrite sous un 429, laissée après sa fin.** La porte de
 la release 0.8.0 (run 47708004362, PR de version #1787, sur 28f32ef2) a fait tomber I7 sous Azure,
 graine 954205983 : « probation rules of …/rg-edge/…/api left after its end:

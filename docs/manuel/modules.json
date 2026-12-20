@@ -9675,6 +9675,19 @@
    "doc": "docs/design/preuves.md"
   },
   {
+   "id": "g-paire-en-quarantaine-otee",
+   "composant": "glorfindel",
+   "poste": "g-verifier",
+   "nom": "A NIC read under our altered quarantine also says the rules of its pair gone from that NSG (a pair written there while its tag was off, read as the NIC's own): taken off once its card was acknowledged, the reassertion reads it worse than its card and says it again, never the VM open again unsaid (L1 of the night of 20/12, seed 373809783); the quarantine's own denies stay judged by their content; mutants M4515-M4517 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "N1220c"
+   ],
+   "issue": 2106,
+   "doc": "docs/design/preuves.md"
+  },
+  {
    "id": "g-levee-jugee-sur-ses-regles",
    "composant": "glorfindel",
    "poste": "g-verifier",
