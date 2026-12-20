@@ -297,6 +297,47 @@ def test_a_detection_while_it_rests_renews_the_block(kept_world):
     assert r["outcome"] == "kept" and calls["nsg.list"] == 1
 
 
+# ── RET1, the review r1 (3): the config unreadable, the lift held — never a false card ──────────────────
+
+def test_the_config_unreadable_holds_the_lift_never_a_card_of_a_failed_lift(cfg_file, monkeypatch):
+    """web's NIC bare by design (its subnet's NSG only), a block of the zone due, the config unreadable. The unblock
+    read the bare NIC's tag in the VM's group alone and said `unblock_partial` though every rule was taken off: a
+    card « lift failed », high, false (« The rules still placed keep blocking the address »), tried at each pass.
+    Now the lift is held as the Internet's (`internet_lift._judged_again`, the same line): nothing deleted, no card,
+    the entry kept — said once in the log. The config readable again, the next pass lifts it. Red under M3039."""
+    from glorfindel.actions import AzureConnector
+    from .fake_azure import FakeAzure
+    monkeypatch.delenv("GLORFINDEL_QUARANTINE_NSG", raising=False)
+    f = FakeAzure()
+    s_nsg = f.add_nsg("rg-net", "nsg-subnet")
+    subnet = f.add_subnet("rg-net", "vnet", "app", s_nsg)
+    f.add_vm("rg-app", "web", [{"rg": "rg-app", "name": "web-nic", "ips": ["10.0.0.4"], "subnet": subnet,
+                                "nsg": None}])
+    monkeypatch.setenv("AZURE_SUBSCRIPTION_ID", "s")
+    c = AzureConnector(dry_run=False, read_only=False)
+    c._network, c._compute = f.network, f.compute
+    c._subscription_id = "s"
+    c.recent_changes = lambda *a, **k: []
+    _saved()
+    assert c.block_suspicious_ip(HOST, WEB)["status"] == "blocked"
+    placed = sorted(n for n in f.nsgs[key(s_nsg)]["rules"] if n.startswith("glorfindel-block"))
+    assert placed
+    t0 = _deadline() + timedelta(seconds=1)
+    good = cfg_file.read_text()
+    cfg_file.write_text("network_zones: [\n")                       # unreadable: not YAML
+    for at in (t0, t0 + timedelta(minutes=1)):
+        [r], calls = _pass(f, c, at)
+        assert (r["ip"], r["outcome"]) == (HOST, "held") and "glorfindel-config.yaml unreadable" in r["detail"], r
+        assert not [op for op in calls if op.endswith((".delete", ".write", ".put"))], calls
+    assert _cards(exposed_blocks.FAILED_TYPE) == [] and _cards(exposed_blocks.LIFTED_TYPE) == []
+    assert _entry(HOST) and sorted(n for n in f.nsgs[key(s_nsg)]["rules"] if n.startswith("glorfindel-block")) == placed
+    cfg_file.write_text(good)
+    [r], _ = _pass(f, c, t0 + timedelta(minutes=2))
+    assert r["outcome"] == "lifted", r
+    assert _cards(exposed_blocks.FAILED_TYPE) == [] and not _entry(HOST)
+    assert not [n for n in f.nsgs[key(s_nsg)]["rules"] if n.startswith("glorfindel-block")]
+
+
 # ── KeptLine, copied as any string (the review r2 of ISO26) ─────────────────────────────────
 
 def test_a_kept_line_survives_copy_deepcopy_and_pickle():

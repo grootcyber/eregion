@@ -49,6 +49,7 @@ FAILED_TYPE = "exposed_block_lift_failed"
 KEPT_KIND = "exposed_block_rule_kept"   # ISO27: a rule the unblock keeps on purpose, said in the VM's thread
 _LOCK_WAIT_S = 30
 _rest: dict = {}                        # ISO27: a lift kept on purpose rests (internet_lift.rested), the zone's own
+_held_said: dict = {}                   # RET1: (VM, address, mark) → the reason a lift was held, said once
 
 
 def _when(text) -> datetime | None:
@@ -156,6 +157,8 @@ def _lift(connector, entry: dict, why: str, now: datetime, snap) -> dict:
             if now_entry["exposed"] != entry["exposed"] or not due(now_entry, now, snap):
                 return {"vm": vm, "ip": ip, "why": why, "outcome": "renewed",
                         "detail": "a new block since: its own deadline"}
+            if held := _config_unread():         # RET1 (the review r1, 3): as the Internet's lift, never a card
+                return _said_held(entry, why, held)
             try:
                 out = connector.unblock_ip(ip, rid)
             except Exception as exc:
@@ -168,6 +171,29 @@ def _lift(connector, entry: dict, why: str, now: datetime, snap) -> dict:
     if kept := kept_on_purpose(out):
         return _said_kept(entry, why, kept)
     return _said_failed(entry, why, out)
+
+
+def _config_unread() -> str:
+    """Why the lift is held — the config read first, as the Internet's lift (`internet_lift._judged_again`), its
+    line — or "". RET1 (the review r1, 3): unreadable, the unblock read a bare NIC's tag in the VM's group alone
+    and said `unblock_partial` though every rule was taken off — a card « The rules still placed keep blocking
+    the address », high, false, said again at each pass."""
+    from glorfindel.config import load_glorfindel_config
+    try:
+        load_glorfindel_config()
+    except Exception as exc:
+        return f"glorfindel-config.yaml unreadable ({type(exc).__name__})"
+    return ""
+
+
+def _said_held(entry: dict, why: str, held: str) -> dict:
+    """A lift held, nothing deleted: in the log once per block and reason (`_held_said`), tried at the next pass."""
+    vm, ip = entry["vm_name"], entry.get("ip", "")
+    mark = (entry["resource_id"].lower(), ip, str((entry.get("exposed") or {}).get("at")))
+    if _held_said.get(mark) != held:
+        _held_said[mark] = held
+        logger.warning("block of %s on %s not lifted, its lift held (%s): %s", ip, vm, why, held)
+    return {"vm": vm, "ip": ip, "why": why, "outcome": "held", "detail": held}
 
 
 def _card_id(entry: dict) -> str:

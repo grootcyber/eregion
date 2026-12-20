@@ -814,6 +814,7 @@ def isolated_glorfindel_home(tmp_path, monkeypatch):
     monkeypatch.setattr(internet_lift, "_rest", {})       # ISO26: a lift kept on purpose rests, in memory
     import glorfindel.exposed_blocks as exposed_blocks
     monkeypatch.setattr(exposed_blocks, "_rest", {})      # ISO27: the exposed zone's rests, apart
+    monkeypatch.setattr(exposed_blocks, "_held_said", {})  # RET1: a lift held, said once
     import glorfindel.probation as probation
     monkeypatch.setattr(probation, "PROBATION_DIR", home / "probation")
     import glorfindel.human_lift as human_lift

@@ -429,3 +429,84 @@ def test_the_isolation_notes_an_unreadable_config_its_verdict_unchanged(monkeypa
     assert all(actions._is_quarantine_nsg(n["nsg"] or "") for n in f.nics.values())
     monkeypatch.setattr(c, "_quarantine_group", group)
     assert "quarantine_group_note" not in c.isolate_vm(WEB)
+
+
+# ── RET1, the review r1 (2): nothing of ours seen, only the config unreadable — the gesture refused ─────────────
+#
+# A VM never isolated, no state, its NICs bare (its subnet's NSG only), the config unreadable. The verification says
+# « not verified » for the config alone: `release_needed` said True and the gesture went on — a probation prepared
+# (its ports rule placed on Azure when administration ports are exposed), a `release_partial` that wrote an isolation
+# state for a VM never isolated, the state the model reads as « État actuel de la VM ». Now refused, a line for a
+# human; nothing cleared nor written: no probation, no state, no write on the fake.
+
+def _never_isolated(monkeypatch):
+    """The world of the review's probe (p2): `web`'s two NICs bare, its subnet's NSG, never isolated; then the
+    config unreadable. Returns the world, the connector and the fake's writes from then on."""
+    from glorfindel.response.state import _load_isolation_state
+    f, c, _ = _two_bare(monkeypatch, subnet_nsg=True)
+    assert _load_isolation_state(WEB) is None
+    monkeypatch.setattr(c, "_quarantine_settings", _unreadable_config)
+    writes: list = []
+    f.chaos = lambda op, phase, write: writes.append(op) if write and phase == "before" else None
+    return f, c, writes
+
+
+def _nothing_written(writes) -> None:
+    from glorfindel import probation
+    from glorfindel.response.state import _load_isolation_state
+    assert writes == [], writes
+    assert probation.load(WEB) is None and _load_isolation_state(WEB) is None
+
+
+def test_the_cli_refuses_a_release_only_the_unreadable_config_keeps_from_verified(monkeypatch):
+    """`glorfindel release web --yes`: exit 1, the line « configuration unreadable: fix it, then release again » (the
+    CLI's boundary says it in one line) — nothing written. The config readable again, « nothing to release », as
+    before RET1. Red under M3038."""
+    from click.testing import CliRunner
+    from glorfindel import cli
+    f, c, writes = _never_isolated(monkeypatch)
+    monkeypatch.setattr(actions, "AzureConnector", lambda **_k: c)
+    monkeypatch.setattr(cli, "_record_manual_action", lambda *a, **k: None)
+    res = CliRunner().invoke(cli.cli, ["release", WEB, "--yes"])
+    assert res.exit_code == 1, (res.output, res.exception)
+    assert "configuration unreadable: fix it, then release again" in res.output, res.output
+    _nothing_written(writes)
+    monkeypatch.setattr(c, "_quarantine_settings", lambda: (True, ""))
+    res = CliRunner().invoke(cli.cli, ["release", WEB, "--yes"])
+    assert res.exit_code == 0 and "No active isolation found" in res.output, (res.output, res.exception)
+    _nothing_written(writes)
+
+
+def test_the_queue_refuses_it_too_and_says_why_on_its_receipt(tmp_path, monkeypatch):
+    """The same gesture asked through the queue (FS1b, the code of the CLI). The queue asks a state first
+    (`nothing_to_undo`): here a stale one, its rules gone, the NIC bare by design. The receipt `refused` (guard), its
+    reason the same line; nothing written, the state as it was. Red under M3038."""
+    from glorfindel import probation
+    from glorfindel.response.state import _load_isolation_state, _save_isolation_state
+    from .test_action_queue_watch import _ask, _receipt, make_world
+    w = make_world(tmp_path, monkeypatch)
+    f, c = w["fake"], w["conn"]
+    f.nics[key(NIC)]["nsg"] = None                         # bare by design: its subnet's NSG only
+    _save_isolation_state("web", {"resource_id": WEB, "isolated_at": "2026-12-01T10:00:00+00:00"})
+    state = _load_isolation_state(WEB)
+    monkeypatch.setattr(c, "_quarantine_settings", _unreadable_config)
+    writes: list = []
+    f.chaos = lambda op, phase, write: writes.append(op) if write and phase == "before" else None
+    doc = _ask(w, "release_isolation")
+    w["q"].poll()
+    r = _receipt(w, doc)
+    assert (r["state"], r["code"]) == ("refused", "guard"), r
+    assert "configuration unreadable: fix it, then release again" in r["reason"], r
+    assert writes == [] and probation.load(WEB) is None and _load_isolation_state(WEB) == state
+
+
+def test_a_rule_of_ours_still_on_a_nic_is_released_though_the_config_is_unreadable(monkeypatch):
+    """The refusal is for nothing seen: web isolated by rules, the config unreadable — its rules still on a NIC,
+    the gesture goes on (`release_needed` True) as before; the release says what it could not read."""
+    from glorfindel.gestures import release_needed
+    f, c, s_nsg = _two_bare(monkeypatch, subnet_nsg=True)
+    monkeypatch.setenv("GLORFINDEL_QUARANTINE_NSG", "0")
+    monkeypatch.setattr(c, "_quarantine_settings", lambda: (False, ""))
+    assert c.isolate_vm(WEB)["status"] == "isolated"
+    monkeypatch.setattr(c, "_quarantine_settings", _unreadable_config)
+    assert release_needed(c, WEB, said=[]) is True
