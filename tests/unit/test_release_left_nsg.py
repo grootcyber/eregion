@@ -325,7 +325,8 @@ def test_a_quarantines_left_of_another_shape_makes_the_state_unreadable_never_re
     state or none (a state without placements: an older version's shape, checked all the same): its
     `quarantines_left` rewritten in another shape — `nsgs_left`'s among them, a list of pairs. Before ISO18,
     the state read with no quarantine NSG to look at: `released`, the pair left there. Now unreadable, said;
-    repaired, the retry takes it off."""
+    the pair, proven web-nic's, taken off by the read of our quarantine NSG of the region (INV18), the state
+    kept; repaired, the retry says `released`."""
     from glorfindel.actions import _clear_isolation_state
 
     from .test_release_away import _in_quarantine, _iso_on as _q_iso_on, _refuse_listing
@@ -341,7 +342,7 @@ def test_a_quarantines_left_of_another_shape_makes_the_state_unreadable_never_re
     pair = _q_iso_on(f, q)
     assert len(pair) == 2 and key(f.nics[key(NIC)]["nsg"]) == key(own)
     _said_unreadable(c, sf)
-    assert _q_iso_on(f, q) == pair
+    assert _q_iso_on(f, q) == []
     sf.write_text(text)
     assert c.release_isolation(WEB)["status"] == "released"
     assert _q_iso_on(f, q) == []

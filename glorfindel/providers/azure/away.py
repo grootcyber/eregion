@@ -125,7 +125,8 @@ class AwayRulesMixin:
                 add(p["nic_id"], p["nsg_rg"], p["nsg_name"])
         return out
 
-    def _left_nsgs(self, targets: list[dict], left: dict, away: dict, keep: dict, keep_away: dict):
+    def _left_nsgs(self, targets: list[dict], left: dict, away: dict, keep: dict, keep_away: dict,
+                   regional: dict | None = None):
         """_left_quarantine_rules's: (NIC, an NSG it left, where its search goes if it fails or keeps
         a rule). The quarantine NSG (`left`, into `keep`); then the NSGs the state's placements by
         rules name (`away`, _nsgs_left, into `keep_away`) — not one that governs a NIC of the VM (the
@@ -138,6 +139,9 @@ class AwayRulesMixin:
             q = left.get(nid)
             if q is not None:
                 yield t0, q, keep
+            r = (regional or {}).get(nid)        # our quarantine of its region, the state silent (INV18)
+            if r is not None and (q is None or (r[0].lower(), r[1].lower()) != (q[0].lower(), q[1].lower())):
+                yield t0, r, keep
             for a in away.get(nid, ()):
                 if (a[0].lower(), a[1].lower()) in governs or (q and (a[0].lower(), a[1].lower())
                                                                 == (q[0].lower(), q[1].lower())):
@@ -150,7 +154,8 @@ class AwayRulesMixin:
     def _left_quarantine_rules(self, vm_name: str, targets: list[dict], left: dict, guard: dict,
                                mates: list, own_ips: list, cache: dict, stuck: set, keep: dict,
                                placed: dict | None = None, away: dict | None = None,
-                               keep_away: dict | None = None, found: dict | None = None) -> list[str]:
+                               keep_away: dict | None = None, found: dict | None = None,
+                               regional: dict | None = None) -> list[str]:
         """The release's (_sweep_isolation): a NIC that left our quarantine NSG (`left`, NIC →
         the NSG) may have rules of its own there — an isolation written while that NSG had lost
         our tag, placed on it as on any NSG the NIC carried; or written while the NIC sat in it,
@@ -175,7 +180,7 @@ class AwayRulesMixin:
         failed: list[str] = []
         placed = placed or {}                   # the VM's state's placements (older_names, SEC-H)
         keep_away = {} if keep_away is None else keep_away
-        for t0, q, into in self._left_nsgs(targets, left, away or {}, keep, keep_away):
+        for t0, q, into in self._left_nsgs(targets, left, away or {}, keep, keep_away, regional):
             if q is None or not (t0.get("own_nsg_id") or t0.get("quarantine")):
                 continue
             now = [(t["nsg_rg"], t["nsg_name"]) for t in self._nic_nsg_views(t0)] + (
@@ -203,8 +208,8 @@ class AwayRulesMixin:
                     self._network, guard, q[0], q[1], name, t0["nic_id"], mates) or self._delete_rule(q[0], q[1], name))
                 if err:
                     failed.append(gone + err)
-            if len(failed) > before and into is keep:
-                keep[t0["nic_id"].rstrip("/")] = list(q)
+            if len(failed) > before and into is keep:      # the first kept: the state's, then the region's
+                keep.setdefault(t0["nic_id"].rstrip("/"), list(q))
             elif len(failed) > before:
                 keep_away.setdefault(t0["nic_id"].rstrip("/"), []).append(list(q))
         return failed

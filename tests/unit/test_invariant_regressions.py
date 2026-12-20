@@ -13003,3 +13003,60 @@ def test_n1220b_left_bare_its_pair_on_the_quarantine_goes_with_the_release(monke
     outside the machine: test_release_bare_nic.py. Red under M3729."""
     steps = _N1220B_Q_RUN if found == "run" else tuple(_N1220B_Q_RUN[i] for i in (6, 9, 12, 14, 16))
     _night_25_11(monkeypatch, _n1220b_quarantine_net(), steps)
+
+
+# INV18 (#2123, #2118), I3: the night's Hypothesis base read by every CI py3.12 of 20/12 (cache
+# invariants-db-50607445007-1, seed 286389391 at 500), case 3 of N1220b. Db--01 isolated, db-nic-0 in our quarantine
+# of westeurope (rg-sec), db-nic-1 by rules (a policy refuses it an NSG); that quarantine NSG loses its tag, the
+# non_disruptive reassertion isolates Db--01 again by rules — db-nic-0's pair written on the quarantine NSG it carries
+# —, the tag comes back. Then the state lost, isolated again (a state naming db-nic-1's rules only), and a redeploy
+# gives db-nic-0 its NSG back: the release said `released`, the pair left on our quarantine NSG — no state named
+# it, and the release never looked there. Now it reads our quarantine NSG of the region (ours: by its name in our
+# group, and its tag), the pair proven by its hash taken off. The product's; the oracle unchanged.
+_INV18_QW = _NSG.format(rg="rg-sec", name="nsg-glorfindel-quarantine-westeurope")
+_INV18_QN = _NSG.format(rg="rg-sec", name="nsg-glorfindel-quarantine-northeurope")
+
+
+def _inv18_net() -> dict:
+    ssh, https, out, lat = (_TEMPLATES[n] for n in ("allow-ssh", "allow-https", "allow-lateral-out", "deny-lateral-in"))
+    n = _net(quarantine=True, quarantine_rg="rg-sec",
+             tier_rules=[_rule("allow-ssh", 100, ssh), _rule("allow-lateral-out", 100, out),
+                         _rule("deny-lateral-in", 130, lat)],
+             data_subnet=[_rule("allow-lateral-out", 100, out), _rule("deny-lateral-in", 130, lat)],
+             web_nic={"rules": [_rule("allow-ssh", 100, ssh)], "policy": True},
+             db_nic_0={"own": "dedicated", "rules": [_rule("allow-ssh", 100, ssh), _rule("deny-lateral-in", 130, lat)]},
+             db_nic_1={"rules": [_rule("allow-https", 100, https)], "policy": True},
+             api_nic={"rules": [_rule("allow-ssh", 100, ssh), _rule("allow-lateral-out", 100, out)]})
+    return {**n, "data_primary": True, "data_shared": False, "tag_allow": None}
+
+
+_INV18_RUN = (
+    ("customer_edits_rule", _NSG.format(rg="rg-app1", name="nsg-db-nic-0"), "allow-ssh",
+     ("source_address_prefix", "10.9.0.0/16")),
+    ("lose_everything", WEB1, WEB1, None, WEB1, _INV18_QW, "stop"),
+    ("block_perimeter", WEB1, WEB1, None, True),
+    ("guest_agent_held", True),
+    ("graph_card_before_a_disappearance", WEB1, WEB1, None, False, _H, 22),
+    ("another_host_writes", WEB1, WEB1, None, "after-foreign", True),
+    ("quarantine_altered_then_reasserted", WEB1, WEB1, None, True, False, "protocol",
+     (_INV18_QW, "glorfindel-quarantine-deny-in"), _H, "no"),
+    ("quarantine_altered_then_reasserted", DB, DB, None, False, True, _INV18_QW, _H, "no"),
+    ("block_perimeter", WEB1, WEB1, None, False),
+    ("quarantine_change_comes_back", API, API, None, True, False, "protocol",
+     (_INV18_QN, "glorfindel-quarantine-deny-in"), _H, "untagged", _INV18_QW, 2, "non_disruptive", _H, _H,
+     (2, "from-full"), True, _H),
+    ("lose_everything", WEB1, WEB1, None, WEB1, _INV18_QN, "stop"),
+    ("said_then_back_after_a_full_disk", "bypass", WEB2, WEB2, ("subnet.get", "always-429"), False, None),
+    ("lose_everything", DB, DB, (15, "after-429"), DB, _INV18_QN, "reisolate+redeploy"))
+
+
+@pytest.mark.parametrize("found", ["run", "shrunk"])
+def test_inv18_a_pair_left_on_our_quarantine_no_state_names_goes_with_the_release(monkeypatch, found):
+    """INV18 (#2123, #2118), I3 at the teardown's release: the sequence as Hypothesis printed it (« run », the
+    base's second failure; its first, 29 steps on the same net, ends the same way and passes too), and shrunk by
+    hand to its three steps (Db--01's quarantine altered then reasserted, the tag lost and back under the
+    non_disruptive reassertion, then the state lost, isolated again and redeployed). Red on N1220b's branch
+    d0fbdffd4: « I3: release said released, …/Db--01 is not back to its design », db-nic-0's pair left on our
+    quarantine NSG of westeurope. The targeted tests outside the machine: test_release_regional_quarantine.py."""
+    steps = _INV18_RUN if found == "run" else tuple(_INV18_RUN[i] for i in (7, 9, 12))
+    _night_25_11(monkeypatch, _inv18_net(), steps)

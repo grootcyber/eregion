@@ -416,6 +416,10 @@ class ReleaseMixin:
                     if err:
                         failed.append(err)
                 failed += [f"{u} : laissée" for u in self._unattributable_fixed(t, rules)]
+        # Our quarantine of each NIC's region, where no state names its quarantine: a pair left there (INV18)
+        regional, r_failed = self._regional_quarantines(targets, rg, left, cache)
+        failed += r_failed
         failed += self._left_quarantine_rules(vm_name, targets, left, guard, mates, own_ips, cache, stuck,
-                                              {} if keep is None else keep, recorded, away, keep_away, found)
+                                              {} if keep is None else keep, recorded, away, keep_away, found,
+                                              regional)
         return failed + self._away_rules(vm_name, targets, stuck, guard, mates, recorded)   # a bare NIC's (D80)
