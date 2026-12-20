@@ -7597,9 +7597,10 @@ la carte sur ce NSG (`traced` l'ôte de `loose` avant toute règle lue). **Reste
 que pour une règle d'isolement écrite hors trace ; une règle d'isolement écrite après la perte, hors faute,
 reste exigée de la levée. Et une asymétrie, voulue, du côté du produit (E7) : la levée laisse la paire
 d'isolement sur un NSG qui ne gouverne plus rien (nsg-data, ôté de son sous-réseau), là où le `reset`
-(`sweep.py:89`, N1219a) et le déblocage l'auraient ôtée ; si le client remet ce NSG sur son sous-réseau, la
-VM s'y retrouve isolée. Faire aller la levée où va le reset serait une décision de produit, contraire à
-RSM3 : la levée ne lit jamais une entrée pour savoir où chercher (relecture d'INV16, écrit par DOC25).
+(`sweep.py:89`, N1219a) l'aurait ôtée (le déblocage va jusqu'à ce NSG, mais n'y ôte que ses règles de
+blocage) ; si le client remet ce NSG sur son sous-réseau, la VM s'y retrouve isolée. Faire aller la levée
+où va le reset serait une décision de produit, contraire à RSM3 : la levée ne lit jamais une entrée pour savoir
+où chercher (relecture d'INV16, écrit par DOC25).
 
 **N1220c (20/12, #2106) : une paire écrite dans notre quarantaine, ôtée après sa carte, jamais redite (L1).**
 La nuit du 20/12 (graine 373809783, sur du code non muté) : L1 à la fin de `said_then_back_after_a_full_disk`,
