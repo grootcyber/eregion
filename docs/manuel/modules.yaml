@@ -7611,6 +7611,16 @@ briques:
     issue: 2128
     doc: docs/design/preuves.md
 
+  - id: g-config-illisible-dite
+    composant: glorfindel
+    poste: g-agir
+    nom: "An unreadable config said by every reader of a bare NIC's original: the verification of a release not verified, the reset and the unblock partial, the isolation a note only, its verdict unchanged; a release that finds the region's quarantine NSG without our tag says it, partial, never released, that NSG still never read nor touched; nothing written in Azure changes; mutants M3162-M3164 and M3380-M3382 caught"
+    etat: main
+    release: "0.7"
+    lots: [RET1]
+    issue: 2132
+    doc: docs/azure.md
+
   - id: s-garde-nuit-journaux-api
     composant: socle
     poste: s-documenter

@@ -7725,7 +7725,8 @@ et **M3267** (relue à chaque carte : le coût) ; M3738 ne garde que le coût, l
 quarantaine étant tenu par `_left_quarantine_rules` ; M3729
 de N1220b, que la lecture par région rendait sans effet visible, est tué par le coût (la quarantaine relue).
 **Reste** : `verify_release` et `reset --from-azure` sans état ne lisent pas encore ce NSG pour une carte déjà
-sortie de la quarantaine ; un NSG de quarantaine sans notre tag n'est jamais lu (la limite de N1220a) ; les noms
+sortie de la quarantaine ; un NSG de quarantaine sans notre tag n'est jamais lu (la limite de N1220a ; depuis
+RET1, la levée le dit, `release_partial`) ; les noms
 hérités sans empreinte sont pris, sur ce NSG partagé par la région, sur leur nom et l'adresse (`docs/azure.md`).
 
 **SUI1 (20/12, #2125) : les petites suites des relectures du 20/12.** La carte trouvée nue sous une configuration
@@ -7744,8 +7745,40 @@ sensible à la casse), **M3649** (la phrase de `quarantine_unowned` plus affich�
 **M3696** (la note retirée de la carte du disjoncteur), **M3697** (la ligne de la lecture par région redite),
 **M3698** (`_nic_owns` sans le contrôle de l'adresse), **M3699** (le cache lu sous la casse de l'entrée).
 **Reste** : les autres lecteurs de l'original d'une carte nue (`verify_release`, `reset --from-azure`, le déblocage
-hors de la carte, l'isolation) se rabattent encore en silence sur le groupe de la VM sous une configuration
-illisible.
+hors de la carte, l'isolation) se rabattaient encore en silence sur le groupe de la VM sous une configuration
+illisible ; ils le disent depuis RET1 (ci-dessous).
+
+**RET1 (20/12, #2132) : la configuration illisible dite par chaque lecteur, le NSG de quarantaine sans notre tag
+dit par la levée.** Un lot qui dit, sans rien toucher de plus : rien de ce qui est écrit dans Azure ne change, et un
+verdict ne change que dans un sens, un « fait » devenu partiel ou non vérifié avec la ligne qui le dit. (1) Les
+autres lecteurs de `_bare_nic_original` lui passent leur liste d'échecs, et la ligne de SUI1 (« <groupe de la VM>:
+configuration unreadable, quarantine group unknown (only the VM's read), release not verified: … ») y entre une
+fois par geste : `verify_release` dans `unknown` (`verified` faux, avant vrai) ; le reset d'une carte nue
+(`reset_bare.py`, `failed_early`) : `swept_partial`, avant `swept` ; le déblocage hors de la carte
+(`unblock_away._original_away`, la liste de `_sweep_block`) : `unblock_partial`, avant `unblocked`. L'isolation
+ne change jamais de verdict : la ligne n'y est qu'une note, `quarantine_group_note` dans sa sortie
+(`_quarantine_placement`, son argument `said`). (2) La levée qui trouve le NSG de quarantaine de la région sans
+notre tag (`_our_quarantine`) le dit dans `failed`, dans les mots de `quarantine_unowned` (QUN1 : la constante
+`QUARANTINE_UNOWNED`, dont `QUARANTINE_UNOWNED_NOTE` est faite, à l'octet près la même phrase) : « <groupe>/<nom>:
+the region's quarantine NSG is an NSG named as Glorfindel's quarantine but without its tag managed-by: glorfindel,
+never read (Q6): a pair of ours there is not looked for, release not verified » — `release_partial`, jamais
+`released` sur ce chemin ; ce NSG n'est toujours ni lu ni touché (Q6 inchangé). La conséquence : tant que ce NSG
+reste sans notre tag, la levée d'une VM que rien d'autre ne nomme dans la quarantaine reste partielle ; le tag remis
+(ou le NSG renommé), la reprise dit `released`. **La preuve** :
+`test_the_verification_of_a_release_says_an_unreadable_config_never_verified`,
+`test_the_reset_of_bare_nics_says_an_unreadable_config_partial`,
+`test_the_unblock_of_bare_nics_says_an_unreadable_config_partial`,
+`test_the_isolation_notes_an_unreadable_config_its_verdict_unchanged` (`test_release_bare_nic.py`, chaque fois
+la ligne une seule fois) ; `test_a_quarantine_nsg_not_ours_is_never_touched` (`test_release_regional_quarantine.py`,
+réécrit : `release_partial`, aucune écriture sur ce NSG, puis `released` le tag remis). Mutants
+(`scripts/mutants/RET1.py`) : **M3162** (la vérification se rabat en silence), **M3163** (le reset), **M3164**
+(`_original_away`), **M3380** (`_sweep_block` ne passe pas sa liste), **M3381** (l'isolation ne note rien),
+**M3382** (le NSG sans notre tag passé en silence) ; M1522 (SEC4b) réancré sur l'appel qui passe sa liste, son
+sens inchangé. **Reste** : `lift_unreadable` ne demande pas cette ligne ; la levée par expiration relit la
+configuration juste avant et se retient si elle est illisible (`internet_lift.py`, « glorfindel-config.yaml
+unreadable ») : seule une configuration devenue illisible entre ces deux lectures passe, et le déblocage qui suit
+dit alors `unblock_partial` ; la note de l'isolation n'est pas relayée jusqu'à l'annonce du graphe
+(`isolation_note.platform_note`).
 
 **N1220c (20/12, #2106) : une paire écrite dans notre quarantaine, ôtée après sa carte, jamais redite (L1).**
 La nuit du 20/12 (graine 373809783, sur du code non muté) : L1 à la fin de `said_then_back_after_a_full_disk`,
