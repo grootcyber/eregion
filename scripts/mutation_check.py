@@ -10930,11 +10930,16 @@ NO_MEASURE = {
 class NoMeasure(RuntimeError):
     """A run of a copy that measured nothing (MTN2): raised as a copy that cannot import is, the
     pass stopped — never a catch, never a survivor. `why`: what pytest found, its target and its
-    exit alone (no_measure) — the unmutated run says only that (MTN4): « never a catch » is a mutant's."""
+    exit alone (no_measure) — the unmutated run says only that (MTN4): « never a catch » is a mutant's.
+    Both are its `args` (DOC25, #2114): a copy or a pickle (a process pool) rebuilds it as `cls(*args)`, and
+    with `said` alone it raised a TypeError there, its `why` lost; its text stays `said`."""
 
     def __init__(self, said: str, why: str):
-        super().__init__(said)
+        super().__init__(said, why)
         self.why = why
+
+    def __str__(self) -> str:
+        return str(self.args[0])
 
 
 # MTN3 (#2096): a mutant that breaks the collection of a test module (a SyntaxError, an error raised
