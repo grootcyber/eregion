@@ -127,7 +127,7 @@ class OriginMixin:
         from glorfindel.providers.azure.quarantine import QUARANTINE_NSG_PREFIX
         q_rg = vm_rg
         try:
-            q_rg = self._quarantine_settings()[1] or vm_rg
+            q_rg = self._quarantine_settings()[1] or vm_rg     # the configured group (INV18)
         except Exception:
             pass                                  # the config unreadable: the default group, the VM's
         out: dict = {}
@@ -157,7 +157,7 @@ class OriginMixin:
         try:
             nsg = self._network.network_security_groups.get(q_rg, name)
         except Exception as exc:
-            if not _is_not_found(exc):
+            if not _is_not_found(exc):                # a refusal is not « nothing there »
                 failed.append(f"{q_rg}/{name} : NSG de quarantaine de la région illisible, levée non vérifiée : "
                               f"{_first_line(exc)[:_ERR_MAX]}")
             return None

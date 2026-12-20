@@ -16,7 +16,8 @@ reset's I3: a reset that leaves a block held by its group behind its `swept` exc
 The same seed's second find, once the oracle read a group (the product's): a NIC left bare off our quarantine, its
 pair written there while it sat in it, its state lost — the release put its NSG back from our tag, said `released`,
 and left the pair on the quarantine NSG: no longer bare, `_away_rules` passed it by, and the quarantine it left was
-never in I3R's `left` (release.py, `_sweep_isolation`). M3729 drops it from `left` again. M3737 (review r1): that
+never in I3R's `left` (release.py, `_sweep_isolation`). M3729 drops it from `left` again (since INV18, the
+search by region finds the pair there too: M3729 then reads that quarantine a second time, `_ONCE`). M3737 (review r1): that
 put-back written then read back as another NSG (a race), the pair's removal refused — the quarantine no longer kept
 for the retry (`keep`, `quarantines_left`): the NIC no longer bare, the retry looked nowhere. M3725–M3729, M3736,
 M3737."""
@@ -27,6 +28,7 @@ _ORACLE = f"{_REG}test_n1220b_a_rule_held_by_a_group_is_read_only_where_the_nic_
 _Q_SEQ = f"{_REG}test_n1220b_left_bare_its_pair_on_the_quarantine_goes_with_the_release"
 _BARE = "tests/unit/test_release_bare_nic.py::test_left_bare_its_pair_on_the_quarantine_goes_with_the_release"
 _RESET = f"{_REG}test_n1220b_a_reset_that_leaves_a_block_held_by_its_group_is_caught"
+_ONCE = "tests/unit/test_release_bare_nic.py::test_left_bare_the_quarantine_read_for_its_original_is_not_read_again"
 
 MUTANTS = [
     ("M3725", "« a block stands » read on addresses alone again: a block held by the NIC's group, its entry lost, "
@@ -44,7 +46,7 @@ MUTANTS = [
      "    def _block_rules_for(self, vm: str, own: bool = False, groups: bool = False) -> list[str]:\n",
      "    def _block_rules_for(self, vm: str, own: bool = False, groups: bool = True) -> list[str]:\n"),
     ("M3729", "a NIC found bare, its NSG put back from our quarantine's tag: the quarantine it left no longer read "
-     "again, its pair there left behind a `released` (N1220b)", "glorfindel/providers/azure/release.py",
+     "again, its pair there left behind a `released` (N1220b; since INV18, read again by region)", "glorfindel/providers/azure/release.py",
      '                        left[t0["nic_id"].rstrip("/").lower()] = (q_bare["nsg_rg"], q_bare["nsg_name"])\n',
      "                        pass\n"),
     ("M3736", "the reset's I3 reads a block held by its group too: a reset that leaves it behind its `swept` "
@@ -65,7 +67,7 @@ TESTS = {
     "M3726": f"{_SEQ}[run] {_SEQ}[shrunk] {_SEQ}[by_hand] {_ORACLE}",
     "M3727": _ORACLE,
     "M3728": _ORACLE,
-    "M3729": f"{_BARE}[lost] {_BARE}[429] {_Q_SEQ}[run] {_Q_SEQ}[shrunk]",
+    "M3729": f"{_BARE}[lost] {_BARE}[429] {_Q_SEQ}[run] {_Q_SEQ}[shrunk] {_ONCE}",
     "M3736": _RESET,
     "M3737": f"{_BARE}[changed]",
 }

@@ -174,10 +174,15 @@ def test_a_release_with_its_state_reads_no_more(monkeypatch):
 
 def test_a_nic_still_in_our_quarantine_keeps_its_rules_there(monkeypatch):
     """Its undo failed: the NIC still carries our quarantine NSG — its rules there may be all that cuts it off.
-    Never read for it, never taken off; the release says what failed."""
+    Never read for it, never taken off; the release says what failed. Red under M3738 (read for it: the search
+    then passes it by, as it passes by any NSG the NIC carries — its cost only)."""
     f, c, own, q, base = _world(monkeypatch)
     f.nics[key(NIC)]["nsg"] = q                       # back in our quarantine, its state lost
     monkeypatch.setattr(c, "_unquarantine", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("429")))
+    reads: list = []
+    ours = c._our_quarantine
+    monkeypatch.setattr(c, "_our_quarantine", lambda *a: reads.append(a[:2]) or ours(*a))
     out = c.release_isolation(WEB)
     assert out["status"] == "release_partial", out
     assert _iso_on(f, q) == sorted([base, f"{base}-out"])
+    assert reads == [], f"our quarantine read by region for a NIC that carries it: {reads}"

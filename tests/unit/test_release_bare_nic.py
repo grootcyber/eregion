@@ -236,3 +236,24 @@ def test_left_bare_its_pair_on_the_quarantine_goes_with_the_release(monkeypatch,
     assert left == [], f"released, its pair left on the quarantine NSG it no longer carries: {left}"
     assert any(r.startswith("glorfindel-quarantine-deny") for r in f.nsgs[key(quarantine)]["rules"]), \
         "our quarantine NSG keeps its denies for the next VM"
+
+
+def test_left_bare_the_quarantine_read_for_its_original_is_not_read_again(monkeypatch):
+    """INV18 (#2118): the release reads our quarantine NSG of the region where no state names a NIC's
+    quarantine — one read per region. The NIC found bare, its original read on our tag there (the read of
+    `_bare_nic_original`), that quarantine goes into `left` (N1220b): the release knows it and the search by
+    region never reads it again. Its pair taken off, `released`. Red under M3729: the quarantine dropped
+    from `left`, the search by region reads it a second time (it then finds the pair: the release alone
+    stays right, its cost doubled)."""
+    f, c, web_nsg, _ = _world(monkeypatch)
+    nic, quarantine = _left_bare(f, c)
+    name = _its_pair_on(f, quarantine)
+    _lose_state()
+    reads: list = []
+    ours = c._our_quarantine
+    monkeypatch.setattr(c, "_our_quarantine", lambda *a: reads.append(a[:2]) or ours(*a))
+    out = c.release_isolation(WEB)
+    assert out["status"] == "released", out
+    assert key(nic["nsg"] or "") == key(web_nsg)
+    assert not [r for r in f.nsgs[key(quarantine)]["rules"] if r.startswith(name)]
+    assert reads == [], f"the quarantine already read for its original, read again by region: {reads}"
