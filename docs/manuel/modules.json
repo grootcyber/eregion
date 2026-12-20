@@ -9805,6 +9805,19 @@
    "doc": "docs/azure.md"
   },
   {
+   "id": "g-mutants-i3r-groupe-deplace",
+   "composant": "glorfindel",
+   "poste": "g-verifier",
+   "nom": "Three mutants of the release's search on the quarantine NSG a NIC leaves, alive since the release also reads the region's quarantine NSG, caught again: the configured quarantine group changed while the VM was isolated, only the NSG the NIC leaves (noted by the sweep, read from the state, kept by a partial release) says where its pair is, and the release takes it off; no product code changed; mutants M3061, M3062 and M3068 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "I3T"
+   ],
+   "issue": 2128,
+   "doc": "docs/design/preuves.md"
+  },
+  {
    "id": "s-garde-nuit-journaux-api",
    "composant": "socle",
    "poste": "s-documenter",

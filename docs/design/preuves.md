@@ -5149,6 +5149,17 @@ jamais écrite), **M3068** (jamais relue), **M3069** (`stuck` ignoré) ; M3060 e
 gagne `stuck` et `keep` ; les placements lus dans `_quarantines_left`). M07, M3060–M3069 : 11/11 à
 chaque tour (deux tours). `release.py` passe à 495 lignes.
 
+**Depuis INV18 (I3T, #2128).** La levée lit aussi notre NSG de quarantaine de la région de la carte, dans
+notre groupe (celui de la configuration, sinon celui de la VM), et y ôte sa paire. Dans les tests d'I3R, ce NSG
+était justement la quarantaine que la carte quittait : la paire partait même quand la levée ignorait le NSG
+quitté, et **M3061** (le NSG dont le balayage sort la carte jamais noté), **M3062** (les placements de
+quarantaine de l'état jamais lus) et **M3068** (`quarantines_left` jamais relu) survivaient (porte de la
+release 0.8.11). Trois tests de `test_release_away.py` changent le groupe de quarantaine configuré pendant que
+la VM est isolée (comme le `rg-moved` de `test_glorfindel.py`) : la lecture de la région ne trouve rien dans le
+nouveau groupe (un 404), seul le NSG quitté dit où est la paire ; sans état, par l'état, et la reprise d'une
+levée partielle (sans état et par l'état) l'ôtent et disent `released`. Aucun code produit changé ; M3060–M3069 :
+10/10.
+
 **Mesures d'I3R.** Invariants, `--hypothesis-seed=N` : à 60 séquences, N = 1..120, **120/120
 vertes** (avant, sur `main` f1cd109, 119/120 : la graine 67 ; rejouée sur `main` 9c4e8c5, rouge) ;
 à 500, N = 1..20, 20/20 vertes, comme sur `main` 9c4e8c5 (20/20 : le défaut est rare à ce réglage,
