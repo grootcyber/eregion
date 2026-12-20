@@ -40,8 +40,9 @@ MUTANTS = [
      '                            continue\n'),
     ("M5200", "an NSG unread read as empty in `rules_seen`: its rules said deleted on a guess, a card said again "
               "on nothing read (L1N, A0)",
-     "glorfindel/providers/azure/block_pair.py", "            rules = cache.get((rg, nsg)) if rg and nsg and rule else None\n",
-     "            rules = (cache.get((rg, nsg)) or []) if rg and nsg and rule else None\n"),
+     "glorfindel/providers/azure/block_pair.py",      # SUI1: the cache's key in lowercase
+     "            rules = cache.get((rg.lower(), nsg.lower())) if rg and nsg and rule else None   # _list_rules's key\n",
+     "            rules = (cache.get((rg.lower(), nsg.lower())) or []) if rg and nsg and rule else None\n"),
 ]
 TESTS = {
     "M5195": f"{_FROZEN} {_READ} {_PASS}",

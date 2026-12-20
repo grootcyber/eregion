@@ -237,3 +237,36 @@ def test_two_nics_of_one_region_read_our_quarantine_once(monkeypatch):
     assert out["status"] == "released", out
     assert _iso_on(f, q) == []
     assert reads == [("rg-app1", "nsg-glorfindel-quarantine-westeurope")], reads
+
+
+# SUI1 (#2125, after the review of INV18): the listing cache of the NSGs' rules keyed in lowercase, as Azure names —
+# an NSG named in two casings (a state, an entry, Azure's answer) was read twice: one read more, nothing wrong.
+
+def test_an_nsg_named_in_two_casings_is_listed_once():
+    """`_list_rules`: the same NSG under two casings, one read. Red under M3648 (the key as written)."""
+    from unittest.mock import MagicMock
+    c = AzureConnector()
+    c._network = MagicMock()
+    c._network.security_rules.list.return_value = [_rule("r", 100, {})]
+    cache: dict = {}
+    first = c._list_rules(cache, "RG-App1", "NSG-Web")
+    assert c._list_rules(cache, "rg-app1", "nsg-web") is first
+    assert c._network.security_rules.list.call_count == 1
+
+
+def test_the_rules_a_check_read_are_found_under_another_casing():
+    """`_rules_read` (`rules_seen`, L1G) looks in that cache under its key: an entry naming its NSG in another casing
+    than the listing still sees the rule it read — never « nothing read » because of a case. Red under M3699 (the
+    entry's casing looked up)."""
+    from unittest.mock import MagicMock
+    c = AzureConnector()
+    c._network = MagicMock()
+    c._network.security_rules.list.return_value = [_rule("glorfindel-block-x", 100, dict(
+        access="Deny", direction="Inbound", source_address_prefix="192.0.2.7", destination_address_prefix="*",
+        destination_port_range="*"))]
+    cache: dict = {}
+    c._list_rules(cache, "rg-net", "nsg-subnet")
+    entry = {"placements": [{"nsg_rg": "RG-Net", "nsg_name": "NSG-Subnet", "rule": "glorfindel-block-x"}]}
+    seen = AzureConnector._rules_read(cache, entry)["rules_seen"]
+    assert seen["rg-net/nsg-subnet/glorfindel-block-x"] is not None, seen
+    assert seen["rg-net/nsg-subnet/glorfindel-block-x-out"] is None, seen

@@ -66,7 +66,7 @@ class BlockPairMixin:
             named.append((*entry["nsg"].split("/", 1), entry["rule"]))
         seen: dict = {}
         for rg, nsg, rule in named:
-            rules = cache.get((rg, nsg)) if rg and nsg and rule else None
+            rules = cache.get((rg.lower(), nsg.lower())) if rg and nsg and rule else None   # _list_rules's key
             if rules is None:
                 continue
             by_name = {_rule_name(r).lower(): r for r in rules}
