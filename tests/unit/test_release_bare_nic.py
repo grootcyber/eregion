@@ -17,6 +17,8 @@ carries, its journal of writes) and from what the release returns, never from a 
 """
 from __future__ import annotations
 
+import pytest
+
 from glorfindel import actions
 from glorfindel.actions import AzureConnector
 
@@ -160,3 +162,43 @@ def test_the_reset_says_a_nic_that_changed_and_writes_nothing(monkeypatch):
     assert writes() == [] and key(nic["nsg"] or "") == key(quarantine)
     assert out["status"] == "swept_partial", out
     assert any("changed since it was read" in x for x in out["failed"]), out
+
+
+# ── a pair of its own on the quarantine it left bare (release.py, _sweep_isolation; N1220b) ──────────────
+
+def _its_pair_on(f, nsg: str) -> str:
+    """web-nic's isolation pair on `nsg`, under its first name, aimed at its address: what an isolation
+    writes on the NSG the NIC carries — our quarantine NSG when it sat in it (the machine's run: the NIC in
+    quarantine from an earlier isolation, then isolated again)."""
+    from .fake_azure import _rule_record
+    from .test_invariants import _rule
+
+    name = AzureConnector()._placement_rule_bases("glorfindel-iso", "web", "web-nic", NIC)[0]
+    for rule, direction, src, dst in ((name, "Inbound", "*", "10.0.0.4"), (f"{name}-out", "Outbound", "10.0.0.4", "*")):
+        f._put_rule(f.nsgs[key(nsg)], _rule_record(_rule(rule, 120, dict(
+            access="Deny", direction=direction, source_address_prefix=src, destination_address_prefix=dst,
+            destination_port_range="*"))))
+    return name
+
+
+@pytest.mark.parametrize("state", ["lost", "kept"])
+def test_left_bare_its_pair_on_the_quarantine_goes_with_the_release(monkeypatch, state):
+    """N1220b (#2105, the Mutants run of main, 20/12, seed 977682741): web in our quarantine with a pair of
+    its own there, then someone takes the quarantine off and leaves the NIC bare. Its state lost, the
+    release reads the original on our tag, puts nsg-web back — and said `released` with the pair still on
+    the quarantine NSG: the NIC no longer bare, `_away_rules` passed it by; the quarantine it left was
+    never added to what the sweep reads again (I3R's `left`). Red on `origin/main` d01d88439 (« lost »).
+    Its state kept, the placement names the quarantine (`_quarantines_left`): green before, the control.
+    Red under M3729."""
+    f, c, web_nsg, _ = _world(monkeypatch)
+    nic, quarantine = _left_bare(f, c)
+    name = _its_pair_on(f, quarantine)
+    if state == "lost":
+        _lose_state()
+    out = c.release_isolation(WEB)
+    assert out["status"] == "released", out
+    assert key(nic["nsg"] or "") == key(web_nsg)
+    left = sorted(r for r in f.nsgs[key(quarantine)]["rules"] if r.startswith(name))
+    assert left == [], f"released, its pair left on the quarantine NSG it no longer carries: {left}"
+    assert any(r.startswith("glorfindel-quarantine-deny") for r in f.nsgs[key(quarantine)]["rules"]), \
+        "our quarantine NSG keeps its denies for the next VM"

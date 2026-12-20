@@ -12900,3 +12900,62 @@ def test_n1220b_a_rule_held_by_a_group_is_read_only_where_the_nic_carries_it(mon
         ("tamper_with_our_rule", "group", (_N1220B_WEB, f"{_N1220B_BLOCK}-out"), "source", _N1220B_NOBODY),
         _N1220B_BY_HAND[2]), check=lambda m: (m._block_rules_for(WEB2, groups=True) == []
                                               and m._released(WEB2, own=True)) or pytest.fail("asg-nobody read"))
+
+
+# N1220b, the same seed's second find once the oracle read a block held by its group (#2105): Db--01's db-nic-1 in
+# our quarantine, isolated again there — its pair written on the quarantine NSG it carried —, the state lost, then
+# someone takes the quarantine off the NIC. The release, bare NIC: original read on our tag, nsg-tier put back,
+# `released` said, the pair left on the quarantine NSG (release.py, `_sweep_isolation`'s bare branch, never in
+# I3R's `left`). The product's; the oracle unchanged.
+_N1220B_Q = _NSG.format(rg="rg-app1", name="nsg-glorfindel-quarantine-westeurope")
+
+
+def _n1220b_quarantine_net() -> dict:
+    https, out, lat = (_TEMPLATES[n] for n in ("allow-https", "allow-lateral-out", "deny-lateral-in"))
+    two = [_rule("allow-https", 100, https), _rule("allow-lateral-out", 100, out)]
+    n = _net(tier_rules=[_rule("allow-lateral-out", 100, out), _rule("deny-lateral-in", 130, lat)],
+             web_nic={"rules": list(two)},
+             db_nic_0={"own": "dedicated", "policy": True, "rules": list(two)},
+             db_nic_1={"own": "tier", "rules": [_rule("allow-lateral-out", 100, out)]},
+             api_nic={"policy": True, "rules": [*two, _rule("deny-lateral-in", 130, lat)]})
+    return {**n, "data_primary": False, "data_shared": True, "tag_allow": None}
+
+
+_H = "human_only"
+_N1220B_Q_RUN = (
+    ("reassert_by_vm", _H, _H, _H, _H, _H, None),
+    ("blocked_again_after_an_acknowledged_drift", WEB1, WEB1, None, 22, WEB2, True, WEB1, 22, _H),
+    ("a_deny_made_a_group", WEB1, WEB1, None, "isolate"),
+    ("release", WEB1, WEB1, None),
+    ("a_deny_made_a_group", WEB1, WEB1, None, "isolate"),
+    ("block_turned_then_reasserted", WEB1, WEB1, None, "subnet", "non_disruptive"),
+    ("config_changes", {"quarantine": True, "readable": True, "rg": "", "forensic": []}, True),
+    ("customer_changes_ip", _nic("rg-app1", "db-nic-0"), 0, 4),
+    ("block", WEB1, WEB1, ("nic.get", "always-429"), 22),
+    ("quarantine_change_comes_back", DB, DB, None, False, False, "protocol", (_N1220B_Q, "glorfindel-quarantine-deny-in"),
+     _H, "role removed", _N1220B_Q, 2, _H, _H, _H, (1, "from-full"), True, _H),
+    ("said_then_back_after_a_full_disk", "bypass", WEB1, WEB1, None, False, 22),
+    ("a_deny_made_a_group", WEB1, WEB1, None, "perimeter"),
+    ("quarantine_altered_then_reasserted", WEB1, WEB1, None, False, True, _N1220B_Q, _H, "untagged", _N1220B_Q, 1,
+     "non_disruptive"),
+    ("a_deny_made_a_group", WEB1, WEB1, None, "block", 22),
+    ("quarantine_change_comes_back", DB, DB, None, True, False, "protocol",
+     (_N1220B_Q, "glorfindel-iso-db--01-db-nic-1-1226071a55648029598364adf7c4dd07"), _H, "no", _H, (1, "from-full"),
+     False, _H),
+    ("a_deny_made_a_group", WEB1, WEB1, None, "isolate",
+     (_N1220B_Q, "glorfindel-iso-web-web-nic-eac6a0ca6f60403dd58999aa40946459-out"), "source", _N1220B_NOBODY,
+     "non_disruptive"),
+    ("someone_detaches_the_quarantine", _nic("rg-app1", "db-nic-1")),
+    ("another_host_writes", WEB1, WEB1, None, "after-foreign", False),
+    ("customer_removes_rule", _NSG.format(rg="rg-app1", name="nsg-db-nic-0"), "allow-https"))
+
+
+@pytest.mark.parametrize("found", ["run", "shrunk"])
+def test_n1220b_left_bare_its_pair_on_the_quarantine_goes_with_the_release(monkeypatch, found):
+    """N1220b (#2105), I3 at the teardown's release: the sequence as Hypothesis printed it (« run »), and shrunk
+    by hand to its five steps (config_changes, both quarantine_change_comes_back of Db--01, the one of web between,
+    someone_detaches_the_quarantine). Red on `origin/main` d01d88439 and on N1220a's branch: « I3: release said
+    released, …/Db--01 is not back to its design », db-nic-1's pair left on the quarantine NSG. The targeted test
+    outside the machine: test_release_bare_nic.py. Red under M3729."""
+    steps = _N1220B_Q_RUN if found == "run" else tuple(_N1220B_Q_RUN[i] for i in (6, 9, 12, 14, 16))
+    _night_25_11(monkeypatch, _n1220b_quarantine_net(), steps)

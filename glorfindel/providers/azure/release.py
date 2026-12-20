@@ -451,6 +451,8 @@ class ReleaseMixin:
                                 raise RuntimeError("NSG d'origine non remis (carte sans NSG)")
                             restored = True            # either NSG is now in sight: read again
                         self._forget_original(q_bare, t0["nic_id"])
+                        # The quarantine it left (I3R): its pair written there, once no longer bare (N1220b)
+                        left[t0["nic_id"].rstrip("/").lower()] = (q_bare["nsg_rg"], q_bare["nsg_name"])
                 except Exception as exc:
                     failed.append(f'{t0["nic_short"]}: carte sans NSG, NSG d\'origine non remis : '
                                   f"{_first_line(exc)[:_ERR_MAX]}")

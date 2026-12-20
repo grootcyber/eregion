@@ -153,7 +153,9 @@ class AwayRulesMixin:
                                keep_away: dict | None = None, found: dict | None = None) -> list[str]:
         """The release's (_sweep_isolation): a NIC that left our quarantine NSG (`left`, NIC →
         the NSG) may have rules of its own there — an isolation written while that NSG had lost
-        our tag, placed on it as on any NSG the NIC carried. Off it, the NIC no longer sees it:
+        our tag, placed on it as on any NSG the NIC carried; or written while the NIC sat in it,
+        its state lost, then the quarantine taken off the NIC: found bare, its NSG put back from
+        that NSG's tag (N1220b). Off it, the NIC no longer sees it:
         the release put its NSG back and said `released`, the rules left (I3R, #431). Looked
         for there as on an NSG that governs the NIC — its hash, or an older name proven its
         (older_names, else said), the guard asked for one aimed elsewhere. A NIC still in it is skipped (its
