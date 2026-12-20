@@ -7510,7 +7510,7 @@ briques:
   - id: g-blocage-tenu-par-son-groupe
     composant: glorfindel
     poste: g-verifier
-    nom: "The invariants machine sees a block whose deny holds the NIC by the application security group it carries, for the release's checks only (its I3, the teardown's, verify_release's): such a block outlives a release, and the attacker's flows it closes no longer fail a release that rightly says released (I3 of the Mutants run of 20/12, the oracle's, red since ISO5); a group no NIC carries holds nothing; the reset's I3 (it takes blocks off too), U1 and the unblock's check keep the addresses alone, a reset leaving such a block caught; Glorfindel's code unchanged; the run's sequence, its shrinking, three steps by hand and the reset frozen; mutants M3725-M3728 and M3736 caught"
+    nom: "The invariants machine sees a block whose deny holds the NIC by the application security group it carries, for the release's checks only (its I3 and verify_release's; the teardown's strict again since INV18): such a block outlives a release, and the attacker's flows it closes no longer fail a release that rightly says released (I3 of the Mutants run of 20/12, the oracle's, red since ISO5); a group no NIC carries holds nothing; the reset's I3 (it takes blocks off too), U1 and the unblock's check keep the addresses alone, a reset leaving such a block caught; Glorfindel's code unchanged; the run's sequence, its shrinking, three steps by hand and the reset frozen; mutants M3725-M3728 and M3736 caught"
     etat: main
     release: "0.7"
     lots: [N1220b]
@@ -7525,6 +7525,16 @@ briques:
     release: "0.7"
     lots: [N1220b]
     issue: 2105
+    doc: docs/azure.md
+
+  - id: g-levee-quarantaine-de-la-region
+    composant: glorfindel
+    poste: g-agir
+    nom: "A release that does not know a NIC's quarantine reads our quarantine NSG of its region, ours by its group, its name and its tag, and takes off the NIC's pair left there, written while it sat in it and no state naming it any more: a pair its hash proves removed, an older name said with its command, a read that fails said, never released; one read per region (I3 of the night's base of 20/12, the third case left by N1220b); mutants M3606-M3609, M3738 and M3739 caught"
+    etat: main
+    release: "0.7"
+    lots: [INV18]
+    issue: 2123
     doc: docs/azure.md
 
   - id: g-remise-quarantaine-sans-tag

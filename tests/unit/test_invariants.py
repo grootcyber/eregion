@@ -1835,8 +1835,8 @@ class IsolationMachine(RuleBasedStateMachine):
         source made the NIC's group, its address changed, the block's entry lost, then isolated and
         released: the release said `released`, the `-out` deny still closed web's way out to the
         attacker by its group, read by no address — the block that outlives a release seen as none,
-        and I3 failed a true « released ». Only for the release's checks (its I3, I7's, verify_release's):
-        the unblock's, the reset's (its I3: it takes the blocks off too, one held by a group left behind
+        and I3 failed a true « released ». Only for the release's checks (its I3, verify_release's; the
+        teardown's I7 strict again, INV18, Jonathan's decision of 20/12): the unblock's, the reset's (its I3: it takes the blocks off too, one held by a group left behind
         must fail it, M3736) and U1's keep the addresses alone, as before."""
         others = self._other_marks(vm) if own else set()
         found = []

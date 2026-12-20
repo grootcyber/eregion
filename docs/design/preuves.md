@@ -7596,8 +7596,9 @@ n'excuse les flux de l'attaquant que tant qu'un blocage tient — son entrée, o
 s'applique à une carte de la VM (`_block_rules_for`) ; cette règle ne se lisait qu'à ses adresses : l'entrée
 perdue, aucun blocage vu, et le flux fermé jugé hors du dessin. **Correctif**
 (`tests/unit/test_invariants.py`, `_released(…, groups=True)` puis `_back_to_design(…, groups)` et
-`_block_rules_for(…, groups=True)`) : **pour les contrôles de la levée seulement** — son I3, celui du démontage
-(I7, qui lève chaque VM) et l'I3 de `verify_release` —, une face faite d'un groupe que porte la carte tient
+`_block_rules_for(…, groups=True)`) : **pour les contrôles de la levée seulement** — son I3 et l'I3 de
+`verify_release` ; l'I7 du démontage, relâché d'abord, redevient strict (INV18, décision de Jonathan du 20/12 :
+aucune séquence ne l'exigeait) —, une face faite d'un groupe que porte la carte tient
 aussi le blocage ; un groupe qu'aucune carte ne porte (`asg-nobody`) ne tient rien. Ce que l'oracle change :
 une levée ne retire pas les blocages, un blocage tenu par le groupe de sa carte excuse donc les flux de
 l'attaquant qu'il ferme, comme un blocage tenu par ses adresses ; c'est le seul relâchement, et les flux autres
@@ -7651,12 +7652,46 @@ en restent rouges). Mutants **M3729** (la quarantaine quittée d'une carte nue p
 gardée quand la remise échoue). `verify_release` et `reset --from-azure` sans état voient, eux, la paire d'une
 carte encore nue : `verify_release` dit « non vérifié » et nomme les deux règles, le reset la retire et remet
 le NSG de la carte (recherche D80 d'une carte nue). Et la même graine, ces deux
-correctifs posés, trouve un troisième cas, encore ouvert (rouge aussi avec N1220a) : une carte que quelqu'un sort
+correctifs posés, trouve un troisième cas (rouge aussi avec N1220a) : une carte que quelqu'un sort
 de notre quarantaine en lui remettant son NSG (un redéploiement), l'état perdu, sa paire restée sur le NSG de
 quarantaine ; la levée n'y cherche que les règles des cartes qu'elle en sort elle-même, ou trouve nues, jamais
 celles d'une autre carte de la VM qui en est déjà sortie, et sans état rien ne dit qu'elle y a été. Le
-correctif touche à ce que la levée lit sans état (notre NSG de quarantaine de la région, toujours ?) : une
-décision, pas un correctif de ce lot.
+correctif touchait à ce que la levée lit sans état : une décision, prise par Jonathan le 20/12 ; **clos par
+INV18** (paragraphe suivant).
+
+**INV18 (20/12, #2123, #2118) : sans rien qui nomme la quarantaine d'une carte, la levée lit notre NSG de
+quarantaine de sa région (I3, le produit).** La base Hypothesis de la nuit du 20/12 (graine 286389391) rougit
+toute CI py3.12 par I3, « release said released, …/Db--01 is not back to its design » ; rejouée à 500 et
+réduite, c'est le troisième cas de N1220b. **La séquence réduite**, en trois pas : Db--01 isolée, db-nic-0 dans notre
+quarantaine de westeurope (groupe rg-sec), db-nic-1 par règles (une politique lui refuse un NSG), sa
+quarantaine altérée puis réaffirmée ; notre NSG de quarantaine perd son tag, et la réaffirmation, en
+`non_disruptive`, isole de nouveau Db--01 par règles — la paire de db-nic-0 écrite sur ce NSG, lu comme celui
+que porte la carte (I3R) —, puis le tag revient ; enfin l'état perdu, Db--01 isolée de nouveau (un état qui ne
+nomme que les règles de db-nic-1), et un redéploiement rend à db-nic-0 son NSG. La levée balaie les NSG qui
+gouvernent les cartes, dit `released` ; la paire de db-nic-0 reste sur le NSG de quarantaine, et rien de ce
+qu'elle lisait ne disait que la carte y avait été.
+**Correctif** (décision de Jonathan du 20/12, « la levée lit toujours notre quarantaine » ;
+`glorfindel/providers/azure/quarantine_origin.py`, `_regional_quarantines`) : pour chaque carte dont ni l'état
+ni la levée elle-même ne nomment la quarantaine, la levée lit aussi notre NSG de quarantaine de sa région —
+seulement le nôtre, par son nom dans notre groupe et son tag `managed-by: glorfindel`, jamais un NSG qu'une
+entrée de blocage nomme (RSM3) — et y cherche les règles de la carte avec les gardes d'I3R : une paire que son
+empreinte prouve part ; un ancien nom est laissé et dit, avec la commande ; une lecture qui échoue est dite,
+jamais `released`. Le coût, une lecture de NSG par région pour une levée qui ne connaît pas la quarantaine
+d'une carte, et les limites sont dans `docs/azure.md`. **L'oracle ne change pas**, sauf l'I7 du démontage,
+remis strict (décision de Jonathan du 20/12 sur N1220b : aucune séquence ne l'exigeait relâché) ; la graine
+rejouée à 500 est verte avec le correctif, rouge sans lui. **La preuve** :
+`test_inv18_a_pair_left_on_our_quarantine_no_state_names_goes_with_the_release` (la séquence de la nuit, 13 pas,
+et 3 qui en restent rouges) ; `tests/unit/test_release_regional_quarantine.py` (la paire prouvée retirée, le
+groupe configuré lu, un ancien nom dit avec sa commande, un NSG qui n'est pas le nôtre jamais touché, un NSG de
+notre nom dans un autre groupe jamais lu, une lecture refusée dite puis reprise, une levée par l'état qui ne
+lit rien de plus, une carte encore en quarantaine jamais lue) ;
+`test_left_bare_the_quarantine_read_for_its_original_is_not_read_again` (`test_release_bare_nic.py`).
+Mutants (`scripts/mutants/INV18.py`) : **M3606** (jamais lue), **M3607** (un NSG qui n'est pas le nôtre lu),
+**M3608** (une lecture refusée prise pour « rien là »), **M3609** (le groupe de la VM lu, jamais le groupe
+configuré), **M3738** (lue pour une carte qui la porte), **M3739** (lue, ses règles jamais cherchées) ; M3729
+de N1220b, que la lecture par région rendait sans effet visible, est tué par le coût (la quarantaine relue).
+**Reste** : `verify_release` et `reset --from-azure` sans état ne lisent pas encore ce NSG pour une carte déjà
+sortie de la quarantaine ; un NSG de quarantaine sans notre tag n'est jamais lu (la limite de N1220a).
 
 **N1220c (20/12, #2106) : une paire écrite dans notre quarantaine, ôtée après sa carte, jamais redite (L1).**
 La nuit du 20/12 (graine 373809783, sur du code non muté) : L1 à la fin de `said_then_back_after_a_full_disk`,

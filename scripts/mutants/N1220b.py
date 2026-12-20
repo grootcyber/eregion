@@ -4,9 +4,9 @@ VM's NICs (`_block_rules_for`). That rule was read by its addresses alone: a `-o
 the application security group the NIC carries (ISO5) still closes the NIC's way out to the attacker, as the fake
 evaluates it, and was seen as no block — its entry lost, a true « released » failed I3 (the scheduled Mutants run
 of main, 20/12, run 50569957522, shard 8/14, seed 977682741, on the code not mutated). The oracle's only; the
-product is unchanged. For the release's checks alone (its I3, I7's, verify_release's), « a block stands » now reads
-a side's groups the NIC carries (`_released(…, groups=True)`); the reset's I3 (it takes the blocks off too), U1 and
-the unblock's checks keep the addresses alone, as before.
+product is unchanged. For the release's checks alone (its I3, verify_release's; the teardown's I7 strict again,
+INV18), « a block stands » now reads a side's groups the NIC carries (`_released(…, groups=True)`); the reset's I3
+(it takes the blocks off too), U1 and the unblock's checks keep the addresses alone, as before.
 
 M3725 puts the defect back at the call site; M3726 never reads a group; M3727 reads any group, one no NIC carries
 too (`asg-nobody`: the flow it closed opens, as designed, and the oracle must say no block); M3728 reads groups in
