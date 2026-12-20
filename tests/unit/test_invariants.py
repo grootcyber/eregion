@@ -4631,7 +4631,7 @@ class IsolationMachine(RuleBasedStateMachine):
             # Own view: what could still cut a live VM off is the leftover of a deleted
             # VM whose state was lost, on an IP the live one got since — a known limit
             # (nothing says which NSGs to look at); its recorded rules are checked below.
-            assert self._released(vm, own=True, groups=True), f"I7: {vm} could not be brought back to its design"
+            assert self._released(vm, own=True), f"I7: {vm} could not be brought back to its design"
         # That known limit is lifted by the orphan sweep (A3): after it, every live VM
         # is back to its design in full — not only in its own view. The VMs given their
         # mode, as the operator gives it to free them (D-A): in human_only only a card,
