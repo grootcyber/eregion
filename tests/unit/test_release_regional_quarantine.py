@@ -28,9 +28,9 @@ NIC = nic_id("rg-app1", "web-nic")
 _TAG = {"managed-by": "glorfindel"}
 
 
-def _record(name, access, direction, src, dst) -> dict:
+def _record(name, access, direction, src, dst, priority: int = 100) -> dict:
     from .fake_azure import _rule_record
-    return _rule_record(_rule(name, 100, dict(access=access, direction=direction, source_address_prefix=src,
+    return _rule_record(_rule(name, priority, dict(access=access, direction=direction, source_address_prefix=src,
                                                destination_address_prefix=dst, destination_port_range="*")))
 
 
@@ -209,3 +209,31 @@ def test_an_unreadable_config_is_said_never_released(monkeypatch):
     assert out["status"] == "released", out
     assert _iso_on(f, q) == []
 
+
+def test_two_nics_of_one_region_read_our_quarantine_once(monkeypatch):
+    """One read per region, shared by the VM's NICs: two NICs of westeurope, neither's quarantine known — our
+    quarantine NSG of westeurope read once, and the pairs of both taken off. Red under M3267 (read again for each
+    NIC)."""
+    monkeypatch.delenv("GLORFINDEL_QUARANTINE_NSG", raising=False)
+    f = FakeAzure()
+    own = f.add_nsg("rg-app1", "nsg-web")
+    own2 = f.add_nsg("rg-app1", "nsg-web2")
+    q = f.add_nsg("rg-app1", "nsg-glorfindel-quarantine-westeurope", tags=_TAG)
+    subnet = f.add_subnet("rg-net", "vnet-hub", "app", None)
+    f.add_vm("rg-app1", "web", [{"rg": "rg-app1", "name": "web-nic", "ips": ["10.0.0.4"], "subnet": subnet,
+                                 "nsg": own},
+                                {"rg": "rg-app1", "name": "web-nic2", "ips": ["10.0.0.5"], "subnet": subnet,
+                                 "nsg": own2}])
+    c = _connector(f)
+    for nic, ip, prio in (("web-nic", "10.0.0.4", 100), ("web-nic2", "10.0.0.5", 101)):
+        base = c._placement_rule_bases("glorfindel-iso", "web", nic, nic_id("rg-app1", nic))[0]
+        f._put_rule(f.nsgs[key(q)], _record(base, "Deny", "Inbound", "*", ip, prio))
+        f._put_rule(f.nsgs[key(q)], _record(f"{base}-out", "Deny", "Outbound", ip, "*", prio))
+    _clear_isolation_state(WEB)
+    reads: list = []
+    ours = c._our_quarantine
+    monkeypatch.setattr(c, "_our_quarantine", lambda *a: reads.append(a[:2]) or ours(*a))
+    out = c.release_isolation(WEB)
+    assert out["status"] == "released", out
+    assert _iso_on(f, q) == []
+    assert reads == [("rg-app1", "nsg-glorfindel-quarantine-westeurope")], reads
