@@ -7520,7 +7520,7 @@ briques:
   - id: g-quarantaine-sans-tag-dite-partout
     composant: glorfindel
     poste: g-verifier
-    nom: "A NIC held by our pairs on an NSG named as our quarantine but stripped of its tag is said by every reader of the isolation's check, in the re-read's words: the notification after an autonomous isolation, a human's approval (its answer, the CLI), and the reassertion's pass while the isolation holds (once while the list does not change, kept in its state, never a card); a note only, the verdict and the escalation unchanged; mutants M4836-M4838 caught"
+    nom: "A NIC held by our pairs on an NSG named as our quarantine but stripped of its tag is said by every reader of the isolation's check, in the re-read's words: the notification after an autonomous isolation, a human's approval (its answer, the CLI), the card of an action the breaker replays, and the reassertion's pass while the isolation holds (printed by the watch beneath its line, once while the list does not change, kept in its state, never a card); a note only, the verdict and the escalation unchanged; mutants M4836-M4838 caught"
     etat: main
     release: "0.7"
     lots: [QUN1]
