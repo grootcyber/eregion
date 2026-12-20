@@ -468,6 +468,70 @@ def test_a_card_rewritten_after_its_verdict_has_no_confidence_judged(gate):
     assert escalations.observation_report()["by_confidence"]["[0.9, 1]"]["right"] == 1
 
 
+def _judged_rewritten(**times) -> dict:
+    """A card judged right whose confidence a re-fire rewrote once (`first_confidence`), its times as given."""
+    return {"confidence": 0.95, "first_confidence": 0.6, "verdict": "right", **times}
+
+
+_T = datetime(2026, 12, 20, 10, 0, tzinfo=timezone.utc)
+
+
+def _at(minutes: int) -> str:
+    return (_T + timedelta(minutes=minutes)).isoformat()
+
+
+def test_a_card_noted_after_its_verdict_keeps_the_confidence_judged():
+    """CAL2 (#2116): a note of the watch after the verdict (`refresh`, `note_identity_check`,
+    `note_door_read`) moves `updated_at`, never `decided_at` (DOS13): the confidence judged is still the
+    card's — it counts. Decided at the verdict's instant, it does not lie after it."""
+    from glorfindel.calibration import judged_confidence
+    assert judged_confidence(_judged_rewritten(decided_at=_at(-5), verdict_at=_at(0), updated_at=_at(10))) == 0.95
+    assert judged_confidence(_judged_rewritten(decided_at=_at(0), verdict_at=_at(0), updated_at=_at(10))) == 0.95
+    # Decided again after the verdict: what was judged is no longer on the card.
+    assert judged_confidence(_judged_rewritten(decided_at=_at(5), verdict_at=_at(0), updated_at=_at(5))) is None
+
+
+def test_a_card_of_before_dos13_keeps_the_rule_on_its_update():
+    """Without `decided_at` (written before DOS13): its `updated_at` as before — updated after its verdict,
+    left out (a note with a rewrite, the side to err on); before or without a readable time, as before."""
+    from glorfindel.calibration import judged_confidence
+    assert judged_confidence(_judged_rewritten(verdict_at=_at(0), updated_at=_at(-5))) == 0.95
+    assert judged_confidence(_judged_rewritten(verdict_at=_at(0), updated_at=_at(10))) is None
+    assert judged_confidence(_judged_rewritten(verdict_at=_at(0))) is None
+
+
+def test_an_unreadable_decided_at_or_no_verdict_at_never_counts():
+    """A `decided_at` there but unreadable — never read in place of it on `updated_at` —, or no `verdict_at`:
+    the order is not known, the card does not count."""
+    from glorfindel.calibration import judged_confidence
+    for odd in ("yesterday", None, "2026-12-20T10:00:00", 12):         # no time zone: never taken for UTC
+        assert judged_confidence(_judged_rewritten(decided_at=odd, verdict_at=_at(0), updated_at=_at(-5))) is None
+    assert judged_confidence(_judged_rewritten(decided_at=_at(-5), updated_at=_at(-5))) is None
+    assert judged_confidence(_judged_rewritten(decided_at=_at(-5), verdict_at="yesterday")) is None
+    # Never rewritten (no `first_confidence`): its times are not read.
+    assert judged_confidence({"confidence": 0.8, "verdict": "right", "decided_at": "yesterday"}) == 0.8
+
+
+def test_a_card_rewritten_then_noted_after_its_verdict_counts_in_the_report(gate):
+    """The watch's own writes: a card rewritten before its verdict, then noted after it (`refresh`, as the
+    corroboration's wait, the drain and the reassertion do), stays in its band; a re-fire that rewrites its
+    confidence after the verdict takes it out."""
+    card = dict(signal_id="rule-ssh-brute-force-0000dddd", resource_id=VM.format("noted"), action="isolate_vm",
+                escalation_type="mode_hold", rule_name="ssh-brute-force", reason="r")
+    esc = escalations.record(**card, confidence=0.6)
+    escalations.record(**card, confidence=0.95)
+    escalations.set_verdict(esc, "right")
+    ago = [(datetime.now(timezone.utc) - timedelta(minutes=m)).isoformat() for m in (60, 30)]
+    _set(esc, decided_at=ago[0], verdict_at=ago[1], updated_at=ago[0])
+    assert escalations.refresh(esc, "the wait goes on")
+    e = escalations.card_of(esc)
+    assert (e["decided_at"], e["first_confidence"]) == (ago[0], 0.6) and e["updated_at"] > e["verdict_at"]
+    assert escalations.observation_report()["by_confidence"]["[0.9, 1]"]["right"] == 1
+    escalations.record(**card, confidence=0.6)                  # decided again, after the verdict
+    r = escalations.observation_report()
+    assert r["confidence_unknown"]["right"] == 1 and r["by_confidence"]["[0.9, 1]"]["judged"] == 0
+
+
 def test_a_card_without_a_confidence_of_the_model_is_left_out_of_the_bands_and_counted(gate):
     """0 is record's default — a failed cycle, a detection without a decision of the model —, which the
     console and the bot show as no confidence. Nor is a confidence what is no number of (0, 1]."""
