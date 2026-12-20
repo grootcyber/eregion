@@ -522,7 +522,8 @@ def test_a_run_that_found_no_target_is_refused_never_a_catch(tmp_path, monkeypat
 
 def test_a_no_measure_copied_or_pickled_keeps_its_why_and_its_text():
     """DOC25 (#2114): copied, or pickled across a process pool, an exception is rebuilt as `cls(*args)` —
-    with `said` alone in its args, NoMeasure raised a TypeError there, its `why` lost. M4519: `said` alone."""
+    with `said` alone in its args, NoMeasure would raise a TypeError there, its `why` lost (latent: the
+    harness's pool is threads, nothing copies it today). M4519: `said` alone."""
     import copy
     import pickle
     first = mc.NoMeasure("tests/unit/test_x.py: no test selected — no measure, never a catch", "tests/unit/test_x.py")

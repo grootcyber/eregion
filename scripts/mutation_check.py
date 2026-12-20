@@ -10932,7 +10932,8 @@ class NoMeasure(RuntimeError):
     pass stopped — never a catch, never a survivor. `why`: what pytest found, its target and its
     exit alone (no_measure) — the unmutated run says only that (MTN4): « never a catch » is a mutant's.
     Both are its `args` (DOC25, #2114): a copy or a pickle (a process pool) rebuilds it as `cls(*args)`, and
-    with `said` alone it raised a TypeError there, its `why` lost; its text stays `said`."""
+    with `said` alone it would raise a TypeError there, its `why` lost (latent: the harness's pool is threads,
+    nothing copies it today); its text stays `said`."""
 
     def __init__(self, said: str, why: str):
         super().__init__(said, why)

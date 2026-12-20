@@ -7,7 +7,8 @@ M1754: the same guard on the branch « not found » (INV17): no test caught it (
 one whose listing failed, and `_recorded_gone` claims nothing on a listing it cannot read); a NIC whose own NSG
 is read but whose subnet is not now says it.
 M4519: NoMeasure built with `said` alone in its args (scripts/mutation_check.py) — copied or pickled across a
-process pool, rebuilt as `cls(*args)`, it raised a TypeError and lost its `why`.
+process pool, rebuilt as `cls(*args)`, it would raise a TypeError and lose its `why` (latent: the harness's pool
+is threads, nothing copies it today).
 All three of the lot's ids (M4518, M4519, M1754)."""
 _VERIFY = "glorfindel/providers/azure/verify.py"
 _MC = "scripts/mutation_check.py"
