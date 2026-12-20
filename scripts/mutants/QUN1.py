@@ -20,7 +20,7 @@ MUTANTS = [
      "    if False and (unowned := quarantine_unowned_said(verification)):\n"),
     ("M4838", "the pass says a NIC on our untagged quarantine NSG at every pass, one line a minute, its list unchanged "
      "(QUN1)", REASSERT,
-     "    if unowned != state.get(\"quarantine_unowned\"):\n",
+     "    if sorted(unowned) != said:\n",
      "    if unowned:\n"),
 ]
 

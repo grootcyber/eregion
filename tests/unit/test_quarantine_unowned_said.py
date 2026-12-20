@@ -164,3 +164,69 @@ def test_the_pass_does_not_say_it_again_while_it_does_not_change():
     _isolated()                                         # isolated anew: its state written whole
     assert len(_pass(_UNOWNED)[0]) == 1
     assert escalations.pending() == []
+
+
+@pytest.mark.parametrize("said_before,said", [
+    (["vm-nic-1 (q)", _NIC], False),        # the same NICs, listed in another order: no change, not said again
+    (_NIC, True),                           # a value that is no list, written by another hand: not said yet
+    ({"nic": _NIC}, True),
+    (None, True),
+])
+def test_the_pass_compares_the_kept_list_in_any_order_and_only_a_list(said_before, said):
+    """QUN1, review 1: the list kept read in any order (Azure lists a VM's NICs in its order, a reordered listing
+    is the same NICs); a kept value that is no list or tuple is none — said, then kept as a list."""
+    _isolated(quarantine_unowned=said_before)
+    report, _ = _pass({**_UNOWNED, "quarantine_unowned": [_NIC, "vm-nic-1 (q)"]})
+    assert [r["outcome"] for r in report] == (["quarantine_unowned"] if said else [])
+    assert sorted(_load_isolation_state("vm")["quarantine_unowned"]) == sorted([_NIC, "vm-nic-1 (q)"])
+
+
+@pytest.mark.parametrize("value", [_NIC, {"nic": _NIC}, 3])
+def test_a_check_whose_key_is_no_list_says_nothing_and_keeps_nothing(value):
+    """QUN1, review 1: the check's key not a list (never split into its characters): nothing said — as
+    `quarantine_unowned_said` —, the mark of an earlier list taken off, the isolation held as without it."""
+    _isolated(quarantine_unowned=[_NIC])
+    report, c = _pass({**_UNOWNED, "quarantine_unowned": value})
+    assert report == [] and escalations.pending() == []
+    c.isolate_vm.assert_not_called()
+    assert "quarantine_unowned" not in _load_isolation_state("vm")
+
+
+def test_the_watch_prints_the_sentence_beneath_its_line(monkeypatch):
+    """QUN1, review 1: the watch's pass prints the row's line and, beneath it, the sentence — the NIC and its NSG
+    named, escaped (what Azure named is never read as markup). Said once: the next pass prints nothing of it."""
+    from glorfindel.watch.passes import _watch_reassert_pass
+    console = Console(width=400, record=True)
+    nic = "vm-nic-0 (nsg-[bold]glorfindel-quarantine[/bold])"
+    _isolated()
+    c = _connector({**_UNOWNED, "quarantine_unowned": [nic]})
+    report = _watch_reassert_pass(console, c, mode_override="non_disruptive")
+    assert [r["outcome"] for r in report if r["vm"] == "vm"] == ["quarantine_unowned"]
+    text = console.export_text(clear=False)
+    assert "reassert isolation vm → quarantine_unowned" in text, text
+    assert f"  The isolation of vm holds by its rules; {nic}: {_WORDS}." in text, text
+    _watch_reassert_pass(console, c, mode_override="non_disruptive")
+    assert console.export_text().count(_WORDS) == 1
+    assert escalations.pending() == []
+
+
+def test_the_breakers_executed_card_says_it_beside_the_same_address():
+    """QUN1, review 1: the breaker's replay (`verify_approved`) carries the note; its `autonomous_action` card says
+    it in its reason and its note, joined to ISO28's — card text only, the card and `verified` as without it."""
+    from glorfindel import action_breaker
+    cards = {}
+    for name, verification in (("plain", _HELD), ("unowned", _UNOWNED),
+                               ("both", {**_UNOWNED, "same_address_note": "twin shares web's address"})):
+        escalations._STORE.unlink(missing_ok=True)
+        said = []
+        out = action_breaker._settled(_connector(verification), {"id": "held1", "signal_id": "sig1"}, "isolate_vm",
+                                      _RID, "", {"status": "isolated"}, said.append)
+        assert out["verified"] is True and out["outcome"] == "done"
+        [cards[name]] = [e for e in escalations.pending() if e.get("escalation_type") == escalations.EXECUTED_TYPE]
+    assert "note" not in cards["plain"]["executed"] and _WORDS not in cards["plain"]["reason"]
+    assert cards["unowned"]["executed"]["note"] == f"{_NIC}: {_WORDS}"
+    assert f" {_NIC}: {_WORDS}. To judge" in cards["unowned"]["reason"], cards["unowned"]["reason"]
+    assert cards["both"]["executed"]["note"] == f"twin shares web's address ; {_NIC}: {_WORDS}"
+    same = ("escalation_type", "action", "resource_id", "status", "signal_id")
+    assert {k: cards["both"].get(k) for k in same} == {k: cards["plain"].get(k) for k in same}
+    assert cards["both"]["executed"]["verification"]["verified"] is True

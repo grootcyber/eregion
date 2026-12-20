@@ -706,15 +706,20 @@ def _unowned_kept(vm: str, state: dict | None, verification: dict, report: list[
     """`state` with the NICs a held isolation's check names on an NSG of our quarantine's name without our tag
     (`quarantine_unowned`, N1220a; QUN1, #2120) — what the pass writes for an isolation held anyway. Said in the
     pass's report (`quarantine_unowned`) once per isolation while the list does not change: never a card, nothing
-    put back, `verified` kept — a note only. A new isolation writes its state anew: said again."""
+    put back, `verified` kept — a note only. A new isolation writes its state anew: said again. Compared in any
+    order (a listing reordered is no change); a value that is no list, in the check or the state, is none (as
+    `quarantine_unowned_said`: never a string split into its characters)."""
     if state is None:
         return None                       # released meanwhile: nothing written, nothing said
     from glorfindel.isolation_note import quarantine_unowned_said
-    unowned = [str(n) for n in (verification.get("quarantine_unowned") or [])]
+    unowned = verification.get("quarantine_unowned")
+    unowned = [str(n) for n in unowned] if isinstance(unowned, (list, tuple)) else []
     kept = {k: v for k, v in state.items() if k != "quarantine_unowned"}
     if not unowned:
         return kept
-    if unowned != state.get("quarantine_unowned"):
+    said = state.get("quarantine_unowned")
+    said = sorted(str(n) for n in said) if isinstance(said, (list, tuple)) else None
+    if sorted(unowned) != said:
         report.append({"kind": "isolation", "vm": vm, "outcome": "quarantine_unowned",
                        "detail": f"The isolation of {vm} holds by its rules; {quarantine_unowned_said(verification)}."})
     return {**kept, "quarantine_unowned": unowned}
