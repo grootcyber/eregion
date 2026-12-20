@@ -691,7 +691,9 @@ def _settled(connector, card: dict, action: str, rid: str, ip: str, result, say)
 def _executed_card(card: dict, action: str, rid: str, ip: str, verification: dict, say) -> None:
     """JUG1's card of an action taken alone, once its check held — the trace of the replay, to judge."""
     from glorfindel import escalations
-    note = str(verification.get("same_address_note") or "")     # ISO28 (R-A08): as the autonomous card says it
+    # ISO28 (R-A08), QUN1 (#2120): as the autonomous card says them — card text only, nothing judged on it.
+    note = " ; ".join(str(n) for n in (verification.get("same_address_note"),
+                                       verification.get("quarantine_unowned_note")) if n)
     try:
         escalations.record(
             signal_id=str(card.get("signal_id") or f"breaker-{card.get('id')}"), resource_id=rid, action=action,

@@ -44,6 +44,11 @@ BARE_NIC = ""
 # attached during the isolation would lose DNS/IMDS. Don't add it.
 PLATFORM_OPEN_NOTE = ("DNS et IMDS d'Azure encore joignables : le repli par règles ne peut "
                       "pas les refuser à une seule VM (Azure exige la source « * »)")
+# A NIC held by our pairs on an NSG of our quarantine's name without our tag (N1220a, #2104; `quarantine_unowned`
+# of `verify_isolation`): its own denies of DNS and IMDS are what closes them there, never judged — said so, in
+# these words, by every reader of the check (QUN1, #2120: `glorfindel/isolation_note.py`).
+QUARANTINE_UNOWNED_NOTE = ("on an NSG named as Glorfindel's quarantine but without its tag managed-by: glorfindel, "
+                           "its denies of Azure's DNS and IMDS not judged")
 
 
 def _is_quarantine_nsg(nsg_id_or_name: str) -> bool:

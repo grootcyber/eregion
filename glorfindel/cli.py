@@ -467,6 +467,8 @@ def _contained_said(out: dict, what: str, dry_run: bool) -> None:
         tail = (" — session drain is still running and will be checked by reassertion"
                 if (verification or {}).get("drain_case") == "pending" else "")
         console.print(f"[green]✓ {what} — verification passed{tail}.[/green]")
+        if (verification or {}).get("quarantine_unowned_note"):     # QUN1: its DNS/IMDS not judged, a note only
+            console.print(f"  [yellow]{_esc_markup(_ids_masked(verification['quarantine_unowned_note']))}[/yellow]")
         if result.get("status", "").endswith("_partial"):
             console.print(f"[yellow]  Partial result: {_esc_markup(result['status'])} (see note above).[/yellow]")
             sys.exit(2)

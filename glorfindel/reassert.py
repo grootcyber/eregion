@@ -317,7 +317,7 @@ def _reassert_isolation(connector, autonomy, vm: str, report: list[dict], ref: s
         episode(ref or vm, "", over=True)        # back: a new episode next time, whatever write fails
     say_bypass(vm, rid, verification, report, ref=ref)
     if verification.get("verified") is True:
-        state = _load_isolation_state(ref or vm)
+        state = _unowned_kept(vm, _load_isolation_state(ref or vm), verification, report)     # QUN1: said once
         if state is not None:
             # Back in place: a later disappearance is a new episode, alerted again — also
             # when the mark can't be taken off, here or in say_bypass (L2C, review).
@@ -702,6 +702,29 @@ def _isolation_said(put) -> str:
     return named
 
 
+def _unowned_kept(vm: str, state: dict | None, verification: dict, report: list[dict]) -> dict | None:
+    """`state` with the NICs a held isolation's check names on an NSG of our quarantine's name without our tag
+    (`quarantine_unowned`, N1220a; QUN1, #2120) — what the pass writes for an isolation held anyway. Said in the
+    pass's report (`quarantine_unowned`) once per isolation while the list does not change: never a card, nothing
+    put back, `verified` kept — a note only. A new isolation writes its state anew: said again. Compared in any
+    order (a listing reordered is no change); a value that is no list, in the check or the state, is none (as
+    `quarantine_unowned_said`: never a string split into its characters)."""
+    if state is None:
+        return None                       # released meanwhile: nothing written, nothing said
+    from glorfindel.isolation_note import quarantine_unowned_said
+    unowned = verification.get("quarantine_unowned")
+    unowned = [str(n) for n in unowned] if isinstance(unowned, (list, tuple)) else []
+    kept = {k: v for k, v in state.items() if k != "quarantine_unowned"}
+    if not unowned:
+        return kept
+    said = state.get("quarantine_unowned")
+    said = sorted(str(n) for n in said) if isinstance(said, (list, tuple)) else None
+    if sorted(unowned) != said:
+        report.append({"kind": "isolation", "vm": vm, "outcome": "quarantine_unowned",
+                       "detail": f"The isolation of {vm} holds by its rules; {quarantine_unowned_said(verification)}."})
+    return {**kept, "quarantine_unowned": unowned}
+
+
 def _reread_said(after: dict) -> str:
     """What the re-read of an isolation put back found (RW3, #575): "" when it holds, else why not.
 
@@ -712,10 +735,9 @@ def _reread_said(after: dict) -> str:
     verified = after.get("verified") if isinstance(after, dict) else None
     # Held by its pairs, on a NIC whose NSG carries our quarantine's name without our tag (N1220a, #2104): its
     # denies of Azure's DNS and IMDS are that NSG's, not judged — never « whole », never « put back once ».
-    unowned = (after.get("quarantine_unowned") or []) if verified is True else []
-    if unowned:
-        return (f"read again, {', '.join(str(n) for n in unowned)}: on an NSG named as Glorfindel's quarantine "
-                "but without its tag managed-by: glorfindel, its denies of Azure's DNS and IMDS not judged")
+    from glorfindel.isolation_note import quarantine_unowned_said       # its words, one place (QUN1)
+    if unowned := quarantine_unowned_said(after):
+        return f"read again, {unowned}"
     if verified is True:
         return ""
     after = after if isinstance(after, dict) else {}

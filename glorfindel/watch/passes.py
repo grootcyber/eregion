@@ -2,7 +2,8 @@
 nothing changed in what they do or say.
 
 `_watch_reassert_pass`, `_watch_recovery_pass`, `_watch_door_pass`: one pass each, never raising, what it
-reads said once until it changes (the `seen`/`said` the watch keeps between passes). `Solo`: one thread of
+reads said once until it changes (the `seen`/`said` the watch keeps between passes); `_reassert_row_said`, one row
+of the reassertion's report printed (QUN1: the words no card carries, beneath it). `Solo`: one thread of
 a kind at a time. `interval_s`: a pass's interval, read from its variable.
 """
 from __future__ import annotations
@@ -70,13 +71,25 @@ def _watch_reassert_pass(console, connector, mode_override=None, lock=None, seen
         report = reassert_pass(connector, autonomy)
         report = migrated + report
         for r in report:
-            target = r["vm"] + (f" {r['ip']}" if r.get("ip") else "")
-            with lock:
-                console.print(f"[yellow]reassert {r['kind']} {target} → {r['outcome']}[/yellow]")
+            _reassert_row_said(console, r, lock)
     except Exception as exc:
         with lock:
             console.print(f"[red]reassert pass failed:[/red] {exc}")
     return report
+
+
+# The rows whose words are said beneath them: no card carries them (QUN1, #2120 — an isolation held on our
+# untagged quarantine NSG, `reassert._unowned_kept`).
+_SAID_BENEATH = ("quarantine_unowned",)
+
+
+def _reassert_row_said(console, r: dict, lock) -> None:
+    """One row of the reassertion's report: « reassert <kind> <vm>[ <ip>] → <outcome> », and for an outcome of
+    `_SAID_BENEATH` its `detail` on the next line — escaped, it names what Azure named (a NIC, an NSG)."""
+    target = r["vm"] + (f" {r['ip']}" if r.get("ip") else "")
+    beneath = f"\n  {_esc_markup(str(r['detail']))}" if r["outcome"] in _SAID_BENEATH and r.get("detail") else ""
+    with lock:
+        console.print(f"[yellow]reassert {r['kind']} {target} → {r['outcome']}[/yellow]{beneath}")
 
 
 def _migrate_rows(console, connector, autonomy, lock) -> list[dict]:

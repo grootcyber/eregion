@@ -22,7 +22,7 @@ ROOT = Path(__file__).resolve().parents[2]
 # Lines: each file's size after WCH1 — lowered as the file slims, never raised.
 CAPS = {
     "glorfindel/cli.py": 2566,
-    "glorfindel/agent.py": 3562,
+    "glorfindel/agent.py": 3542,      # QUN1: its isolation notes out (isolation_note.py)
     "eregion_console/api.py": 3627,      # FS1e: no direct call left (FS1d: azure_errors.py, gone with it)
     "glorfindel/bot.py": 1904,
     "glorfindel/orphans.py": 426,        # ISO33: U1O, I5Q and the pass's end out of _sweep (it was 498)

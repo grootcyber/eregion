@@ -28,7 +28,8 @@ request for the restore executor, TOT1); the watch replays them on that request 
   does not name.
 - **The check after** (``verify_approved``): an approved action verified as the agent verifies
   its own; a check that is not ``True`` leaves a ``verification_failed`` card. An isolation's « same
-  address in another VNet » (R-A08, ISO7a's sentence) said in the answer and on that card (ISO28).
+  address in another VNet » (R-A08, ISO7a's sentence) said in the answer and on that card (ISO28); a NIC held
+  on an NSG of our quarantine's name without our tag, in the answer (``quarantine_unowned_note``, QUN1).
 
 The guards of the model (the confidence gate, the draws, the mode) are not here: a human's
 approval is what they wait for (§2.9).
@@ -345,6 +346,11 @@ def verify_approved(connector, esc: dict, action: str, resource_id: str, result:
     same = str(result.get("same_address_note") or "") if action == "isolate_vm" and isinstance(result, dict) else ""
     if same:
         verification = {**verification, "same_address_note": same}
+    # QUN1 (#2120): held by its pairs on an NSG of our quarantine's name without our tag — its DNS/IMDS not judged,
+    # said in the answer and the action noted, as the graph's notification says it; a note only, `verified` kept.
+    from glorfindel.isolation_note import quarantine_unowned_said
+    if action == "isolate_vm" and (unowned := quarantine_unowned_said(verification)):
+        verification = {**verification, "quarantine_unowned_note": unowned}
     if record is not None:
         try:
             record(action, resource_id, {**(result or {}), **verification,
