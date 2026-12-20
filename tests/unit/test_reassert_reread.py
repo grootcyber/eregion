@@ -246,6 +246,10 @@ def test_aws_the_card_says_both_the_provider_and_the_re_read(aws):  # noqa: F811
 
 @pytest.mark.parametrize("after,said", [
     ({"verified": True, "method": "nsg_check"}, ""),
+    ({"verified": True, "method": "nsg_check", "platform_open": ["nic-a"]}, ""),
+    ({"verified": True, "quarantine_unowned": ["nic-a (nsg-glorfindel-quarantine-x)", "nic-b (nsg-glorfindel-quarantine-x)"]},
+     "read again, nic-a (nsg-glorfindel-quarantine-x), nic-b (nsg-glorfindel-quarantine-x): on an NSG named as "
+     "Glorfindel's quarantine but without its tag managed-by: glorfindel, its denies of Azure's DNS and IMDS not judged"),
     ({"verified": None, "error": "isolation non vérifiable : règles illisibles sur nic-a"},
      "read again, it is unreadable (isolation non vérifiable : règles illisibles sur nic-a)"),
     ({"verified": None, "method": "quarantine_sg", "unknown": ["eni-1", "eni-2"]},
@@ -275,3 +279,54 @@ def test_no_re_read_when_nothing_is_put_back(monkeypatch):
     report = _iso(reassert_active(c, AutonomyConfig(default="human_only")))
     assert [r["outcome"] for r in report] == ["escalated"] and len(verifies) == 1
     assert escalations.pending()
+
+
+# ── a NIC on our quarantine NSG whose tag was taken off (N1220a, #2104) ─────────────────────────────
+
+def _quarantined_untagged(monkeypatch):
+    """web isolated in our quarantine NSG (its own NSG kept aside), then that NSG altered — its deny of
+    Azure's IMDS turned to UDP (an apply, a script) — and its `managed-by: glorfindel` tag taken off (a
+    policy, `az tag update --operation replace`). Read without our tag, the NSG is not ours (a homonym
+    of the customer's is not): the check reads web-nic on « its own » NSG, our pair absent, gone."""
+    f, c, _ = _azure(monkeypatch)
+    monkeypatch.delenv("GLORFINDEL_QUARANTINE_NSG")
+    out = c.isolate_vm(_AZ_WEB)
+    assert out["status"] == "isolated" and not out.get("platform_open"), out
+    (q,) = [k for k, n in f.nsgs.items() if n["tags"].get("managed-by") == "glorfindel"]
+    f.nsgs[q]["rules"]["glorfindel-quarantine-deny-imds"]["protocol"] = "Udp"
+    del f.nsgs[q]["tags"]["managed-by"]
+    return f, c, q
+
+
+def test_a_put_back_on_our_untagged_quarantine_is_never_whole(monkeypatch):
+    """N1220a (#2104, the Mutants run of 20/12, I3): put back on our quarantine NSG read as the NIC's own,
+    the re-read held — and the card said « put back once » while web reached Azure's IMDS over TCP, its
+    deny there turned to UDP. A pair by rules can't deny IMDS (Q15): on a NIC our quarantine holds, its
+    own denies of DNS and IMDS do, and without our tag the code can't judge them. The card says so,
+    names the NIC and the NSG, promises nothing; put back once all the same (R3)."""
+    f, c, q = _quarantined_untagged(monkeypatch)
+    report = _iso(reassert_active(c, _ACT))
+    assert [r["outcome"] for r in report] == ["partial"], report
+    (card,) = _cards("isolate_vm")
+    assert "put back once" not in card["reason"] and "will alert" not in card["reason"], card
+    assert ("does not hold whole: read again, web-nic-0 (nsg-glorfindel-quarantine-westeurope): on an NSG named "
+            "as Glorfindel's quarantine but without its tag managed-by: glorfindel, its denies of Azure's DNS and "
+            "IMDS not judged") in card["reason"], card
+    assert ("web-nic-0", "10.0.0.4", "out", "169.254.169.254", 80) in _flows(f), "the card's word: IMDS open"
+    state = _load_isolation_state(_AZ_WEB)
+    assert state.get("reasserted_at") and state.get("drift_alerted_at")
+
+
+def test_the_check_names_a_nic_held_on_our_untagged_quarantine(monkeypatch):
+    """What the check gives the re-read: the put-back on our untagged quarantine NSG holds by its pair
+    (`verified` True, the NIC `platform_open`), and the NIC is named with that NSG in `quarantine_unowned`.
+    Tagged, it is ours and judged: held in quarantine, nothing named. On the customer's own NSG
+    (`test_the_re_read_costs_one_check_per_put_back_and_none_otherwise`), « put back once » as before."""
+    f, c, q = _quarantined_untagged(monkeypatch)
+    assert c.verify_isolation(_AZ_WEB)["verified"] is False         # our pair is not there: gone
+    c.isolate_vm(_AZ_WEB)
+    out = c.verify_isolation(_AZ_WEB)
+    assert out["verified"] is True and out["platform_open"] == ["web-nic-0"], out
+    assert out["quarantine_unowned"] == ["web-nic-0 (nsg-glorfindel-quarantine-westeurope)"], out
+    f.nsgs[q]["tags"]["managed-by"] = "glorfindel"
+    assert "quarantine_unowned" not in c.verify_isolation(_AZ_WEB)

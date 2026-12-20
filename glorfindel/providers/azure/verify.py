@@ -137,8 +137,14 @@ class VerifyMixin:
                     "error": "isolation partial: " + " ; ".join(f'{g["nic"]}: {", ".join(g["why"])}' for g in gaps)}
         # Isolated by rules (the quarantine was refused): said, not hidden (Q15).
         platform_open = [t["nic_short"] for t in targets if t["nic_id"] not in held]
+        # On a NSG of our quarantine's name read without our tag (N1220a, #2104): its own denies of DNS and IMDS, from
+        # `*`, are what closes them there — a homonym's, or ours untagged and altered, never judged: named, so that
+        # the put-back it follows is never « whole » (`_reread_said`). An NSG of ours, tagged, is `held` or not here.
+        unowned = [f'{t["nic_short"]} ({t["nsg_name"]})' for t in targets
+                   if t["nic_id"] not in held and t.get("own_nsg_id") and _is_quarantine_nsg(t["own_nsg_id"])]
         return {"verified": True, "method": "nsg_check", "nics_covered": len(targets),
-                **({"platform_open": platform_open, "note": PLATFORM_OPEN_NOTE} if platform_open else {})}
+                **({"platform_open": platform_open, "note": PLATFORM_OPEN_NOTE} if platform_open else {}),
+                **({"quarantine_unowned": unowned} if unowned else {})}
 
     def _held_precedence(self, targets: list[dict], found: dict, cache: dict) -> tuple[list, list, list, list]:
         """The precedence of the denies of ours found on each NIC of `targets` (`found`, by NIC id): one that
