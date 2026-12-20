@@ -385,6 +385,64 @@ def test_a_rule_its_placement_kept_on_the_quarantine_nsg_is_said_once(monkeypatc
     assert _iso_name() in f.nsgs[key(q)]["rules"]
 
 
+# I3T (#2128): since INV18, the release also reads our quarantine NSG of the NIC's region in our group — the
+# configured one, else the VM's — and takes the pair off there: in the tests above, the quarantine NSG is that one,
+# and the pair went even with the NSG the NIC leaves never known (M3061, M3062, M3068 survived). `quarantine_rg`
+# changed while the VM was isolated (as test_glorfindel.py's `rg-moved`): the region's read finds nothing in the new
+# group (a 404), and only the NSG the NIC leaves — noted by the sweep, read from the state's placement, or kept by a
+# partial release — says where its pair is.
+
+def _group_moved(monkeypatch, c) -> None:
+    """The configured quarantine group changed since the isolation: our quarantine NSG of the region, read in the
+    new group, is not there."""
+    monkeypatch.setattr(c, "_quarantine_settings", lambda: (True, "rg-moved"))
+
+
+def test_a_stateless_release_takes_off_the_pair_on_the_quarantine_nsg_it_leaves_the_group_moved(monkeypatch):
+    """No state: the sweep puts web-nic's NSG back from our tag and notes the quarantine NSG it takes it out of —
+    the only place that says where its pair is, the region's read looking in `rg-moved` (M3061)."""
+    from glorfindel.actions import _clear_isolation_state
+    f, c, own, q = _in_quarantine(monkeypatch)
+    _clear_isolation_state(WEB)
+    _group_moved(monkeypatch, c)
+    out = c.release_isolation(WEB)
+    assert out["status"] == "released", out
+    assert key(f.nics[key(WEB_NIC)]["nsg"]) == key(own)
+    assert _iso_on(f, q) == []
+
+
+def test_a_release_by_its_state_takes_off_the_pair_on_the_quarantine_nsg_it_leaves_the_group_moved(monkeypatch):
+    """The state kept: its quarantine placement undone first, the sweep then finds web-nic on its own NSG — the NSG
+    it leaves comes from that placement alone, the region's read looking in `rg-moved` (M3062)."""
+    f, c, own, q = _in_quarantine(monkeypatch)
+    _group_moved(monkeypatch, c)
+    out = c.release_isolation(WEB)
+    assert out["status"] == "released", out
+    assert key(f.nics[key(WEB_NIC)]["nsg"]) == key(own)
+    assert _iso_on(f, q) == []
+
+
+@pytest.mark.parametrize("with_state", [False, True])
+def test_the_retry_reads_the_quarantine_nsg_a_partial_release_kept_the_group_moved(monkeypatch, with_state):
+    """The quarantine NSG unreadable, the release gives web-nic its NSG back and keeps that NSG in its partial state
+    (`quarantines_left`); the retry, the NIC on its own NSG, reads it from there alone — the region's read looking in
+    `rg-moved`: never `released` with the pair there (M3068)."""
+    from glorfindel.actions import _clear_isolation_state, _load_isolation_state
+    f, c, own, q = _in_quarantine(monkeypatch)
+    if not with_state:
+        _clear_isolation_state(WEB)
+    _group_moved(monkeypatch, c)
+    real = _refuse_listing(monkeypatch, f, q)
+    out = c.release_isolation(WEB)
+    assert out["status"] == "release_partial", out
+    assert key(f.nics[key(WEB_NIC)]["nsg"]) == key(own) and _iso_on(f, q)
+    assert _load_isolation_state(WEB)["quarantines_left"]
+    monkeypatch.setattr(f.network.security_rules, "list", real)
+    out = c.release_isolation(WEB)
+    assert out["status"] == "released", out
+    assert _iso_on(f, q) == [] and _load_isolation_state(WEB) is None
+
+
 # ── I3U (#440) : un état devenu illisible ne dit jamais « levée faite » ────────────────────
 
 _BROKEN = '{"resource_id": '                     # a write cut short: not JSON
