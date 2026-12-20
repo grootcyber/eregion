@@ -7631,7 +7631,13 @@ de la machine : l'état perdu, rouge sans le correctif ; l'état gardé, le cont
 en restent rouges). Mutant **M3729** (la quarantaine quittée d'une carte nue plus notée). **Reste** :
 `verify_release` et `reset --from-azure`, sans état, ne savent pas non plus qu'une carte trouvée nue a quitté
 notre quarantaine (ils ne lisent que `quarantines_left` et les placements de l'état) : sur un reset, une paire
-laissée là ne se lirait pas — un cas que la machine ne tire pas, à mesurer à part.
+laissée là ne se lirait pas — un cas que la machine ne tire pas, à mesurer à part. Et la même graine, ces deux
+correctifs posés, trouve un troisième cas, encore ouvert (rouge aussi avec N1220a) : une carte que quelqu'un sort
+de notre quarantaine en lui remettant son NSG (un redéploiement), l'état perdu, sa paire restée sur le NSG de
+quarantaine ; la levée n'y cherche que les règles des cartes qu'elle en sort elle-même, ou trouve nues, jamais
+celles d'une autre carte de la VM qui en est déjà sortie, et sans état rien ne dit qu'elle y a été. Le
+correctif touche à ce que la levée lit sans état (notre NSG de quarantaine de la région, toujours ?) : une
+décision, pas un correctif de ce lot.
 
 **PRB1 (06/12, #1802) : une règle de probation écrite sous un 429, laissée après sa fin.** La porte de
 la release 0.8.0 (run 47708004362, PR de version #1787, sur 28f32ef2) a fait tomber I7 sous Azure,
