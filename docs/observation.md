@@ -263,7 +263,8 @@ dans la fenêtre des capacités, et la carte d'une baisse proposée s'accepte d'
 - **Sur quoi** : toutes les cartes jugées, sans fenêtre (le seuil ne dépend pas de `--since`), exercices
   compris quand leur verdict proposé a été confirmé (VP1, le banc, poids 1,0) ; un verdict humain pèse 0,8.
   Un exercice non confirmé ou jugé à la main, une carte dont le code a proposé l'action, une carte sans
-  confiance jugée : rien.
+  confiance jugée (ci-dessous, « Quelle confiance compte » : une carte décidée de nouveau après son verdict,
+  lue sur son `decided_at`, jamais sur l'heure d'une note, CAL2) : rien.
 - **Ce qui est une erreur** : après un isolement, un blocage ou un instantané, tout « wrong » (une fausse
   alerte, une action trop forte, ou sans cause) ; après une levée, l'attaque encore là (un « wrong »).
 - **Les tranches** : ]0 ; 0,6[, [0,6 ; 0,7[, [0,7 ; 0,8[, [0,8 ; 0,9[, [0,9 ; 1]. Une tranche est **remplie**
@@ -320,13 +321,19 @@ la carte montrait, jamais la première décision. Deux cas sortent des tranches,
   en échec, une détection sans décision, le geste d'un opérateur dont la vérification échoue) et d'une
   décision dont la confiance ne se lisait pas ; la console et Discord n'en affichent pas. Ce qui n'est
   pas un nombre de ]0 ; 1] non plus ;
-- **une carte mise à jour après son verdict** : `glorfindel verdict` laisse la carte en attente, et un
+- **une carte décidée de nouveau après son verdict** : `glorfindel verdict` laisse la carte en attente, et un
   nouveau déclenchement peut la réécrire. Une carte dont la confiance a déjà été réécrite une fois
-  (`first_confidence`) et qui a connu **toute mise à jour après le verdict** sort des tranches :
-  `updated_at` bouge avec la réécriture de sa confiance, mais aussi avec `refresh()` et
-  `note_identity_check`, et ne les distingue pas. La confiance jugée n'est pas devinée : c'est le côté
-  prudent. Un verdict donné dans la console ou sur Discord acquitte la carte, que plus rien ne
-  réécrit. Jugée de nouveau, la carte compte à la confiance qu'elle montre.
+  (`first_confidence`) et dont **`decided_at` dépasse le verdict** (`verdict_at`) sort des tranches
+  (CAL2, #2116). `decided_at` est exact : la watch le pose à la création de la carte et à chaque
+  réécriture de sa confiance, au même endroit (le changement matériel d'`escalations.record`, la seule
+  écriture de la confiance d'une carte après sa création), et jamais sur une note (`refresh()`,
+  `note_identity_check`, `note_door_read`), qui déplace `updated_at`. Une carte notée après son verdict
+  garde donc la confiance jugée, et compte. Une carte d'avant DOS13, sans `decided_at`, se lit comme
+  avant sur son `updated_at` : toute mise à jour après le verdict la sort, une note comme une réécriture,
+  le côté prudent. Sans les deux heures pour trancher (un `decided_at` présent mais illisible, `null`
+  compris, jamais remplacé par `updated_at` ; aucun `verdict_at` lisible), la carte sort aussi : la
+  confiance jugée n'est pas devinée. Un verdict donné dans la console ou sur Discord acquitte la carte,
+  que plus rien ne réécrit. Jugée de nouveau, la carte compte à la confiance qu'elle montre.
 
 **La provenance.** Une carte ne porte pas sa zone. La zone d'inscription (`eregion-zone`,
 `eregion_core/inscription.py`) est une étiquette de la VM : elle ne se lit que par un appel à Azure, et

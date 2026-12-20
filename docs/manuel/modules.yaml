@@ -1192,6 +1192,16 @@ briques:
     issue: 1382
     doc: docs/raisonnement.md
 
+  - id: g-calibration-decided-at
+    composant: glorfindel
+    poste: g-apprendre
+    nom: "The calibration tells a card decided again after its verdict by the time of its decision (decided_at, moved only when its confidence is rewritten), never by a note's time: a card the watch only noted after its verdict keeps the confidence judged and counts, in the report by confidence and in the learned threshold; a card of before reads its last update as before; a decision time there but unreadable, or no verdict time, never counts; mutants M4593-M4595 caught"
+    etat: main
+    release: "0.7"
+    lots: [CAL2]
+    issue: 2116
+    doc: docs/observation.md
+
   - id: g-borne-depense
     composant: glorfindel
     poste: g-decider
