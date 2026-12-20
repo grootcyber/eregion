@@ -1196,8 +1196,9 @@ briques:
     composant: glorfindel
     poste: g-apprendre
     nom: "The calibration tells a card decided again after its verdict by the time of its decision (decided_at, moved only when its confidence is rewritten), never by a note's time: a card the watch only noted after its verdict keeps the confidence judged and counts, in the report by confidence and in the learned threshold; a card of before reads its last update as before; a decision time there but unreadable, or no verdict time, never counts; mutants M4593-M4595 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.11"
     lots: [CAL2]
     issue: 2116
     doc: docs/observation.md
@@ -7460,8 +7461,9 @@ briques:
     composant: socle
     poste: s-documenter
     nom: "The night's pass waits for its subagents: claude -p no longer stops them ten minutes after its last turn (two nights cut, 19/12 and 20/12), the unit sets CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0 and stays bounded by its five hours and the pass's cap; in effect after the maintainer's next make night-install; mutants M1750-M1753 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.11"
     lots: [NGT3]
     issue: 2107
     doc: docs/sessions.md
@@ -7481,8 +7483,9 @@ briques:
     composant: glorfindel
     poste: g-verifier
     nom: "An unblock and reset --from-azure also look for the VM's NICs on the NSG of a perimeter entry, once the customer has taken it off the subnet: an earlier version's pair of the VM there is taken, or said by its name when unproven, never left behind an unblocked (I7 of the night of 19/12, on unmutated code); the run's sequence and its shrinking frozen; mutants M4425-M4428 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.11"
     lots: [N1219a]
     issue: 2099
     doc: docs/azure.md
@@ -7491,8 +7494,9 @@ briques:
     composant: glorfindel
     poste: g-verifier
     nom: "An isolation one NIC of which reads uncovered (our deny turned toward a group) also says the rules of its pair gone once someone takes them off: the reassertion reads it worse than its card and says it again, never the VM open again unsaid (L1 of the night of 19/12, red since v0.7.5); a NIC that can't be read claims nothing; the run's sequence and its shrinking frozen; mutants M1585-M1588 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.11"
     lots: [INV17]
     issue: 2088
     doc: docs/design/preuves.md
@@ -7501,8 +7505,9 @@ briques:
     composant: glorfindel
     poste: g-verifier
     nom: "A NIC read under our altered quarantine also says the rules of its pair gone from that NSG (a pair written there while its tag was off, read as the NIC's own): taken off once its card was acknowledged, the reassertion reads it worse than its card and says it again, never the VM open again unsaid (L1 of the night of 20/12, seed 373809783); the quarantine's own denies stay judged by their content; mutants M4515-M4517 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.11"
     lots: [N1220c]
     issue: 2106
     doc: docs/design/preuves.md
@@ -7511,8 +7516,9 @@ briques:
     composant: glorfindel
     poste: g-verifier
     nom: "The invariants machine judges a release on its own rules: a block written beside an isolation pair after the state was lost no longer keeps that pair, on an NSG taken off its subnet, in the release's reach (I3 of the deep run of 19/12, the oracle's, red since 34f230c06, v0.6.8); the unblock still judged on every rule of ours; Glorfindel's code unchanged; the run's sequence, its shrinking and three steps by hand frozen; mutants M1365-M1367 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.11"
     lots: [INV16]
     issue: 2101
     doc: docs/design/preuves.md
@@ -7521,8 +7527,9 @@ briques:
     composant: glorfindel
     poste: g-verifier
     nom: "The invariants machine sees a block whose deny holds the NIC by the application security group it carries, for the release's checks only (its I3 and verify_release's; the teardown's strict again since INV18): such a block outlives a release, and the attacker's flows it closes no longer fail a release that rightly says released (I3 of the Mutants run of 20/12, the oracle's, red since ISO5); a group no NIC carries holds nothing; the reset's I3 (it takes blocks off too), U1 and the unblock's check keep the addresses alone, a reset leaving such a block caught; Glorfindel's code unchanged; the run's sequence, its shrinking, three steps by hand and the reset frozen; mutants M3725-M3728 and M3736 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.11"
     lots: [N1220b]
     issue: 2105
     doc: docs/design/preuves.md
@@ -7531,8 +7538,9 @@ briques:
     composant: glorfindel
     poste: g-agir
     nom: "A release that finds a NIC bare and gives it back its NSG from our quarantine NSG's tag also looks on that quarantine NSG for the NIC's pair, written there while it sat in it, its state lost: removed, or the release partial and the NSG kept for the retry, a put-back that fails included (I3 of the Mutants run of 20/12, the product's, found once the oracle was fixed); mutants M3729 and M3737 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.11"
     lots: [N1220b]
     issue: 2105
     doc: docs/azure.md
@@ -7541,8 +7549,9 @@ briques:
     composant: glorfindel
     poste: g-agir
     nom: "A release that does not know a NIC's quarantine reads our quarantine NSG of its region, ours by its group, its name and its tag, and takes off the NIC's pair left there, written while it sat in it and no state naming it any more: a pair its hash proves removed, an older name said with its command, a read that fails said, an unreadable config too, never released; one read per region (I3 of the night's base of 20/12, the third case left by N1220b); mutants M3606-M3609, M3738, M3739, M3266 and M3267 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.11"
     lots: [INV18]
     issue: 2123
     doc: docs/azure.md
@@ -7551,8 +7560,9 @@ briques:
     composant: glorfindel
     poste: g-verifier
     nom: "An isolation put back by the reassertion on our quarantine NSG stripped of its managed-by tag is never said put back once: its re-read names the NIC and that NSG, whose denies of Azure's DNS and IMDS the code can't judge, and the put-back is partial, nothing promised (I3 of the Mutants run of 20/12, on unmutated code, present since RW3); mutants M3675-M3677 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.11"
     lots: [N1220a]
     issue: 2104
     doc: docs/design/reaffirmation.md
@@ -7561,8 +7571,9 @@ briques:
     composant: glorfindel
     poste: g-verifier
     nom: "A NIC held by our pairs on an NSG named as our quarantine but stripped of its tag is said by every reader of the isolation's check, in the re-read's words: the notification after an autonomous isolation, a human's approval (its answer, the CLI), the card of an action the breaker replays, and the reassertion's pass while the isolation holds (printed by the watch beneath its line, once while the list does not change, kept in its state, never a card); a note only, the verdict and the escalation unchanged; mutants M4836-M4838 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.11"
     lots: [QUN1]
     issue: 2120
     doc: docs/design/reaffirmation.md
@@ -7571,8 +7582,9 @@ briques:
     composant: glorfindel
     poste: g-verifier
     nom: "Three holes the reviews of the engine's channel and of N1219a left in their tests, held now: a reason the Stratus engine's window can give a real card, added without its case in the test's list, is red; the unblock and reset --from-azure of a VM leave another VM's block on the NSG of its perimeter taken off the subnet (that NSG still governing the other VM, a homonym included); no product code changed; mutants M4664-M4666 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.11"
     lots: [TSU1]
     issue: 2119
     doc: docs/design/preuves.md
@@ -7581,8 +7593,9 @@ briques:
     composant: glorfindel
     poste: g-agir
     nom: "The small follow-ups of the reviews of 20/12, grouped: a release that finds a NIC bare under an unreadable config says it (the configured quarantine group unknown, release not verified), once, never released; the NSG rules read once per pass whatever the case Azure names them in; QUN1's two fixes and the address check of an unblock between homonyms held by a mutant; stale line references and docstrings brought to the code; mutants M3646-M3649 and M3696-M3699 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.11"
     lots: [SUI1]
     issue: 2125
     doc: docs/azure.md
@@ -7591,8 +7604,9 @@ briques:
     composant: glorfindel
     poste: g-verifier
     nom: "Three mutants of the release's search on the quarantine NSG a NIC leaves, alive since the release also reads the region's quarantine NSG, caught again: the configured quarantine group changed while the VM was isolated, only the NSG the NIC leaves (noted by the sweep, read from the state, kept by a partial release) says where its pair is, and the release takes it off; no product code changed; mutants M3061, M3062 and M3068 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.11"
     lots: [I3T]
     issue: 2128
     doc: docs/design/preuves.md
@@ -7645,8 +7659,9 @@ briques:
     composant: socle
     poste: s-documenter
     nom: "The follow-ups of MTN2 and MTN3 in the mutation harness: a racing test whose parameter id holds :: keeps its rounds (its id taken off before the name is cut); an unmutated run that measured nothing says pytest's motif alone, never 'never a catch', in a shard, --narrow and the night; stdout and stderr read each on its own lines; a run of --narrow's nodes that measures nothing stops the pass, narrowed.json untouched, now held by a test; two known limits written (a conftest that raises on import, a machine file that already does not collect under --skip-machine-baseline); mutants M4855–M4858 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.11"
     lots: [MTN4]
     issue: 2109
     doc: docs/sessions.md
@@ -7655,8 +7670,9 @@ briques:
     composant: socle
     poste: s-documenter
     nom: "The docs take up the reviews' notes of INV15 to INV17, CHN1, CPW1, DOS13, N1219a, MTN4, NGT3, N1220a and N1220c: references recalibrated on main; the limits written (what the uncovered path leaves unread, the cache's case, the card said again after INV17, the release that leaves a pair the reset would take off, the decision time beside an older enquiry, the night's wait bounded by its timeout alone); CPW1's unmeasured readings grouped; two guards of a NIC not read whole held by a test, and NoMeasure copied or pickled with its why; mutants M4518, M4519, M1754 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.11"
     lots: [DOC25]
     issue: 2114
     doc: docs/design/preuves.md
