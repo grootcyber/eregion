@@ -257,3 +257,48 @@ def test_left_bare_the_quarantine_read_for_its_original_is_not_read_again(monkey
     assert key(nic["nsg"] or "") == key(web_nsg)
     assert not [r for r in f.nsgs[key(quarantine)]["rules"] if r.startswith(name)]
     assert reads == [], f"the quarantine already read for its original, read again by region: {reads}"
+
+
+# ── the configuration unreadable, a NIC found bare (quarantine_origin.py, _bare_nic_original; SUI1) ──────
+
+@pytest.mark.parametrize("case", ["both-bare", "bare-and-back"])
+def test_left_bare_an_unreadable_config_is_said_once_never_released(monkeypatch, case):
+    """SUI1 (#2125, after the review of INV18): the configuration unreadable, `_bare_nic_original` read the VM's
+    group for our tag and fell back on it in silence — the configured group, where our quarantine NSGs may be
+    made, never read, and the release said `released`. Now it says so as the search by region does (INV18): the
+    line « configuration unreadable … release not verified », once — « both-bare », web's two NICs found bare;
+    « bare-and-back », web-nic bare and web-nic2 back on its own NSG (the search by region reads for it, the same
+    line): `release_partial`, never `released` on a read that did not happen. The config readable again, the retry
+    is `released`. Red under M3646 (nothing said, « both-bare »), M3647 (said for each bare NIC) and M3697 (said
+    again by the search by region)."""
+    from glorfindel.config import ConfigError
+    monkeypatch.delenv("GLORFINDEL_QUARANTINE_NSG", raising=False)
+    f = FakeAzure()
+    web_nsg, web2_nsg = f.add_nsg("rg-app1", "nsg-web"), f.add_nsg("rg-app1", "nsg-web2")
+    subnet = f.add_subnet("rg-net", "vnet-hub", "app", None)
+    f.add_vm("rg-app1", "web", [{"rg": "rg-app1", "name": "web-nic", "ips": ["10.0.0.4"], "subnet": subnet,
+                                 "nsg": web_nsg},
+                                {"rg": "rg-app1", "name": "web-nic2", "ips": ["10.0.0.5"], "subnet": subnet,
+                                 "nsg": web2_nsg}])
+    c = AzureConnector(dry_run=False, read_only=False)
+    c._network, c._compute = f.network, f.compute
+    c._subscription_id = "s"
+    c.recent_changes = lambda *a, **k: []
+    assert c.isolate_vm(WEB)["status"] == "isolated"
+    nic, nic2 = f.nics[key(NIC)], f.nics[key(nic_id("rg-app1", "web-nic2"))]
+    assert actions._is_quarantine_nsg(nic["nsg"]) and actions._is_quarantine_nsg(nic2["nsg"])
+    nic["nsg"], nic2["nsg"] = None, (None if case == "both-bare" else web2_nsg)   # left bare, or back on its own
+    _lose_state()
+
+    def unreadable():
+        raise ConfigError("glorfindel-config.yaml: isolation.quarantine_rg: not a string")
+    monkeypatch.setattr(c, "_quarantine_settings", unreadable)
+    out = c.release_isolation(WEB)
+    assert out["status"] == "release_partial", out
+    said = [s for s in out["failed"] if "configuration unreadable" in s]
+    assert len(said) == 1 and "quarantine group unknown" in said[0] and "release not verified" in said[0], out
+    assert key(nic["nsg"] or "") == key(web_nsg)      # read on our tag in the VM's group: put back
+    monkeypatch.setattr(c, "_quarantine_settings", lambda: (True, ""))
+    out = c.release_isolation(WEB)
+    assert out["status"] == "released", out
+    assert key(nic["nsg"] or "") == key(web_nsg) and key(nic2["nsg"] or "") == key(web2_nsg)

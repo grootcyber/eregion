@@ -87,8 +87,8 @@ class NetworkMixin:
         """Security rules of an NSG, listed once per verification. None if unreadable:
         an empty list would read as "nothing precedes our deny" (fail open). An NSG that
         no longer exists (404) has no rules: empty — a block on an NSG the customer
-        deleted read as "unreadable" forever, never as gone (A0, L1)."""
-        key = (nsg_rg, nsg_name)
+        deleted read as "unreadable" forever, never as gone (A0, L1). Keyed in lowercase, as Azure names (SUI1)."""
+        key = (nsg_rg.lower(), nsg_name.lower())
         if key not in cache:
             try:
                 cache[key] = list(self._network.security_rules.list(nsg_rg, nsg_name))

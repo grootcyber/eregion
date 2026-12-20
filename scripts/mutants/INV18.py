@@ -37,8 +37,8 @@ MUTANTS = [
      "            if False:\n"),
     ("M3609", "the VM's group read, never the configured quarantine group: the pair there left behind a "
      "`released` (INV18)", _QO,
-     "            q_rg = self._quarantine_settings()[1] or vm_rg     # the configured group (INV18)\n",
-     "            q_rg = vm_rg\n"),
+     "            return self._quarantine_settings()[1] or vm_rg, \"\"\n",      # SUI1: _quarantine_group
+     "            return vm_rg, \"\"\n"),
     ("M3738", "our quarantine of the region read for a NIC that carries it now: a read for nothing, its cost "
      "only (the rules there are kept by `_left_quarantine_rules`, which passes by any NSG the NIC carries) "
      "(INV18)", _QO,

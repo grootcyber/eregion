@@ -6,7 +6,7 @@ M4665: the unblock reads the NSG of a perimeter taken off the subnet (N1219a) as
 VM's block there, nsg-subnet governing it still, taken off with web's — that VM open again.
 M4666: the reset does the same (sweep.py): by design it takes only web's NICs' names there and keeps the perimeter
 pair; another VM's pair taken off.
-The guard of N1220c (`bare += [] if unknown else [t0]`, providers/azure/verify.py) is DOC25's to hold (#2115, M4518,
+The guard of N1220c (`bare += [] if unknown else [t0]`, providers/azure/verify.py) is DOC25's to hold (#2114, M4518,
 its case in test_a_pair_in_our_altered_quarantine_says_its_rules_gone): no mutant in double here.
 
 M4664–M4666, the lot's whole range."""

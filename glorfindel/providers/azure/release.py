@@ -354,7 +354,7 @@ class ReleaseMixin:
                 # Bare: off our NSG, left with none, the state lost; our tag says what it carried (U2).
                 q_bare = None
                 try:
-                    original, q_bare = self._bare_nic_original(t0, rg)
+                    original, q_bare = self._bare_nic_original(t0, rg, failed)   # the config unreadable: said (SUI1)
                     if q_bare is None:
                         # Bare by design, or in our quarantine for a state that can't be
                         # read: unknown, never released on a guess (SEC4b).
@@ -418,7 +418,7 @@ class ReleaseMixin:
                 failed += [f"{u} : laissée" for u in self._unattributable_fixed(t, rules)]
         # Our quarantine of each NIC's region, where no state names its quarantine: a pair left there (INV18)
         regional, r_failed = self._regional_quarantines(targets, rg, left, cache)
-        failed += r_failed
+        failed += [s for s in r_failed if s not in failed]       # the config unreadable: said once (SUI1)
         failed += self._left_quarantine_rules(vm_name, targets, left, guard, mates, own_ips, cache, stuck,
                                               {} if keep is None else keep, recorded, away, keep_away, found,
                                               regional)

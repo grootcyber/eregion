@@ -47,7 +47,7 @@ class OriginMixin:
             return "un de nos NSG de quarantaine"
         return ""
 
-    def _bare_nic_original(self, t0: dict, vm_rg: str):
+    def _bare_nic_original(self, t0: dict, vm_rg: str, failed: list | None = None):
         """A NIC with no NSG at all that was in our quarantine: someone took our NSG off
         and left it bare (seventh review, U2). Our tag still says what it carried — it
         goes only once the original is back. (original or None, the quarantine NSG) when
@@ -64,16 +64,18 @@ class OriginMixin:
         the NIC kept as it is and said, until the operator writes the original on our tag — or, our
         group holding no such NSG (the quarantine off there, our own isolation made in the VM's group
         before `quarantine_rg` was set, its state lost: nothing proves it ours), puts the NSG back on
-        the NIC by hand, as the message says (SEC-Hb)."""
+        the NIC by hand, as the message says (SEC-Hb).
+
+        The config unreadable, the VM's group is read and the configured one is unknown: said once in
+        `failed` (the release's), as `_regional_quarantines` says it — never a `released` on a read that did
+        not happen (SUI1, #2125)."""
         from glorfindel.providers.azure.quarantine import QUARANTINE_NSG_PREFIX
         if t0.get("quarantine") or t0.get("own_nsg_id"):
             return _UNKNOWN, None
         name = f"{QUARANTINE_NSG_PREFIX}-{(t0.get('location') or 'unknown').lower()}"
-        q_rg = vm_rg
-        try:
-            q_rg = self._quarantine_settings()[1] or vm_rg
-        except Exception:
-            pass                                  # the config unreadable: the default group, the VM's
+        q_rg, unread = self._quarantine_group(vm_rg)
+        if unread and failed is not None and unread not in failed:
+            failed.append(unread)                 # the configured group never read: never `released` (SUI1)
         found: tuple = (_UNKNOWN, None)
         try:
             nsg = self._network.network_security_groups.get(q_rg, name)
@@ -127,13 +129,7 @@ class OriginMixin:
         lowercase → (group, name); what failed: a read that fails is said, the release not verified).
         One read per region, its rules kept in `cache` for the search (_left_quarantine_rules)."""
         from glorfindel.providers.azure.quarantine import QUARANTINE_NSG_PREFIX
-        from glorfindel.response.policy import _ERR_MAX, _first_line
-        q_rg, unread = vm_rg, ""
-        try:
-            q_rg = self._quarantine_settings()[1] or vm_rg     # the configured group (INV18)
-        except Exception as exc:              # the config unreadable: the VM's group read, the rest unknown
-            unread = (f"{vm_rg}: configuration unreadable, quarantine group unknown (only the VM's read), "
-                      f"release not verified: {_first_line(exc)[:_ERR_MAX]}")
+        q_rg, unread = self._quarantine_group(vm_rg)            # the configured group (INV18)
         out: dict = {}
         failed: list[str] = []
         read: dict = {}
@@ -156,6 +152,17 @@ class OriginMixin:
                 out[t0["nic_id"].rstrip("/").lower()] = read[key]
         return out, failed
 
+    def _quarantine_group(self, vm_rg: str) -> tuple[str, str]:
+        """The group our quarantine NSGs are made in — the configured one, else the VM's — and "" (INV18); the
+        config unreadable, the VM's and the line that says it: the configured group unknown, the release not
+        verified (`_regional_quarantines`, `_bare_nic_original`: one line, the same words, SUI1)."""
+        from glorfindel.response.policy import _ERR_MAX, _first_line
+        try:
+            return self._quarantine_settings()[1] or vm_rg, ""
+        except Exception as exc:              # the config unreadable: the VM's group read, the rest unknown
+            return vm_rg, (f"{vm_rg}: configuration unreadable, quarantine group unknown (only the VM's read), "
+                           f"release not verified: {_first_line(exc)[:_ERR_MAX]}")
+
     def _our_quarantine(self, q_rg: str, name: str, cache: dict, failed: list) -> tuple | None:
         """_regional_quarantines's read: (group, name) of that NSG when it is there and ours, its rules
         put in `cache`; None when it is not there (a 404) or not ours; a read that fails, said in `failed`."""
@@ -171,7 +178,7 @@ class OriginMixin:
             return None                           # not ours (Q6): never read, never touched
         rules = getattr(nsg, "security_rules", None)
         if isinstance(rules, list):
-            cache.setdefault((q_rg, name), list(rules))
+            cache.setdefault((q_rg.lower(), name.lower()), list(rules))     # _list_rules's key (SUI1)
         return q_rg, name
 
     def _tagged(self, nsg, nic_id: str) -> str | None:

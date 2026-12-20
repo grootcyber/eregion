@@ -3,7 +3,8 @@
 - `quarantine_unowned_said`: a NIC held by our pairs on an NSG of our quarantine's name without our tag
   (N1220a, #2104; `quarantine_unowned` of `verify_isolation`): its denies of Azure's DNS and IMDS are that
   NSG's, never judged. QUN1 (#2120): said by every reader of the check — the graph after `isolate_vm`
-  (`platform_note`, its notification), the approval of an isolation (`approval.verify_approved`), the
+  (`platform_note`, its notification), the approval of an isolation (`approval.verify_approved`) and the
+  action breaker's card of the action it replays (`action_breaker._executed_card`, from `verify_approved`'s check), the
   reassertion's pass before a put-back (`reassert._reassert_isolation`, once while it does not change) and its
   re-read after one (`reassert._reread_said`). A note only: neither `verified` nor an escalation changes.
 - `platform_note`: what an isolation by rules left open, for its notification (sixth review, S7; moved out of

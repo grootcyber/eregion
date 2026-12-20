@@ -1008,3 +1008,25 @@ def test_the_reset_leaves_another_vms_block_on_the_nsg_of_its_perimeter_taken_of
     assert not any(n in str(v) for n in theirs for v in out.values()), out          # neither taken nor said
     assert _ours_on(f, s_nsg) == sorted(["glorfindel-block-192-31-196-7", "glorfindel-block-192-31-196-7-out",
                                          *theirs]), out
+
+
+# SUI1 (#2125, after the review of TSU1): the homonym above is told apart by its NIC's hash in the name. Under a name
+# both web share — written before the NIC hash (L24): `<prefix>-web-web-nic`, the same VM and NIC names —, only the
+# address tells them apart (`_nic_owns`, `_deny_applies`): the homonym's pair, aimed at its own address, stays.
+
+@pytest.mark.parametrize("own", [False, True], ids=["bare-nic", "own-nsg"])
+def test_the_unblock_leaves_a_homonyms_pair_under_a_shared_name_aimed_at_its_address(monkeypatch, own):
+    """web's unblock (rg-app1) on the NSG of its perimeter taken off the subnet: the homonym web of rg-data holds a
+    pair there under the name before the NIC hash, shared by both, aimed at 10.0.1.4 — its address, not web's
+    10.0.0.4. Left whole, `unblocked` said for web. Red under M3698 (the address no longer asked: taken as web's)."""
+    from .fake_azure import ATTACKER
+    f, c, s_nsg = _perimeter_then_subnet_nsg_replaced(monkeypatch, _web_base(), own=own, other="web")
+    shared = c._legacy_rule_base("glorfindel-block-192-31-196-7", "web", "web-nic", WEB_NIC)
+    assert shared == c._legacy_rule_base("glorfindel-block-192-31-196-7", "web", "web-nic",
+                                         nic_id("rg-data", "web-nic"))          # the name tells them not apart
+    f._put_rule(f.nsgs[key(s_nsg)], {**_record(shared, "Deny", "Inbound", ATTACKER, "10.0.1.4"), "priority": 150})
+    f._put_rule(f.nsgs[key(s_nsg)], {**_record(f"{shared}-out", "Deny", "Outbound", "10.0.1.4", ATTACKER),
+                                     "priority": 150})
+    out = c.unblock_ip(ATTACKER, WEB)
+    assert out["status"] == "unblocked", out
+    assert _ours_on(f, s_nsg) == sorted([*_other_pair("web"), shared, f"{shared}-out"]), out
