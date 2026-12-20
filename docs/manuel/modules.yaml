@@ -7500,7 +7500,7 @@ briques:
   - id: g-blocage-tenu-par-son-groupe
     composant: glorfindel
     poste: g-verifier
-    nom: "The invariants machine sees a block whose deny holds the NIC by the application security group it carries: such a block outlives a release, and the attacker's flows it closes no longer fail a release that rightly says released (I3 of the Mutants run of 20/12, the oracle's, red since ISO5); a group no NIC carries holds nothing; the unblock's and the reset's checks unchanged; Glorfindel's code unchanged; the run's sequence, its shrinking and three steps by hand frozen; mutants M3725-M3728 caught"
+    nom: "The invariants machine sees a block whose deny holds the NIC by the application security group it carries, for the release's checks only (its I3, the teardown's, verify_release's): such a block outlives a release, and the attacker's flows it closes no longer fail a release that rightly says released (I3 of the Mutants run of 20/12, the oracle's, red since ISO5); a group no NIC carries holds nothing; the reset's I3 (it takes blocks off too), U1 and the unblock's check keep the addresses alone, a reset leaving such a block caught; Glorfindel's code unchanged; the run's sequence, its shrinking, three steps by hand and the reset frozen; mutants M3725-M3728 and M3736 caught"
     etat: main
     release: "0.7"
     lots: [N1220b]
@@ -7510,7 +7510,7 @@ briques:
   - id: g-levee-carte-nue-quarantaine-quittee
     composant: glorfindel
     poste: g-agir
-    nom: "A release that finds a NIC bare and gives it back its NSG from our quarantine NSG's tag also looks on that quarantine NSG for the NIC's pair, written there while it sat in it, its state lost: removed, or the release partial and the NSG kept for the retry (I3 of the Mutants run of 20/12, the product's, found once the oracle was fixed); mutant M3729 caught"
+    nom: "A release that finds a NIC bare and gives it back its NSG from our quarantine NSG's tag also looks on that quarantine NSG for the NIC's pair, written there while it sat in it, its state lost: removed, or the release partial and the NSG kept for the retry, a put-back that fails included (I3 of the Mutants run of 20/12, the product's, found once the oracle was fixed); mutants M3729 and M3737 caught"
     etat: main
     release: "0.7"
     lots: [N1220b]

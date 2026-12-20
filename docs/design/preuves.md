@@ -7595,22 +7595,34 @@ son groupe, le faux l'évalue ainsi ; le refus entrant ne vise plus que l'ancien
 n'excuse les flux de l'attaquant que tant qu'un blocage tient — son entrée, ou une règle de blocage qui
 s'applique à une carte de la VM (`_block_rules_for`) ; cette règle ne se lisait qu'à ses adresses : l'entrée
 perdue, aucun blocage vu, et le flux fermé jugé hors du dessin. **Correctif**
-(`tests/unit/test_invariants.py`, `_block_rules_for(…, groups=True)`, appelé par `_back_to_design`) : une face
-faite d'un groupe que porte la carte la tient aussi ; un groupe qu'aucune carte ne porte (`asg-nobody`) ne
-tient rien. Les contrôles du déblocage et du reset gardent les seules adresses, comme avant. Le code de
-Glorfindel ne change pas ; I3 n'est pas affaibli : les flux autres que ceux de l'attaquant restent exigés tels
-que dessinés, et rien de plus ouvert. Rouge depuis ISO5 (c98bfa772, #1548, 03/12), où une face faite d'un
+(`tests/unit/test_invariants.py`, `_released(…, groups=True)` puis `_back_to_design(…, groups)` et
+`_block_rules_for(…, groups=True)`) : **pour les contrôles de la levée seulement** — son I3, celui du démontage
+(I7, qui lève chaque VM) et l'I3 de `verify_release` —, une face faite d'un groupe que porte la carte tient
+aussi le blocage ; un groupe qu'aucune carte ne porte (`asg-nobody`) ne tient rien. Ce que l'oracle change :
+une levée ne retire pas les blocages, un blocage tenu par le groupe de sa carte excuse donc les flux de
+l'attaquant qu'il ferme, comme un blocage tenu par ses adresses ; c'est le seul relâchement, et les flux autres
+que ceux de l'attaquant restent exigés tels que dessinés, rien de plus ouvert. Ce qu'il ne change pas : l'I3
+du reset (`reset --from-azure`), qui retire aussi les blocages, U1 (après le balayage des orphelins), le
+contrôle du déblocage, I8 et `_consistent` gardent les seules adresses, comme avant N1220b ; un reset qui
+laisserait derrière son `swept` un blocage tenu par le groupe de la carte reste attrapé par son I3 (le flux
+fermé hors du dessin). Le code de Glorfindel ne change pas. Rouge depuis ISO5 (c98bfa772, #1548, 03/12), où une face faite d'un
 groupe est arrivée : les trois pas écrits à la main sont rouges sur d01d88439, 4818d3897 (avant INV16) et
 v0.8.9, et le démontage de la séquence sur v0.8.0 ; INV16 n'y est pour rien. **La preuve** :
 `test_n1220b_a_block_held_by_its_group_outlives_the_release`, la séquence du run (23 pas), trois pas qui en
 restent rouges et trois écrits à la main, rouges tous trois sur `main` d01d88439 ;
-`test_n1220b_a_rule_held_by_a_group_is_read_only_where_the_nic_carries_it` (le groupe de la carte lu pour I3,
-pas pour le déblocage ni le reset ; `asg-nobody` lu nulle part). Mutants (`scripts/mutants/N1220b.py`) :
-**M3725** (le défaut remis à l'appel), **M3726** (aucun groupe lu), **M3727** (tout groupe lu, celui de
-personne compris), **M3728** (les groupes lus aussi par le déblocage et le reset). **Reste** : le contrôle de
-l'unblock (« rules left », I3) et celui du reset lisent `_block_rules_for` sans les groupes ; une règle de
-blocage qui ne tiendrait la carte que par son groupe, laissée par un déblocage, ne s'y lirait pas — les y
-ajouter rendrait ces contrôles plus stricts, un changement à mesurer à part.
+`test_n1220b_a_rule_held_by_a_group_is_read_only_where_the_nic_carries_it` (le groupe de la carte lu pour
+l'I3 de la levée, pas pour les autres contrôles ni pour l'I3 du reset ; `asg-nobody` lu nulle part) ;
+`test_n1220b_a_reset_that_leaves_a_block_held_by_its_group_is_caught` (bloquée, la source du `-out` faite du
+groupe de sa carte, puis le reset : le vrai retire la règle ; un reset qui la laisse derrière son `swept`,
+les entrées vidées, est attrapé : « I3: reset --from-azure said swept » — relecture r1 : la première version
+du correctif lisait les groupes pour tout appel de `_back_to_design`, l'I3 du reset compris, et ce reset n'était
+plus vu par rien). Mutants (`scripts/mutants/N1220b.py`) : **M3725** (le défaut remis à l'appel), **M3726**
+(aucun groupe lu), **M3727** (tout groupe lu, celui de personne compris), **M3728** (les groupes lus aussi par
+les autres contrôles d'un blocage : celui du déblocage, I8, `_consistent`), **M3736** (les groupes lus par
+l'I3 du reset). **Reste** : le contrôle du déblocage (« rules left », I3), I8 et `_consistent` lisent
+`_block_rules_for` sans les groupes ; une règle de blocage qui ne tiendrait la carte que par son groupe,
+laissée par un déblocage, ne s'y lirait pas — les y ajouter rendrait ces contrôles plus stricts, un changement
+à mesurer à part.
 
 **N1220b, la seconde trouvaille (20/12) : une carte trouvée nue, sa paire laissée sur la quarantaine qu'elle
 quitte (I3, le produit).** L'oracle corrigé, la même graine rejouée reste rouge plus loin, au démontage : « I3:
@@ -7624,14 +7636,21 @@ cartes encore nues, et la quarantaine quittée (I3R, `left`) n'était notée que
 elle-même de la quarantaine, jamais pour une carte trouvée nue. **Correctif**
 (`glorfindel/providers/azure/release.py`, `_sweep_isolation`) : la quarantaine qu'une carte nue quitte est
 notée aussi ; ses règles y sont cherchées et retirées avec les gardes d'I3R, ou la levée dit `release_partial`
-et l'état partiel garde ce NSG (`quarantines_left`). I3 inchangé. **La preuve** :
+et l'état partiel garde ce NSG (`quarantines_left`). Relecture r1 : une remise écrite mais relue autre (une
+autre main pose un NSG sur la carte juste après, « NSG d'origine non remis »), la quarantaine n'était pas
+notée ; lue nue, la carte voit sa paire cherchée partout (D80) et retirée dans le même passage, mais si ce
+retrait échoue (un 429), la reprise, la carte plus nue, ne la cherchait nulle part et disait `released`, la
+paire restée. Maintenant la quarantaine est gardée pour la reprise (`quarantines_left`) dès que la remise
+d'une carte nue échoue, son NSG de quarantaine connu. I3 inchangé. **La preuve** :
 `test_left_bare_its_pair_on_the_quarantine_goes_with_the_release` (`tests/unit/test_release_bare_nic.py`, hors
-de la machine : l'état perdu, rouge sans le correctif ; l'état gardé, le contrôle) ;
+de la machine : l'état perdu, rouge sans le correctif ; l'état gardé, le contrôle ; « 429 », le retrait de la
+paire refusé : `release_partial`, la quarantaine gardée, `verify_release` jamais « vérifié », la reprise la
+retire ; « changed », la course et le 429, rouge sans le second correctif) ;
 `test_n1220b_left_bare_its_pair_on_the_quarantine_goes_with_the_release` (la séquence du run, 19 pas, et 5 qui
-en restent rouges). Mutant **M3729** (la quarantaine quittée d'une carte nue plus notée). **Reste** :
-`verify_release` et `reset --from-azure`, sans état, ne savent pas non plus qu'une carte trouvée nue a quitté
-notre quarantaine (ils ne lisent que `quarantines_left` et les placements de l'état) : sur un reset, une paire
-laissée là ne se lirait pas — un cas que la machine ne tire pas, à mesurer à part. Et la même graine, ces deux
+en restent rouges). Mutants **M3729** (la quarantaine quittée d'une carte nue plus notée) et **M3737** (plus
+gardée quand la remise échoue). `verify_release` et `reset --from-azure` sans état voient, eux, la paire d'une
+carte encore nue : `verify_release` dit « non vérifié » et nomme les deux règles, le reset la retire et remet
+le NSG de la carte (recherche D80 d'une carte nue). Et la même graine, ces deux
 correctifs posés, trouve un troisième cas, encore ouvert (rouge aussi avec N1220a) : une carte que quelqu'un sort
 de notre quarantaine en lui remettant son NSG (un redéploiement), l'état perdu, sa paire restée sur le NSG de
 quarantaine ; la levée n'y cherche que les règles des cartes qu'elle en sort elle-même, ou trouve nues, jamais

@@ -12874,8 +12874,9 @@ def test_n1220b_a_block_held_by_its_group_outlives_the_release(monkeypatch, foun
 def _n1220b_the_group_holds_the_nic(m):
     """After the three steps: web's address changed, the block's entry and the isolation's state lost, the
     isolation released. The block's inbound deny names web's old address (applies to it no more); its `-out` deny
-    holds web-nic by its group alone. « A block stands » for I3 reads it (`groups=True`); the unblock's and the
-    reset's checks, on the addresses alone, don't (M3728)."""
+    holds web-nic by its group alone. « A block stands » for the release's I3 reads it (`groups=True`); the other
+    checks of a block (M3728) and the reset's I3 and U1 (`_released(…)` without `groups`), on the addresses alone,
+    don't."""
     from glorfindel import actions
 
     nic = m.fake.nics[_nic("rg-app2", "web-nic")]
@@ -12886,21 +12887,64 @@ def _n1220b_the_group_holds_the_nic(m):
     assert not actions._load_block_entries(WEB2) and m._state(WEB2) is None
     assert m._block_rules_for(WEB2, groups=True) == [f"{_N1220B_BLOCK}-out"]
     assert m._block_rules_for(WEB2) == [] and m._block_rules_for(WEB2, own=True) == []
-    assert m._released(WEB2, own=True), "the release lifted its isolation: the block outlives it"
+    assert m._released(WEB2, own=True, groups=True), "the release lifted its isolation: the block outlives it"
+    assert not m._released(WEB2, own=True), "the reset's and U1's view: the addresses alone"
 
 
 def test_n1220b_a_rule_held_by_a_group_is_read_only_where_the_nic_carries_it(monkeypatch):
     """The oracle itself, on the hand-written world: a block deny of ours whose side someone made the NIC's own group
     applies to it for I3; one made a group no NIC carries (`asg-nobody`) is read nowhere — the flow it closed opens,
     as designed. Red under M3725 (« a block stands » on addresses alone), M3726 (groups never read), M3727 (any
-    group read) and M3728 (groups read by the unblock's and the reset's checks too)."""
+    group read) and M3728 (groups read by the other checks of a block too)."""
     _night_25_11(monkeypatch, _n1220b_net(), _N1220B_BY_HAND, check=_n1220b_the_group_holds_the_nic)
     _night_25_11(monkeypatch, _n1220b_net(), (
         _N1220B_BY_HAND[0],
         ("tamper_with_our_rule", "group", (_N1220B_WEB, f"{_N1220B_BLOCK}-out"), "source", _N1220B_NOBODY),
         _N1220B_BY_HAND[2]), check=lambda m: (m._block_rules_for(WEB2, groups=True) == []
-                                              and m._released(WEB2, own=True)) or pytest.fail("asg-nobody read"))
+                                              and m._released(WEB2, own=True, groups=True)) or pytest.fail(
+                                                  "asg-nobody read"))
 
+
+
+def test_n1220b_a_reset_that_leaves_a_block_held_by_its_group_is_caught(monkeypatch):
+    """The other side of the oracle's change (N1220b, review r1): the reset takes the blocks off too, so its I3
+    never reads a side made a group (`_released(…, groups=False)`, the addresses alone, as before N1220b). web
+    blocked, the source of its `-out` deny made the group its NIC carries, then `reset --from-azure`. Glorfindel's
+    reset removes that rule (checked first, the real reset); then a reset made to leave it — the rule put back
+    behind its `swept`, the entries emptied — is caught: « I3: reset --from-azure said swept ». Judged with
+    `groups=True`, the block it should have taken off would excuse itself, and nothing else sees it (the eight
+    invariants of the night, `_consistent`). Red under M3736."""
+    from glorfindel import actions
+
+    out_rule = f"{_N1220B_BLOCK}-out"
+
+    def resets(m):
+        rules = m.fake.nsgs[key(_N1220B_WEB)]["rules"]
+        assert [g.id for g in rules[out_rule]["source_application_security_groups"]] == [_N1220B_ITS]
+        m.reset_from_azure(data=Script(WEB2, WEB2, None))
+        assert out_rule not in rules and not actions._load_block_entries(WEB2), "the real reset takes it off"
+
+    def leaves_it(m):
+        rules = m.fake.nsgs[key(_N1220B_WEB)]["rules"]
+        kept = dict(rules[out_rule])
+        sweep = m.connector.sweep_vm_rules
+
+        def swept_but_left(rid, *a, **k):
+            said = sweep(rid, *a, **k)
+            rules[out_rule] = dict(kept)                   # left behind its « swept »: the defect probed
+            for entry in actions._load_block_entries(WEB2):
+                actions._clear_block_state(WEB2, entry["ip"])
+            return said
+        monkeypatch.setattr(m.connector, "sweep_vm_rules", swept_but_left)
+        try:
+            with pytest.raises(AssertionError, match="I3: reset --from-azure said swept"):
+                m.reset_from_azure(data=Script(WEB2, WEB2, None))
+        finally:
+            monkeypatch.setattr(m.connector, "sweep_vm_rules", sweep)
+            rules.pop(out_rule, None)                      # the world as the real reset leaves it, for the teardown
+
+    _night_25_11(monkeypatch, _n1220b_net(), _N1220B_BY_HAND[:2], check=resets)
+    _night_25_11(monkeypatch, _n1220b_net(), _N1220B_BY_HAND[:2], check=leaves_it)
 
 # N1220b, the same seed's second find once the oracle read a block held by its group (#2105): Db--01's db-nic-1 in
 # our quarantine, isolated again there — its pair written on the quarantine NSG it carried —, the state lost, then
