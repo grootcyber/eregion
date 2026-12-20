@@ -158,7 +158,7 @@ class OriginMixin:
             nsg = self._network.network_security_groups.get(q_rg, name)
         except Exception as exc:
             if not _is_not_found(exc):                # a refusal is not « nothing there »
-                failed.append(f"{q_rg}/{name} : NSG de quarantaine de la région illisible, levée non vérifiée : "
+                failed.append(f"{q_rg}/{name}: the region's quarantine NSG unreadable, release not verified: "
                               f"{_first_line(exc)[:_ERR_MAX]}")
             return None
         if (getattr(nsg, "tags", None) or {}).get("managed-by") != "glorfindel":

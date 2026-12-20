@@ -140,8 +140,8 @@ def test_a_regional_quarantine_that_cannot_be_read_is_said_never_released(monkey
     monkeypatch.setattr(f.network.network_security_groups, "get", refused)
     out = c.release_isolation(WEB)
     assert out["status"] == "release_partial", out
-    assert [s for s in out["failed"] if "nsg-glorfindel-quarantine-westeurope" in s and "illisible" in s
-            and "levée non vérifiée" in s], out
+    assert [s for s in out["failed"] if "nsg-glorfindel-quarantine-westeurope" in s and "unreadable" in s
+            and "release not verified" in s], out
     assert len(_iso_on(f, q)) == 2
     monkeypatch.setattr(f.network.network_security_groups, "get", real)
     out = c.release_isolation(WEB)
