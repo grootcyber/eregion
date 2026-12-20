@@ -2627,6 +2627,27 @@ def test_an_uncovered_nic_beside_an_unreadable_one_says_only_its_own_rules_gone(
     assert out["uncovered_nics"] == ["nic-a"] and out["missing_rules"] == [ia, f"{ia}-out"], out
 
 
+def test_a_pair_in_our_altered_quarantine_says_its_rules_gone(monkeypatch):
+    """N1220c (#2106), L1: a pair of ours written in our quarantine NSG while its tag was off (read as the NIC's own,
+    N1220a), the tag back: the NIC read under our quarantine, altered — uncovered, and nothing more, the pair there or
+    not. Taken off once its card was acknowledged, « no worse than its card »: the VM open again unsaid. Its rules gone
+    are said now; the quarantine's own denies stay read by content (`quarantine_altered`), never said gone."""
+    from glorfindel.actions import _save_isolation_state
+    base, qn = _iso_name(), "nsg-glorfindel-quarantine-westeurope"
+    _save_isolation_state(_RID, {"resource_id": _RID, "placements": [
+        _iso_placement("nic-a", qn, base),
+        {"kind": "quarantine", "nic_id": "nic-a", "nsg_rg": "rg", "nsg_name": qn,
+         "rule_in": "glorfindel-quarantine-deny-in", "rule_out": "glorfindel-quarantine-deny-out"}]})
+    target = [{**_nic_target(nsg_name=None, scope="none"),
+               "quarantine": {"nsg_rg": "rg", "nsg_name": qn, "nsg_id": f"/s/rg/{qn}"}}]
+    out = _verifying(monkeypatch, target, {qn: _deny_pair(base, 100, ip="10.0.0.5")})   # its denies stripped
+    assert out["uncovered_nics"] == ["nic-a"] and out["quarantine_altered"] and "missing_rules" not in out, out
+    out = _verifying(monkeypatch, target, {qn: []})
+    assert out["uncovered_nics"] == ["nic-a"] and out["missing_rules"] == [base, f"{base}-out"], out
+    out = _verifying(monkeypatch, target, {qn: RuntimeError("(TooManyRequests) 429")})
+    assert out["verified"] is not True and "missing_rules" not in out, out      # unread: never said gone (A0)
+
+
 def _altered(rule, how):
     """One of our denies edited by hand, still a deny: narrowed to a port, to a protocol, or
     to another address (`how`)."""

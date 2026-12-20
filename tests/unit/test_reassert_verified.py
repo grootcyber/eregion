@@ -294,6 +294,54 @@ def test_azure_isolation_put_back_whole_is_reposed_once(monkeypatch):
     assert _load_isolation_state(_AZ_WEB).get("reasserted_at")
 
 
+# ── N1220c (#2106): a pair of ours in our quarantine NSG, taken off after its card was acknowledged ──────────────
+
+def _put_back_in_our_quarantine(monkeypatch):
+    """web isolated in our quarantine NSG; its denies of all traffic taken off (DNS and IMDS kept), and its
+    `managed-by: glorfindel` tag (a policy): read as the NIC's own NSG, the isolation reads gone and the put-back
+    writes its pair there (N1220a's known limit). The tag back: our quarantine again, read altered — the NIC
+    uncovered whatever the pair does, its pair recorded there. The pair holds web: nothing reaches it."""
+    f, c, _ = _azure(monkeypatch)
+    monkeypatch.delenv("GLORFINDEL_QUARANTINE_NSG")
+    assert c.isolate_vm(_AZ_WEB)["status"] == "isolated"
+    (q,) = [k for k, n in f.nsgs.items() if n["tags"].get("managed-by") == "glorfindel"]
+    for name in ("glorfindel-quarantine-deny-in", "glorfindel-quarantine-deny-out"):
+        del f.nsgs[q]["rules"][name]
+    tag = f.nsgs[q]["tags"].pop("managed-by")
+    reassert_active(c, _ACT)
+    assert any(n.startswith("glorfindel-iso-") for n in f.nsgs[q]["rules"]), f.nsgs[q]["rules"]
+    f.nsgs[q]["tags"]["managed-by"] = tag
+    return f, c, q
+
+
+def _flows_of_web(f: FakeAzure) -> frozenset:
+    return open_flows({"nsgs": f.nsgs, "nics": f.nics, "subnets": f.subnets, "vms": f.vms}, _AZ_WEB)
+
+
+def _drift_pending() -> list[dict]:
+    return [e for e in escalations.pending()
+            if e.get("action") == "isolate_vm" and (e.get("signal_id") or "").startswith("reassert-")]
+
+
+def test_a_pair_in_our_quarantine_taken_off_after_its_card_is_said_again(monkeypatch):
+    """N1220c (#2106), L1 of the Mutants run of 20/12 (seed 373809783): the NIC on our quarantine NSG read altered
+    is uncovered — said, the card acknowledged. The pair of ours recorded in that NSG, which held the VM, then
+    taken off: the VM open, and the check read the same (`uncovered_nics` alone) — « no worse than its card », in
+    silence. It now says the pair's rules gone (`missing_rules`, as INV17 for a NIC uncovered elsewhere): said."""
+    f, c, q = _put_back_in_our_quarantine(monkeypatch)
+    human = AutonomyConfig(default="human_only")
+    held = _flows_of_web(f)
+    reassert_active(c, human)
+    for e in _drift_pending():
+        escalations.resolve(e["id"])                                   # the operator acknowledges it
+    reassert_active(c, human)
+    assert not _drift_pending()
+    _ours_gone(f, "glorfindel-iso")
+    assert _flows_of_web(f) - held, "the pair held web: taken off, web is reached"
+    reassert_active(c, human)
+    assert len(_drift_pending()) == 1, escalations.pending()
+
+
 def test_azure_partial_block_put_back_says_it_is_no_longer_read(monkeypatch):
     """RW1's follow-up: web's VM block on two NICs, both pairs gone; written again, the second NIC's
     write refused (403): Azure keeps the first, marks the entry `partial` and raises
