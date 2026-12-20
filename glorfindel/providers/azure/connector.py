@@ -31,6 +31,7 @@ from glorfindel.providers.azure.quarantine import QuarantineMixin
 from glorfindel.providers.azure.readers import ReadersMixin
 from glorfindel.providers.azure.recovery import RecoveryMixin
 from glorfindel.providers.azure.release import ReleaseMixin
+from glorfindel.providers.azure.release_origin import ReleaseOriginMixin
 from glorfindel.providers.azure.reset_bare import ResetBareMixin
 from glorfindel.providers.azure.restore import RestoreMixin
 from glorfindel.providers.azure.run_command import DrainFollowMixin
@@ -56,6 +57,7 @@ class AzureConnector(
     ForensicWithholdMixin,
     DrainFollowMixin,
     ReleaseMixin,
+    ReleaseOriginMixin,
     GoneVmMixin,
     AwayRulesMixin,
     OlderIsolationMixin,
