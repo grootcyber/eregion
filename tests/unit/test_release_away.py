@@ -416,14 +416,17 @@ def test_a_partial_release_whose_state_turns_unreadable_never_says_released(monk
     """The probe of I3R's review: the retry read an empty state, found web-nic on its own NSG,
     said `released` and deleted the unreadable file — the pair left on the quarantine NSG, the
     only record of where to look gone. Now `release_partial`, the reason said, the file kept as
-    it is, again and again; repaired by the operator, the retry takes the normal path."""
+    it is, again and again; repaired by the operator, the retry takes the normal path. The pair,
+    proven web-nic's by its hash, is taken off all the same: the release reads our quarantine NSG
+    of the region whatever its state says (INV18, #2118), as it takes off the rules it finds by
+    name on an unreadable state (below)."""
     f, c, own, q, sf, text = _partial_then_unreadable(monkeypatch, with_state)
     for _ in range(2):
         out = c.release_isolation(WEB)
         assert out["status"] == "release_partial", out
         assert [s for s in out["failed"] if f"isolation/{sf.name}" in s and "illisible" in s
                 and "levée non vérifiée" in s], out
-        assert sf.read_text() == _BROKEN and _iso_on(f, q)
+        assert sf.read_text() == _BROKEN and not _iso_on(f, q)
     # Where to look before removing it: the quarantine NSG, named — not the NSGs the NIC carries now,
     # where nothing is found (I3U's review).
     assert [s for s in out["failed"] if f"{q.rsplit('/', 1)[-1]} (groupe {q.split('/')[4]})" in s
@@ -472,7 +475,7 @@ def test_the_cli_release_keeps_an_unreadable_state_and_exits_2(monkeypatch):
     res = CliRunner().invoke(cli.cli, ["release", WEB, "--yes"])
     assert res.exit_code == 2, res.output
     assert "state cleared" not in res.output and "illisible" in res.output
-    assert sf.read_text() == _BROKEN and _iso_on(f, q)
+    assert sf.read_text() == _BROKEN and not _iso_on(f, q)      # the pair proven web-nic's, taken off (INV18)
 
 
 @pytest.mark.parametrize("dry_run", [True, False])

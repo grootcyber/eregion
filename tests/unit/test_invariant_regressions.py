@@ -12787,3 +12787,276 @@ def test_inv16_the_release_and_the_unblock_are_each_judged_on_their_reach(monkey
     unblock's on every rule of ours. Red under M1365 (every rule of ours read for the release), M1366 (the block's
     read for it) and M1367 (the two kinds swapped)."""
     _night_25_11(monkeypatch, _inv16_net(), _INV16_BY_HAND, check=_inv16_the_lift_is_judged_on_its_own_rules)
+
+
+# N1220b (#2105), I3: the scheduled Mutants run of main of 20/12 (run 50569957522, shard 8/14, seed 977682741), on
+# d01d88439, on the code not mutated — the oracle's, never the product's. web (rg-app2) blocked on its own NSG, the
+# `-out` deny's source made the application security group its NIC carries (ISO5, `a_deny_made_a_group`), then
+# `kept_at_the_lift`: isolated, its NIC's address changed, the isolation's state and the block's entry lost, released.
+# The release says `released` and is right: it lifted its isolation; the block's pair stays, as a block outlives a
+# release. But the `-out` deny closes web's way out to the attacker by its group, read by no address, and the oracle's
+# « a block stands » (`_block_rules_for`) read addresses alone: no block seen, the attacker's flows judged as
+# designed, a true « released » failed I3. The run's sequence as Hypothesis printed it (`run`), three steps of it
+# (`shrunk`) and the same world in three steps written by hand (`by_hand`). Red on d01d88439, 4818d3897 and v0.8.9;
+# the teardown red on v0.8.0 too (its last step doesn't exist there): since ISO5 (c98bfa772, #1548, 03/12), where a
+# side made a group came in.
+_N1220B_WEB = _NSG.format(rg="rg-app2", name="nsg-web-nic")
+_N1220B_TIER = _NSG.format(rg="rg-net", name="nsg-tier")
+_N1220B_API1 = "/subscriptions/s/resourceGroups/rg-app1/providers/Microsoft.Compute/virtualMachines/api"
+_N1220B_GROUP = "/subscriptions/s/resourceGroups/{rg}/providers/Microsoft.Network/applicationSecurityGroups/{name}"
+_N1220B_NOBODY = _N1220B_GROUP.format(rg="rg-net", name="asg-nobody")
+_N1220B_ITS = _N1220B_GROUP.format(rg="rg-app2", name="asg-web-nic")
+_N1220B_BLOCK = "glorfindel-block-192-31-196-7-web-web-nic-02f385c8928d26d4248239ce6a9ddf29"
+_N1220B_ISO = "glorfindel-iso-web-web-nic-02f385c8928d26d4248239ce6a9ddf29"
+
+
+def _n1220b_net() -> dict:
+    ssh, https, out, lat = (_TEMPLATES[n] for n in ("allow-ssh", "allow-https", "allow-lateral-out", "deny-lateral-in"))
+    n = _net(tier_rules=[_rule("allow-https", 110, https), _rule("allow-lateral-out", 120, out),
+                         _rule("deny-lateral-in", 1300, lat)],
+             web_nic={"own": "dedicated", "policy": True,
+                      "rules": [_rule("allow-https", 100, https), _rule("allow-lateral-out", 1200, out),
+                                _rule("deny-lateral-in", 1300, lat)]},
+             db_nic_0={"policy": True, "rules": [_rule("allow-ssh", 101, ssh), _rule("deny-lateral-in", 1300, lat)]},
+             db_nic_1={"rules": [_rule("allow-ssh", 101, ssh), _rule("allow-https", 110, https)]},
+             api_nic={"own": "dedicated", "policy": True, "rules": [_rule("deny-lateral-in", 1300, lat)]})
+    return {**n, "config": {**n["config"], "rg": "rg-sec"}, "data_primary": True, "data_shared": True,
+            "tag_allow": None}
+
+
+_N1220B_RUN = (
+    ("an_earlier_version_isolates_or_blocks", WEB2, WEB2, ("nsg.get", "always-429"), "isolate"),
+    ("graph_card_before_a_disappearance", DB, key(DB), ("nsg.get", "always-429"), False, "human_only", 22),
+    ("access_changes", True),
+    ("a_deny_made_a_group", WEB1, WEB1, ("rule.list", "always-429"), "isolate",
+     (_N1220B_WEB, "glorfindel-iso-web-web-nic-80ab3c-out"), "destination", _N1220B_NOBODY, "non_disruptive"),
+    ("interrupted_release", DB, DB, (4, "before-429"), 7, "after-crash", True, "non_disruptive", (4, "after-429")),
+    ("block_perimeter", WEB1, WEB1, (2, "before-429"), True),
+    ("a_way_narrowed_then_turned", WEB1, WEB1, 22),
+    ("block_then_isolate", WEB2, key(WEB2), None, None, (13, "before-crash"), False, False),
+    ("release_by_the_cli", API, key(API), None),
+    ("customer_deletes_nsg", _N1220B_WEB),
+    ("customer_changes_ip", _nic("rg-app1", "db-nic-1"), 0, 4),
+    ("strip_quarantine_nsg",),
+    ("access_changes", False),
+    ("block_turned_then_reasserted", WEB2, key(WEB2), ("nsg.get", "always-429"), "vm", None,
+     (_N1220B_WEB, _N1220B_BLOCK), "non_disruptive"),
+    ("turned_perimeter_left_out", DB, DB, ("rule.list", "always-429")),
+    ("block_perimeter", API, API, ("subnet.get", "always-429"), False),
+    ("customer_adds_rule", _N1220B_TIER, "allow-https", 102),
+    ("a_deny_made_a_group", API, key(API), None, "perimeter", (_N1220B_WEB, f"{_N1220B_BLOCK}-out"), "source",
+     _N1220B_ITS, "human_only"),
+    ("redeploy_nic", _nic("rg-app1", "db-nic-1")),
+    ("kept_at_the_lift", WEB2, key(WEB2), None, "release", (_N1220B_WEB, _N1220B_ISO), _nic("rg-app2", "web-nic"), 0, 4,
+     "rg-app1", "api", None, "Windows", True),
+    ("guest_agent_held", False),
+    ("deleted_unknown_then_released", _N1220B_API1, key(_N1220B_API1), (5, "after-429"), (4, "after-429")),
+    ("recover",))
+_N1220B_BY_HAND = (
+    ("block", WEB2, WEB2, None, None),
+    ("tamper_with_our_rule", "group", (_N1220B_WEB, f"{_N1220B_BLOCK}-out"), "source", _N1220B_ITS),
+    ("kept_at_the_lift", WEB2, WEB2, None, "release", (_N1220B_WEB, _N1220B_ISO), _nic("rg-app2", "web-nic"), 0, 4,
+     "rg-app1", "api", None, "Linux", True))
+_N1220B_FOUND = {"run": _N1220B_RUN,
+                 "shrunk": tuple(_N1220B_RUN[i] for i in (7, 17, 19)),
+                 "by_hand": _N1220B_BY_HAND}
+
+
+@pytest.mark.parametrize("found", sorted(_N1220B_FOUND))
+def test_n1220b_a_block_held_by_its_group_outlives_the_release(monkeypatch, found):
+    """N1220b (#2105), I3: a block whose `-out` deny holds the NIC by the group it carries, its entry lost, then a
+    release that says `released`: the block stands (`_block_rules_for(…, groups=True)`), the attacker's flows it closes
+    are no departure from the design. Every variant red on `origin/main` d01d88439: « I3: release said released,
+    …/rg-app2/…/web is not back to its design ». Red under M3725 and M3726."""
+    _replay(monkeypatch, _n1220b_net(), *_N1220B_FOUND[found])
+
+
+def _n1220b_the_group_holds_the_nic(m):
+    """After the three steps: web's address changed, the block's entry and the isolation's state lost, the
+    isolation released. The block's inbound deny names web's old address (applies to it no more); its `-out` deny
+    holds web-nic by its group alone. « A block stands » for the release's I3 reads it (`groups=True`); the other
+    checks of a block (M3728) and the reset's I3 and U1 (`_released(…)` without `groups`), on the addresses alone,
+    don't."""
+    from glorfindel import actions
+
+    nic = m.fake.nics[_nic("rg-app2", "web-nic")]
+    rules = m.fake.nsgs[key(_N1220B_WEB)]["rules"]
+    out = rules[f"{_N1220B_BLOCK}-out"]
+    assert [g.id for g in out["source_application_security_groups"]] == [_N1220B_ITS], out
+    assert not set(rules[_N1220B_BLOCK]["destination_address_prefixes"] or []) & set(nic["ips"]), nic["ips"]
+    assert not actions._load_block_entries(WEB2) and m._state(WEB2) is None
+    assert m._block_rules_for(WEB2, groups=True) == [f"{_N1220B_BLOCK}-out"]
+    assert m._block_rules_for(WEB2) == [] and m._block_rules_for(WEB2, own=True) == []
+    assert m._released(WEB2, own=True, groups=True), "the release lifted its isolation: the block outlives it"
+    assert not m._released(WEB2, own=True), "the reset's and U1's view: the addresses alone"
+
+
+def test_n1220b_a_rule_held_by_a_group_is_read_only_where_the_nic_carries_it(monkeypatch):
+    """The oracle itself, on the hand-written world: a block deny of ours whose side someone made the NIC's own group
+    applies to it for I3; one made a group no NIC carries (`asg-nobody`) is read nowhere — the flow it closed opens,
+    as designed. Red under M3725 (« a block stands » on addresses alone), M3726 (groups never read), M3727 (any
+    group read) and M3728 (groups read by the other checks of a block too)."""
+    _night_25_11(monkeypatch, _n1220b_net(), _N1220B_BY_HAND, check=_n1220b_the_group_holds_the_nic)
+    _night_25_11(monkeypatch, _n1220b_net(), (
+        _N1220B_BY_HAND[0],
+        ("tamper_with_our_rule", "group", (_N1220B_WEB, f"{_N1220B_BLOCK}-out"), "source", _N1220B_NOBODY),
+        _N1220B_BY_HAND[2]), check=lambda m: (m._block_rules_for(WEB2, groups=True) == []
+                                              and m._released(WEB2, own=True, groups=True)) or pytest.fail(
+                                                  "asg-nobody read"))
+
+
+
+def test_n1220b_a_reset_that_leaves_a_block_held_by_its_group_is_caught(monkeypatch):
+    """The other side of the oracle's change (N1220b, review r1): the reset takes the blocks off too, so its I3
+    never reads a side made a group (`_released(…, groups=False)`, the addresses alone, as before N1220b). web
+    blocked, the source of its `-out` deny made the group its NIC carries, then `reset --from-azure`. Glorfindel's
+    reset removes that rule (checked first, the real reset); then a reset made to leave it — the rule put back
+    behind its `swept`, the entries emptied — is caught: « I3: reset --from-azure said swept ». Judged with
+    `groups=True`, the block it should have taken off would excuse itself, and nothing else sees it (the eight
+    invariants of the night, `_consistent`). Red under M3736."""
+    from glorfindel import actions
+
+    out_rule = f"{_N1220B_BLOCK}-out"
+
+    def resets(m):
+        rules = m.fake.nsgs[key(_N1220B_WEB)]["rules"]
+        assert [g.id for g in rules[out_rule]["source_application_security_groups"]] == [_N1220B_ITS]
+        m.reset_from_azure(data=Script(WEB2, WEB2, None))
+        assert out_rule not in rules and not actions._load_block_entries(WEB2), "the real reset takes it off"
+
+    def leaves_it(m):
+        rules = m.fake.nsgs[key(_N1220B_WEB)]["rules"]
+        kept = dict(rules[out_rule])
+        sweep = m.connector.sweep_vm_rules
+
+        def swept_but_left(rid, *a, **k):
+            said = sweep(rid, *a, **k)
+            rules[out_rule] = dict(kept)                   # left behind its « swept »: the defect probed
+            for entry in actions._load_block_entries(WEB2):
+                actions._clear_block_state(WEB2, entry["ip"])
+            return said
+        monkeypatch.setattr(m.connector, "sweep_vm_rules", swept_but_left)
+        try:
+            with pytest.raises(AssertionError, match="I3: reset --from-azure said swept"):
+                m.reset_from_azure(data=Script(WEB2, WEB2, None))
+        finally:
+            monkeypatch.setattr(m.connector, "sweep_vm_rules", sweep)
+            rules.pop(out_rule, None)                      # the world as the real reset leaves it, for the teardown
+
+    _night_25_11(monkeypatch, _n1220b_net(), _N1220B_BY_HAND[:2], check=resets)
+    _night_25_11(monkeypatch, _n1220b_net(), _N1220B_BY_HAND[:2], check=leaves_it)
+
+# N1220b, the same seed's second find once the oracle read a block held by its group (#2105): Db--01's db-nic-1 in
+# our quarantine, isolated again there — its pair written on the quarantine NSG it carried —, the state lost, then
+# someone takes the quarantine off the NIC. The release, bare NIC: original read on our tag, nsg-tier put back,
+# `released` said, the pair left on the quarantine NSG (release.py, `_sweep_isolation`'s bare branch, never in
+# I3R's `left`). The product's; the oracle unchanged.
+_N1220B_Q = _NSG.format(rg="rg-app1", name="nsg-glorfindel-quarantine-westeurope")
+
+
+def _n1220b_quarantine_net() -> dict:
+    https, out, lat = (_TEMPLATES[n] for n in ("allow-https", "allow-lateral-out", "deny-lateral-in"))
+    two = [_rule("allow-https", 100, https), _rule("allow-lateral-out", 100, out)]
+    n = _net(tier_rules=[_rule("allow-lateral-out", 100, out), _rule("deny-lateral-in", 130, lat)],
+             web_nic={"rules": list(two)},
+             db_nic_0={"own": "dedicated", "policy": True, "rules": list(two)},
+             db_nic_1={"own": "tier", "rules": [_rule("allow-lateral-out", 100, out)]},
+             api_nic={"policy": True, "rules": [*two, _rule("deny-lateral-in", 130, lat)]})
+    return {**n, "data_primary": False, "data_shared": True, "tag_allow": None}
+
+
+_H = "human_only"
+_N1220B_Q_RUN = (
+    ("reassert_by_vm", _H, _H, _H, _H, _H, None),
+    ("blocked_again_after_an_acknowledged_drift", WEB1, WEB1, None, 22, WEB2, True, WEB1, 22, _H),
+    ("a_deny_made_a_group", WEB1, WEB1, None, "isolate"),
+    ("release", WEB1, WEB1, None),
+    ("a_deny_made_a_group", WEB1, WEB1, None, "isolate"),
+    ("block_turned_then_reasserted", WEB1, WEB1, None, "subnet", "non_disruptive"),
+    ("config_changes", {"quarantine": True, "readable": True, "rg": "", "forensic": []}, True),
+    ("customer_changes_ip", _nic("rg-app1", "db-nic-0"), 0, 4),
+    ("block", WEB1, WEB1, ("nic.get", "always-429"), 22),
+    ("quarantine_change_comes_back", DB, DB, None, False, False, "protocol", (_N1220B_Q, "glorfindel-quarantine-deny-in"),
+     _H, "role removed", _N1220B_Q, 2, _H, _H, _H, (1, "from-full"), True, _H),
+    ("said_then_back_after_a_full_disk", "bypass", WEB1, WEB1, None, False, 22),
+    ("a_deny_made_a_group", WEB1, WEB1, None, "perimeter"),
+    ("quarantine_altered_then_reasserted", WEB1, WEB1, None, False, True, _N1220B_Q, _H, "untagged", _N1220B_Q, 1,
+     "non_disruptive"),
+    ("a_deny_made_a_group", WEB1, WEB1, None, "block", 22),
+    ("quarantine_change_comes_back", DB, DB, None, True, False, "protocol",
+     (_N1220B_Q, "glorfindel-iso-db--01-db-nic-1-1226071a55648029598364adf7c4dd07"), _H, "no", _H, (1, "from-full"),
+     False, _H),
+    ("a_deny_made_a_group", WEB1, WEB1, None, "isolate",
+     (_N1220B_Q, "glorfindel-iso-web-web-nic-eac6a0ca6f60403dd58999aa40946459-out"), "source", _N1220B_NOBODY,
+     "non_disruptive"),
+    ("someone_detaches_the_quarantine", _nic("rg-app1", "db-nic-1")),
+    ("another_host_writes", WEB1, WEB1, None, "after-foreign", False),
+    ("customer_removes_rule", _NSG.format(rg="rg-app1", name="nsg-db-nic-0"), "allow-https"))
+
+
+@pytest.mark.parametrize("found", ["run", "shrunk"])
+def test_n1220b_left_bare_its_pair_on_the_quarantine_goes_with_the_release(monkeypatch, found):
+    """N1220b (#2105), I3 at the teardown's release: the sequence as Hypothesis printed it (« run »), and shrunk
+    by hand to its five steps (config_changes, both quarantine_change_comes_back of Db--01, the one of web between,
+    someone_detaches_the_quarantine). Red on `origin/main` d01d88439 and on N1220a's branch: « I3: release said
+    released, …/Db--01 is not back to its design », db-nic-1's pair left on the quarantine NSG. The targeted test
+    outside the machine: test_release_bare_nic.py. Red under M3729."""
+    steps = _N1220B_Q_RUN if found == "run" else tuple(_N1220B_Q_RUN[i] for i in (6, 9, 12, 14, 16))
+    _night_25_11(monkeypatch, _n1220b_quarantine_net(), steps)
+
+
+# INV18 (#2123, #2118), I3: the night's Hypothesis base read by every CI py3.12 of 20/12 (cache
+# invariants-db-50607445007-1, seed 286389391 at 500), case 3 of N1220b. Db--01 isolated, db-nic-0 in our quarantine
+# of westeurope (rg-sec), db-nic-1 by rules (a policy refuses it an NSG); that quarantine NSG loses its tag, the
+# non_disruptive reassertion isolates Db--01 again by rules — db-nic-0's pair written on the quarantine NSG it carries
+# —, the tag comes back. Then the state lost, isolated again (a state naming db-nic-1's rules only), and a redeploy
+# gives db-nic-0 its NSG back: the release said `released`, the pair left on our quarantine NSG — no state named
+# it, and the release never looked there. Now it reads our quarantine NSG of the region (ours: by its name in our
+# group, and its tag), the pair proven by its hash taken off. The product's; the oracle unchanged.
+_INV18_QW = _NSG.format(rg="rg-sec", name="nsg-glorfindel-quarantine-westeurope")
+_INV18_QN = _NSG.format(rg="rg-sec", name="nsg-glorfindel-quarantine-northeurope")
+
+
+def _inv18_net() -> dict:
+    ssh, https, out, lat = (_TEMPLATES[n] for n in ("allow-ssh", "allow-https", "allow-lateral-out", "deny-lateral-in"))
+    n = _net(quarantine=True, quarantine_rg="rg-sec",
+             tier_rules=[_rule("allow-ssh", 100, ssh), _rule("allow-lateral-out", 100, out),
+                         _rule("deny-lateral-in", 130, lat)],
+             data_subnet=[_rule("allow-lateral-out", 100, out), _rule("deny-lateral-in", 130, lat)],
+             web_nic={"rules": [_rule("allow-ssh", 100, ssh)], "policy": True},
+             db_nic_0={"own": "dedicated", "rules": [_rule("allow-ssh", 100, ssh), _rule("deny-lateral-in", 130, lat)]},
+             db_nic_1={"rules": [_rule("allow-https", 100, https)], "policy": True},
+             api_nic={"rules": [_rule("allow-ssh", 100, ssh), _rule("allow-lateral-out", 100, out)]})
+    return {**n, "data_primary": True, "data_shared": False, "tag_allow": None}
+
+
+_INV18_RUN = (
+    ("customer_edits_rule", _NSG.format(rg="rg-app1", name="nsg-db-nic-0"), "allow-ssh",
+     ("source_address_prefix", "10.9.0.0/16")),
+    ("lose_everything", WEB1, WEB1, None, WEB1, _INV18_QW, "stop"),
+    ("block_perimeter", WEB1, WEB1, None, True),
+    ("guest_agent_held", True),
+    ("graph_card_before_a_disappearance", WEB1, WEB1, None, False, _H, 22),
+    ("another_host_writes", WEB1, WEB1, None, "after-foreign", True),
+    ("quarantine_altered_then_reasserted", WEB1, WEB1, None, True, False, "protocol",
+     (_INV18_QW, "glorfindel-quarantine-deny-in"), _H, "no"),
+    ("quarantine_altered_then_reasserted", DB, DB, None, False, True, _INV18_QW, _H, "no"),
+    ("block_perimeter", WEB1, WEB1, None, False),
+    ("quarantine_change_comes_back", API, API, None, True, False, "protocol",
+     (_INV18_QN, "glorfindel-quarantine-deny-in"), _H, "untagged", _INV18_QW, 2, "non_disruptive", _H, _H,
+     (2, "from-full"), True, _H),
+    ("lose_everything", WEB1, WEB1, None, WEB1, _INV18_QN, "stop"),
+    ("said_then_back_after_a_full_disk", "bypass", WEB2, WEB2, ("subnet.get", "always-429"), False, None),
+    ("lose_everything", DB, DB, (15, "after-429"), DB, _INV18_QN, "reisolate+redeploy"))
+
+
+@pytest.mark.parametrize("found", ["run", "shrunk"])
+def test_inv18_a_pair_left_on_our_quarantine_no_state_names_goes_with_the_release(monkeypatch, found):
+    """INV18 (#2123, #2118), I3 at the teardown's release: the sequence as Hypothesis printed it (« run », the
+    base's second failure; its first, 29 steps on the same net, ends the same way and passes too), and shrunk by
+    hand to its three steps (Db--01's quarantine altered then reasserted, the tag lost and back under the
+    non_disruptive reassertion, then the state lost, isolated again and redeployed). Red on N1220b's branch
+    d0fbdffd4: « I3: release said released, …/Db--01 is not back to its design », db-nic-0's pair left on our
+    quarantine NSG of westeurope. The targeted tests outside the machine: test_release_regional_quarantine.py."""
+    steps = _INV18_RUN if found == "run" else tuple(_INV18_RUN[i] for i in (7, 9, 12))
+    _night_25_11(monkeypatch, _inv18_net(), steps)

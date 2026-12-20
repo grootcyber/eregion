@@ -6,8 +6,8 @@ deep run of main of the night of 19/12, run 50469785357, macOS, seed 383861705).
 the isolation rules alone (`glorfindel-iso`), the unblock's on every rule of ours, as before.
 
 M1365 puts the defect back; M1366 judges the release on the block's rules; M1367 swaps the two kinds. The unblock
-judged on the isolation rules alone is not written: equivalent in every world where the block entry places the NIC
-on that NSG (`traced` takes the NSG out of `loose` before any rule is read). M1365–M1367 of the lot's range
+judged on the isolation rules alone is not written: not catchable by the frozen world, where the block entry places
+the NIC on that NSG (`traced` takes the NSG out of `loose` before any rule is read). M1365–M1367 of the lot's range
 (M1365–M1369)."""
 _TI = "tests/unit/test_invariants.py"
 _REG = "tests/unit/test_invariant_regressions.py::"

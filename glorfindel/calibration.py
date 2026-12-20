@@ -6,7 +6,8 @@ Read from the cards alone: no call to the cloud, none to the model, nothing the 
 
 - The confidence a verdict judges is the card's `confidence` (`judged_confidence`): the one the card
   shows beside the reason and the explanation it was judged on — a material re-fire rewrites the
-  three together, the first kept in `first_confidence`, which no console, bot or CLI shows.
+  three together, the first kept in `first_confidence`, which no console, bot or CLI shows; a verdict
+  given before a rewrite judged none of it, told by the card's `decided_at` (CAL2), never a note's time.
 - The bands (`BANDS`) are closed at their bottom, open at their top, the last closed at 1. 0 is no
   confidence: the first band holds what lies above it.
 - A share is said on `FEW_JUDGED` judged cards or more; under that, « too few », never a percentage.
@@ -68,17 +69,26 @@ def judged_confidence(e: dict) -> float | None:
       model (a failed cycle, a detection without a decision, an operator's gesture whose check
       failed) carries it, and so does a decision whose confidence was unreadable (`_parse_decision`);
       the console and the bot show no confidence there;
-    - judged, then updated: a card whose confidence a re-fire rewrote once (`first_confidence`: a
-      shift of 0.1 or more, a severity that rises, a compromise said) and that saw any update after
-      its verdict (`updated_at` moves with a rewrite of its confidence, but also with `refresh()` and
-      `note_identity_check`: left out all the same, the side to err on), or without both times to tell
-      (`verdict_at`, `updated_at`) — the confidence judged may no longer be on the card. A verdict given in the console or on Discord acknowledges the card, which no re-fire
-      rewrites again; `glorfindel verdict` leaves it pending."""
+    - judged, then decided again: a card whose confidence a re-fire rewrote once (`first_confidence`:
+      a shift of 0.1 or more, a severity that rises, a compromise said) and whose `decided_at` lies
+      after its verdict — the confidence judged is no longer on the card. CAL2 (#2116): `decided_at`
+      is exact — the watch writes it at the card's creation and with each rewrite of its confidence,
+      in the same place (`record`'s material re-fire, the only write of a card's `confidence` after
+      its creation), and never with a note (`refresh`, `note_identity_check`, `note_door_read`) —
+      whereas `updated_at` moves with those notes too: a card noted after its verdict keeps the
+      confidence judged, and counts. A card of before DOS13, without `decided_at`, is read on its
+      `updated_at` as before (a note left out with a rewrite, the side to err on). Without both
+      times to tell — a `decided_at` there but unreadable (None included), no readable `verdict_at`,
+      or, on a card of before, no readable `updated_at` — none: the order is not known. A verdict
+      given in the console or on Discord acknowledges the card, which no re-fire rewrites again;
+      `glorfindel verdict` leaves it pending."""
     c = e.get("confidence")
     if isinstance(c, bool) or not isinstance(c, (int, float)) or not 0.0 < c <= 1.0:   # nan fails too
         return None
     if e.get("verdict") in VERDICTS and "first_confidence" in e:
-        judged_at, rewritten = _instant(e.get("verdict_at")), _instant(e.get("updated_at"))
+        # CAL2: the time of its decision, that no note moves (DOS13); a card of before, its last update.
+        decided = e.get("decided_at") if "decided_at" in e else e.get("updated_at")
+        judged_at, rewritten = _instant(e.get("verdict_at")), _instant(decided)
         if judged_at is None or rewritten is None or rewritten > judged_at:
             return None
     return float(c)

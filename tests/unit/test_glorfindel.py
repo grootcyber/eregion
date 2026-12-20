@@ -2619,6 +2619,10 @@ def test_an_uncovered_nic_beside_an_unreadable_one_says_only_its_own_rules_gone(
     out = _verifying(monkeypatch, _two_nics(b_nsg="nsg-b"), {"nsg-a": [], "nsg-b": RuntimeError("429")})
     assert out["uncovered_nics"] == ["nic-a"] and out["unreadable_nics"] == ["nic-b"], out
     assert out["missing_rules"] == [ia, f"{ia}-out"], out
+    # DOC25 (#2114): nic-b's own NSG read, empty, but its subnet unreadable — not read whole: it claims nothing. M1754.
+    out = _verifying(monkeypatch, _two_nics(b_nsg="nsg-b", subnet_unreadable=True), {"nsg-a": [], "nsg-b": []})
+    assert out["uncovered_nics"] == ["nic-a"] and out["unreadable_nics"] == ["nic-b"], out
+    assert out["missing_rules"] == [ia, f"{ia}-out"], out
     _save_isolation_state(_RID, {"resource_id": _RID, "placements": [
         _iso_placement("nic-a", "nsg-a", ia), _iso_placement("nic-b", "nsg-b", ib),
         _iso_placement("nic-b", "nsg-subnet", ib, "subnet")]})     # nic-b's, stale: a `terraform apply` emptied it
@@ -2646,6 +2650,9 @@ def test_a_pair_in_our_altered_quarantine_says_its_rules_gone(monkeypatch):
     assert out["uncovered_nics"] == ["nic-a"] and out["missing_rules"] == [base, f"{base}-out"], out
     out = _verifying(monkeypatch, target, {qn: RuntimeError("(TooManyRequests) 429")})
     assert out["verified"] is not True and "missing_rules" not in out, out      # unread: never said gone (A0)
+    # DOC25 (#2114): its subnet unreadable, the NIC is not read whole — uncovered, its pair never said gone. M4518.
+    out = _verifying(monkeypatch, [{**target[0], "subnet_unreadable": True}], {qn: []})
+    assert out["uncovered_nics"] == ["nic-a"] and "missing_rules" not in out, out
 
 
 def _altered(rule, how):

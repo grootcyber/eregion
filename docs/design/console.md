@@ -2386,7 +2386,12 @@ décisions) :
   réaffirmation), `note_identity_check`, `note_door_read`. `to_judge` le sert à côté de `timestamp` et d'`updated_at`
   (`None` sur une carte d'avant), `pending` sert déjà la carte entière à la fenêtre de la VM. `dossier_view.since`
   lit `decided_at`, sinon `updated_at`, sinon `timestamp` : une carte d'avant se lit comme avant. L'en-tête ne dit
-  qu'une durée, aucune heure de la carte écrite brute. Tests `tests/unit/test_dossier_console.py`,
+  qu'une durée, aucune heure de la carte écrite brute. **Limite** (relecture de DOS13, écrite par DOC25) : `record`
+  ne remplace l'enquête que si le déclenchement en porte une ; une réécriture matérielle sans enquête déplace
+  `decided_at` et garde l'enquête d'avant, et une enquête posée sur une carte qui n'en avait pas, par un
+  déclenchement non matériel, ne le déplace pas : l'heure lue peut ne pas être celle de l'enquête montrée, comme
+  `updated_at` avant. Qu'aucune note n'écrive `decided_at` est tenu par un test, mais aucun mutant ne fait écrire
+  `decided_at` par `note_identity_check` ni par `note_door_read`. Tests `tests/unit/test_dossier_console.py`,
   `tests/unit/test_observation.py` ; mutants M2332–M2337, `scripts/mutants/DOS13.py`.
 - **L'enquête garde son dépli** (DPL1, #2046 ; relevé par la relecture r1 de DOS12). Le `<details>` de l'enquête
   (`_enquiryNote`) était redessiné fermé à chaque `refreshObservation` (toutes les 30 s, et après chaque verdict, dont

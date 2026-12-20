@@ -275,7 +275,7 @@ glorfindel/
                           connector.py (AzureConnector = un mixin par préoccupation + garde d'abonnement + verrou
                           de VM sur les écritures), nsg.py (règles lues par contenu), network.py, quarantine.py,
                           isolation.py (+ run_command.py : la Run Command attendue une fois, puis son statut relu sur
-                          Azure — la coupure `pending`, son poller gardé, DRN1), release.py (+ gone.py : la VM supprimée, I7S), verify.py, blocks.py, verify_block.py, unblock.py, backup.py (+ restore_job_status,
+                          Azure — la coupure `pending`, son poller gardé, DRN1), release.py (+ release_origin.py : le NSG d'origine remis, INV18 ; gone.py : la VM supprimée, I7S), verify.py, blocks.py, verify_block.py, unblock.py, backup.py (+ restore_job_status,
                           lu par jobs.py), restore.py (+ restore_rights.py : ses droits lus avant de toucher la VM, les refus dits sans id, RST1), sweep.py (+ reset_bare.py : ses cartes nues), readers.py (check_permissions, check_nsg_access,
                           list_nsgs, check_compute_access… ; + public_ips.py : l'IP publique de chaque carte, IPS1a), sdk.py (warm-up), capabilities.py,
                           subscriptions.py (SUBN1 : le displayName d'un abonnement, GET /subscriptions/{id} en REST,
