@@ -7540,7 +7540,7 @@ briques:
   - id: g-levee-quarantaine-de-la-region
     composant: glorfindel
     poste: g-agir
-    nom: "A release that does not know a NIC's quarantine reads our quarantine NSG of its region, ours by its group, its name and its tag, and takes off the NIC's pair left there, written while it sat in it and no state naming it any more: a pair its hash proves removed, an older name said with its command, a read that fails said, never released; one read per region (I3 of the night's base of 20/12, the third case left by N1220b); mutants M3606-M3609, M3738 and M3739 caught"
+    nom: "A release that does not know a NIC's quarantine reads our quarantine NSG of its region, ours by its group, its name and its tag, and takes off the NIC's pair left there, written while it sat in it and no state naming it any more: a pair its hash proves removed, an older name said with its command, a read that fails said, an unreadable config too, never released; one read per region (I3 of the night's base of 20/12, the third case left by N1220b); mutants M3606-M3609, M3738, M3739, M3266 and M3267 caught"
     etat: main
     release: "0.7"
     lots: [INV18]

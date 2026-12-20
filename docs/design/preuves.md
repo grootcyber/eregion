@@ -7676,7 +7676,8 @@ ni la levée elle-même ne nomment la quarantaine, la levée lit aussi notre NSG
 seulement le nôtre, par son nom dans notre groupe et son tag `managed-by: glorfindel`, jamais un NSG qu'une
 entrée de blocage nomme (RSM3) — et y cherche les règles de la carte avec les gardes d'I3R : une paire que son
 empreinte prouve part ; un ancien nom est laissé et dit, avec la commande ; une lecture qui échoue est dite,
-jamais `released`. Le coût, une lecture de NSG par région pour une levée qui ne connaît pas la quarantaine
+jamais `released` — la configuration illisible aussi (relecture r1 : le groupe de la VM lu, le groupe configuré
+inconnu, `release_partial`). Le coût, une lecture de NSG par région pour une levée qui ne connaît pas la quarantaine
 d'une carte, et les limites sont dans `docs/azure.md`. **L'oracle ne change pas**, sauf l'I7 du démontage,
 remis strict (décision de Jonathan du 20/12 sur N1220b : aucune séquence ne l'exigeait relâché) ; la graine
 rejouée à 500 est verte avec le correctif, rouge sans lui. **La preuve** :
@@ -7684,14 +7685,18 @@ rejouée à 500 est verte avec le correctif, rouge sans lui. **La preuve** :
 et 3 qui en restent rouges) ; `tests/unit/test_release_regional_quarantine.py` (la paire prouvée retirée, le
 groupe configuré lu, un ancien nom dit avec sa commande, un NSG qui n'est pas le nôtre jamais touché, un NSG de
 notre nom dans un autre groupe jamais lu, une lecture refusée dite puis reprise, une levée par l'état qui ne
-lit rien de plus, une carte encore en quarantaine jamais lue) ;
+lit rien de plus, une carte encore en quarantaine jamais lue, une configuration illisible dite, deux cartes d'une
+région pour une seule lecture) ;
 `test_left_bare_the_quarantine_read_for_its_original_is_not_read_again` (`test_release_bare_nic.py`).
 Mutants (`scripts/mutants/INV18.py`) : **M3606** (jamais lue), **M3607** (un NSG qui n'est pas le nôtre lu),
 **M3608** (une lecture refusée prise pour « rien là »), **M3609** (le groupe de la VM lu, jamais le groupe
-configuré), **M3738** (lue pour une carte qui la porte), **M3739** (lue, ses règles jamais cherchées) ; M3729
+configuré), **M3738** (lue pour une carte qui la porte), **M3739** (lue, ses règles jamais cherchées), et de la relecture r1 **M3266** (la configuration illisible tue)
+et **M3267** (relue à chaque carte : le coût) ; M3738 ne garde que le coût, le garde-fou de la carte encore en
+quarantaine étant tenu par `_left_quarantine_rules` ; M3729
 de N1220b, que la lecture par région rendait sans effet visible, est tué par le coût (la quarantaine relue).
 **Reste** : `verify_release` et `reset --from-azure` sans état ne lisent pas encore ce NSG pour une carte déjà
-sortie de la quarantaine ; un NSG de quarantaine sans notre tag n'est jamais lu (la limite de N1220a).
+sortie de la quarantaine ; un NSG de quarantaine sans notre tag n'est jamais lu (la limite de N1220a) ; les noms
+hérités sans empreinte sont pris, sur ce NSG partagé par la région, sur leur nom et l'adresse (`docs/azure.md`).
 
 **N1220c (20/12, #2106) : une paire écrite dans notre quarantaine, ôtée après sa carte, jamais redite (L1).**
 La nuit du 20/12 (graine 373809783, sur du code non muté) : L1 à la fin de `said_then_back_after_a_full_disk`,
