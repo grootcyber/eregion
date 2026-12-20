@@ -630,7 +630,11 @@ claude -p "/elrond night" --name "Orchestre de nuit" --model claude-opus-5-5 \
   --settings scripts/night/settings.json --max-budget-usd <NIGHT_BUDGET_USD>
 ```
 sous `flock` (une passe à la fois), `NoNewPrivileges` (aucun `sudo`), cinq heures au plus, son journal dans
-`~/.local/state/eregion-night/night.log`. Il lit `.claude/settings.local.json` à la racine (l'identité de
+`~/.local/state/eregion-night/night.log`. **Elle attend ses exécutants** (NGT3, #2107) : `claude -p` arrête
+les tâches de fond dix minutes après le dernier tour, et deux nuits ont été coupées ainsi (19/12, 20/12) ;
+l'unité porte donc `CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0`, une attente sans plafond que bornent toujours
+les cinq heures et `--max-budget-usd`. La ligne ne prend effet qu'après un `make night-install` sur le poste,
+le geste de Jonathan. Il lit `.claude/settings.local.json` à la racine (l'identité de
 l'App, plus haut, « Basculer les sessions »), et `~/.local/bin` passe en tête du `PATH` (l'aiguilleur
 `gh`). Les gestes de Jonathan :
 ```

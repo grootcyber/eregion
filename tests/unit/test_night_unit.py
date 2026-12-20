@@ -255,6 +255,19 @@ def test_install_s_dry_run_shows_the_unset_line(tmp_path):
     assert "@CLAUDE@" not in out.stdout and f" {claude} -p " in out.stdout
 
 
+def test_the_rendered_service_waits_for_its_subagents_and_stays_bounded_in_time(tmp_path):
+    # NGT3 (#2107): claude -p stops its background tasks 10 min after the last turn, unless the ceiling is 0;
+    # two nights were cut so. The wait is unbounded, the pass is not: TimeoutStartSec, in [Service] too.
+    repo, home, fakebin = _night_copy(tmp_path)
+    claude = _exe(home / ".local" / "bin" / "claude")
+    out = _dry_run(tmp_path, repo, home, fakebin, claude_bin=claude)
+    assert out.returncode == 0, out.stderr
+    service = _directives(_section(out.stdout.split("# ~/.config/systemd/user/eregion-night.timer")[0], "Service"))
+    waits = [e for e in service["Environment"] if e.startswith("CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=")]
+    assert waits == ["CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0"]
+    assert service["TimeoutStartSec"] == ["5h"] and "--max-budget-usd 30 " in service["ExecStart"][0]
+
+
 def test_the_unit_s_path_names_each_directory_once_with_local_bin_first(tmp_path):
     repo, home, fakebin = _night_copy(tmp_path)
     claude = _exe(home / ".local" / "bin" / "claude")      # where the native installer puts it
