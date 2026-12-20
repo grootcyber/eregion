@@ -8,6 +8,7 @@ tests/unit/test_drain_scope.py, and the closure by tests/unit/test_drain_closure
 outcome, the card, the posts, the closure), never a marker of the code (A0)."""
 FORENSIC = "glorfindel/response/forensic_source.py"
 AGENT = "glorfindel/agent.py"
+NOTE = "glorfindel/isolation_note.py"     # the isolation's notes, out of agent.py since QUN1
 RUN = "glorfindel/providers/azure/run_command.py"
 CLOSURE = "glorfindel/drain_watch.py"
 _SOURCE = "tests/unit/test_forensic_signal_source.py"
@@ -22,7 +23,7 @@ MUTANTS = [
      "        return list(addresses), _why(exc)\n",
      "        return [], \"\"\n"),
     ("M247", "the signal's forensic source left out of the card executed and of the announcement: the isolation "
-             "said held without reserve (ISO10a, R-A10)", AGENT,
+             "said held without reserve (ISO10a, R-A10)", NOTE,
      "    if outcome.get(\"forensic_note\"):                 # ISO10a (R-A10): never said held for that source\n"
      "        notes.append(str(outcome[\"forensic_note\"]))\n",
      ""),

@@ -19,8 +19,8 @@ MUTANTS = [
      "                }\n"),
     ("M3676", "the re-read reads `verified` alone: a NIC named on our untagged quarantine NSG still « put back once » "
      "(N1220a)", REASSERT,
-     "    unowned = (after.get(\"quarantine_unowned\") or []) if verified is True else []\n",
-     "    unowned = []\n"),
+     "        return f\"read again, {unowned}\"\n",      # its words since QUN1: glorfindel/isolation_note.py
+     "        return \"\"\n"),
     ("M3677", "every NIC on an NSG of its own named, the customer's too: a whole put-back never said whole (N1220a)",
      VERIFY,
      "                   if t[\"nic_id\"] not in held and t.get(\"own_nsg_id\") and _is_quarantine_nsg(t[\"own_nsg_id\"])]\n",

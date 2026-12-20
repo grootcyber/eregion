@@ -27,6 +27,7 @@ from glorfindel.config import load_glorfindel_config
 from glorfindel.detection_authoring import author_rule
 from glorfindel.enquiry import interrupteur      # ENQ5b: GLORFINDEL_ENQUIRY — nothing of the loop in `fixed`
 from glorfindel.incidents import IncidentRegistry
+from glorfindel.isolation_note import platform_note as _platform_note   # QUN1: its notes, one place
 from glorfindel.memory import CycleMemory
 from glorfindel.terminal import GlorfindelConsole, outside as _outside
 
@@ -2508,27 +2509,6 @@ def verify_action(state: GlorfindelState, *, connector: CloudConnector) -> Glorf
 
 # Actions whose effect on the network is read back from Azure: unverifiable = escalated.
 _CHECKED_ACTIONS = ("isolate_vm", "release_isolation", "block_suspicious_ip")
-
-
-def _platform_note(outcome: dict) -> str:
-    """What an isolation by rules left open, for its notification (sixth review, S7) — and a
-    session drain still running on Azure (DRN1): the rules hold, the cut is followed."""
-    notes = []
-    nics = outcome.get("platform_open") or []
-    if nics:
-        from glorfindel.actions import PLATFORM_OPEN_NOTE
-        notes.append(f"{PLATFORM_OPEN_NOTE} — {', '.join(map(str, nics))}")
-    if outcome.get("forensic_note"):                 # ISO10a (R-A10): never said held for that source
-        notes.append(str(outcome["forensic_note"]))
-    drain = outcome.get("drain") if isinstance(outcome.get("drain"), dict) else {}
-    if drain.get("status") == "pending" and outcome.get("drain_followed") is not False:
-        # Only a drain the reassertion follows reaches a notification (not followed, the cycle is
-        # unverified: a card, policy.isolation_verdict).
-        notes.append(str(drain.get("note") or "the sessions' cut pending on Azure, followed"))
-    # The fallback's deny cuts a NIC of another VNet with the same address, or that is not known (ISO7a, R-A08).
-    notes += [str(outcome["same_address_note"])] if outcome.get("same_address_note") else []
-    notes += [str(outcome["quarantine_note"])] if outcome.get("quarantine_note") else []   # ISO36: not tried again
-    return " ; ".join(notes)
 
 
 def _cycle_source(signal: dict) -> tuple[str, str]:
