@@ -299,12 +299,9 @@ def test_a_detection_while_it_rests_renews_the_block(kept_world):
 
 # ── RET1, the review r1 (3): the config unreadable, the lift held — never a false card ──────────────────
 
-def test_the_config_unreadable_holds_the_lift_never_a_card_of_a_failed_lift(cfg_file, monkeypatch):
-    """web's NIC bare by design (its subnet's NSG only), a block of the zone due, the config unreadable. The unblock
-    read the bare NIC's tag in the VM's group alone and said `unblock_partial` though every rule was taken off: a
-    card « lift failed », high, false (« The rules still placed keep blocking the address »), tried at each pass.
-    Now the lift is held as the Internet's (`internet_lift._judged_again`, the same line): nothing deleted, no card,
-    the entry kept — said once in the log. The config readable again, the next pass lifts it. Red under M3039."""
+def _bare_blocked(monkeypatch):
+    """web's NIC bare by design (its subnet's NSG only), a block of the zone on HOST: the world, the connector, the
+    subnet's NSG, the rules placed."""
     from glorfindel.actions import AzureConnector
     from .fake_azure import FakeAzure
     monkeypatch.delenv("GLORFINDEL_QUARANTINE_NSG", raising=False)
@@ -322,6 +319,16 @@ def test_the_config_unreadable_holds_the_lift_never_a_card_of_a_failed_lift(cfg_
     assert c.block_suspicious_ip(HOST, WEB)["status"] == "blocked"
     placed = sorted(n for n in f.nsgs[key(s_nsg)]["rules"] if n.startswith("glorfindel-block"))
     assert placed
+    return f, c, s_nsg, placed
+
+
+def test_the_config_unreadable_holds_the_lift_never_a_card_of_a_failed_lift(cfg_file, monkeypatch):
+    """web's NIC bare by design (its subnet's NSG only), a block of the zone due, the config unreadable. The unblock
+    read the bare NIC's tag in the VM's group alone and said `unblock_partial` though every rule was taken off: a
+    card « lift failed », high, false (« The rules still placed keep blocking the address »), tried at each pass.
+    Now the lift is held as the Internet's (`internet_lift._judged_again`, the same line): nothing deleted, no card,
+    the entry kept — said once in the log. The config readable again, the next pass lifts it. Red under M3039."""
+    f, c, s_nsg, placed = _bare_blocked(monkeypatch)
     t0 = _deadline() + timedelta(seconds=1)
     good = cfg_file.read_text()
     cfg_file.write_text("network_zones: [\n")                       # unreadable: not YAML
@@ -336,6 +343,26 @@ def test_the_config_unreadable_holds_the_lift_never_a_card_of_a_failed_lift(cfg_
     assert r["outcome"] == "lifted", r
     assert _cards(exposed_blocks.FAILED_TYPE) == [] and not _entry(HOST)
     assert not [n for n in f.nsgs[key(s_nsg)]["rules"] if n.startswith("glorfindel-block")]
+
+
+def test_a_hold_said_is_forgotten_once_the_lift_is_no_longer_held(cfg_file, monkeypatch, caplog):
+    """REP1 (RET1's review, tour 2): the hold said once per block and reason (`_held_said`), forgotten once the lift
+    is no longer held — the config readable again, the block lifted, nothing left in memory (it grew with each block
+    ever held, for the watch's life). Red under M5274."""
+    f, c, s_nsg, placed = _bare_blocked(monkeypatch)
+    t0 = _deadline() + timedelta(seconds=1)
+    good = cfg_file.read_text()
+    cfg_file.write_text("network_zones: [\n")                       # unreadable: not YAML
+    with caplog.at_level(logging.WARNING, logger="glorfindel.exposed_blocks"):
+        for at in (t0, t0 + timedelta(minutes=1)):
+            [r], _ = _pass(f, c, at)
+            assert r["outcome"] == "held", r
+    assert len([m for m in caplog.messages if "its lift held" in m]) == 1, caplog.messages
+    assert len(exposed_blocks._held_said) == 1
+    cfg_file.write_text(good)
+    [r], _ = _pass(f, c, t0 + timedelta(minutes=2))
+    assert r["outcome"] == "lifted", r
+    assert exposed_blocks._held_said == {}
 
 
 # ── KeptLine, copied as any string (the review r2 of ISO26) ─────────────────────────────────

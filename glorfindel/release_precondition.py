@@ -426,18 +426,35 @@ def after_release(signal: dict, action: str, outcome: dict, resource_id: str, in
     except Exception as exc:
         verdict = {}
         say(f"the verdict acted on cannot be read after the release — {exc}")
+    settle(resource_id, verdict, signal, "watch", say, outcome=outcome)
+
+
+def settle(resource_id: str, verdict: dict, signal: dict, by: str, say, now=None, outcome: dict | None = None,
+           why: str = "") -> dict | None:
+    """What a lift done finishes, the watch's (``after_release``) or a resume's (``lift_resume.finish``): the cards
+    that held it closed (``close_held``), and the probation prepared before it confirmed — on the verdict
+    « probation », or found ``pending`` (REP1, #2136, Jonathan's decision of 21/12: a lift cut midway, then lifted
+    again on a verdict that prepares none; said on ``outcome``, ``resumed``). Its 24 h counted from ``now``. The
+    probation's state, None when none was confirmed. Never raises: the release stands, said."""
     try:
-        close_held(signal, resource_id, verdict)
+        close_held(signal, resource_id, verdict, why)
     except Exception as exc:          # said; the cards stay, the release stands
         say(f"the cards that held this lift not closed after it — {exc}")
+    from glorfindel import lift_resume, probation
+    resumed = verdict.get("kind") != "probation" and lift_resume.pending(resource_id) is not None
+    if verdict.get("kind") != "probation" and not resumed:
+        return None
     try:
-        from glorfindel import probation
-        if verdict.get("kind") == "probation":
-            from glorfindel.probation_view import started
-            # prepared before the gesture (before_release), confirmed; LEV5: its card probation_started
-            started(resource_id, probation.confirm(resource_id), "watch")
+        from glorfindel.probation_view import started
+        # prepared before the gesture (before_release), confirmed; LEV5: its card probation_started
+        state = probation.confirm(resource_id, now=now)
+        started(resource_id, state, by)
     except Exception as exc:
         say(f"probation not confirmed after the release (it stays prepared, read as a probation) — {exc}")
+        return None
+    if resumed and isinstance(outcome, dict):
+        outcome.update(resumed=lift_resume.RESUMED, probation=probation.said(state))
+    return state
 
 
 CASE_1 = "lift held by the rule (case 1)"                # _held_by_rule, the watch's case 1 noted
@@ -463,14 +480,14 @@ def _answered(e: dict) -> bool:
     return bool(reasons) and all(r.startswith(ANSWERED) for r in reasons)
 
 
-def close_held(signal: dict, resource_id: str, verdict: dict) -> list[str]:
+def close_held(signal: dict, resource_id: str, verdict: dict, why: str = "") -> list[str]:
     """ISO8b (P3, Q18): the lift done on the watch's verdict, the cards that held a lift of THIS isolation on
     another recovery_complete close themselves, « Lifted by <signal> » — only the holds it answers (r1 3:
     ``_answered``): a replay held, a record that could not be read, an earlier job's neutralization not proven,
     on a signal vouched for. Their trace stays in the log and in the card's history (resolved, never removed).
     A card of an earlier isolation (seen before the verdict's `isolated_at`), of a detection, of the watch's
     own reading of the job, of a recovery_complete Glorfindel did not emit, of another hold: untouched. The ids
-    closed."""
+    closed. ``why``: the note's reason, a resume's (REP1); by default the watch's verdict."""
     from glorfindel import escalations
     from glorfindel.recovery_watch import _epoch
     sid = str(signal.get("signal_id") or "")
@@ -489,7 +506,7 @@ def close_held(signal: dict, resource_id: str, verdict: dict) -> list[str]:
             continue
         if not _answered(e):
             continue
-        escalations.resolve(e["id"], f"Lifted by {sid}: the watch's verdict on the restore of this isolation "
-                                     "lifted it; this card's hold no longer applies.")
+        escalations.resolve(e["id"], f"Lifted by {sid}: " + (why or "the watch's verdict on the restore of this "
+                                                             "isolation lifted it; this card's hold no longer applies."))
         closed.append(e["id"])
     return closed

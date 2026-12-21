@@ -288,11 +288,12 @@ def release(resource_id: str, dry_run: bool, yes: bool, door: str):
     console.print(f"  Dry-run  : {dry_run}\n")
 
     if not dry_run:
-        # "Nothing to release": NO NIC still carries an isolation rule (gestures.py; FS1b: the queue runs this code).
-        from glorfindel.gestures import release_needed
+        from glorfindel.gestures import release_needed   # "Nothing to release": NO NIC still carries an isolation rule
+        from glorfindel.lift_resume import finish        # REP1: a lift cut midway, its probation pending, finished
         if not release_needed(connector, resource_id, said=(said := [])):     # ISO30: said once, never judged
             console.print("\n  ".join(["[yellow]No active isolation found on NSG — state cleared.[/yellow]"]
-                                      + [f"[dim]• kept {_esc_markup(_ids_masked(s))}[/dim]" for s in said]))
+                                      + [f"[dim]• kept {_esc_markup(_ids_masked(s))}[/dim]" for s in said]
+                                      + [f"[cyan]{_esc_markup(_ids_masked(x))}[/cyan]" for x in finish(resource_id, "cli", _record_manual_action).get("lines", [])]))
             return
 
     lift = {"probation": False}
