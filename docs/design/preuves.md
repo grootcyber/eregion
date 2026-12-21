@@ -7840,14 +7840,15 @@ conception posée à Jonathan — tranchée le 21/12 : QSB1, ci-dessous.
 d'INV18 écrite par SUI2 : `isolation.quarantine_rg` changé pendant l'isolement, la carte sortie à la main de
 l'ancienne quarantaine (un NSG rendu), l'état perdu — la lecture du groupe configuré ne trouvait pas la paire, la
 levée disait `released`, la paire restait sur l'ancien NSG de quarantaine. Décision de Jonathan du 21/12 : chercher
-dans tout l'abonnement. **Correctif** (`quarantine_origin.py`, `_subscription_quarantines`) : pour une carte dont rien
-ne nomme la quarantaine, la levée lit la liste des NSG de l'abonnement, une fois par levée (celle de la garde des
-règles retournées reprise si elle est déjà lue, la sienne gardée pour D80), et cherche chaque NSG au nom
-`nsg-glorfindel-quarantine-<région>` à notre tag, dans tout groupe, comme celui du groupe configuré (I3R : la paire
-prouvée retirée, un ancien nom dit avec sa commande). Un NSG de ce nom sans notre tag hors du groupe configuré n'est
+dans tout l'abonnement. **Correctif** (`quarantine_origin.py`, `_subscription_quarantines`) : pour une levée sans
+état (relecture r1, ci-dessous) et une carte dont rien ne nomme la quarantaine, la levée lit la liste des NSG de
+l'abonnement, une fois par levée (celle de la garde des règles retournées reprise si elle est déjà lue ; la sienne
+gardée pour D80 et pour la garde, posée sur elle), et cherche chaque NSG au nom `nsg-glorfindel-quarantine-<région>`
+à notre tag, dans tout groupe (I3R : la paire que l'empreinte prouve retirée, tout autre nom dit avec sa commande). Un NSG de ce nom sans notre tag hors du groupe configuré n'est
 ni lu, ni écrit, ni dit (la note de RET1 reste celle du groupe configuré). La liste qui échoue est dite, jamais
 `released`, même quand le groupe configuré a trouvé la paire. Un second NSG de quarantaine dont la recherche échoue
-est gardé pour la reprise dans `nsgs_left` (`away.py`) : l'état nommant le premier, la reprise ne relit plus la liste.
+est gardé pour la reprise dans `nsgs_left` (`away.py`), quand l'état nomme le premier (un trou d'INV18 fermé du même
+coup : `keep.setdefault` écartait le second en silence).
 **La preuve** (`test_release_regional_quarantine.py`) : `test_the_group_moved_the_pair_on_the_older_quarantine_goes_with_the_release`
 (le nouveau groupe sans NSG, ou avec le nôtre sans la paire : `released` vrai, la paire partie),
 `test_the_group_moved_an_older_name_nothing_proves_is_left_and_said_with_the_command`,
@@ -7856,8 +7857,8 @@ est gardé pour la reprise dans `nsgs_left` (`away.py`) : l'état nommant le pre
 `test_the_listing_is_read_once_for_several_nics_and_regions`, `test_a_release_by_its_state_lists_nothing_more`,
 `test_a_listing_that_fails_is_said_never_released`. INV18 jugeait « jamais lu » un NSG de notre nom à notre tag dans
 un autre groupe : son test le dit maintenant cherché (`test_an_nsg_of_our_name_with_our_tag_in_another_group_is_searched_too`) ;
-un leurre ne choisit rien, la liste ne sert qu'à retirer ce que l'empreinte de la carte prouve sien (comme D80), et
-l'original d'une carte nue ne se lit toujours que dans le groupe configuré (SEC-H). **Mutants rattrapés** : la liste
+un leurre ne choisit rien, la liste ne sert qu'à retirer ce que l'empreinte de la carte prouve sien (relecture r1,
+2), et l'original d'une carte nue ne se lit toujours que dans le groupe configuré (SEC-H). **Mutants rattrapés** : la liste
 retrouvant la paire dans tout groupe, M3061, M3062 et M3068 (I3R, rattrapés par I3T avec le groupe déplacé)
 survivaient de nouveau, la paire partie sans que la levée connaisse le NSG quitté ; les tests du groupe déplacé
 (`_group_moved`, `test_release_away.py`) refusent aussi la liste : une levée qui connaît le NSG quitté ne liste pas,
@@ -7872,6 +7873,39 @@ et une liste par levée qui demande cette lecture — mesuré sur deux cartes de
 la configuration illisible garde son `release_partial` même quand la liste a tout lu (le groupe configuré inconnu,
 mais tous les groupes cherchés) : inchangé ici ; `verify_release` et `reset --from-azure` sans état ne lisent
 toujours pas ces NSG.
+
+**Relecture r1 de QSB1 (changes), tranchée par Driver dans la ligne de la décision du 21/12** (« une lecture de
+liste de plus par levée sans état, un cas rare ») : trois constats. **1. Seule une levée sans état liste
+l'abonnement** : un état par règles (`isolation.quarantine_nsg: false`, `GLORFINDEL_QUARANTINE_NSG=0`, le repli par
+règles) ne nomme aucune quarantaine — il était listé, et une liste refusée changeait son `released` en
+`release_partial` (mesuré par le relecteur : base une liste, `released` ; QSB1 deux listes, `release_partial`). Le
+drapeau `listing` (`release.py` : ni `placements`, ni relevé d'une version antérieure) passe à
+`_regional_quarantines` ; le groupe configuré reste lu par son nom, comme INV18. Mesuré sur la base 53c35f945 et
+sur le correctif, pour les quatre formes (quarantaine, configuration, variable, repli) : le même nombre de listes
+(0 par quarantaine, 1 par règles : la garde au défaire du placement) et `released` sous une liste refusée
+(`test_a_release_by_its_state_lists_nothing_more`, `test_a_release_by_its_state_says_released_when_the_listing_is_refused`).
+Pour que la reprise d'une levée sans état partielle reste sans état et relise la liste, ce que sa recherche n'a pas
+fini va dans `nsgs_left`, jamais `quarantines_left` (`test_the_group_moved_an_older_name_nothing_proves_is_left_and_said_with_the_command`
+le vérifie à la reprise). **2. Hors du groupe configuré, seule l'empreinte prouve** : sur un NSG trouvé par la
+liste (`Listed`), un nom sans l'empreinte de la carte — un nom hérité `glorfindel-iso-<vm>-<nic>`, que la vue
+partagée prenait sur le nom et l'adresse — est dit avec sa commande (`listed_left`), jamais écrit ; le groupe
+configuré garde son jugement. La sonde du relecteur, figée : une VM `web` d'un autre hôte, même carte, même adresse,
+sa paire sous le nom hérité sur notre quarantaine d'un autre groupe — rien d'écrit, `release_partial` avec la
+commande, à la levée, à sa reprise et sous une liste refusée
+(`test_an_older_name_without_hash_outside_the_configured_group_is_never_taken`). **3. La liste partagée pour de
+vrai** : `_subscription_quarantines` pose aussi la garde des règles retournées sur la liste qu'il lit (enveloppe
+paresseuse : les cartes ne sont listées qu'à la première question, comme `_away_split`) ; une seule liste quand la
+paire du groupe déplacé vise une autre adresse (`test_the_listing_is_the_turned_guards_too`). M4023 change de cas :
+la carte encore dans notre quarantaine de rg-old, rg-new configuré, un ancien nom non prouvé sur les deux, le groupe
+changé de nouveau avant la reprise — la reprise dit encore rg-new (`nsgs_left`). M4024 garde son sens (listé pour
+chaque carte : la forme par quarantaine compte une liste). Mutants nouveaux (`scripts/mutants/QSB1.py`) : **M4397**
+(un nom sans empreinte pris hors du groupe configuré), **M4398** (listé pour une levée par l'état : une liste refusée
+change le verdict), **M4399** (la garde non posée : une seconde liste) ; M3787 et M4024 réancrés, M3606 et M3739
+(INV18) aussi, leur sens inchangé : 9/9 du lot, et les 65 autres mutants des quatre fichiers touchés, attrapés.
+**Limites écrites** (`docs/azure.md`) : une levée par l'état ne cherche jamais hors du groupe configuré — l'état
+réécrit par une isolation qui n'a pas vu la carte dans l'ancienne quarantaine (un cas d'INV18) et le groupe changé,
+la paire de l'ancien groupe reste derrière un `released` ; `verify_release` sans état répond `verified: True` dans le
+cas du groupe déplacé, si bien que la CLI et la file n'appellent pas la levée (hors de ce lot).
 
 **N1220c (20/12, #2106) : une paire écrite dans notre quarantaine, ôtée après sa carte, jamais redite (L1).**
 La nuit du 20/12 (graine 373809783, sur du code non muté) : L1 à la fin de `said_then_back_after_a_full_disk`,
