@@ -22,6 +22,12 @@ from datetime import datetime
 log = logging.getLogger(__name__)
 
 RESUMED = "the lift was already done (a partial lift resumed): its probation, prepared before it, now begins"
+# REP1, the review r1 (3): the watch's lift on a verdict that prepares none — it may have taken a rule left off
+# itself, or found none: what it knows is the probation found pending, never « the lift was already done »
+FOUND = "a probation an earlier lift prepared, found still prepared: this lift done, it now begins"
+# REP1, the review r1 (2): its confirmation failed (a disk full) — the lift done, the probation still prepared
+UNCONFIRMED = ("the lift was already done (a partial lift resumed): its probation, prepared before it, not confirmed "
+               "— it stays prepared")
 
 
 def pending(resource_id: str) -> dict | None:
@@ -39,7 +45,8 @@ def finish(resource_id: str, by: str, record=None, now: datetime | None = None) 
     """After a resume that found nothing to release (its state cleared), a probation ``pending``: finished as a
     lift done — B3a's facts forgotten (``gestures.released``), the cards that held it closed and the probation
     confirmed (``release_precondition.settle``), the lift traced as a release (``record``: the CLI's manual
-    action). ``{}`` when nothing is pending; else the outcome, ``released``, with ``lines`` for a human."""
+    action). ``{}`` when nothing is pending; else the outcome, ``released``, with ``lines`` for a human — its
+    probation's confirmation failed, the lift said done and the probation still prepared (``UNCONFIRMED``)."""
     state = pending(resource_id)
     if state is None:
         return {}
@@ -51,9 +58,9 @@ def finish(resource_id: str, by: str, record=None, now: datetime | None = None) 
     verdict = {**(state.get("verdict") or {}), "kind": "probation", "incident": state.get("incident") or {}}
     active = settle(resource_id, verdict, {"signal_id": f"the resume of the lift ({by})"}, by, said.append, now=now,
                     why="the resume found this isolation lifted; this card's hold no longer applies.")
-    out = {"status": "released", "resource_id": resource_id, "resumed": RESUMED,
+    out = {"status": "released", "resource_id": resource_id, "resumed": RESUMED if active else UNCONFIRMED,
            "probation": probation.said(active) if active else "", **({"said": said} if said else {})}
-    out["lines"] = [RESUMED, *([out["probation"]] if out["probation"] else []), *said]
+    out["lines"] = [out["resumed"], *([out["probation"]] if out["probation"] else []), *said]
     log.info("lift of %s resumed by %s: %s", resource_id, by, "; ".join(out["lines"]))
     if record is not None:
         try:

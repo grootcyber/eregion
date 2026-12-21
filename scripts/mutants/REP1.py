@@ -6,7 +6,12 @@ watch's lift on a new restore whose verdict prepares none (`exercise`) confirms 
 (`release_precondition.settle` reads the verdict alone). M5274 (RET1's review, tour 2): the exposed zone's
 `_held_said` never emptied — a memory that grows with each block ever held, for the watch's life.
 
-M2539, M5272–M5274, the lot's whole range."""
+The review r1: M5373 (2), the resume whose confirmation fails says « now begins » beside « not confirmed »; M5374
+(1), a hold said of a block no longer marked (lifted by a human, written again) never forgotten; M5375 (3), the
+watch's lift says « the lift was already done » though it may have taken a rule left off itself.
+
+M2539, M5272–M5274, M5373–M5375, the lot's whole range."""
+LIFT_RESUME = "glorfindel/lift_resume.py"
 CLI = "glorfindel/cli.py"
 QUEUE = "glorfindel/queue_watch.py"
 PRECONDITION = "glorfindel/release_precondition.py"
@@ -30,6 +35,18 @@ MUTANTS = [
      "RET1's review)", EXPOSED,
      '        _held_said.pop(_held_key(entry), None)\n',
      '        pass\n'),
+    ("M5373", "the resume whose probation's confirmation fails says it « now begins » beside « not confirmed » (REP1, "
+     "the review r1, 2)", LIFT_RESUME,
+     '"resumed": RESUMED if active else UNCONFIRMED,',
+     '"resumed": RESUMED,'),
+    ("M5374", "a hold said of a block no longer marked — lifted by a human, written again — never forgotten (REP1, "
+     "the review r1, 1)", EXPOSED,
+     '    _forget_holds(entries)\n',
+     ''),
+    ("M5375", "the watch's lift on a verdict that prepares none says « the lift was already done » though it may have "
+     "taken a rule left off itself (REP1, the review r1, 3)", PRECONDITION,
+     'outcome.update(resumed=lift_resume.FOUND,',
+     'outcome.update(resumed=lift_resume.RESUMED,'),
 ]
 
 TESTS = {
@@ -37,4 +54,7 @@ TESTS = {
     "M5272": f"{_R}test_the_queue_resume_finishes_the_lift",
     "M5273": f"{_R}test_the_watchs_lift_on_a_verdict_that_prepares_none_finishes_it",
     "M5274": "tests/unit/test_exposed_lift_kept.py::test_a_hold_said_is_forgotten_once_the_lift_is_no_longer_held",
+    "M5373": f"{_R}test_a_resume_whose_confirmation_fails_says_the_probation_still_prepared",
+    "M5374": "tests/unit/test_exposed_lift_kept.py::test_a_hold_said_of_a_block_no_longer_marked_is_forgotten_at_the_next_pass",
+    "M5375": f"{_R}test_the_watchs_lift_on_a_verdict_that_prepares_none_finishes_it",
 }

@@ -453,7 +453,7 @@ def settle(resource_id: str, verdict: dict, signal: dict, by: str, say, now=None
         say(f"probation not confirmed after the release (it stays prepared, read as a probation) — {exc}")
         return None
     if resumed and isinstance(outcome, dict):
-        outcome.update(resumed=lift_resume.RESUMED, probation=probation.said(state))
+        outcome.update(resumed=lift_resume.FOUND, probation=probation.said(state))
     return state
 
 

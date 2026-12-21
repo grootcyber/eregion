@@ -153,7 +153,8 @@ def test_the_queue_resume_finishes_the_lift(tmp_path, monkeypatch):
 def test_the_watchs_lift_on_a_verdict_that_prepares_none_finishes_it(monkeypatch):
     """The autonomous resume: the watch judges a new restore job, its verdict `exercise` (it prepares no probation);
     its lift finds nothing left, says `released` — and confirms the probation the partial lift prepared, said on its
-    outcome (`resumed`). Red under M5273: `after_release` confirmed only on the verdict `probation`."""
+    outcome (`resumed`) — never « the lift was already done »: this lift may have taken a rule left off itself (the
+    review r1, 3). Red under M5273: `after_release` confirmed only on the verdict `probation`; under M5375."""
     from glorfindel.agent import execute_action
     f, c, vm, iso_at, card, give_back = _partial(monkeypatch)
     give_back()
@@ -163,9 +164,35 @@ def test_the_watchs_lift_on_a_verdict_that_prepares_none_finishes_it(monkeypatch
     out = execute_action({"signal": sig, "action": "release_isolation"}, connector=c, incidents=MagicMock())
     outcome = out["outcome"]
     assert outcome["status"] == "released" and outcome.get("resumed"), outcome
+    assert "already done" not in outcome["resumed"] and "found still prepared" in outcome["resumed"], outcome
     assert "PROBATION" in outcome["probation"], outcome
     assert _load_isolation_state(vm) is None
     _finished(f, c, vm, card, resumed_at)
+
+
+def test_a_resume_whose_confirmation_fails_says_the_probation_still_prepared(monkeypatch):
+    """The resume proves the lift done, but the probation's write fails (a disk full): the lift said done and the
+    probation still prepared — never « now begins » beside « not confirmed » (the review r1, 2); traced as a release,
+    the probation left `pending`. Red under M5373."""
+    from click.testing import CliRunner
+    from glorfindel import actions, cli
+    from glorfindel.lift_resume import UNCONFIRMED
+    f, c, vm, _, card, give_back = _partial(monkeypatch)
+    give_back()
+    monkeypatch.setattr(actions, "AzureConnector", lambda **_k: c)
+    recorded: list = []
+    monkeypatch.setattr(cli, "_record_manual_action", lambda *a, **k: recorded.append(a))
+
+    def full(*a, **k):
+        raise OSError(28, "No space left on device")
+    monkeypatch.setattr(probation, "confirm", full)
+    res = CliRunner().invoke(cli.cli, ["release", vm, "--yes"])
+    assert res.exit_code == 0, (res.output, res.exception)
+    assert "not confirmed" in res.output and "now begins" not in res.output, res.output
+    [(action, rid, outcome)] = recorded
+    assert (action, outcome["status"], outcome["resumed"], outcome["probation"]) == \
+        ("release_isolation", "released", UNCONFIRMED, ""), outcome
+    assert probation.load(vm)["status"] == "pending" and _ours(f)
 
 
 def test_a_resume_whose_verification_is_refused_leaves_the_probation_pending(monkeypatch):
@@ -189,8 +216,9 @@ def test_a_resume_whose_verification_is_refused_leaves_the_probation_pending(mon
 
 
 def test_a_resume_on_an_unreadable_config_leaves_the_probation_pending(tmp_path, monkeypatch):
-    """The config unreadable, nothing of ours on a NIC (`ReleaseRefused`, RET1): the CLI refuses (code 1) and the
-    queue too — the probation prepared stays `pending`, never confirmed."""
+    """The config unreadable, nothing of ours on a NIC (`ReleaseRefused`, RET1): the CLI refuses (code 1) — the
+    probation prepared stays `pending`, never confirmed. The queue raises `Refused` before `finish` by the same
+    order (its refusal tested by RET1)."""
     from click.testing import CliRunner
     from glorfindel import actions, cli
     from .test_release_bare_nic import WEB, _never_isolated
