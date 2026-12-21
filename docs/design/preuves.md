@@ -7816,6 +7816,26 @@ n'y mène pas : `release_precondition.recheck` la lit et retient la levée avant
 demande de choisir ce que devient la probation préparée quand la reprise trouve la levée faite (la confirmer, ses
 24 h comptées depuis la reprise ; l'abandonner, sa règle ôtée) : une question à Jonathan.
 
+**SUI2 (20/12, #2131) : les suites des relectures d'I3T, de SUI1 et de la 0.8.11.** Aucun code produit changé.
+Le test d'I3T de la reprise d'une levée partielle, le groupe de quarantaine déplacé
+(`test_the_retry_reads_the_quarantine_nsg_a_partial_release_kept_the_group_moved`, `test_release_away.py`), ne
+vérifiait que la présence d'un `quarantines_left` : il vérifie maintenant ce qu'il nomme, le NSG de quarantaine que
+la carte a quitté, comme le test voisin d'I3R. **M1457** garde pour la reprise notre groupe de quarantaine d'à
+présent au lieu de celui que la carte a quitté : le test voisin, le groupe inchangé, ne le voit pas ; l'assertion
+resserrée le dit dès la première levée (`'rg-moved' != 'rg-app1'`) — la reprise échouait aussi, mais plus loin :
+quand le groupe a changé, cette entrée est tout ce qu'elle lit, et toute entrée qui égare la reprise la fait
+échouer ; une entrée fausse seulement par la casse est lue de même par Azure et par `_quarantines_left`. M3609
+(INV18) casse `_quarantine_group`, partagé par ses deux lecteurs : **M1458** lit l'original d'une carte nue dans le
+groupe de la VM (`_bare_nic_original`), attrapé par
+`test_with_no_quarantine_nsg_in_our_group_the_conflict_says_the_nsg_put_back_by_hand` (`test_full_id_keys.py`, et
+ses voisins sur les noms les plus longs d'Azure) ; **M1459** cherche notre quarantaine de la région dans le groupe de
+la VM (`_regional_quarantines`), attrapé par `test_the_configured_quarantine_group_is_the_one_read`
+(`test_release_regional_quarantine.py`, et la reprise de `test_an_unreadable_config_is_said_never_released`) ;
+chacun garde la ligne de la configuration illisible, M3609 reste tel quel. M3697 (SUI1) est réancré sur la ligne
+de la levée dont le commentaire change, son sens inchangé. M1457–M1459, M3609, M3697 : 5/5. **Reste** : la limite
+d'INV18 écrite dans `docs/azure.md` (le groupe lu est celui configuré au moment de la levée), une question de
+conception posée à Jonathan.
+
 **N1220c (20/12, #2106) : une paire écrite dans notre quarantaine, ôtée après sa carte, jamais redite (L1).**
 La nuit du 20/12 (graine 373809783, sur du code non muté) : L1 à la fin de `said_then_back_after_a_full_disk`,
 api de rg-edge partie sans aucune carte. Ce n'est pas la cause de N1220a (#2104) : sur la branche de N1220a, la

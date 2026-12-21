@@ -9845,6 +9845,19 @@
    "doc": "docs/azure.md"
   },
   {
+   "id": "g-suites-relectures-1220b",
+   "composant": "glorfindel",
+   "poste": "g-verifier",
+   "nom": "The follow-ups of the reviews of I3T, SUI1 and the version 0.8.11, grouped: the limit of the release's search by region written (it reads our quarantine NSG only in the group configured at the release: the group changed since the isolation, the NIC taken out of the old quarantine by hand and given an NSG back (a bare NIC is looked for everywhere), its state lost, the read in the new group without the pair (a 404, or our quarantine NSG there without it), the release says released and the pair stays there; a design question, no fix); the quarantine NSG a partial release keeps for its retry checked by name, not by presence; each reader of the configured quarantine group held by a mutant of its own; stale line references, a comment and a docstring brought to the code; no product code changed; mutants M1457-M1459 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "SUI2"
+   ],
+   "issue": 2131,
+   "doc": "docs/azure.md"
+  },
+  {
    "id": "s-garde-nuit-journaux-api",
    "composant": "socle",
    "poste": "s-documenter",
