@@ -5605,14 +5605,26 @@
    "id": "a-stratus-sortie-masquee",
    "composant": "annatar",
    "poste": "a-attaquer",
-   "nom": "What a Stratus phase prints is masked before it leaves the sandbox or is shown: the value of any line whose key says a password, a passphrase, a secret, a token, a key, a credential or a user name, and any shareable-link URL, become [masked], the warmup's resource group kept readable; a line ends at a carriage return too, kept where it was; the sandbox side masks its answer before writing it to the run's box, a crashed phase's error included, the bridge masks again before it shows the last three lines, whole, and before a failed phase's error; what a target VM answers to Run Command is masked by the same function before its last 200 characters are shown; a pattern does not see a secret without a key it knows; mutants M7327-M7329 and M7175-M7178 caught",
+   "nom": "What a Stratus phase prints is masked before it leaves the sandbox or is shown: the value of any line whose key says a password, a secret, a token, a key or a user name, and any shareable-link URL, become [masked], the warmup's resource group kept readable; the sandbox side masks its answer before writing it to the run's box, the bridge masks again before it shows the last three lines, whole, and before a failed phase's error; a pattern does not see a secret without a key it knows; mutants M7327-M7329 caught",
    "etat": "main",
    "release": "0.7",
    "lots": [
-    "SRX1",
-    "SUR1"
+    "SRX1"
    ],
    "issue": 2148,
+   "doc": "docs/design/stratus-cible.md"
+  },
+  {
+   "id": "a-stratus-sortie-masquee-suites",
+   "composant": "annatar",
+   "poste": "a-attaquer",
+   "nom": "The mask of what a Stratus phase prints reads more: a passphrase, a credential (a word of its own), secretText and userPWD are keys, never PWD= alone; a line ends at a carriage return too, kept where it was; a command-line option named by a key takes its value masked (the az login a directory technique prints, --password after a tab), and so does a value printed alone on the line after an empty key (a FIC token); a crashed phase's error is masked in the sandbox; what a target VM answers to Run Command is masked before its last 200 characters are shown, and the output of a failed integrity check before it is shown; clientCredential, a secret without a key and an ANSI colour between key and separator still pass; mutants M7175-M7178 and M7843-M7847 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "SUR1"
+   ],
+   "issue": 2155,
    "doc": "docs/design/stratus-cible.md"
   },
   {
