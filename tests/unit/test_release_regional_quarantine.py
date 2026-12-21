@@ -190,8 +190,9 @@ def test_the_lift_on_recovery_complete_beside_a_quarantine_nsg_not_ours_ends_its
 def test_an_nsg_of_our_name_with_our_tag_in_another_group_is_searched_too(monkeypatch):
     """Tagged like ours, outside the group our quarantine NSGs are made in: INV18 never read it; since QSB1 (the
     maintainer's decision of 21/12, « search the whole subscription ») it is searched as the configured group's —
-    only for the rules web-nic's hash proves its own, as D80 searches every NSG of the subscription for a bare NIC's
-    (a decoy chooses nothing: no original is followed from it, `_bare_nic_original` keeps SEC-H)."""
+    only for the rules web-nic's hash proves its own (the review r1 of QSB1, 2: any other name there is said, never
+    written), in a release without state (a decoy chooses nothing: no original is followed from it,
+    `_bare_nic_original` keeps SEC-H)."""
     f, c, own, q, base = _world(monkeypatch, q_rg="rg-sec")
     other = f.add_nsg("rg-app1", "nsg-glorfindel-quarantine-westeurope", tags=_TAG)
     f._put_rule(f.nsgs[key(other)], _record(base, "Deny", "Inbound", "*", "10.0.0.4"))
@@ -387,39 +388,63 @@ def test_the_group_moved_the_pair_on_the_older_quarantine_goes_with_the_release(
 
 def test_the_group_moved_an_older_name_nothing_proves_is_left_and_said_with_the_command(monkeypatch):
     """The same, the rule under an older version's name that no state records: never taken on its name, said with
-    the command naming rg-old — `release_partial`, rg-old kept for the retry (`quarantines_left`)."""
+    the command naming rg-old — `release_partial`. rg-old kept for the retry in `nsgs_left`, never in
+    `quarantines_left`: a state naming the NIC's quarantine would read the subscription's listing no more (the
+    review r1 of QSB1, 1) — the retry, still without placements, lists again and says it again."""
     f, c, own, q, base = _moved(monkeypatch)
     for name in (base, f"{base}-out"):
         f.nsgs[key(q)]["rules"].pop(name)
     older = c._older_rule_bases("glorfindel-iso", "web", "web-nic", NIC)[0]
     f._put_rule(f.nsgs[key(q)], _record(older, "Deny", "Inbound", "*", "10.0.0.4"))
-    out = c.release_isolation(WEB)
-    assert out["status"] == "release_partial", out
-    assert _iso_on(f, q) == [older]
-    said = [s for s in out["failed"] if older in s]
-    assert said and all(f"az network nsg rule delete -g rg-old --nsg-name {_QNAME} -n {older}" in s
-                        for s in said), out
-    assert [x.lower() for x in _load_isolation_state(WEB)["quarantines_left"][NIC]] == ["rg-old", _QNAME]
-
-
-def test_two_quarantines_of_ours_left_unproven_are_both_kept_for_the_retry(monkeypatch):
-    """An older name nothing proves on our quarantine NSG of the configured group AND of an older one: both said, and
-    both kept — the first in `quarantines_left`, the other in `nsgs_left`: the retry, its state naming the first,
-    reads the subscription's listing no more. Red under M4023 (the second not kept: the retry says the first alone,
-    the other unsaid behind it)."""
-    f, c, own, q, base = _world(monkeypatch, q_rg="rg-old")
-    c._quarantine_settings = lambda: (True, "rg-new")
-    new = f.add_nsg("rg-new", _QNAME, tags=_TAG)
-    older = c._older_rule_bases("glorfindel-iso", "web", "web-nic", NIC)[0]
-    for nsg in (q, new):
-        for name in (base, f"{base}-out"):
-            f.nsgs[key(nsg)]["rules"].pop(name, None)
-        f._put_rule(f.nsgs[key(nsg)], _record(older, "Deny", "Inbound", "*", "10.0.0.4"))
     for _ in range(2):                                     # the release, then its retry
         out = c.release_isolation(WEB)
         assert out["status"] == "release_partial", out
-        for g in ("rg-old", "rg-new"):
-            assert [s for s in out["failed"] if f"-g {g} --nsg-name {_QNAME} -n {older}" in s], (g, out)
+        assert _iso_on(f, q) == [older]
+        said = [s for s in out["failed"] if older in s]
+        assert said and all(f"az network nsg rule delete -g rg-old --nsg-name {_QNAME} -n {older}" in s
+                            for s in said), out
+        state = _load_isolation_state(WEB)
+        assert "quarantines_left" not in state, state
+        assert [[x.lower() for x in e] for e in state["nsgs_left"][NIC]] == [["rg-old", _QNAME]], state
+
+
+def test_two_quarantines_of_ours_left_unproven_are_both_kept_for_the_retry(monkeypatch):
+    """INV18's case the review r1 of QSB1 found (`keep.setdefault` passed the second by in silence): the NIC still in
+    our quarantine of rg-old, its state lost, rg-new configured — an older name nothing proves on both quarantine
+    NSGs: both said, and both kept — rg-old, the NSG the NIC left, in `quarantines_left`, rg-new in `nsgs_left`.
+    `quarantine_rg` moved again before the retry (rg-third): the retry, its state naming rg-old, lists nothing and
+    reads rg-third by name — rg-new is found by `nsgs_left` alone, and said again. Red under M4023 (the second not
+    kept: the retry says rg-old alone, rg-new unsaid behind it)."""
+    monkeypatch.delenv("GLORFINDEL_QUARANTINE_NSG", raising=False)
+    f = FakeAzure()
+    own = f.add_nsg("rg-app1", "nsg-web")
+    subnet = f.add_subnet("rg-net", "vnet-hub", "app", None)
+    f.add_vm("rg-app1", "web", [{"rg": "rg-app1", "name": "web-nic", "ips": ["10.0.0.4"], "subnet": subnet,
+                                 "nsg": own}])
+    c = _connector(f, "rg-old")
+    assert c.isolate_vm(WEB)["status"] == "isolated"
+    q = f.nics[key(NIC)]["nsg"]
+    assert "rg-old" in q.lower()
+    new = f.add_nsg("rg-new", _QNAME, tags=_TAG)
+    older = c._older_rule_bases("glorfindel-iso", "web", "web-nic", NIC)[0]
+    for nsg in (q, new):
+        f._put_rule(f.nsgs[key(nsg)], _record(older, "Deny", "Inbound", "*", "10.0.0.4", 300))
+    _clear_isolation_state(WEB)
+    c._quarantine_settings = lambda: (True, "rg-new")
+    out = c.release_isolation(WEB)
+    assert out["status"] == "release_partial", out
+    assert key(f.nics[key(NIC)]["nsg"]) == key(own)
+    state = _load_isolation_state(WEB)
+    assert [x.lower() for x in state["quarantines_left"][NIC]] == ["rg-old", _QNAME], state
+    assert [[x.lower() for x in e] for e in state["nsgs_left"][NIC]] == [["rg-new", _QNAME]], state
+    c._quarantine_settings = lambda: (True, "rg-third")
+    calls = _count_listings(monkeypatch, f)
+    out = c.release_isolation(WEB)
+    assert out["status"] == "release_partial", out
+    for g in ("rg-old", "rg-new"):
+        assert [s for s in out["failed"] if f"-g {g} --nsg-name {_QNAME} -n {older}" in s], (g, out)
+    assert _iso_on(f, q) == [older] and _iso_on(f, new) == [older]
+    assert calls == [], calls
 
 
 def test_an_nsg_of_our_name_without_our_tag_in_another_group_is_neither_read_nor_written(monkeypatch):
@@ -476,25 +501,113 @@ def test_the_listing_is_read_once_for_several_nics_and_regions(monkeypatch):
     assert sorted(reads) == [("rg-new", "nsg-glorfindel-quarantine-northeurope"), ("rg-new", _QNAME)], reads
 
 
-def test_a_release_by_its_state_lists_nothing_more(monkeypatch):
-    """A release whose state names web-nic's quarantine: never the subscription's listing — the group moved since
-    (rg-new configured, its quarantine NSG read by name as INV18 reads it), the state still says where the NIC sat.
-    Red under M4024 (listed for every NIC the release took out of its quarantine)."""
+# The forms of a release by its state (the review r1 of QSB1, 1): by our quarantine, or by rules — the config's
+# `isolation.quarantine_nsg: false`, `GLORFINDEL_QUARANTINE_NSG=0`, or the fallback by rules when an NSG of our
+# quarantine's name is not ours (Q6). The listings of the base (53c35f945): none by quarantine; one by rules, the
+# turned guard's (`_held_by_turned`) when the placement is undone.
+_FORMS = {"quarantine": 0, "config": 1, "env": 1, "fallback": 1}
+
+
+def _isolated_by(monkeypatch, form: str):
     monkeypatch.delenv("GLORFINDEL_QUARANTINE_NSG", raising=False)
     f = FakeAzure()
     own = f.add_nsg("rg-app1", "nsg-web")
+    if form == "fallback":
+        f.add_nsg("rg-app1", _QNAME, tags={"owner": "someone"})
     subnet = f.add_subnet("rg-net", "vnet-hub", "app", None)
     f.add_vm("rg-app1", "web", [{"rg": "rg-app1", "name": "web-nic", "ips": ["10.0.0.4"], "subnet": subnet,
                                  "nsg": own}])
     c = _connector(f)
+    if form == "config":
+        c._quarantine_settings = lambda: (False, "")
+    elif form == "env":
+        del c._quarantine_settings                       # the real one, reading the environment
+        monkeypatch.setenv("GLORFINDEL_QUARANTINE_NSG", "0")
     assert c.isolate_vm(WEB)["status"] == "isolated"
-    assert "quarantine" in f.nics[key(NIC)]["nsg"]
-    c._quarantine_settings = lambda: (True, "rg-new")
+    assert ("quarantine" in f.nics[key(NIC)]["nsg"]) == (form == "quarantine"), form
+    if form == "quarantine":
+        c._quarantine_settings = lambda: (True, "rg-new")   # the group moved since: read by name, as INV18
+    return f, c, own
+
+
+@pytest.mark.parametrize("form", sorted(_FORMS))
+def test_a_release_by_its_state_lists_nothing_more(monkeypatch, form):
+    """A release whose state names how the VM was isolated — by our quarantine, or by rules: never the subscription's
+    listing more than on the base, whatever its form (the review r1 of QSB1, 1: a state by rules names no quarantine,
+    and was listed). Red under M4024 (listed for every NIC, the state's quarantine one too)."""
+    f, c, own = _isolated_by(monkeypatch, form)
     calls = _count_listings(monkeypatch, f)
     out = c.release_isolation(WEB)
     assert out["status"] == "released", out
     assert key(f.nics[key(NIC)]["nsg"]) == key(own)
-    assert calls == []
+    assert not [n for n in f.nsgs[key(own)]["rules"] if n.startswith("glorfindel-iso")]
+    assert len(calls) == _FORMS[form], (form, calls)
+
+
+@pytest.mark.parametrize("form", sorted(_FORMS))
+def test_a_release_by_its_state_says_released_when_the_listing_is_refused(monkeypatch, form):
+    """The same, the subscription's listing refused (403, 429): `released` as on the base — a release by its state
+    never searches the other groups, a listing it does not make proves nothing of it. Red under M4398 (the listing
+    read whatever the state: a state by rules, refused, said `release_partial`)."""
+    f, c, own = _isolated_by(monkeypatch, form)
+
+    def refused():
+        raise RuntimeError("(AuthorizationFailed) the client does not have authorization")
+    monkeypatch.setattr(f.network.network_security_groups, "list_all", refused)
+    out = c.release_isolation(WEB)
+    assert out["status"] == "released", out
+    assert key(f.nics[key(NIC)]["nsg"]) == key(own)
+    assert not [s for s in out.get("failed", []) if "subscription's NSGs unreadable" in s], out
+
+
+def test_an_older_name_without_hash_outside_the_configured_group_is_never_taken(monkeypatch):
+    """The review r1 of QSB1, 2: another host's Glorfindel isolated a VM named `web` too, its NIC `web-nic` at the same
+    address (another network), on its own quarantine NSG of westeurope in rg-other, tagged ours, under the name before
+    the NIC's hash (`glorfindel-iso-web-web-nic`). Our `web`, its state lost: the listing finds rg-other — a name
+    without web-nic's hash proves nothing there (D80 takes the hash alone). Never written, said with the command,
+    `release_partial`; the retry says it again, the listing refused too. Red under M4397 (taken on its name and
+    address: the other host's pair gone, `released`)."""
+    monkeypatch.delenv("GLORFINDEL_QUARANTINE_NSG", raising=False)
+    f = FakeAzure()
+    own = f.add_nsg("rg-app1", "nsg-web")
+    other = f.add_nsg("rg-other", _QNAME, tags=_TAG)
+    subnet = f.add_subnet("rg-net", "vnet-hub", "app", None)
+    f.add_vm("rg-app1", "web", [{"rg": "rg-app1", "name": "web-nic", "ips": ["10.0.0.4"], "subnet": subnet,
+                                 "nsg": own}])
+    c = _connector(f)
+    legacy = c._legacy_rule_base("glorfindel-iso", "web", "web-nic", NIC)
+    f._put_rule(f.nsgs[key(other)], _record(legacy, "Deny", "Inbound", "*", "10.0.0.4"))
+    f._put_rule(f.nsgs[key(other)], _record(f"{legacy}-out", "Deny", "Outbound", "10.0.0.4", "*"))
+    _clear_isolation_state(WEB)
+    real = f.network.network_security_groups.list_all
+    for refused in (False, False, True):                   # the release, its retry, a retry under a refused listing
+        if refused:
+            monkeypatch.setattr(f.network.network_security_groups, "list_all",
+                                lambda: (_ for _ in ()).throw(RuntimeError("(AuthorizationFailed) no")))
+        out = c.release_isolation(WEB)
+        assert out["status"] == "release_partial", out
+        assert _iso_on(f, other) == sorted([legacy, f"{legacy}-out"])
+        assert not _deletes_on(f, other)
+        if not refused:
+            for name in (legacy, f"{legacy}-out"):
+                assert [s for s in out["failed"] if f"az network nsg rule delete -g rg-other --nsg-name {_QNAME} "
+                        f"-n {name}" in s], (name, out)
+    monkeypatch.setattr(f.network.network_security_groups, "list_all", real)
+
+
+def test_the_listing_is_the_turned_guards_too(monkeypatch):
+    """The review r1 of QSB1, 3: the group moved, the pair on rg-old under web-nic's hash but aimed at an address no
+    longer its own (the NIC's address changed since) — taking it off by its name asks the turned guard
+    (`_held_by_turned`), which reads the listing `_subscription_quarantines` made: one listing for the release.
+    Red under M4399 (the guard not set over it: listed a second time)."""
+    f, c, own, q, base = _moved(monkeypatch)
+    for name, rec in ((base, ("Inbound", "*", "10.0.0.9")), (f"{base}-out", ("Outbound", "10.0.0.9", "*"))):
+        f._put_rule(f.nsgs[key(q)], _record(name, "Deny", *rec))
+    calls = _count_listings(monkeypatch, f)
+    out = c.release_isolation(WEB)
+    assert out["status"] == "released", out
+    assert _iso_on(f, q) == []
+    assert len(calls) == 1, calls
 
 
 @pytest.mark.parametrize("pair_in", ["rg-new", "rg-old"])

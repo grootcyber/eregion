@@ -144,6 +144,16 @@ def older_left(nsg_rg: str, nsg_name: str, rule, nic_short: str, unverified: str
             f"hash s'est rencontré), {why}. Si elle l'est : {_by_hand(nsg_rg, nsg_name, name)} ; {unverified}")
 
 
+def listed_left(nsg_rg: str, nsg_name: str, rule, nic_short: str) -> str:
+    """What a rule under a name without the NIC's hash says, on our quarantine NSG the subscription's listing found
+    outside the configured group (QSB1, the review r1, 2): another host's VM of that name may hold that address
+    there — never taken on its name and address, said with the command that takes it off by hand."""
+    name = _rule_name(rule)
+    return (f"{nsg_rg}/{nsg_name}/{name} left: a name without {nic_short}'s hash, on our quarantine NSG of a group "
+            f"other than the configured one — another host's VM of that name may hold that address, nothing proves "
+            f"it is {nic_short}'s. If it is: {_by_hand(nsg_rg, nsg_name, name)}; release not verified")
+
+
 def _by_hand(nsg_rg: str, nsg_name: str, name: str) -> str:
     """The command that takes a rule left in place off by hand — one text for every rule an older name leaves."""
     return f"az network nsg rule delete -g {nsg_rg} --nsg-name {nsg_name} -n {name}"

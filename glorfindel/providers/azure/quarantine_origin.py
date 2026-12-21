@@ -22,6 +22,28 @@ class Note(str):
     `older_left`, never a reason not to say `released` (RET1, the review r1, 1: Q6)."""
 
 
+class Listed(tuple):
+    """(group, name) of our quarantine NSG of a NIC's region that the subscription's listing found outside the
+    configured group (QSB1, the review r1, 2): searched as the configured group's, but only the NIC's hash proves a
+    rule its own there — a name without it (an older version's, `glorfindel-iso-<vm>-<nic>`) may be another host's
+    VM of that name at that address: said with its command, never written (`_left_quarantine_rules`)."""
+
+
+def _turned_guard_later(network, nsgs: list):
+    """`_turned_guard` over this listing of the subscription's NSGs, made at its first question (QSB1, the review
+    r1, 3): `_held_by_turned` reads the listing `_subscription_quarantines` made, never a second one — and the
+    NICs it lists only for a turned rule are listed only when a rule is to go, as `_away_split` asks it. A failure
+    there is the guard's, said as its own (`_held_by_turned`)."""
+    made: list = []
+
+    def why(*args):
+        if not made:
+            from glorfindel.providers.azure.turned import _turned_guard
+            made.append(_turned_guard(network, nsgs))
+        return made[0](*args)
+    return why
+
+
 class OriginMixin:
     """The original's tag (part of QuarantineMixin, of AzureConnector)."""
 
@@ -127,7 +149,7 @@ class OriginMixin:
         return found
 
     def _regional_quarantines(self, targets: list[dict], vm_rg: str, left: dict, cache: dict,
-                              guard: dict | None = None):
+                              guard: dict | None = None, listing: bool = False):
         """The release's (INV18, #2118): our quarantine NSG of each NIC's region, where a pair of its
         isolation may stay that no state names — the NIC taken out of our quarantine by a redeploy or
         by hand, its state lost or written over by a re-isolation that never saw it there (case 3 of
@@ -145,12 +167,14 @@ class OriginMixin:
         QSB1 (#2138, the maintainer's decision of 21/12, « search the whole subscription »): the group configured
         at the release is not always the one the NIC sat in — `quarantine_rg` changed during the isolation, the NIC
         taken out of the older quarantine by hand, its NSG back, the state lost: the pair stayed on our quarantine
-        NSG of the older group behind a `released`. So, for a NIC whose quarantine nothing names (`left` silent),
-        the subscription's NSGs are read too (`_subscription_quarantines`, one listing per release, shared with
-        D80's and the turned guard's through `guard`), and each NSG of that name with our tag, in any group, is
-        searched as the configured group's is — never one the NIC carries now, never the configured group's
-        twice, never one not ours (Q6). A listing that fails is said, never `released`, even when the configured
-        group held the pair: it proves nothing of the other groups."""
+        NSG of the older group behind a `released`. So, in a release without state (`listing`: no placement, no
+        older version's record — the review r1, 1: a release by its state, whatever its form, reads nothing more)
+        and for a NIC whose quarantine nothing names (`left` silent), the subscription's NSGs are read too
+        (`_subscription_quarantines`, one listing per release, shared with D80's and the turned guard's through
+        `guard`), and each NSG of that name with our tag, in any group, is searched — never one the NIC carries
+        now, never the configured group's twice, never one not ours (Q6). Those are `Listed`: only the NIC's hash
+        proves a rule there (the review r1, 2). A listing that fails is said, never `released`, even when the
+        configured group held the pair: it proves nothing of the other groups."""
         from glorfindel.providers.azure.quarantine import QUARANTINE_NSG_PREFIX
         q_rg, unread = self._quarantine_group(vm_rg)            # the configured group (INV18)
         guard = {} if guard is None else guard
@@ -175,8 +199,8 @@ class OriginMixin:
             mine = out.setdefault(t0["nic_id"].rstrip("/").lower(), [])
             if read[key]:
                 mine.append(read[key])
-            if known is None:              # nothing names its quarantine: ours of its region in every group (QSB1)
-                mine += [k for k in self._subscription_quarantines(name, guard, cache, failed)
+            if known is None and listing:  # no state, nothing names its quarantine: ours of its region in every group
+                mine += [Listed(k) for k in self._subscription_quarantines(name, guard, cache, failed)    # (QSB1)
                          if (k[0].lower(), k[1].lower()) not in now | {key}]
         return {k: v for k, v in out.items() if v}, failed
 
@@ -184,7 +208,8 @@ class OriginMixin:
         """_regional_quarantines's (QSB1, #2138): (group, name) of each NSG of the subscription named `name` (without
         case, as Azure names) and tagged ours (`managed-by: glorfindel`), in any group; its rules put in `cache`. The
         listing read once per release: the one `guard` holds (the turned guard's, which D80's `_away_split` reads
-        too), else read here and kept there. One not ours is passed by unread and unsaid (Q6: RET1's note is the
+        too), else read here and kept there, with the turned guard over it (`_turned_guard_later`, the review r1, 3:
+        `_held_by_turned` lists no more). One not ours is passed by unread and unsaid (Q6: RET1's note is the
         configured group's, where our quarantine NSGs are made — said for every homonym of the subscription, a
         note at every release that concerns no NSG of ours). A listing that fails is said once per region — the
         search outside the configured group never made, the release not verified — and not tried again."""
@@ -193,6 +218,7 @@ class OriginMixin:
             try:
                 nsgs = list(self._network.network_security_groups.list_all())
                 guard["nsgs"] = {tuple(x.lower() for x in _parse_nsg_resource_id(n.id)): n for n in nsgs}
+                guard.setdefault("why", _turned_guard_later(self._network, nsgs))     # one listing (review r1, 3)
             except Exception as exc:
                 guard["nsgs_unread"] = _first_line(exc)[:_ERR_MAX]
         if "nsgs" not in guard:

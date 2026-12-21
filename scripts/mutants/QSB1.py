@@ -10,7 +10,15 @@ M3787 never searches the listing (the limit back); M3788 takes an NSG of that na
 passes a listing that fails in silence (a `released` on a search never made); M4022 lists again for each region
 (one listing per release, its cost); M4023 keeps for the retry only the first quarantine whose search fails (the
 other group's unsaid behind the retry, which no longer lists); M4024 lists for a NIC whose quarantine the release
-knows (a release by its state reads nothing more). M3787–M3789, M4022–M4024."""
+knows (a release by its state reads nothing more). M3787–M3789, M4022–M4024.
+
+The review r1 (verdict changes), Driver's word in the line of the decision of 21/12 (« one listing more per release
+without state, a rare case »): M4398 lists for a release by its state (a state by rules names no quarantine: listed,
+and a refused listing turned its `released` into `release_partial`); M4397 takes, on our quarantine NSG the listing
+found outside the configured group, a name without the NIC's hash on its name and address (another host's VM of
+that name at that address: its pair gone); M4399 lists the subscription a second time for the turned guard
+(`_held_by_turned`), the listing not shared. M4023 now under its own case: the NIC still in our quarantine of rg-old,
+the configured group's second quarantine kept for the retry. M4397–M4399."""
 _QO = "glorfindel/providers/azure/quarantine_origin.py"
 _AWAY = "glorfindel/providers/azure/away.py"
 _U = "tests/unit/test_release_regional_quarantine.py::"
@@ -19,8 +27,8 @@ _MOVED = f"{_U}test_the_group_moved_the_pair_on_the_older_quarantine_goes_with_t
 MUTANTS = [
     ("M3787", "the subscription's listing never searched: the group moved, the pair left on our older quarantine "
      "NSG behind a `released` (QSB1)", _QO,
-     "            if known is None:              # nothing names its quarantine: ours of its region in every group "
-     "(QSB1)\n",
+     "            if known is None and listing:  # no state, nothing names its quarantine: ours of its region in every "
+     "group\n",
      "            if False:\n"),
     ("M3788", "an NSG of our quarantine's name in the listing taken whatever its tag: one not ours searched and "
      "touched (QSB1, Q6)", _QO,
@@ -38,9 +46,22 @@ MUTANTS = [
      "                 if False else None)\n"),
     ("M4024", "the listing read for a NIC whose quarantine the release knows: a release by its state reads more "
      "(QSB1)", _QO,
-     "            if known is None:              # nothing names its quarantine: ours of its region in every group "
-     "(QSB1)\n",
+     "            if known is None and listing:  # no state, nothing names its quarantine: ours of its region in every "
+     "group\n",
      "            if True:\n"),
+    ("M4397", "on our quarantine NSG the listing found outside the configured group, a name without the NIC's hash "
+     "taken on its name and address: another host's VM of that name loses its pair (QSB1, review r1, 2)", _AWAY,
+     "            unhashed = [r for r in own if _rule_name(r).lower() not in marks] if isinstance(q, Listed) else []\n",
+     "            unhashed = []\n"),
+    ("M4398", "the subscription listed for a release by its state: a state by rules, the listing refused, said "
+     "`release_partial` (QSB1, review r1, 1)", _QO,
+     "            if known is None and listing:  # no state, nothing names its quarantine: ours of its region in every "
+     "group\n",
+     "            if known is None:\n"),
+    ("M4399", "the turned guard not set over the listing made: `_held_by_turned` lists the subscription a second "
+     "time (QSB1, review r1, 3)", _QO,
+     '                guard.setdefault("why", _turned_guard_later(self._network, nsgs))     # one listing (review r1, 3)\n',
+     "                pass\n"),
 ]
 
 TESTS = {
@@ -50,5 +71,10 @@ TESTS = {
              f"{_U}test_a_listing_that_fails_is_said_never_released[rg-old]",
     "M4022": f"{_U}test_the_listing_is_read_once_for_several_nics_and_regions",
     "M4023": f"{_U}test_two_quarantines_of_ours_left_unproven_are_both_kept_for_the_retry",
-    "M4024": f"{_U}test_a_release_by_its_state_lists_nothing_more",
+    "M4024": " ".join(f"{_U}test_a_release_by_its_state_lists_nothing_more[{x}]"
+                      for x in ("config", "env", "fallback", "quarantine")),
+    "M4397": f"{_U}test_an_older_name_without_hash_outside_the_configured_group_is_never_taken",
+    "M4398": " ".join(f"{_U}test_a_release_by_its_state_says_released_when_the_listing_is_refused[{x}]"
+                      for x in ("config", "env", "fallback", "quarantine")),
+    "M4399": f"{_U}test_the_listing_is_the_turned_guards_too",
 }

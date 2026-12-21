@@ -265,8 +265,9 @@ class ReleaseMixin:
         keep_away: dict = {}                 # and the others the NICs left (ISO16)
         found: dict = {}                     # another NIC's older names, on an NSG that no longer governs it (ISO30)
         told: dict = {}                      # a deleted VM's rules no record names: taken off, or said (ISO22b)
+        stateless = "placements" not in state and not _older_record(state)   # it alone lists the subscription (QSB1)
         failed += self._sweep_isolation(rg, vm_name, remaining, known, resource_id, found=found, told=told,
-                                        left=self._quarantines_left(state),
+                                        left=self._quarantines_left(state), listing=stateless,
                                         keep=keep, away=self._nsgs_left(state), keep_away=keep_away)
         said = {**told,                                                              # said, the verdict unchanged
                 **({"older_left": s} if (s := mates_said(found, gesture=True)) else {})}
@@ -305,7 +306,7 @@ class ReleaseMixin:
                          known_nics: list[str] = (), resource_id: str = "", guard: dict | None = None,
                          left: dict | None = None, keep: dict | None = None, away: dict | None = None,
                          keep_away: dict | None = None, found: dict | None = None,
-                         told: dict | None = None) -> list[str]:
+                         told: dict | None = None, listing: bool = False) -> list[str]:
         """Remove every isolation of this VM still on Azure: our quarantine NSG on its
         NICs (original from the state, else from our tag), and on each NSG that governs
         a NIC, the rules of THAT NIC — named for it and applying to its addresses, so a
@@ -315,7 +316,9 @@ class ReleaseMixin:
         rule list is one — nothing found is not nothing there. A rule aimed elsewhere than
         the VM's addresses asks the guard first (I4B, `guard`: its cache). `found`: another NIC's older names on an
         NSG read that no longer governs it, never taken, the rules a view judges None there (ISO30, mates_seen).
-        `told`: the VM gone, the rules its mark proves for NICs no record names — `taken_off`, or `left` (ISO22b)."""
+        `told`: the VM gone, the rules its mark proves for NICs no record names — `taken_off`, or `left` (ISO22b).
+        `listing`: a release without state (no placement, no older version's record) — it alone lists the
+        subscription's NSGs for our quarantines of a NIC's region in other groups (QSB1)."""
         found = {} if found is None else found
         stuck = {(p["nsg_rg"].lower(), p["nsg_name"].lower(), n.lower())
                  for p in remaining if p.get("kind") != "quarantine"
@@ -418,7 +421,7 @@ class ReleaseMixin:
                         failed.append(err)
                 failed += [f"{u} : laissée" for u in self._unattributable_fixed(t, rules)]
         # Our quarantine of each NIC's region, where no state names its quarantine: a pair left there (INV18)
-        regional, r_failed = self._regional_quarantines(targets, rg, left, cache, guard)   # one listing (QSB1)
+        regional, r_failed = self._regional_quarantines(targets, rg, left, cache, guard, listing)   # QSB1
         found.update({("q6", str(s)): str(s) for s in r_failed if isinstance(s, Note)})   # RET1: said, never failed
         r_failed = [s for s in r_failed if not isinstance(s, Note)]
         # Each line once, whatever it says: one the sweep said already is not said again — the config unreadable,
@@ -426,5 +429,5 @@ class ReleaseMixin:
         failed += [s for s in r_failed if s not in failed]
         failed += self._left_quarantine_rules(vm_name, targets, left, guard, mates, own_ips, cache, stuck,
                                               {} if keep is None else keep, recorded, away, keep_away, found,
-                                              regional)
+                                              regional, listing)
         return failed + self._away_rules(vm_name, targets, stuck, guard, mates, recorded)   # a bare NIC's (D80)
