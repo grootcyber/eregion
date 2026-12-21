@@ -228,10 +228,24 @@ def restored_jobs(restored_ago=timedelta(days=2)) -> list[dict]:
                             "startTime": (end - timedelta(minutes=20)).isoformat(), "endTime": end.isoformat()}}]
 
 
+# PFO1 (#2157): the target's tags, read in the `az vm list` that finds it. Gondolin is enrolled (the
+# `eregion-target` tag, the bench's name as Celebrimbor writes it); bree is not, by design.
+ENROLLED = {"eregion-target": "celebrimbor", "eregion-zone": "bench"}
+UNREAD = object()   # the answer does not carry the key `tags` at all
+
+
+def _listed(name: str, rid: str, tags) -> dict:
+    vm = {"name": name, "rg": bw.RG, "id": rid}
+    if tags is not UNREAD:
+        vm["tags"] = tags
+    return vm
+
+
 def _world(tmp_path, *, point_age_h: float = 50, restore_role=None, staging_assigned=False,
            h0_rights=None, console_pair: dict = CONSOLE_ON_ITS_SP, activity=None, jobs=None,
            created: str | None = "2026-07-01T09:00:00+00:00", detail=None,
-           disk_created: datetime | None = NOW - timedelta(days=2, minutes=10)) -> bw.World:
+           disk_created: datetime | None = NOW - timedelta(days=2, minutes=10),
+           target_tags=ENROLLED, oro_rights=None) -> bw.World:
     w = bw.World(tmp_path)
     _h0(w)
     point = (NOW - timedelta(hours=point_age_h)).isoformat()
@@ -268,8 +282,8 @@ def _world(tmp_path, *, point_age_h: float = 50, restore_role=None, staging_assi
         # principal, none on its application; the bot's on its application.
         *_pair_rules(bw.CONSOLE_APP, console_pair),
         *_pair_rules(bw.BOT_APP, {"app": [(NOW + timedelta(days=60)).isoformat()], "sp": []}),
-        bw.rule("az", ["vm", "list"], [{"name": bw.VM, "rg": bw.RG, "id": bw.RID},
-                                       {"name": "vm-celebrimbor-bree", "rg": bw.RG, "id": bw.BREE}]),
+        bw.rule("az", ["vm", "list"], [_listed(bw.VM, bw.RID, target_tags),
+                                       _listed("vm-celebrimbor-bree", bw.BREE, {})]),
         bw.rule("az", ["backup", "item", "list"], [ITEM]),
         # Measured on 11/11: the three-segment containerName refused, the full name of the item's id answers.
         bw.rule("az", ["backup", "recoverypoint", "list", "-c", CONTAINER_SHORT], rc=1, err=AZ_WARNING_THEN_ERROR),
@@ -277,7 +291,8 @@ def _world(tmp_path, *, point_age_h: float = 50, restore_role=None, staging_assi
             {"name": "1", "properties": {"recoveryPointTime": point}},
             {"name": "2", "properties": {"recoveryPointTime": (NOW - timedelta(hours=point_age_h + 24)).isoformat()}}]),
         bw.rule("az", ["assignment", bw.H0_OID], h0),
-        bw.rule("az", ["assignment", bw.ORO_OID], [_assign("Eregion Bench Injector", RG_SCOPE, 7)]),
+        bw.rule("az", ["assignment", bw.ORO_OID],
+                [_assign("Eregion Bench Injector", RG_SCOPE, 7)] if oro_rights is None else oro_rights),
         bw.rule("az", ["assignment", bw.CONSOLE_APP], console),
         bw.rule("az", ["definition", "Eregion Glorfindel Restore"], _definition("Eregion Glorfindel Restore", 2, restore_role)),
         # BNC3b: the calm and « restore d'abord » — gondolin started 3 h ago, restored 2 days ago, no
@@ -1146,3 +1161,91 @@ def test_cd_latest_release_is_read_in_both_languages(monkeypatch, label, missing
     assert "v0.5.8" in message and "v0.5.9" in message
     for value in ("v0.5.8", *missing):
         assert check(value)[0] == bs.OK
+
+
+# ── PFO1 (#2157): Orodruin's rights, needed only on an enrolled target ───────
+# Orodruin gets `runCommand/action` and `read` VM by VM, on the VMs that carry `eregion-target` alone
+# (infra/orodruin/main.tf, `vm_injector`, read again at each `make orodruin-lock`): bree and the ephemeral
+# VMs never have them, by design. Measured on 21/12: the preflight of an ephemeral VM said a false ✗.
+
+ORO_LINE = "Permissions · Orodruin"
+NOT_ENROLLED = (f"{ORO_LINE}: {bw.VM} not enrolled (no eregion-target tag), no injector aims at it — "
+                f"its rights are not needed")
+MISSING = ("attack requires Microsoft.Compute/virtualMachines/runCommand/action, "
+           "Microsoft.Compute/virtualMachines/read")
+LOCK = (f" — {bw.VM} is enrolled: make orodruin-lock YES=1 (by the maintainer) reads the enrolled VMs "
+        f"again and grants them")
+
+
+def _oro(out: str) -> dict[str, list[str]]:
+    return {m: [x for x in _marked(out, m) if x.startswith(ORO_LINE)] for m in (bs.OK, bs.WARN, bs.FAIL)}
+
+
+@pytest.mark.parametrize("tags", [{}, None, {"owner": "bench"}], ids=["no-tag", "azure-null", "other-tags"])
+def test_a_target_not_enrolled_needs_no_orodruin_right_and_is_named(tmp_path, monkeypatch, tags):
+    """Without the tag, Orodruin holds nothing on it and needs nothing: one line that names the target,
+    counted as passed — neither ✗ nor ⚠, the run can proceed; its assignments are not even read."""
+    w = _world(tmp_path, **_IN_ORDER, target_tags=tags, oro_rights=[])
+    code, out, err = _preflight(w, arm_in_order(), monkeypatch)
+    assert code == 0, out + err
+    assert _oro(out) == {bs.OK: [NOT_ENROLLED], bs.WARN: [], bs.FAIL: []}, out
+    assert not [c for c in w.calls() if c[:3] == ["az", "role", "assignment"] and bw.ORO_OID in c], w.calls()
+    assert out.splitlines()[-1].startswith("Verdict: 0 ✗, 0 ⚠, ")
+
+
+def test_an_enrolled_target_without_orodruin_s_right_is_a_failure_that_says_the_gesture(tmp_path, monkeypatch):
+    """Enrolled after the last apply of Orodruin: the ✗ stays, and says what grants the right — the
+    maintainer's `make orodruin-lock YES=1`, which reads the enrolled VMs again."""
+    w = _world(tmp_path, **_IN_ORDER, oro_rights=[])
+    code, out, err = _preflight(w, arm_in_order(), monkeypatch)
+    assert code == 1, out + err
+    assert _oro(out) == {bs.OK: [], bs.WARN: [], bs.FAIL: [f"{ORO_LINE}: {MISSING}{LOCK}"]}, out
+
+
+@pytest.mark.parametrize("tags", [{"Eregion-Target": "celebrimbor"}, {"eregion-target": ""}],
+                         ids=["case", "empty-value"])
+def test_an_enrollment_tag_in_any_case_or_value_reads_the_rights(tmp_path, monkeypatch, tags):
+    """Azure compares tag names without case; a tag of another value or empty is still read as enrolled:
+    the rights are checked — a false ✗ at worst, never a false ✓."""
+    w = _world(tmp_path, **_IN_ORDER, target_tags=tags, oro_rights=[])
+    code, out, _ = _preflight(w, arm_in_order(), monkeypatch)
+    assert code == 1
+    assert _oro(out)[bs.FAIL] == [f"{ORO_LINE}: {MISSING}{LOCK}"], out
+
+
+@pytest.mark.parametrize("tags", [UNREAD, "eregion-target", ["eregion-target"]], ids=["absent", "string", "list"])
+def test_unread_tags_read_the_rights_as_before(tmp_path, monkeypatch, tags):
+    """The answer without its tags, or tags that are no mapping: the enrollment is unread — the rights
+    are read as before PFO1, the line as it was; never a « not enrolled »."""
+    w = _world(tmp_path, **_IN_ORDER, target_tags=tags, oro_rights=[])
+    code, out, _ = _preflight(w, arm_in_order(), monkeypatch)
+    assert code == 1
+    assert _oro(out)[bs.FAIL] == [f"{ORO_LINE}: {MISSING}"], out
+    assert "not enrolled" not in out
+    held = _world(tmp_path / "held", **_IN_ORDER, target_tags=tags)
+    code, out, err = _preflight(held, arm_in_order(), monkeypatch)
+    assert code == 0, out + err
+    assert _oro(out) == {bs.OK: [f"{ORO_LINE}: attack"], bs.WARN: [], bs.FAIL: []}, out
+
+
+def test_a_target_not_found_runs_no_right_check(tmp_path, monkeypatch):
+    """No VM of that name: the target checks are skipped with a ✗, as before — no « not enrolled »."""
+    w = _world(tmp_path, **_IN_ORDER)
+    code, out, _ = _preflight(w, arm_in_order(), monkeypatch, "--target", "vm-celebrimbor-absent")
+    assert code == 1
+    assert "Target checks: skipped because the VM could not be located" in _marked(out, bs.FAIL)
+    assert not _oro(out)[bs.OK] and "not enrolled" not in out
+
+
+def test_locate_vm_reads_the_tags_in_the_same_listing(monkeypatch):
+    """One `az vm list`, its query carrying the tags: Azure's null is no tag, a missing key is unread."""
+    asked = []
+    listing = [{"name": "a", "rg": "rg", "id": "ida", "tags": None},
+               {"name": "b", "rg": "rg", "id": "idb"},
+               {"name": "c", "rg": "rg", "id": "idc", "tags": {"eregion-target": "x"}},
+               {"name": "d", "rg": "rg", "id": "idd", "tags": "eregion-target"}]
+    monkeypatch.setattr(bs, "az_json", lambda args, timeout=120: asked.append(args) or listing)
+    assert [bs.locate_vm(n)[0]["tags"] for n in "abcd"] == [{}, None, {"eregion-target": "x"}, None]
+    assert all(a[:2] == ["vm", "list"] and "tags:tags" in a[-1] for a in asked)
+    assert [bp.enrolled(t) for t in ({}, None, {"eregion-target": "x"}, {"EREGION-TARGET": ""})] == [
+        False, None, True, True]

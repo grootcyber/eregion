@@ -29,7 +29,12 @@ stop the run), 1 otherwise. Everything is read, nothing is written — on Azure,
                 definitions (wildcards and `notActions` read as Azure reads them, the same
                 `action_held`), their ids from Terraform's outputs, read locally; an assignment
                 at a management group is not read (a missing right then says so: a false ✗,
-                never a false ✓);
+                never a false ✓); Orodruin's only on an enrolled target (PFO1, #2157): it gets them
+                VM by VM, on the VMs that carry the `eregion-target` tag (infra/orodruin, `vm_injector`,
+                read again at each `make orodruin-lock`), so a target without the tag — read in the
+                same `az vm list` that finds it — is said, named, and needs none; an enrolled target
+                without them, a ✗ that says the gesture (`make orodruin-lock YES=1`, by the
+                maintainer); its tags unread, the rights read as before;
   the drifts    « Eregion Glorfindel Restore » that still holds `runCommand/action` (before SEC17): ⚠;
                 « Eregion Glorfindel Restore Staging » not on the console at the staging account: ✗.
 
@@ -56,6 +61,7 @@ for _p in (str(_HERE.parent), str(_HERE)):
 import bench_history as bh  # noqa: E402
 import bench_shared as bs  # noqa: E402
 import credential_expiry  # noqa: E402
+from eregion_core.inscription import TARGET_TAG  # noqa: E402
 
 DEFAULT_TARGET = "vm-celebrimbor-gondolin"
 POINT_MAX_H = 24.0
@@ -94,6 +100,17 @@ def h0_needs() -> list[tuple[str, str, str]]:
 
 ORODRUIN_NEEDS = [("attack", "vm", "Microsoft.Compute/virtualMachines/runCommand/action"),
                   ("attack", "vm", "Microsoft.Compute/virtualMachines/read")]
+# What gives Orodruin its rights on a VM newly enrolled: the apply that reads the enrolled VMs again
+# (infra/orodruin/main.tf, `vm_injector`), the maintainer's gesture.
+ORODRUIN_LOCK = "make orodruin-lock YES=1"
+
+
+def enrolled(tags: dict | None) -> bool | None:
+    """The target carries the enrollment tag (`eregion-target`, any value; Azure compares tag names
+    without case); None: its tags unread — never taken for « not enrolled »."""
+    if not isinstance(tags, dict):
+        return None
+    return any(str(k).lower() == TARGET_TAG for k in tags)
 
 
 def applies(assignment_scope: str, scope: str) -> bool:
@@ -137,6 +154,7 @@ class Context:
         self.sub = (env.get("AZURE_SUBSCRIPTION_ID") or "").strip()
         self.rg = ""
         self.vm_id = ""
+        self.enrolled: bool | None = None
         self.vault = self.vault_rg = self.staging = ""
         self.h0: dict | None = None
         self.h0_error = ""
@@ -325,6 +343,7 @@ def locate_target(ctx: Context) -> list:
     if len(hits) != 1:
         return [line(bs.FAIL, f"Target: found {len(hits)} VM(s) named {ctx.target} in the subscription, expected one")]
     ctx.rg, ctx.vm_id = hits[0]["rg"], hits[0]["id"]
+    ctx.enrolled = enrolled(hits[0].get("tags"))
     try:
         power = _power(ctx.vm_id)
     except RuntimeError as e:
@@ -525,7 +544,7 @@ def check_console_rights(ctx: Context) -> list:
     return out
 
 
-def _principal_rights(ctx: Context, who: str, module: str, needs: list) -> list:
+def _principal_rights(ctx: Context, who: str, module: str, needs: list, hint: str = "") -> list:
     oid = bs.tf_output(module, "principal_id")
     if not bs.GUID.fullmatch(oid or ""):
         return [line(bs.FAIL, (
@@ -544,7 +563,7 @@ def _principal_rights(ctx: Context, who: str, module: str, needs: list) -> list:
                      for a in assignments)
         note = (" (management group assignments are not included. Check them manually)"
                 if unread else "")
-        return [line(bs.FAIL, f"Permissions · {who}: {what} requires {', '.join(actions)}{note}")
+        return [line(bs.FAIL, f"Permissions · {who}: {what} requires {', '.join(actions)}{note}{hint}")
                 for what, actions in missing.items()]
     said = ", ".join(dict.fromkeys(w for w, _, _ in needs))
     return [line(bs.OK, f"Permissions · {who}: {said}")]
@@ -555,7 +574,17 @@ def check_h0_rights(ctx: Context) -> list:
 
 
 def check_orodruin_rights(ctx: Context) -> list:
-    return _principal_rights(ctx, "Orodruin", "orodruin", ORODRUIN_NEEDS)
+    """Orodruin's rights on the target, needed only when it is enrolled (PFO1, #2157): Orodruin gets
+    them VM by VM, on the enrolled VMs alone, by design — a VM without the tag (bree, the ephemeral
+    ones) never has them, and no injector aims at it. Its tags unread: read as before, never a false ✓."""
+    if ctx.enrolled is False:
+        return [line(bs.OK, (
+            f"Permissions · Orodruin: {ctx.target} not enrolled (no {TARGET_TAG} tag), no injector "
+            f"aims at it — its rights are not needed"
+        ))]
+    hint = (f" — {ctx.target} is enrolled: {ORODRUIN_LOCK} (by the maintainer) reads the enrolled VMs "
+            f"again and grants them" if ctx.enrolled else "")
+    return _principal_rights(ctx, "Orodruin", "orodruin", ORODRUIN_NEEDS, hint)
 
 
 def check_drifts(ctx: Context) -> list:
