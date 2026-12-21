@@ -260,11 +260,11 @@ def test_an_archive_member_that_is_not_a_plain_name_refuses(staged):
 def test_a_test_zip_has_the_same_bytes_whatever_the_clock(monkeypatch):
     """SBM2: the fixture builds a zip and the test builds it again to compare shas; across a 2 s
     tick of the clock, a zip stamped with the time would differ, and the test would fail at random."""
-    first = _tf_zip()
-    later = time.time() + 3600
+    first_tf, first_provider = _tf_zip(), _provider_zip("azurerm", "3.0.0")
+    later = time.time() + 86400  # a day, never the same local time, even across a DST change
     monkeypatch.setattr(time, "time", lambda: later)
-    assert _sha(_tf_zip()) == _sha(first)
-    assert _sha(_provider_zip("azurerm", "3.0.0")) == _sha(_provider_zip("azurerm", "3.0.0"))
+    assert _sha(_tf_zip()) == _sha(first_tf)
+    assert _sha(_provider_zip("azurerm", "3.0.0")) == _sha(first_provider)
 
 
 # ── the SBOM ────────────────────────────────────────────────────────────────────────────
