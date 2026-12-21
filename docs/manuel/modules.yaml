@@ -4337,6 +4337,16 @@ briques:
     issue: 1982
     doc: annatar/stratus/README.md
 
+  - id: a-stratus-sbom-zip-stable
+    composant: annatar
+    poste: a-attaquer
+    nom: "The Stratus SBOM tests no longer fail at random on a tick of the clock: their test zip, built twice and compared by its sha256, was stamped with the current time (2 s steps); it now carries a fixed date, and a test moves the clock by a day and finds the same bytes; the shipped code unchanged; no mutant, only tests change"
+    etat: main
+    release: "0.7"
+    lots: [SBM2]
+    issue: 2141
+    doc: annatar/stratus/README.md
+
   - id: a-pendant-panne
     composant: annatar
     poste: a-attaquer
