@@ -9884,10 +9884,23 @@
    "doc": "docs/azure.md"
   },
   {
+   "id": "g-suites-relectures-1221",
+   "composant": "glorfindel",
+   "poste": "g-verifier",
+   "nom": "The follow-ups of the reviews of QUN1, DOC25, SUI1 and N1221a, grouped: the comment of the release's join of the search by region says what it joins today (the search's own lines said once within it, the sweep's config-unreadable line the only one shared); the invariants machine's list of rules without a NIC's mark names the older version's fixed-name deny-all, which the world lays (the form suffixed by the VM it never creates); the escape of the watch's sentence beneath its row, and the breaker's executed card's note, each held by a mutant; no product code changed; mutants M3537-M3539 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "SUI3"
+   ],
+   "issue": 2144,
+   "doc": "docs/design/preuves.md"
+  },
+  {
    "id": "g-groupe-de-sa-carte",
    "composant": "glorfindel",
    "poste": "g-verifier",
-   "nom": "The invariants machine's world narrows one of our denies to an application security group only with the groups of the rule's own NIC, the one its name's mark names, every NIC only for a rule no mark ends: a NIC's pair rewritten on a group side holds every address of its VM since INV13, and the world could put another NIC's group on it, which a reassertion in human_only rightly leaves, and I4 blamed Glorfindel for a write it never made (I4 of the Mutants run of 21/12, on unmutated code, the world's, red since ISO5 met INV13); I4 unchanged; Glorfindel's code unchanged; the run's seed green at 1000 examples, the machines' mutants of its shard caught",
+   "nom": "The invariants machine's world narrows one of our denies to an application security group only with the groups of the rule's own NIC, the one its name's mark names, every NIC only for a rule no NIC's mark ends: a NIC's pair rewritten on a group side holds every address of its VM since INV13, and the world could put another NIC's group on it, which a reassertion in human_only rightly leaves, and I4 blamed Glorfindel for a write it never made (I4 of the Mutants run of 21/12, on unmutated code, the world's, red since ISO5 met INV13); I4 unchanged; Glorfindel's code unchanged; the run's seed green at 1000 examples, the machines' mutants of its shard caught",
    "etat": "main",
    "release": "0.7",
    "lots": [
