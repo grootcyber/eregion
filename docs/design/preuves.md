@@ -7866,6 +7866,32 @@ altérée » n'a jamais rendu `missing_rules`, et ce chemin n'existe que depuis 
 paire écrite dans un NSG de quarantaine sans tag est la limite de N1220a, non corrigée ici ; ce lot dit sa
 disparition, il ne l'empêche pas.
 
+**N1221a (21/12, #2135) : le monde pose le groupe d'une autre carte sur une règle d'isolement (I4, le monde
+du test).** Le run planifié « Mutants » de `main` du 21/12 (run 50715819584, tranche 3/14 des machines, graine
+504277091, sur 7202f59a2 = la 0.8.11), sur le code non muté : « I4: glorfindel-iso-db--01-db-nic-0-…-out on the
+shared …/nsg-subnet is not scoped to its NIC », juste après `a_deny_made_a_group` sur cette règle, le groupe
+`asg-db-nic-1`, la réaffirmation en `human_only`. **C'était le monde du test.** Le geste
+(`_narrowed_at_its_source`, ISO5) tirait son groupe parmi ceux de toute carte dont la règle nomme une adresse ;
+depuis INV13 (#2009), la paire d'une carte réécrite sur un côté fait groupe tient toutes les adresses de sa VM,
+celles de ses autres cartes comprises (`_rewrite_holds`, voulu, du côté sûr) : le monde pouvait donc poser sur
+la règle de db-nic-0 le groupe de db-nic-1. La réaffirmation en `human_only` ne repose rien, par conception
+(`docs/design/reaffirmation.md`), et I4 reprochait à Glorfindel une règle que le monde avait écrite.
+**Correctif** (décision de Jonathan du 21/12, `tests/unit/test_invariants.py`) : le geste ne prend que les
+groupes de la carte que nomme la marque de la règle (la fin de son nom), comme son docstring le disait ; toutes
+les cartes seulement pour une règle sans marque de carte (un blocage de périmètre ou nu, la quarantaine), une marque dont la carte est
+partie ne prenant plus que `asg-nobody`. `_scoped` (I4) ne change pas, ni aucun autre oracle, ni le code de
+Glorfindel. **La preuve** : le rejeu de la graine à 1 000 séquences, rouge sur 7202f59a2 et sur v0.8.10
+(rejeu de nuit), est vert (319 s) ; les mutants des machines de la tranche 3/14, rejoués avec la même
+graine, restent attrapés. Aucune séquence figée : le tirage fautif n'existe plus une fois le geste corrigé, et
+la séquence resterait rouge sans rien prouver de plus. Aucun mutant de produit (la plage M10009–M10013 est
+rendue). **Daté** par déduction, non par mesure : la rencontre d'ISO5 (c98bfa772, #1534) et d'INV13 (04e58c87d, #2009) ; le blob ne rejoue
+pas avant INV13, la forme des tirages ayant changé. **Reste**, non mesuré, hors lot : depuis INV13, la paire
+d'une carte peut tenir une adresse d'une autre carte de la même VM ; si cette adresse passe à une autre VM
+avant la prochaine réécriture, la règle la tient encore jusque-là. Et, relevé à la relecture : la machine ne
+tire plus le groupe d'une autre carte sur une règle marquée, donc la branche « groupe » de `_scoped` n'y voit plus
+que des cas qu'elle admet ; ce qu'elle refuse (le groupe d'une autre carte) n'est plus éprouvé que par le test
+unitaire de M9369 (`tests/unit/test_strict_denies_review.py`), attrapé.
+
 **PRB1 (06/12, #1802) : une règle de probation écrite sous un 429, laissée après sa fin.** La porte de
 la release 0.8.0 (run 47708004362, PR de version #1787, sur 28f32ef2) a fait tomber I7 sous Azure,
 graine 954205983 : « probation rules of …/rg-edge/…/api left after its end:
