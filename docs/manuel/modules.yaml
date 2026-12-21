@@ -7631,6 +7631,16 @@ briques:
     issue: 2132
     doc: docs/azure.md
 
+  - id: g-reprise-finit-levee
+    composant: glorfindel
+    poste: g-agir
+    nom: "The resume of a partial lift finishes the lift: a probation pending found after a resume that proved the lift done (the CLI, the queue, the watch's lift on a verdict that prepares none) turns active by the same code as a lift done, its 24 h counted from the resume, then ends and takes its ports rule off as usual; the cards that held the lift close, said and traced; a verification refused or an unreadable config leave it pending; the exposed zone's hold said forgotten once the lift is no longer held, or its block no longer marked; a confirmation that fails said, the probation still prepared; mutants M2539, M5272-M5274, M5373-M5375 caught"
+    etat: main
+    release: "0.7"
+    lots: [REP1]
+    issue: 2136
+    doc: docs/design/preuves.md
+
   - id: g-suites-relectures-1220b
     composant: glorfindel
     poste: g-verifier

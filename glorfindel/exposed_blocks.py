@@ -16,8 +16,11 @@ Said each time, on the console and on Discord (a card, `LIFTED_TYPE`, by the pat
 the watch's log. **A lift that fails** (Azure refuses, a 429, a list that can't be read, the watch
 read-only) keeps the entry — the rules still there keep blocking — and is said on a card of its own
 (`FAILED_TYPE`, high, folded while it lasts, closed once the lift passes); it is tried again at the next pass,
-every minute, until it passes or a human lifts the block. Blocks of the Internet have their own expiry
-(glorfindel/internet_blocks.py, BLK1).
+every minute, until it passes or a human lifts the block. **A lift held** (RET1, the review r1, 3): the config
+read first, as the Internet's lift; unreadable, nothing is unblocked — the outcome `held`, its line
+(« glorfindel-config.yaml unreadable (…) ») said once in the log per block and reason (`_held_said`, forgotten
+once the lift is no longer held, REP1), never a card; tried again at the next pass. Blocks of the Internet have
+their own expiry (glorfindel/internet_blocks.py, BLK1).
 
 **A rule the unblock keeps on purpose is no failure** (ISO27, the rest of R-C08; ISO26 for the Internet's): the
 guard of I4B and I5Q keeps one of our rules someone turned into an allow, that opens what it names to another
@@ -104,6 +107,7 @@ def expiry_pass(connector, now: datetime | None = None) -> list[dict]:
     from glorfindel.client_network import load
     from glorfindel.internet_lift import rested, resting
     entries = marked()
+    _forget_holds(entries)
     if not entries:
         return []
     now = now or datetime.now(timezone.utc)
@@ -141,7 +145,24 @@ def _close_replaced(entries: list[dict]) -> None:
                         ip, entry.get("vm_name"))
 
 
+def _forget_holds(entries: list[dict]) -> None:
+    """The holds said of a block no longer marked forgotten (REP1, the review r1, 1): lifted by a human, or written
+    again (a new mark) between two passes — never seen again by ``_lift``. In place: the module's dict."""
+    for key in set(_held_said) - {_held_key(e) for e in entries}:
+        del _held_said[key]
+
+
 def _lift(connector, entry: dict, why: str, now: datetime, snap) -> dict:
+    """``_lift_once``; a lift no longer held (lifted, kept, failed, renewed, gone) forgets that its hold was said
+    (REP1, RET1's review: ``_held_said`` emptied); a block no longer marked, at the next pass (``_forget_holds``) —
+    never a memory that grows with each block ever held."""
+    out = _lift_once(connector, entry, why, now, snap)
+    if out.get("outcome") not in ("held", "busy"):
+        _held_said.pop(_held_key(entry), None)
+    return out
+
+
+def _lift_once(connector, entry: dict, why: str, now: datetime, snap) -> dict:
     """Under the VM's lock, the entry read again and judged again (`due`): lifted only when the block it
     holds now is the one judged due — the same mark, still due. A human lifted it and a detection took it
     again since (a new entry, 24 h new): that block is left (the review of SEC2c)."""
@@ -186,10 +207,16 @@ def _config_unread() -> str:
     return ""
 
 
+def _held_key(entry: dict) -> tuple:
+    """The key of a hold said: the VM, the address, the block's mark (a new episode, a new key)."""
+    return (str(entry.get("resource_id") or "").lower(), entry.get("ip", ""),
+            str((entry.get("exposed") or {}).get("at")))
+
+
 def _said_held(entry: dict, why: str, held: str) -> dict:
     """A lift held, nothing deleted: in the log once per block and reason (`_held_said`), tried at the next pass."""
     vm, ip = entry["vm_name"], entry.get("ip", "")
-    mark = (entry["resource_id"].lower(), ip, str((entry.get("exposed") or {}).get("at")))
+    mark = _held_key(entry)
     if _held_said.get(mark) != held:
         _held_said[mark] = held
         logger.warning("block of %s on %s not lifted, its lift held (%s): %s", ip, vm, why, held)
