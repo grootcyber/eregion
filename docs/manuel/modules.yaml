@@ -4347,6 +4347,16 @@ briques:
     issue: 2141
     doc: annatar/stratus/README.md
 
+  - id: a-stratus-sortie-masquee
+    composant: annatar
+    poste: a-attaquer
+    nom: "What a Stratus phase prints is masked before it leaves the sandbox or is shown: the value of any line whose key says a password, a secret, a token, a key or a user name, and any shareable-link URL, become [masked], the warmup's resource group kept readable; the sandbox side masks its answer before writing it to the run's box, the bridge masks again before it shows the last three lines, whole, and before a failed phase's error; a pattern does not see a secret without a key it knows; mutants M7327-M7329 caught"
+    etat: main
+    release: "0.7"
+    lots: [SRX1]
+    issue: 2148
+    doc: docs/design/stratus-cible.md
+
   - id: a-stratus-premiere-preuve
     composant: annatar
     poste: a-attaquer
