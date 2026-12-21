@@ -8026,7 +8026,7 @@ la règle de db-nic-0 le groupe de db-nic-1. La réaffirmation en `human_only` n
 (`docs/design/reaffirmation.md`), et I4 reprochait à Glorfindel une règle que le monde avait écrite.
 **Correctif** (décision de Jonathan du 21/12, `tests/unit/test_invariants.py`) : le geste ne prend que les
 groupes de la carte que nomme la marque de la règle (la fin de son nom), comme son docstring le disait ; toutes
-les cartes seulement pour une règle sans marque de carte (un blocage de périmètre ou nu, la quarantaine), une marque dont la carte est
+les cartes seulement pour une règle sans marque de carte (un blocage de périmètre ou nu, la quarantaine, l'ancien refus total d'une ancienne version, `glorfindel-isolation-deny-all` et `-out` : le monde le pose à nom fixe, `_legacy_isolation`, ses côtés `*` ne nomment l'adresse d'aucune carte, il ne prend que `asg-nobody` ; sa forme suffixée par la VM, `glorfindel-isolation-deny-all-<vm>` et `-<vm>-out`, le monde ne la crée pas — SUI3), une marque dont la carte est
 partie ne prenant plus que `asg-nobody`. `_scoped` (I4) ne change pas, ni aucun autre oracle, ni le code de
 Glorfindel. **La preuve** : le rejeu de la graine à 1 000 séquences, rouge sur 7202f59a2 et sur v0.8.10
 (rejeu de nuit), est vert (319 s) ; les mutants des machines de la tranche 3/14, rejoués avec la même
