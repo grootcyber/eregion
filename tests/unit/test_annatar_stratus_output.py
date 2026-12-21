@@ -427,6 +427,20 @@ def test_what_a_vm_answers_is_shown_masked_and_returned_as_it_is(monkeypatch):
     assert f"admin password: {MASK}" in text
 
 
+def test_a_failed_integrity_check_shows_the_vm_s_output_masked(monkeypatch):
+    """SUR1 (#2155): ``verify_restore_integrity`` shows the whole output of a failed check, masked
+    first; the check itself reads it whole."""
+    screen = _screen(monkeypatch, "annatar.executors.azure_vm")
+    answer = f"INTEGRITY_FAIL: 2 files differ\nadmin password: {FAKE_PASSWORD}\n"
+    ex = _vm_executor(answer)
+    seen = []
+    monkeypatch.setattr(ex, "run_script", lambda path: seen.append(path) or answer)
+    assert ex.verify_restore_integrity() is False
+    text = screen.export_text()
+    _no_value(text)
+    assert f"admin password: {MASK}" in text and "INTEGRITY_FAIL: 2 files differ" in text
+
+
 def test_what_a_vm_answers_is_masked_before_it_is_cut(monkeypatch):
     """Only the last 200 characters are shown: cut first, the key would be gone and the end of the
     value shown. Masked first, nothing of it remains."""

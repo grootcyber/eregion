@@ -185,7 +185,8 @@ class AzureVMExecutor:
             console.print("  [green]Integrity check: PASS[/green]")
         else:
             console.print("  [red]Integrity check: FAIL[/red]")
-            console.print(f"  [dim]{outside(output.strip())}[/dim]")
+            # SUR1 (#2155): what the VM answered, masked, then said by outside(); the check reads it whole.
+            console.print(f"  [dim]{outside(mask_output(output).strip())}[/dim]")
         return passed
 
     def _get_subscription_id(self) -> str:

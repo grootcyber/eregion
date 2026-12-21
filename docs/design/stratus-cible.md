@@ -157,7 +157,8 @@ L'exécuteur du plan de contrôle, durci :
   garde dans son manifeste (`entry.error`) ; ce manifeste est lui aussi publié vers Imladris, avec
   le rapport de chaque run (`eregion_core/exercise_channel.py`) : l'erreur y arrive masquée. Le même masque
   couvre ce qu'une VM cible répond à Run Command, avant que l'exécuteur en affiche les 200 derniers
-  caractères (`annatar/executors/azure_vm.py`, `_run_shell`, SUR1). **La limite** : un masque par
+  caractères (`annatar/executors/azure_vm.py`, `_run_shell`, SUR1), et la sortie d'un contrôle
+  d'intégrité en échec, affichée entière (`verify_restore_integrity`, SUR1). **La limite** : un masque par
   motif ne voit pas un secret sans clé qu'il connaît ; un secret imprimé seul, sous une autre clé
   (`clientCredential=`, un mot en camelCase qui finit par `Credential`, laissé en clair comme les
   noms de types du SDK), ou avec une séquence de contrôle (une couleur ANSI) entre sa clé et son

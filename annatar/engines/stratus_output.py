@@ -29,7 +29,8 @@ byte for byte — the warmup's line that names its resource group by its ARM pat
 after a carriage return is masked like any other, and every line end is kept as it was written.
 
 SUR1 (#2155): the same mask covers what a target VM answers to Run Command, before the executor
-shows its last 200 characters (``annatar/executors/azure_vm.py``, ``_run_shell``).
+shows its last 200 characters (``annatar/executors/azure_vm.py``, ``_run_shell``), and the output of
+a failed integrity check (``verify_restore_integrity``).
 
 The limit: a mask by pattern only sees a secret whose key it knows. A secret printed bare, under a
 key it does not recognise (``clientCredential=``, one word in camelCase), or with a control sequence
