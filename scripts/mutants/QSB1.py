@@ -59,8 +59,8 @@ MUTANTS = [
      "            if True:\n"),
     ("M4397", "on our quarantine NSG the listing found outside the configured group, a name without the NIC's hash "
      "taken on its name and address: another host's VM of that name loses its pair (QSB1, review r1, 2)", _AWAY,
-     "            unhashed = [r for r in own if _rule_name(r).lower() not in marks] if isinstance(q, Listed) else []\n",
-     "            unhashed = []\n"),
+     "        return [r for r in own if _rule_name(r).lower() not in marks]\n",
+     "        return []\n"),
     ("M4398", "the subscription listed for a release by its state: a state by rules, the listing refused, said "
      "`release_partial` (QSB1, review r1, 1)", _QO,
      "            if known is None and listing:  # no state, nothing names its quarantine: ours of its region in every "

@@ -85,9 +85,7 @@ def regional_seen(conn, vm_name: str, targets: list[dict], state: dict, vm_rg: s
             continue
         unproven: list = []
         own = conn._iso_rules_on(vm_name, view, rules, placed, unproven)
-        marks = {n.lower() for b in conn._placement_rule_bases("glorfindel-iso", vm_name, nic, view["nic_id"])
-                 for n in (b, f"{b}-out")}
-        unhashed = [r for r in own if _rule_name(r).lower() not in marks] if view.get("listed") else []
+        unhashed = conn._unhashed(vm_name, view, own, bool(view.get("listed")))    # the listing's: the hash alone
         still += [f"{nic}:{_rule_name(r)} (on {q_rg}/{q_name}, {REGIONAL_WHY})" for r in own if r not in unhashed]
         unknown += [older_left(q_rg, q_name, r, nic, "release not verified", placed) for r in unproven]
         unknown += [listed_left(q_rg, q_name, r, nic) for r in unhashed]
