@@ -3842,7 +3842,11 @@ def test_quarantine_blocks_azure_dns_and_imds_and_lets_forensics_in(monkeypatch)
     assert rules["glorfindel-quarantine-deny-dns"].destination_address_prefix == "AzurePlatformDNS"
     assert rules["glorfindel-quarantine-deny-imds"].destination_address_prefix == "AzurePlatformIMDS"
     fwd = rules["glorfindel-quarantine-forensic-in"]
-    assert fwd.access == "Allow" and fwd.priority < 100 and fwd.source_address_prefixes == ["10.9.0.0/26"]
+    # QPR1: Azure refuses a priority under 100 (measured 21/12): the forensic allow at 120, before the inbound
+    # deny-all at 130.
+    deny_in = rules["glorfindel-quarantine-deny-in"]
+    assert fwd.access == "Allow" and fwd.priority == 120 < deny_in.priority == 130
+    assert fwd.source_address_prefixes == ["10.9.0.0/26"]
 
 
 def test_an_older_quarantine_nsg_gets_the_platform_rules(monkeypatch):
@@ -4066,7 +4070,7 @@ def test_the_forensic_allow_covers_its_ports_only(monkeypatch):
     monkeypatch.setattr(connector, "_forensic_ports", lambda: [22, 3389])
     rule = connector._quarantine_wanted()[QUARANTINE_FORENSIC_RULE]
     assert rule.protocol == "Tcp" and rule.destination_port_ranges == ["22", "3389"]
-    assert rule.source_address_prefixes == ["10.8.1.0/26"] and rule.priority == 90
+    assert rule.source_address_prefixes == ["10.8.1.0/26"] and rule.priority == 120
 
 
 def test_the_drain_command_quotes_its_filter():

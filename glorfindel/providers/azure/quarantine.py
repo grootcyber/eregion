@@ -7,8 +7,12 @@ from __future__ import annotations
 import os
 
 from glorfindel.providers.azure.nsg import _rule_name, _rule_signature
+from glorfindel.providers.azure.quarantine_layout import (  # noqa: F401 — QPR1: the layout, read through here too
+    _opens_quarantine, LEGACY_IN_PRIORITY, legacy_said, QUARANTINE_FORENSIC_PRIORITY, QUARANTINE_FORENSIC_RULE,
+    QUARANTINE_IN_PRIORITY, QUARANTINE_OUT_PRIORITY, QUARANTINE_PLATFORM_RULES, QUARANTINE_RULE_IN, QUARANTINE_RULE_OUT,
+)
 from glorfindel.providers.azure.quarantine_origin import OriginalConflict, OriginMixin
-from glorfindel.providers.azure.sdk import _enum_text, _finished, _is_not_found
+from glorfindel.providers.azure.sdk import _finished, _is_not_found
 from glorfindel.response.ids import _parse_nsg_resource_id, _same_id
 from glorfindel.response.locks import _quarantine_lock
 from glorfindel.response.policy import _ERR_MAX
@@ -17,21 +21,9 @@ from glorfindel.response.state import (
 )
 
 
-# Lot L4 — Glorfindel's own quarantine NSG, attached to a NIC that has none of its own.
+# Lot L4 — Glorfindel's own quarantine NSG, attached to a NIC that has none of its own. Its rules' names and
+# priorities: quarantine_layout.py (QPR1, in Azure's range 100-4096).
 QUARANTINE_NSG_PREFIX = "nsg-glorfindel-quarantine"
-QUARANTINE_RULE_IN = "glorfindel-quarantine-deny-in"
-QUARANTINE_RULE_OUT = "glorfindel-quarantine-deny-out"
-# NSGs don't filter the platform addresses (168.63.129.16 DNS, 169.254.169.254 IMDS)
-# unless a rule names their service tags: an "isolated" VM still resolved names through
-# Azure DNS (a tunnel) and fetched managed-identity tokens from IMDS (measured on the
-# bench, 2026-10-07). The VM agent (Run Command, used to cut sessions) talks to the
-# WireServer, which these tags don't cover.
-QUARANTINE_PLATFORM_RULES = (
-    ("glorfindel-quarantine-deny-dns", 110, "AzurePlatformDNS"),
-    ("glorfindel-quarantine-deny-imds", 111, "AzurePlatformIMDS"),
-)
-QUARANTINE_FORENSIC_RULE = "glorfindel-quarantine-forensic-in"
-QUARANTINE_FORENSIC_PRIORITY = 90      # a source withheld from one isolation is denied before it (ISO10b)
 # `_set_nic_nsg(..., expect=BARE_NIC)`: only on a NIC that carries no NSG — never `expect=None`, no condition (R-C16).
 BARE_NIC = ""
 # The rules fallback can't deny them for one VM: Azure refuses a rule to these service
@@ -54,18 +46,6 @@ QUARANTINE_UNOWNED_NOTE = f"on {QUARANTINE_UNOWNED}, its denies of Azure's DNS a
 def _is_quarantine_nsg(nsg_id_or_name: str) -> bool:
     name = (nsg_id_or_name or "").rstrip("/").split("/")[-1].lower()
     return name.startswith(QUARANTINE_NSG_PREFIX)
-
-
-# Our quarantine denies: deny-all at 100, Azure's DNS and IMDS at 110 / 111.
-_QUARANTINE_LAST_DENY = 111
-
-
-def _opens_quarantine(rule) -> bool:
-    """A rule in our quarantine NSG that could let traffic through: an allow evaluated
-    before our last deny. A deny, or an allow after them, changes nothing."""
-    prio = getattr(rule, "priority", None)
-    return (_enum_text(getattr(rule, "access", "")) == "allow"
-            and (not isinstance(prio, int) or prio <= _QUARANTINE_LAST_DENY))
 
 
 class OriginalUnknown(RuntimeError):
@@ -182,7 +162,7 @@ class QuarantineMixin(OriginMixin):
             "nsg_rg": q["nsg_rg"], "nsg_name": q["nsg_name"], "nsg_id": q["nsg_id"],
             **({} if original is _UNKNOWN else {"original_nsg_id": original}),
             **({"original_conflict": conflict_said} if conflict_said and original is _UNKNOWN else {}),
-            "shared_nsg": False, "ips": t["private_ips"], "priority": 100,
+            "shared_nsg": False, "ips": t["private_ips"], "priority": QUARANTINE_IN_PRIORITY,
             "rule_in": QUARANTINE_RULE_IN, "rule_out": QUARANTINE_RULE_OUT,
             "bumped": [], "applied": ["nic-attach"], "shadowed_by": [],
         }
@@ -313,11 +293,12 @@ class QuarantineMixin(OriginMixin):
         return bool(iso.quarantine_nsg), iso.quarantine_rg or ""
 
     def _ensure_quarantine_nsg(self, location: str, default_rg: str, at: dict | None = None) -> dict:
-        """Get or create Glorfindel's quarantine NSG for this region: deny-all in and
-        out at priority 100, deny to Azure's DNS and IMDS (not filtered otherwise), and
-        the operator's forensic sources allowed in (`isolation.forensic_sources`), placed
-        before the deny. One per region (a NIC only takes an NSG of its own region and
-        subscription), created on first need; an older one gets the missing rules."""
+        """Get or create Glorfindel's quarantine NSG for this region: deny-all in (130)
+        and out (100), deny to Azure's DNS and IMDS (not filtered otherwise), and the
+        operator's forensic sources allowed in (`isolation.forensic_sources`, 120), placed
+        before the deny (QPR1: quarantine_layout.py). One per region (a NIC only takes an NSG
+        of its own region and subscription), created on first need; an older one gets the
+        missing rules — one laid out before QPR1 is rewritten in place, by the same names."""
         from azure.mgmt.network.models import NetworkSecurityGroup
         if at:                                  # the quarantine NSG a NIC already carries
             q_rg, name = at["nsg_rg"], at["nsg_name"]
@@ -346,39 +327,43 @@ class QuarantineMixin(OriginMixin):
             raise RuntimeError(f"NSG {q_rg}/{name} exists without the managed-by=glorfindel tag — "
                                "not Glorfindel's quarantine NSG, not adopted")
         rules = {_rule_name(r).lower(): r for r in (getattr(nsg, "security_rules", None) or [])}
-        for rule_name, rule in wanted.items():
-            current = rules.get(rule_name.lower())
-            # Missing, or changed — turned into an allow, moved, narrowed (Q6), or the
-            # forensic sources changed in the config: put it back as it must be.
-            if current is None or _rule_signature(current) != _rule_signature(rule):
-                _finished(self._network.security_rules.begin_create_or_update(q_rg, name, rule_name, rule),
-                          f"règle {rule_name}")
         # A rule that isn't ours goes only if it could let traffic through before our
         # denies — an allow ahead of them (an allow added by hand, the forensic rule the
         # config no longer wants). A policy's deny (DINE / Modify) is left alone: removed
         # at every isolation, put back by the policy, it read as "removed a second time"
-        # (sixth review, S6).
+        # (sixth review, S6). Taken off before ours are written (QPR1): an allow at 101-130,
+        # behind the deny-all in at 100 of a quarantine laid out before, never passes once
+        # that deny moves to 130, nor holds the priority it moves to.
         for low, current in rules.items():
             if low not in {w.lower() for w in wanted} and _opens_quarantine(current):
                 _finished(self._network.security_rules.begin_delete(q_rg, name, _rule_name(current)),
                           f"retrait de {_rule_name(current)}")
+        for rule_name, rule in wanted.items():
+            current = rules.get(rule_name.lower())
+            # Missing, or changed — turned into an allow, moved, narrowed (Q6), the
+            # forensic sources changed in the config, or laid out before QPR1 (the deny-all
+            # in at 100, rewritten at 130 in place): put it back as it must be.
+            if current is None or _rule_signature(current) != _rule_signature(rule):
+                _finished(self._network.security_rules.begin_create_or_update(q_rg, name, rule_name, rule),
+                          f"règle {rule_name}")
         return {"nsg_rg": q_rg, "nsg_name": name, "nsg_id": nsg.id}
 
-    def _quarantine_wanted(self, with_forensic: bool = True) -> dict:
-        """The rules Glorfindel's quarantine NSG carries, by name: deny-all in and out at
-        100, deny to Azure's DNS and IMDS (not filtered otherwise), and the validated
-        forensic sources allowed in before the deny, on their ports only (Q5)."""
+    def _quarantine_wanted(self, with_forensic: bool = True, in_priority: int = QUARANTINE_IN_PRIORITY) -> dict:
+        """The rules Glorfindel's quarantine NSG carries, by name: deny-all in (130) and
+        out (100), deny to Azure's DNS and IMDS (not filtered otherwise), and the validated
+        forensic sources allowed in before the deny (120), on their ports only (Q5). Every
+        priority from quarantine_layout.py (QPR1); `in_priority`: the layout before it, read."""
         from azure.mgmt.network.models import SecurityRule
 
-        def _deny(rule_name: str, direction: str) -> SecurityRule:
+        def _deny(rule_name: str, direction: str, priority: int) -> SecurityRule:
             return SecurityRule(
-                name=rule_name, priority=100, direction=direction, access="Deny",
+                name=rule_name, priority=priority, direction=direction, access="Deny",
                 protocol="*", source_address_prefix="*", destination_address_prefix="*",
                 source_port_range="*", destination_port_range="*",
                 description="Glorfindel — incident quarantine (attached only while a VM is isolated)",
             )
-        wanted = {QUARANTINE_RULE_IN: _deny(QUARANTINE_RULE_IN, "Inbound"),
-                  QUARANTINE_RULE_OUT: _deny(QUARANTINE_RULE_OUT, "Outbound")}
+        wanted = {QUARANTINE_RULE_IN: _deny(QUARANTINE_RULE_IN, "Inbound", in_priority),
+                  QUARANTINE_RULE_OUT: _deny(QUARANTINE_RULE_OUT, "Outbound", QUARANTINE_OUT_PRIORITY)}
         for rule_name, priority, tag in QUARANTINE_PLATFORM_RULES:
             wanted[rule_name] = SecurityRule(
                 name=rule_name, priority=priority, direction="Outbound", access="Deny",
@@ -407,6 +392,8 @@ class QuarantineMixin(OriginMixin):
                 return "unknown" if st == "unknown" else "open"
             addr = ipaddress.ip_address(ip)
             if any(addr in ipaddress.ip_network(s, strict=False) for s in self._forensic_sources()):
+                if self._legacy_layout(self._list_rules(cache, q["nsg_rg"], q["nsg_name"])):
+                    return "blocks"         # laid out before QPR1: its deny-all in comes first (QPR1)
                 return "blocks" if self._withheld_cuts(q, ip, cache, t, resource_id) else "open"
             return "blocks"
         except Exception:
@@ -429,13 +416,25 @@ class QuarantineMixin(OriginMixin):
             # review, U4): check the denies, and say the rest is unknown.
             wanted = self._quarantine_wanted(with_forensic=False)
             forensic_known = False
+        if legacy := self._legacy_layout(rules):
+            # Laid out before QPR1: its deny-all in at 100 comes before everything — the forensic access too,
+            # which it never carried (Azure refused it at 90). Intact, the forensic sources cut; said, a note.
+            wanted = {**{n: w for n, w in wanted.items() if n != QUARANTINE_FORENSIC_RULE}, QUARANTINE_RULE_IN: legacy}
         diff = [n for n, w in wanted.items()
                 if n.lower() not in by_name or _rule_signature(by_name[n.lower()]) != _rule_signature(w)]
+        if legacy and not diff:
+            legacy_said(q["nsg_name"])
         if not forensic_known and not diff:
             return "unknown", ["config illisible : accès forensique non vérifiable"]
         diff += [_rule_name(r) for low, r in by_name.items()
                  if low not in {w.lower() for w in wanted} and _opens_quarantine(r)]
         return ("altered" if diff else "ok"), diff
+
+    def _legacy_layout(self, rules):
+        """Our deny-all in as laid out before QPR1 (at 100, else as ours) among `rules`: it, or None (QPR1)."""
+        old = self._quarantine_wanted(with_forensic=False, in_priority=LEGACY_IN_PRIORITY)[QUARANTINE_RULE_IN]
+        have = next((r for r in rules or [] if _rule_name(r).lower() == QUARANTINE_RULE_IN.lower()), None)
+        return old if have is not None and _rule_signature(have) == _rule_signature(old) else None
 
     def find_altered_quarantines(self, nsgs: list | None = None) -> list[dict]:
         """Glorfindel's quarantine NSGs as they read now, with the NICs they hold (I1F).

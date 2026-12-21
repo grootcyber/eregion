@@ -294,7 +294,7 @@ def test_the_quarantine_blocks_the_address_withheld(world):
     {"source_port_range": "80"},
     {"source_port_range": None, "source_port_ranges": ["80", "443"]},
     {"protocol": "Tcp"},
-    {"priority": 95},                                   # after the forensic allow (90): Azure meets the allow first
+    {"priority": 125},                                  # after the forensic allow (120): Azure meets the allow first
     {"destination_address_prefixes": ["10.0.0.99"]},   # web's own address no longer among its destinations
 ])
 def test_a_withheld_deny_weakened_by_hand_reads_open(world, weakened):

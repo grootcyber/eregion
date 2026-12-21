@@ -22,14 +22,15 @@ import ipaddress
 import logging
 
 from glorfindel.providers.azure.nsg import _nic_mark, _prefixes, _rule_name
-from glorfindel.providers.azure.quarantine import QUARANTINE_FORENSIC_PRIORITY
+from glorfindel.providers.azure.quarantine_layout import QUARANTINE_FORENSIC_PRIORITY
 from glorfindel.providers.azure.sdk import _enum_text, _finished
 from glorfindel.response.locks import _quarantine_lock
 from glorfindel.response.policy import _ERR_MAX, PartialActionError, _first_line
 
 KEY = "forensic_withheld"
 WITHHELD_PREFIX = "glorfindel-quarantine-withheld-"
-# Before the forensic allow, never at its priority: the first free one going down from just under it.
+# Before the forensic allow (120), never at its priority: the first free one going down from just under it, 119 to
+# 100 — never under Azure's floor (QPR1: Azure refuses 90, « Allowed range 100-4096 », measured on 21/12/2026).
 WITHHELD_PRIORITIES = range(QUARANTINE_FORENSIC_PRIORITY - 1, QUARANTINE_FORENSIC_PRIORITY - 21, -1)
 
 

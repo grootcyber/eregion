@@ -54,11 +54,12 @@ isolation paths, with Azure's semantics where they matter:
   documentation on resource naming (Microsoft.Network, securityRules): a HYPOTHESIS, to measure on the bench.
 - an NSG's limits (BLK2b4, docs/design/blocage-groupe.md §10): a rule's priority from 100 to 4096; 2,000 rules
   per NSG; 6,000 IP addresses and ranges on the sources of all its rules, 6,000 on their destinations (`*` and a
-  service tag not counted) — past any, refused (400). The figures of Azure's limits page, read on 07/12/2026:
-  each a HYPOTHESIS, to measure on the bench (M1–M5). Judged on a write by the SDK (what Glorfindel writes); a
-  test that seeds its world by `_put_rule` (a customer's rule, a tampering) is not held to them. The floor spares
-  the quarantine's forensic rules alone (`UNDER_THE_FLOOR`): ISO10b writes them at 70–90, under the page's 100,
-  not measured on the bench either (docs/design/registre-isolation.md R-A10) — the fake doesn't decide it.
+  service tag not counted) — past any, refused (400). The figures of Azure's limits page, read on 07/12/2026.
+  The priority's range MEASURED on the bench on 21/12/2026 (M4): Azure refuses 90, « Allowed range 100-4096 »
+  (SecurityRuleInvalidPriority) — no rule spared, the quarantine's forensic ones neither (QPR1, #2153; R-A10 of
+  docs/design/registre-isolation.md). The others each a HYPOTHESIS, to measure on the bench (M1–M3, M5). Judged on
+  a write by the SDK (what Glorfindel writes: a rule, or an NSG with its rules, then refused whole — since QPR1); a
+  test that seeds its world by `_put_rule` (a customer's rule, a tampering) is not held to them.
 
 `open_flows` evaluates traffic as Azure does, independently of the connector's own
 helpers: inbound crosses the subnet's NSG then the NIC's, outbound the reverse; in each
@@ -153,11 +154,9 @@ def public_ip_id(rg: str, name: str) -> str:
 # A rule's name as Azure takes it (ISO19, R-B14; documented, never measured): see the docstring.
 RULE_NAME = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9_.-]{0,78}[A-Za-z0-9_])?")
 
-# An NSG's limits (BLK2b4, §10; Azure's limits page, read on 07/12/2026): HYPOTHESES, to measure on the bench (M1–M5).
-PRIORITY_MIN, PRIORITY_MAX = 100, 4096      # HYPOTHESIS, to measure on the bench (M4)
-# The quarantine's forensic allow (90) and its withheld denies (70-89, ISO10b): under the page's floor, unmeasured
-# (R-A10, its own limit) — spared by name, never decided by the fake.
-UNDER_THE_FLOOR = ("glorfindel-quarantine-forensic-in", "glorfindel-quarantine-withheld-")
+# An NSG's limits (BLK2b4, §10; Azure's limits page, read on 07/12/2026): HYPOTHESES, to measure on the bench (M1–M3,
+# M5); the priority's range measured since (M4, QPR1).
+PRIORITY_MIN, PRIORITY_MAX = 100, 4096      # measured on the bench on 21/12/2026 (M4): Azure refuses 90
 RULES_PER_NSG = 2000                        # HYPOTHESIS, to measure on the bench (M3)
 PREFIXES_PER_SIDE = 6000                    # HYPOTHESIS, to measure on the bench (M2)
 
@@ -177,8 +176,7 @@ def _ip_prefixes(rec: dict, side: str) -> int:
 def _over_limits(nsg: dict, rec: dict) -> str:
     """Why Azure refuses `rec` in `nsg` by its limits (the message), "" when it takes it."""
     prio = rec.get("priority")
-    spared = isinstance(prio, int) and prio < PRIORITY_MIN and rec["name"].lower().startswith(UNDER_THE_FLOOR)
-    if isinstance(prio, int) and not PRIORITY_MIN <= prio <= PRIORITY_MAX and not spared:
+    if isinstance(prio, int) and not PRIORITY_MIN <= prio <= PRIORITY_MAX:
         return (f"(SecurityRuleInvalidPriority) {rec['name']}: priority {prio} is outside "
                 f"{PRIORITY_MIN}-{PRIORITY_MAX}")
     rules = {**nsg["rules"], rec["name"].lower(): rec}
@@ -838,7 +836,10 @@ class _Nsgs:
             n = {"id": rid, "location": getattr(model, "location", None) or "westeurope",
                  "tags": dict(getattr(model, "tags", None) or {}), "rules": {}}
             for r in getattr(model, "security_rules", None) or []:
-                FakeAzure._put_rule(n, _rule_record(r))
+                # QPR1: the NSG's limits on its rules too, a write by the SDK — refused whole (the docstring).
+                if over := _over_limits(n, rec := _rule_record(r)):
+                    raise _error(HttpResponseError, 400, over)
+                FakeAzure._put_rule(n, rec)
             before = self.az.nsgs.get(key(rid))
             self.az.journal.append({"op": "nsg.write", "nsg": key(rid), "before_tags": (
                 dict(before["tags"]) if before else None), "after_tags": dict(n.get("tags") or {})})
