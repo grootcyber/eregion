@@ -418,7 +418,9 @@ class ReleaseMixin:
                 failed += [f"{u} : laissée" for u in self._unattributable_fixed(t, rules)]
         # Our quarantine of each NIC's region, where no state names its quarantine: a pair left there (INV18)
         regional, r_failed = self._regional_quarantines(targets, rg, left, cache)
-        failed += [s for s in r_failed if s not in failed]       # the config unreadable: said once (SUI1)
+        # Each line once, whatever it says: one the sweep said already is not said again — the config unreadable,
+        # which a bare NIC's read says too, first of all (SUI1).
+        failed += [s for s in r_failed if s not in failed]
         failed += self._left_quarantine_rules(vm_name, targets, left, guard, mates, own_ips, cache, stuck,
                                               {} if keep is None else keep, recorded, away, keep_away, found,
                                               regional)
