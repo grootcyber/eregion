@@ -1025,9 +1025,10 @@ Jonathan (§14).
   chacun en HYPOTHÈSE (les chiffres de la page, à mesurer : M2 à M4) ; un oracle indépendant, ses chiffres
   écrits à part, atteint chaque limite (`test_the_fake_refuses_past_each_limit_of_azures_page`, M2577).
   Ce qu'une séquence de la machine sème sans le SDK (une règle d'un tiers posée directement) n'est pas
-  borné. Le plancher épargne les seules règles forensiques de la quarantaine, par leur nom
-  (`UNDER_THE_FLOOR`) : ISO10b les écrit à 90 et 70–89, sous le 100 de la page, non mesurées (R-A10,
-  [`registre-isolation.md`](registre-isolation.md)) ; le faux ne tranche pas. La machine allumée gagne
+  borné. Le plancher épargnait les règles forensiques de la quarantaine (`UNDER_THE_FLOOR`, 90 et
+  70–89) : **mesuré au banc le 21/12/2026** (M4), Azure refuse 90 (« Allowed range 100-4096 ») ;
+  QPR1 retire l'épargne et pose ces règles dans la plage (R-A10,
+  [`registre-isolation.md`](registre-isolation.md)). La machine allumée gagne
   deux règles : un blocage par adresse (l'interrupteur éteint pour lui seul), et la migration sous la
   faute tirée, dont l'oracle lit les flux de l'attaquant sur le faux Azure : ni plus ouverts ni plus
   fermés après qu'avant, sur chaque VM vivante (la forme seule, BLK2-Q1). BLK2b4c y ajoute F2 (§8).

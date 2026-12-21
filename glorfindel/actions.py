@@ -23,6 +23,7 @@ The code that lived here (4 394 lines) is split by concern, nothing changed in i
     network.py                  NICs and NSGs: reads, rule writes, names
     landed.py                   a deny of ours that raised, read: counted when on the NSG (PRB2)
     quarantine.py               the quarantine NSG
+    quarantine_layout.py        its rules' priorities, in Azure's range; the layout before, read (QPR1)
     quarantine_origin.py        the original NSG its tag keeps, a bare NIC's looked up (SEC-H)
     quarantine_refusal.py       a quarantine refused: remembered, read again at a put-back, not retried there (ISO36)
     isolation.py, release.py, verify.py      isolation by quarantine or by rules
@@ -90,6 +91,7 @@ _MODULES = tuple(_importlib.import_module(name) for name in (
     "glorfindel.providers.azure.narrow",
     "glorfindel.providers.azure.quarantine_origin",
     "glorfindel.providers.azure.quarantine_refusal",
+    "glorfindel.providers.azure.quarantine_layout",
     "glorfindel.providers.azure.quarantine",
     "glorfindel.providers.azure.network",
     "glorfindel.providers.azure.landed",

@@ -9976,6 +9976,19 @@
    "doc": "docs/azure.md"
   },
   {
+   "id": "g-quarantaine-priorites",
+   "composant": "glorfindel",
+   "poste": "g-agir",
+   "nom": "The quarantine NSG laid out in Azure's range of priorities (100-4096, measured on the bench on 21/12: Azure refuses 90): inbound the denies an isolation withholds at 100-119, the forensic access at 120, deny everything at 130; outbound unchanged (100, DNS 110, IMDS 111); an isolation with forensic sources no longer fails; what opens the quarantine judged by direction; a quarantine laid out before read intact (the forensic sources cut there, a note) and rewritten in place at its next application; the in-memory Azure spares no rule its range any more; to measure on the bench: an isolation with a forensic source, the rewrite of a quarantine in place; mutants M7265-M7270 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "QPR1"
+   ],
+   "issue": 2153,
+   "doc": "docs/azure.md"
+  },
+  {
    "id": "s-garde-nuit-journaux-api",
    "composant": "socle",
    "poste": "s-documenter",
