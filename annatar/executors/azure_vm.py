@@ -6,6 +6,7 @@ from azure.identity import DefaultAzureCredential
 from azure.mgmt.compute import ComputeManagementClient
 
 from annatar.console import console, outside
+from annatar.engines.stratus_output import mask_output
 
 
 class AzureVMExecutor:
@@ -108,7 +109,10 @@ class AzureVMExecutor:
                 )
                 result = poller.result()
                 output = result.value[0].message if result.value else ""
-                console.print(f"  [dim]{outside(output.strip()[-200:])}[/dim]")   # what the VM answered
+                # SUR1 (#2155): what the VM answered, masked BEFORE the cut to its last 200
+                # characters (a cut first could keep a value without its key), then said by outside().
+                # The run reads the answer as the VM wrote it: only the screen is masked.
+                console.print(f"  [dim]{outside(mask_output(output).strip()[-200:])}[/dim]")
                 return output
             except HttpResponseError as e:
                 if "Conflict" not in str(e) or delay is None:
