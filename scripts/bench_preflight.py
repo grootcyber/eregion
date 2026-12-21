@@ -34,7 +34,8 @@ stop the run), 1 otherwise. Everything is read, nothing is written — on Azure,
                 read again at each `make orodruin-lock`), so a target without the tag — read in the
                 same `az vm list` that finds it — is said, named, and needs none; an enrolled target
                 without them, a ✗ that says the gesture (`make orodruin-lock YES=1`, by the
-                maintainer); its tags unread, the rights read as before;
+                maintainer); its tags unread, or the old tag alone (`annatar-test=true`, which the
+                injectors' guard still accepts), the rights read as before, without the gesture;
   the drifts    « Eregion Glorfindel Restore » that still holds `runCommand/action` (before SEC17): ⚠;
                 « Eregion Glorfindel Restore Staging » not on the console at the staging account: ✗.
 
@@ -61,7 +62,7 @@ for _p in (str(_HERE.parent), str(_HERE)):
 import bench_history as bh  # noqa: E402
 import bench_shared as bs  # noqa: E402
 import credential_expiry  # noqa: E402
-from eregion_core.inscription import TARGET_TAG  # noqa: E402
+from eregion_core.inscription import LEGACY_TAG, TARGET_TAG  # noqa: E402
 
 DEFAULT_TARGET = "vm-celebrimbor-gondolin"
 POINT_MAX_H = 24.0
@@ -107,10 +108,17 @@ ORODRUIN_LOCK = "make orodruin-lock YES=1"
 
 def enrolled(tags: dict | None) -> bool | None:
     """The target carries the enrollment tag (`eregion-target`, any value; Azure compares tag names
-    without case); None: its tags unread — never taken for « not enrolled »."""
+    without case); None: its tags unread — never taken for « not enrolled ». None too for the old tag
+    alone (`annatar-test=true`, any case): the injectors' guard still aims at it (migration), but
+    Orodruin's rights come from `eregion-target` only — read as before, no gesture that grants nothing."""
     if not isinstance(tags, dict):
         return None
-    return any(str(k).lower() == TARGET_TAG for k in tags)
+    names = {str(k).lower(): v for k, v in tags.items()}
+    if TARGET_TAG in names:
+        return True
+    if str(names.get(LEGACY_TAG) or "").lower() == "true":
+        return None
+    return False
 
 
 def applies(assignment_scope: str, scope: str) -> bool:

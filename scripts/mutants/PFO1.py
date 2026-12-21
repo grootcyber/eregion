@@ -16,8 +16,8 @@ MUTANTS = [
      '    ctx.enrolled = None\n'),
     ("M7180", "the enrollment read backwards: the enrolled target said « not enrolled », its rights "
      "never read — a false ✓ (PFO1)", PRE,
-     '    return any(str(k).lower() == TARGET_TAG for k in tags)\n',
-     '    return not any(str(k).lower() == TARGET_TAG for k in tags)\n'),
+     '    if TARGET_TAG in names:\n',
+     '    if TARGET_TAG not in names:\n'),
     ("M7181", "the line of a target not enrolled without the target's name: when several VMs pass, the "
      "preflight no longer says which one needs no right (PFO1)", PRE,
      '            f"Permissions · Orodruin: {ctx.target} not enrolled (no {TARGET_TAG} tag), no injector "\n',

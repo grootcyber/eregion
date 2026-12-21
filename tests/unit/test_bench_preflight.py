@@ -1181,7 +1181,8 @@ def _oro(out: str) -> dict[str, list[str]]:
     return {m: [x for x in _marked(out, m) if x.startswith(ORO_LINE)] for m in (bs.OK, bs.WARN, bs.FAIL)}
 
 
-@pytest.mark.parametrize("tags", [{}, None, {"owner": "bench"}], ids=["no-tag", "azure-null", "other-tags"])
+@pytest.mark.parametrize("tags", [{}, None, {"owner": "bench"}, {"annatar-test": "false"}],
+                         ids=["no-tag", "azure-null", "other-tags", "legacy-false"])
 def test_a_target_not_enrolled_needs_no_orodruin_right_and_is_named(tmp_path, monkeypatch, tags):
     """Without the tag, Orodruin holds nothing on it and needs nothing: one line that names the target,
     counted as passed — neither ✗ nor ⚠, the run can proceed; its assignments are not even read."""
@@ -1213,10 +1214,14 @@ def test_an_enrollment_tag_in_any_case_or_value_reads_the_rights(tmp_path, monke
     assert _oro(out)[bs.FAIL] == [f"{ORO_LINE}: {MISSING}{LOCK}"], out
 
 
-@pytest.mark.parametrize("tags", [UNREAD, "eregion-target", ["eregion-target"]], ids=["absent", "string", "list"])
+@pytest.mark.parametrize("tags", [UNREAD, "eregion-target", ["eregion-target"], {"annatar-test": "true"},
+                                  {"Annatar-Test": "True"}],
+                         ids=["absent", "string", "list", "legacy-true", "legacy-True"])
 def test_unread_tags_read_the_rights_as_before(tmp_path, monkeypatch, tags):
     """The answer without its tags, or tags that are no mapping: the enrollment is unread — the rights
-    are read as before PFO1, the line as it was; never a « not enrolled »."""
+    are read as before PFO1, the line as it was; never a « not enrolled ». The old tag alone
+    (`annatar-test=true`, any case) too: the injectors' guard still aims at it (migration), and
+    `make orodruin-lock` would grant nothing (its `required_tags` asks `eregion-target`) — no gesture."""
     w = _world(tmp_path, **_IN_ORDER, target_tags=tags, oro_rights=[])
     code, out, _ = _preflight(w, arm_in_order(), monkeypatch)
     assert code == 1
@@ -1247,5 +1252,7 @@ def test_locate_vm_reads_the_tags_in_the_same_listing(monkeypatch):
     monkeypatch.setattr(bs, "az_json", lambda args, timeout=120: asked.append(args) or listing)
     assert [bs.locate_vm(n)[0]["tags"] for n in "abcd"] == [{}, None, {"eregion-target": "x"}, None]
     assert all(a[:2] == ["vm", "list"] and "tags:tags" in a[-1] for a in asked)
-    assert [bp.enrolled(t) for t in ({}, None, {"eregion-target": "x"}, {"EREGION-TARGET": ""})] == [
-        False, None, True, True]
+    assert [bp.enrolled(t) for t in ({}, None, {"eregion-target": "x"}, {"EREGION-TARGET": ""},
+                                     {"annatar-test": "TRUE"}, {"annatar-test": "yes"},
+                                     {"annatar-test": "true", "eregion-target": "x"})] == [
+        False, None, True, True, None, False, True]

@@ -464,8 +464,9 @@ ne bloque pas. Ses contrôles (`scripts/bench_preflight.py`) :
     (bree, les VM éphémères), une ligne ✓ qui nomme la cible : « Permissions · Orodruin: <cible> not
     enrolled (no eregion-target tag), no injector aims at it — its rights are not needed ». Inscrite
     sans les droits, le ✗ reste et dit le geste : `make orodruin-lock YES=1`, de la main du mainteneur,
-    relit les VM inscrites et leur attribue le droit. Les tags illisibles : les droits se lisent comme
-    avant, jamais un faux ✓ ;
+    relit les VM inscrites et leur attribue le droit. Les tags illisibles, ou l'ancien tag seul
+    (`annatar-test=true`, que le garde des injecteurs accepte encore) : les droits se lisent comme
+    avant, sans le geste, jamais un faux ✓ ;
 - **les dérives connues** : le rôle « Eregion Glorfindel Restore » du tenant qui porte encore
   `runCommand/action` (d'avant SEC17) donne un ⚠ ; « Eregion Glorfindel Restore Staging » absent de la
   console sur le compte de transit donne un ✗, le droit qui manquait le 09/11.

@@ -4941,7 +4941,7 @@ briques:
   - id: c-banc-preflight-inscription
     composant: celebrimbor
     poste: c-construire
-    nom: "The bench's preflight asks Orodruin's rights only on an enrolled target: Orodruin gets them VM by VM, on the VMs that carry the eregion-target tag alone, so a target without it (bree, the ephemeral VMs) is one passed line that names it, read in the listing that already finds it; an enrolled target without them is still a failure, which now says the maintainer's gesture that grants them; tags unread or a target not found, read as before, never a false pass; mutants M7179-M7181 caught"
+    nom: "The bench's preflight asks Orodruin's rights only on an enrolled target: Orodruin gets them VM by VM, on the VMs that carry the eregion-target tag alone, so a target without it (bree, the ephemeral VMs) is one passed line that names it, read in the listing that already finds it; an enrolled target without them is still a failure, which now says the maintainer's gesture that grants them; tags unread, the old enrollment tag alone (which the injectors still accept) or a target not found, read as before, never a false pass; mutants M7179-M7181 caught"
     etat: main
     release: "0.7"
     lots: [PFO1]
