@@ -201,7 +201,7 @@ Le moteur Stratus a son propre `Scope`, borné à l'abonnement dédié (`EREGION
 
 ### La fenêtre — une seule, avant le `warmup`, sur l'abonnement (constats 3, 4)
 
-Ma v2 « affinait » la fenêtre au groupe une fois son nom connu : **c'est interdit** (SEC14, `exercise.py:247-267` ; `_fields` ne laisse changer que `end`, `closed_by`, `channel_created` — réécrire la cible refuse la fenêtre et compte le run comme réel). Correction :
+Ma v2 « affinait » la fenêtre au groupe une fois son nom connu : **c'est interdit** (SEC14, `eregion_core/exercise.py` ; `_fields` ne laisse changer que `end`, `closed_by`, `channel_created` — réécrire la cible refuse la fenêtre et compte le run comme réel). Correction :
 
 - **une seule fenêtre**, ouverte **avant le `warmup`**, ciblant **l'abonnement dédié**, et rien d'autre. L'abonnement étant dédié, cette cible est **exacte**, pas « large ». Le **nom du groupe** créé va au **rapport** (pour l'indice de remise en état), **pas** dans la fenêtre.
 - Une fenêtre qui **nomme un abonnement** est une **nouvelle primitive** côté lecteur (H-1) : aujourd'hui `_targets` compare des identifiants exacts. La watch doit tenir l'identifiant de l'abonnement dédié **de sa propre configuration sur Imladris**, **jamais** de la fenêtre, et **refuser** s'il vaut l'abonnement du banc — sinon une fenêtre nommant `/subscriptions/<banc>` étiquetterait tout le banc « exercice » pendant 2 h 15.
@@ -214,12 +214,12 @@ Ma v2 « affinait » la fenêtre au groupe une fois son nom connu : **c'est inte
 
 ### La watch étiquette sur le `SubscriptionId` (constat 5)
 
-Aujourd'hui `RowAttribution` (`detection_rules.py:1158-1163, 1327-1329`) lit le `_ResourceId` d'une VM : hors des actifs découverts, une ligne de VM part `named=True, target=None` et `_route` la jette en silence ; une ligne sans VM (Bastion, groupe) part « non attribuée », `resource_id` vide, et `source_of` répond `unknown`. L'opération de `azure.execution.vm-run-command` — la technique principale — n'atteindrait jamais l'étiquetage. R2b doit, côté watch :
+Aujourd'hui `RowAttribution` (`glorfindel/detection_rules.py`, sa méthode `attribute`, appelée par `RulePoller._route`) lit le `_ResourceId` d'une VM : hors des actifs découverts, une ligne de VM part `named=True, target=None` et `_route` la jette en silence ; une ligne sans VM (Bastion, groupe) part « non attribuée », `resource_id` vide, et `source_of` répond `unknown`. L'opération de `azure.execution.vm-run-command` — la technique principale — n'atteindrait jamais l'étiquetage. R2b doit, côté watch :
 
 - nommer **`RowAttribution`, `_route` et `source_of`** comme points de changement ;
 - poser l'étiquetage « exercice » sur le **`SubscriptionId`** de la ligne (quand il vaut l'abonnement dédié **tenu par la config d'Imladris** et qu'une fenêtre est ouverte), pas sur un `resourceId` de VM ;
 - **(N7, recommandé) exiger aussi l'appelant Stratus** sur la ligne : l'étiquette « exercice » ne vaut que pour `SubscriptionId == <dédié>` **et** l'appelant = l'identité de Stratus — pas pour un tiers qui agirait dans l'abonnement ;
-- **(N4)** la watch passe aussi par `is_enrolled` et `zone_allows` (`exercise.py:522-556`) : l'inscription et la zone `bench` de l'abonnement dédié viennent de la **config d'Imladris**, jamais `production` ;
+- **(N4)** la watch passe aussi par `is_enrolled` et `zone_allows` (`eregion_core/exercise.py`) : l'inscription et la zone `bench` de l'abonnement dédié viennent de la **config d'Imladris**, jamais `production` ;
 - **(N8)** la watch **refuse** comme cible d'une fenêtre non seulement l'abonnement du banc, mais aussi celui de **Imladris** et celui de la **VM d'Orodruin** — tenus de sa config, jamais de la fenêtre ;
 - lister les règles **AL1** qui vont tirer sur le `warmup`/`cleanup` : p. ex. `nsg-change-outside-glorfindel` sur le NSG que crée la technique (carte critique) ;
 - dire quelles règles détectent Run Command et le lien Bastion par un autre appelant : elles existent depuis AL3 (`run-command-by-external-caller`, `bastion-shareable-link-created`, ci-dessous « État (AL3) »), et la seconde a détecté le run réel du 21/12 (#281). Reste à mesurer au banc la détection de Run Command quand le moteur la joue (ID1). Les lignes `AzureActivity` de l'abonnement dédié sont des **données contrôlées** par qui agit dedans ; AL1 décide **sans modèle**, à garder ainsi.
