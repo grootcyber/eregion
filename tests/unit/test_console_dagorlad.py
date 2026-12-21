@@ -84,6 +84,7 @@ def test_the_board_reads_the_catalogue_and_only_the_enrolled_targets(client):
     # not ready (is_ready: implemented or proven, STM1g) = never available; the Bastion link is
     # proven since SPV1 (#2147) and stays as available as an implemented entry
     assert not any(r["available"] for r in b["reds"] if not is_ready(r["status"]))
+    assert reds["T1133"]["status"] == "proven" and reds["T1133"]["available"]
     names = [t["name"] for t in b["targets"]]
     assert names == ["vm-celebrimbor-gondolin", "vm-sentinel"]          # bree: no card
     assert {t["name"]: t["zone"] for t in b["targets"]} == {"vm-celebrimbor-gondolin": "bench",

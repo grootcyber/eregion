@@ -5243,12 +5243,13 @@
    "composant": "annatar",
    "poste": "a-attaquer",
    "nom": "A Stratus control-plane technique in the dedicated test subscription, seen by Glorfindel",
-   "etat": "prevue",
+   "etat": "main",
    "release": "0.6",
    "lots": [
     "R2",
     "R2b",
-    "R2c"
+    "R2c",
+    "SPV1"
    ],
    "issue": 79
   },
