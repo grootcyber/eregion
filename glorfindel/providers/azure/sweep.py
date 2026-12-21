@@ -14,6 +14,7 @@ from glorfindel.providers.azure.older_names import (
     mates_left, mates_said, older_judge, older_left, recorded_names as _recorded_names,
 )
 from glorfindel.providers.azure.nsg import _is_mark, _nic_hash, _nic_mark, _nic_owns, _rule_name
+from glorfindel.providers.azure.regional_reads import looked_at, regional_views
 from glorfindel.providers.azure.probation_rule import OURS_PREFIXES, PROBATION_PREFIX, probation_entries
 from glorfindel.providers.azure.turned import (
     _aims_elsewhere, _chain, _governed_by, _held_by_turned, _turned_allows, _turned_behind, _turned_still,
@@ -103,6 +104,7 @@ class SweepMixin:
         found: dict = {}          # ISO30: another NIC's older names, never taken; a bare NIC's (or lifted to none) judged away
         covered = {t0["nic_id"].rstrip("/").lower() for t0 in targets if (originals.get(t0["nic_id"], "") is None
                    if t0.get("quarantine") else not t0.get("own_nsg_id"))}
+        views += regional_views(self, targets, own_state, rg, guard, failed_early, found, looked_at(views))  # VRS1
         for t in views:
             nsg_key, start = (t["nsg_rg"].lower(), t["nsg_name"].lower()), len(to_delete)
             h = hashlib.sha1(t["nic_id"].encode()).hexdigest()[:8]

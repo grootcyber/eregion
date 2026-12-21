@@ -9923,6 +9923,19 @@
    "doc": "docs/azure.md"
   },
   {
+   "id": "g-verifier-quarantaine-region",
+   "composant": "glorfindel",
+   "poste": "g-verifier",
+   "nom": "verify_release and reset --from-azure without state look for our quarantine NSG of each NIC's region where the release looks, in the configured group and in the subscription's listing: a pair left there after the NIC was taken out by hand, its state lost, is no release verified, so the CLI and the queue call the release, which takes it off, and the reset takes off the pair the NIC's hash proves; an older name nothing proves, or a name without the hash on a quarantine NSG the listing found, said with its command, never written; a read that fails said, never verified nor swept; an NSG of that name without our tag never read; a gesture with a state, by quarantine or by rules, reads nothing more; RSM3's text brought to the code (where to look comes from the NIC's region and our tag, never from a block entry); mutants M5368-M5370 and M6890-M6892 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "VRS1"
+   ],
+   "issue": 2143,
+   "doc": "docs/azure.md"
+  },
+  {
    "id": "s-garde-nuit-journaux-api",
    "composant": "socle",
    "poste": "s-documenter",

@@ -241,9 +241,7 @@ class AwayRulesMixin:
             view = {**t0, "nsg_rg": q[0], "nsg_name": q[1], "scope": "nic", "shared_nsg": True, "ip_scoped": True}
             unproven: list = []
             own = self._iso_rules_on(vm_name, view, rules, placed, unproven)
-            marks = {n.lower() for b in self._placement_rule_bases("glorfindel-iso", vm_name, t0["nic_short"],
-                                                                   t0["nic_id"]) for n in (b, f"{b}-out")}
-            unhashed = [r for r in own if _rule_name(r).lower() not in marks] if isinstance(q, Listed) else []
+            unhashed = self._unhashed(vm_name, t0, own, isinstance(q, Listed))
             own = [r for r in own if r not in unhashed]      # the listing's: the NIC's hash alone (QSB1, review r1, 2)
             if found is not None:
                 found.update(dict.fromkeys((q[0].lower(), q[1].lower(), _rule_name(r).lower())
@@ -267,6 +265,16 @@ class AwayRulesMixin:
             elif len(failed) > before:
                 keep_away.setdefault(t0["nic_id"].rstrip("/"), []).append(_kept(q))   # the listing's mark kept (QSB1)
         return failed
+
+    def _unhashed(self, vm_name: str, t0: dict, own: list, listed: bool) -> list:
+        """Of `own`, on our quarantine NSG the subscription's listing found outside the configured group (`listed`,
+        QSB1, the review r1, 2), the rules under a name without the NIC's hash — another host's VM of that name may
+        hold that address: said with their command, never written. The release's, and its verification's (VRS1)."""
+        if not listed:
+            return []
+        marks = {n.lower() for b in self._placement_rule_bases("glorfindel-iso", vm_name, t0["nic_short"],
+                                                               t0["nic_id"]) for n in (b, f"{b}-out")}
+        return [r for r in own if _rule_name(r).lower() not in marks]
 
     def _out_of_sight_seen(self, vm_name: str, targets: list[dict], state: dict,
                            cache: dict) -> tuple[list[str], list[str]]:
