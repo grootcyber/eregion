@@ -458,6 +458,14 @@ ne bloque pas. Ses contrôles (`scripts/bench_preflight.py`) :
     pour Imladris ; l'attaque (Run Command sur la cible) pour Orodruin. Leurs identifiants sont lus dans les
     sorties Terraform d'`infra/glorfindel-host` et d'`infra/orodruin`, jamais affichés. Une attribution
     sur un groupe d'administration n'est pas lue : la ligne le dit, à vérifier à la main ;
+  - Orodruin, sur une cible inscrite seulement (PFO1, #2157) : il ne reçoit ses droits que VM par VM,
+    sur les VM qui portent le tag `eregion-target` (`infra/orodruin/main.tf`, `vm_injector`, relu à
+    chaque `make orodruin-lock`). Le tag se lit dans le même `az vm list` qui trouve la cible. Sans lui
+    (bree, les VM éphémères), une ligne ✓ qui nomme la cible : « Permissions · Orodruin: <cible> not
+    enrolled (no eregion-target tag), no injector aims at it — its rights are not needed ». Inscrite
+    sans les droits, le ✗ reste et dit le geste : `make orodruin-lock YES=1`, de la main du mainteneur,
+    relit les VM inscrites et leur attribue le droit. Les tags illisibles : les droits se lisent comme
+    avant, jamais un faux ✓ ;
 - **les dérives connues** : le rôle « Eregion Glorfindel Restore » du tenant qui porte encore
   `runCommand/action` (d'avant SEC17) donne un ⚠ ; « Eregion Glorfindel Restore Staging » absent de la
   console sur le compte de transit donne un ✗, le droit qui manquait le 09/11.
@@ -928,6 +936,7 @@ docker ps --no-trunc --format '{{.Names}}\t{{.Image}}\t{{.Label "com.docker.comp
                                    # aucun "glorfindel watch …" ni service watch d'eregion-glorfindel :
                                    # une watch du poste répondrait aussi
 az role assignment list --assignee ${EREGION_CONSOLE_AZURE_CLIENT_ID} --all -o table
+az vm list --query "[?name=='vm-celebrimbor-gondolin'].tags" -o json   # l'inscription de la cible (PFO1) : eregion-target, ou rien
 az role assignment list --assignee ${EREGION_WORKSTATION_RESTORE_CLIENT_ID} --all -o table   # la paire du poste (TOT1e), à la main : le préflight ne la lit pas
 terraform -chdir=infra/glorfindel-host output restore_neutralize
 terraform -chdir=infra/glorfindel-host output restore_staging
@@ -944,7 +953,11 @@ Ce qu'on doit voir :
   de gondolin ; « Eregion Glorfindel Restore Staging » à la portée du seul compte de transit ; rien
   d'autre (`docs/operations.md`, « La paire du poste (TOT1e) ») ;
 - **dans la sortie Terraform** : la console et le bot, sur gondolin et bree, et `workstation/<vm>` pour
-  la paire du poste ; puis `bot`, `console` et `workstation` pour le compte de transit.
+  la paire du poste ; puis `bot`, `console` et `workstation` pour le compte de transit ;
+- **pour l'inscription de la cible** (PFO1) : gondolin porte `eregion-target` ; bree et les VM
+  éphémères, non — Orodruin n'y a aucun droit, par conception, et le préflight ne les lui demande pas.
+  Une VM inscrite après le dernier apply d'Orodruin n'a pas encore les siens : `make orodruin-lock
+  YES=1` (le mainteneur) les lui attribue.
 
 **La paire du poste, sur ce poste** (RST1, TOT1e) : le restore de l'étape 6 la prend pour sa seule
 commande ; sans elle, `make bench-restore` refuse avant tout appel au cloud et dit le geste qui la pose.
