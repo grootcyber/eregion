@@ -14,6 +14,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 import zipfile
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -37,11 +38,15 @@ def _sha(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
+_ZIP_DATE = (1980, 1, 1, 0, 0, 0)   # a fixed date: writestr(name) stamps the clock (2 s steps), so
+                                    # two builds of one content would differ across a tick (SBM2)
+
+
 def _zip(members: dict) -> bytes:
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w") as z:
         for name, data in members.items():
-            z.writestr(name, data)
+            z.writestr(zipfile.ZipInfo(name, date_time=_ZIP_DATE), data)
     return buf.getvalue()
 
 
@@ -250,6 +255,16 @@ def test_an_archive_member_that_is_not_a_plain_name_refuses(staged):
     pin.write_text("\n".join(ln for ln in lines if "random" not in ln) + f"\n#   {_sha(z.read_bytes())}  {z.name}\n")
     assert _prove(st, pin, Tools(_grype([]))) == 1
     assert not (st / ss.SCAN_NAME).exists()
+
+
+def test_a_test_zip_has_the_same_bytes_whatever_the_clock(monkeypatch):
+    """SBM2: the fixture builds a zip and the test builds it again to compare shas; across a 2 s
+    tick of the clock, a zip stamped with the time would differ, and the test would fail at random."""
+    first_tf, first_provider = _tf_zip(), _provider_zip("azurerm", "3.0.0")
+    later = time.time() + 86400  # a day, never the same local time, even across a DST change
+    monkeypatch.setattr(time, "time", lambda: later)
+    assert _sha(_tf_zip()) == _sha(first_tf)
+    assert _sha(_provider_zip("azurerm", "3.0.0")) == _sha(first_provider)
 
 
 # ── the SBOM ────────────────────────────────────────────────────────────────────────────
