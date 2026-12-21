@@ -79,6 +79,7 @@ class IsolationMixin:
         placements: list[dict] = []
         assigned: dict[str, set] = {}  # nsg_key → priorities used during THIS call
         guard: dict = {}               # I4B: what a rewrite would change for another VM, read once
+        config_said: list[str] = []    # RET1: a bare NIC's tag read in the VM's group alone, the config unreadable
         mates = [t["nic_id"] for t in targets]
         # I4D's second review: every NIC's addresses, the VM's own — a deny on one its other NIC took
         # since still closes the VM.
@@ -91,7 +92,7 @@ class IsolationMixin:
             quarantine_error = kept = refused_here(prior, t)     # ISO34: refused once, put back by its rules, as placed
             if t.get("quarantine") or (quarantine_on and "nic_has_nsg" in t and not quarantine_error):
                 try:
-                    placements.append(self._quarantine_placement(t, rg))
+                    placements.append(self._quarantine_placement(t, rg, config_said))
                     continue
                 except Exception as exc:
                     if not t.get("nsg_name"):
@@ -237,6 +238,7 @@ class IsolationMixin:
             "nsg_scope": first["scope"],
             "rule": first["rule_in"],
             **held_out,
+            **({"quarantine_group_note": config_said[0]} if config_said else {}),    # RET1: a note, never the verdict
             **({"original_unknown": unknown,
                 "original_note": "NSG d'origine inconnu pour " + ", ".join(unknown) + " : la levée "
                 "demandera le tag glorfindel-orig-<hash> sur le NSG de quarantaine (=<id du NSG> ou "

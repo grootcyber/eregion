@@ -12,6 +12,16 @@ from glorfindel.response.ids import _parse_nsg_resource_id, _subscription_of
 from glorfindel.response.state import _UNKNOWN
 
 
+# RET1 (the review r1, 2): the words `_quarantine_group` says the configured group unknown in — read by
+# `gestures.release_needed`, which refuses a release they alone keep from verified.
+CONFIG_UNREAD = "configuration unreadable, quarantine group unknown (only the VM's read)"
+
+
+class Note(str):
+    """A line `_regional_quarantines` hands among its failures that is no failure: said beside the verdict, in
+    `older_left`, never a reason not to say `released` (RET1, the review r1, 1: Q6)."""
+
+
 class OriginMixin:
     """The original's tag (part of QuarantineMixin, of AzureConnector)."""
 
@@ -67,8 +77,10 @@ class OriginMixin:
         the NIC by hand, as the message says (SEC-Hb).
 
         The config unreadable, the VM's group is read and the configured one is unknown: said once in
-        `failed` (the release's), as `_regional_quarantines` says it — never a `released` on a read that did
-        not happen (SUI1, #2125)."""
+        `failed`, as `_regional_quarantines` says it — never a `released` on a read that did not happen (SUI1,
+        #2125). Each reader passes its own (RET1, #2132): the release's `failed`, `verify_release`'s `unknown`
+        (never verified on it), the reset's `failed_early` (`swept_partial`), the unblock's `failed` through
+        `_original_away` (`unblock_partial`), the isolation's note (`quarantine_group_note`, its verdict unchanged)."""
         from glorfindel.providers.azure.quarantine import QUARANTINE_NSG_PREFIX
         if t0.get("quarantine") or t0.get("own_nsg_id"):
             return _UNKNOWN, None
@@ -155,17 +167,22 @@ class OriginMixin:
     def _quarantine_group(self, vm_rg: str) -> tuple[str, str]:
         """The group our quarantine NSGs are made in — the configured one, else the VM's — and "" (INV18); the
         config unreadable, the VM's and the line that says it: the configured group unknown, the release not
-        verified (`_regional_quarantines`, `_bare_nic_original`: one line, the same words, SUI1)."""
+        verified (`_regional_quarantines`, `_bare_nic_original`: one line, the same words, SUI1) — said by each
+        reader of `_bare_nic_original` once per gesture: the release, its verification, the reset, the unblock,
+        the isolation's note (RET1)."""
         from glorfindel.response.policy import _ERR_MAX, _first_line
         try:
             return self._quarantine_settings()[1] or vm_rg, ""
         except Exception as exc:              # the config unreadable: the VM's group read, the rest unknown
-            return vm_rg, (f"{vm_rg}: configuration unreadable, quarantine group unknown (only the VM's read), "
-                           f"release not verified: {_first_line(exc)[:_ERR_MAX]}")
+            return vm_rg, f"{vm_rg}: {CONFIG_UNREAD}, release not verified: {_first_line(exc)[:_ERR_MAX]}"
 
     def _our_quarantine(self, q_rg: str, name: str, cache: dict, failed: list) -> tuple | None:
         """_regional_quarantines's read: (group, name) of that NSG when it is there and ours, its rules
-        put in `cache`; None when it is not there (a 404) or not ours; a read that fails, said in `failed`."""
+        put in `cache`; None when it is not there (a 404) or not ours; a read that fails, said in `failed`.
+        There but without our tag (Q6): never read beyond its tags, never touched — said all the same (RET1, #2132), a
+        `Note` (the review r1, 1): the release says it in `older_left` at each release it concerns, its verdict
+        unchanged — in `failed`, every release of every VM of the region said `release_partial`, its probation
+        never confirmed and its state kept, until the tag was put back."""
         from glorfindel.response.policy import _ERR_MAX, _first_line
         try:
             nsg = self._network.network_security_groups.get(q_rg, name)
@@ -175,6 +192,9 @@ class OriginMixin:
                               f"{_first_line(exc)[:_ERR_MAX]}")
             return None
         if (getattr(nsg, "tags", None) or {}).get("managed-by") != "glorfindel":
+            from glorfindel.providers.azure.quarantine import QUARANTINE_UNOWNED
+            failed.append(Note(f"{q_rg}/{name}: the region's quarantine NSG is {QUARANTINE_UNOWNED}, never read "
+                               "(Q6): a pair of ours there is not looked for"))      # RET1: said, untouched, a note
             return None                           # not ours (Q6): never read, never touched
         rules = getattr(nsg, "security_rules", None)
         if isinstance(rules, list):

@@ -796,9 +796,10 @@ Pour chacun, la proposition dit où corriger : le code, l'oracle, ou la règle �
 - *Le code.* Une isolation : la carte « non vérifiée » (« (ResourceNotFound) … »), jusqu'à la levée.
   Un blocage : la même carte, ou « a disparu ; le reposer a échoué : (ResourceNotFound) … ». Rien n'est
   écrit. Et le texte de la carte d'un blocage dit « La vérification **de le** blocage »
-  (`reassert_cards.py:320`, `:352`).
-- *L'oracle.* `live` exclut une VM supprimée (`inv:723-725`) ; `_block_cards_true` et
-  `_isolation_cards_true` sautent ses cartes ; I5 ne la regarde pas.
+  (`reassert_cards.py:320`, `:352` au commit `7a74a120`, la règle de lecture du §5 : `say_unverified`, qui
+  compose « le blocage de … », et `_unverified_reason`, « La vérification de … »).
+- *L'oracle.* `live` exclut une VM supprimée (`inv:723-725` au commit `7a74a120`, la propriété `live`) ;
+  `_block_cards_true` et `_isolation_cards_true` sautent ses cartes ; I5 ne la regarde pas.
 - *Proposition.* **Corriger le code** (Q6) : une carte à elle, « la VM n'existe plus », avec la commande
   de levée (qui sait lever une VM partie, I7S), fermée à la levée ; et « du blocage » (RSM3). **Corriger
   l'oracle** : une carte de la passe sur une VM supprimée ne dit jamais « reposé » ni « reste bloquée »,

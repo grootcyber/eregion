@@ -47,8 +47,8 @@ PLATFORM_OPEN_NOTE = ("DNS et IMDS d'Azure encore joignables : le repli par règ
 # A NIC held by our pairs on an NSG of our quarantine's name without our tag (N1220a, #2104; `quarantine_unowned`
 # of `verify_isolation`): its own denies of DNS and IMDS are what closes them there, never judged — said so, in
 # these words, by every reader of the check (QUN1, #2120: `glorfindel/isolation_note.py`).
-QUARANTINE_UNOWNED_NOTE = ("on an NSG named as Glorfindel's quarantine but without its tag managed-by: glorfindel, "
-                           "its denies of Azure's DNS and IMDS not judged")
+QUARANTINE_UNOWNED = "an NSG named as Glorfindel's quarantine but without its tag managed-by: glorfindel"
+QUARANTINE_UNOWNED_NOTE = f"on {QUARANTINE_UNOWNED}, its denies of Azure's DNS and IMDS not judged"   # RET1: shared words
 
 
 def _is_quarantine_nsg(nsg_id_or_name: str) -> bool:
@@ -77,7 +77,7 @@ class OriginalUnknown(RuntimeError):
 class QuarantineMixin(OriginMixin):
     """The quarantine NSG: placement, original NSG, content (part of AzureConnector)."""
 
-    def _quarantine_placement(self, t: dict, default_rg: str) -> dict:
+    def _quarantine_placement(self, t: dict, default_rg: str, said: list | None = None) -> dict:
         """Put the quarantine NSG on this NIC (JIT); the placement to record.
 
         A NIC with no NSG gets ours attached (L4). A NIC with its own NSG gets ours IN
@@ -88,7 +88,8 @@ class QuarantineMixin(OriginMixin):
         has one. Only a forced replacement of the association, or a Bicep/ARM redeploy
         of the NIC, puts the customer's NSG back (L5 notices). The original is recorded
         in state and, before the swap, as a tag on our NSG — Azure keeps the answer even
-        if the local state is lost."""
+        if the local state is lost. `said`: a bare NIC's tag read in the VM's group alone, the config
+        unreadable — its line put there once (`_bare_nic_original`), a note of the isolation, never its verdict (RET1)."""
         current = t.get("quarantine")
         # The NIC already carries one of Glorfindel's quarantine NSGs — whichever: a
         # changed `quarantine_rg`, a config unreadable then read again, another region
@@ -125,7 +126,7 @@ class QuarantineMixin(OriginMixin):
                 unread = conflict = False
                 if prior is _UNKNOWN or prior is None:
                     try:
-                        prior = self._bare_nic_original(t, default_rg)[0]
+                        prior = self._bare_nic_original(t, default_rg, said)[0]     # config unreadable: noted (RET1)
                     except OriginalConflict as exc:
                         # A quarantine NSG of another group names its original (SEC-H): never
                         # followed, nor our "none" kept over it — unknown, our stale tag taken off

@@ -689,10 +689,14 @@ class QueueWatch:
                         "vault_job": vault_job(job.get("snap_id"))}, None, ""
 
     def _do_release_isolation(self, req, card, ctx):
-        from glorfindel.gestures import release_needed
+        from glorfindel.gestures import ReleaseRefused, release_needed
         req = _one_slash_off(req)            # ISO23d (B2)
         from glorfindel.human_lift import after, plan
-        if not release_needed(self.connector, req.resource_id, said=(said := [])):
+        try:
+            needed = release_needed(self.connector, req.resource_id, said=(said := []))
+        except ReleaseRefused as exc:        # RET1: the config unreadable, nothing of ours seen — refused, said
+            raise aq.Refused("guard", str(exc)) from None
+        if not needed:
             self._settle(card)       # ISO30 (R-C06): another NIC's older names left, never judged, said on the receipt
             return "done", {"status": "nothing_to_release", **({"older_left": said} if said else {})}, None, \
                 "no isolation rule on Azure: state cleared"

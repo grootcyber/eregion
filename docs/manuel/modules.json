@@ -9832,6 +9832,32 @@
    "doc": "docs/design/preuves.md"
   },
   {
+   "id": "g-config-illisible-dite",
+   "composant": "glorfindel",
+   "poste": "g-agir",
+   "nom": "An unreadable config said by every reader of a bare NIC's original: the verification of a release not verified, the reset and the unblock partial, the isolation a note only, its verdict unchanged; a release that finds the region's quarantine NSG without our tag says it as a note at each release, released kept, its probation ended as before, that NSG still never read nor touched; a release whose only gap is the unreadable config, nothing of ours on a NIC, is refused, nothing cleared nor written; the exposed zone's lift by its deadline held on an unreadable config, never a false card; mutants M3162-M3164, M3380-M3382, M3037-M3039 and M2538 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "RET1"
+   ],
+   "issue": 2132,
+   "doc": "docs/azure.md"
+  },
+  {
+   "id": "g-suites-relectures-1220b",
+   "composant": "glorfindel",
+   "poste": "g-verifier",
+   "nom": "The follow-ups of the reviews of I3T, SUI1 and the version 0.8.11, grouped: the limit of the release's search by region written (it reads our quarantine NSG only in the group configured at the release: the group changed since the isolation, the NIC taken out of the old quarantine by hand and given an NSG back (a bare NIC is looked for everywhere), its state lost, the read in the new group without the pair (a 404, or our quarantine NSG there without it), the release says released and the pair stays there; a design question, no fix); the quarantine NSG a partial release keeps for its retry checked by name, not by presence; each reader of the configured quarantine group held by a mutant of its own; stale line references, a comment and a docstring brought to the code; no product code changed; mutants M1457-M1459 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "SUI2"
+   ],
+   "issue": 2131,
+   "doc": "docs/azure.md"
+  },
+  {
    "id": "g-groupe-de-sa-carte",
    "composant": "glorfindel",
    "poste": "g-verifier",

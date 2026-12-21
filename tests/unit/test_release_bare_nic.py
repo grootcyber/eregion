@@ -302,3 +302,211 @@ def test_left_bare_an_unreadable_config_is_said_once_never_released(monkeypatch,
     out = c.release_isolation(WEB)
     assert out["status"] == "released", out
     assert key(nic["nsg"] or "") == key(web_nsg) and key(nic2["nsg"] or "") == key(web2_nsg)
+
+
+# ── RET1 (#2132): every other reader of `_bare_nic_original` says the configuration unreadable, as the release ──
+#
+# Since SUI1 the release says it; the verification of a release, the reset, the unblock and the isolation fell back
+# on the VM's group in silence. Each says it now, in the release's words, once for the gesture however many bare
+# NICs: never a « done » on a read that did not happen — the isolation alone keeps its verdict, a note only. Nothing
+# written to Azure changes: the oracles below read the fake's world and journal as well as the verdict.
+
+_UNREAD = "configuration unreadable, quarantine group unknown (only the VM's read), release not verified"
+
+
+def _unreadable_config():
+    from glorfindel.config import ConfigError
+    raise ConfigError("glorfindel-config.yaml: isolation.quarantine_rg: not a string")
+
+
+def _two_bare(monkeypatch, subnet_nsg: bool = False):
+    """`web`, two NICs with no NSG of their own (bare by design); their subnet with an NSG (`subnet_nsg`) or none."""
+    monkeypatch.delenv("GLORFINDEL_QUARANTINE_NSG", raising=False)
+    f = FakeAzure()
+    s_nsg = f.add_nsg("rg-net", "nsg-subnet") if subnet_nsg else None
+    subnet = f.add_subnet("rg-net", "vnet-hub", "app", s_nsg)
+    f.add_vm("rg-app1", "web", [{"rg": "rg-app1", "name": "web-nic", "ips": ["10.0.0.4"], "subnet": subnet,
+                                 "nsg": None},
+                                {"rg": "rg-app1", "name": "web-nic2", "ips": ["10.0.0.5"], "subnet": subnet,
+                                 "nsg": None}])
+    c = AzureConnector(dry_run=False, read_only=False)
+    c._network, c._compute = f.network, f.compute
+    c._subscription_id = "s"
+    c.recent_changes = lambda *a, **k: []
+    monkeypatch.setattr(c, "_quarantine_settings", lambda: (True, ""))
+    return f, c, s_nsg
+
+
+def _said_once(lines) -> None:
+    said = [s for s in lines or [] if _UNREAD in s]
+    assert len(said) == 1, lines
+
+
+def test_the_verification_of_a_release_says_an_unreadable_config_never_verified(monkeypatch):
+    """`verify_release` read our tag for each bare NIC in the VM's group alone, the config unreadable, and said
+    `verified` (RET1): the configured group, where a quarantine of ours may name its original, never read. Now the
+    line is in what it could not read, once for both NICs — `verified` False; the config readable, verified. Red
+    under M3162 (the verification passes nothing: verified on a read that did not happen)."""
+    f, c, _ = _two_bare(monkeypatch)
+    assert c.isolate_vm(WEB)["status"] == "isolated"
+    assert c.release_isolation(WEB)["status"] == "released"
+    assert c.verify_release(WEB)["verified"] is True
+    monkeypatch.setattr(c, "_quarantine_settings", _unreadable_config)
+    out = c.verify_release(WEB)
+    assert out["verified"] is False, out
+    _said_once(out["unreadable"])
+    monkeypatch.setattr(c, "_quarantine_settings", lambda: (True, ""))
+    assert c.verify_release(WEB)["verified"] is True
+
+
+def test_the_reset_of_bare_nics_says_an_unreadable_config_partial(monkeypatch):
+    """`reset --from-azure` (`sweep_vm_rules`): web's two NICs left bare after our quarantine NSG was taken off, the
+    state lost, the config unreadable — the originals read on our tag in the VM's group and put back, as before, but
+    `swept` was said on that read alone (RET1). Now `swept_partial`, the line once in `failed`; what it writes is
+    the same (each NIC back on its NSG). Red under M3163 (the reset passes nothing: `swept`)."""
+    monkeypatch.delenv("GLORFINDEL_QUARANTINE_NSG", raising=False)
+    f = FakeAzure()
+    web_nsg, web2_nsg = f.add_nsg("rg-app1", "nsg-web"), f.add_nsg("rg-app1", "nsg-web2")
+    subnet = f.add_subnet("rg-net", "vnet-hub", "app", None)
+    f.add_vm("rg-app1", "web", [{"rg": "rg-app1", "name": "web-nic", "ips": ["10.0.0.4"], "subnet": subnet,
+                                 "nsg": web_nsg},
+                                {"rg": "rg-app1", "name": "web-nic2", "ips": ["10.0.0.5"], "subnet": subnet,
+                                 "nsg": web2_nsg}])
+    c = AzureConnector(dry_run=False, read_only=False)
+    c._network, c._compute = f.network, f.compute
+    c._subscription_id = "s"
+    c.recent_changes = lambda *a, **k: []
+    monkeypatch.setattr(c, "_quarantine_settings", lambda: (True, ""))
+    assert c.isolate_vm(WEB)["status"] == "isolated"
+    nic, nic2 = f.nics[key(NIC)], f.nics[key(nic_id("rg-app1", "web-nic2"))]
+    nic["nsg"], nic2["nsg"] = None, None                  # our quarantine taken off both, left bare
+    _lose_state()
+    monkeypatch.setattr(c, "_quarantine_settings", _unreadable_config)
+    out = c.sweep_vm_rules(WEB)
+    assert out["status"] == "swept_partial", out
+    _said_once(out["failed"])
+    assert key(nic["nsg"] or "") == key(web_nsg) and key(nic2["nsg"] or "") == key(web2_nsg)
+    monkeypatch.setattr(c, "_quarantine_settings", lambda: (True, ""))
+    assert c.sweep_vm_rules(WEB)["status"] == "swept"
+
+
+def test_the_unblock_of_bare_nics_says_an_unreadable_config_partial(monkeypatch):
+    """The unblock looks for a bare NIC's NSG away from it on our tag (`_original_away`), in the VM's group alone,
+    the config unreadable — and said `unblocked` (RET1). Now `unblock_partial`, the line once in `failed` for the
+    two NICs; the block's rules taken off all the same. Red under M3164 (`_original_away` passes nothing) and
+    M3380 (the unblock does not hand it its `failed`)."""
+    from .fake_azure import ATTACKER
+    f, c, s_nsg = _two_bare(monkeypatch, subnet_nsg=True)
+    assert c.block_suspicious_ip(ATTACKER, WEB)["status"] == "blocked"
+    assert [n for n in f.nsgs[key(s_nsg)]["rules"] if n.startswith("glorfindel-block")]
+    monkeypatch.setattr(c, "_quarantine_settings", _unreadable_config)
+    out = c.unblock_ip(ATTACKER, WEB)
+    assert out["status"] == "unblock_partial", out
+    _said_once(out["failed"])
+    assert not [n for n in f.nsgs[key(s_nsg)]["rules"] if n.startswith("glorfindel-block")]
+    monkeypatch.setattr(c, "_quarantine_settings", lambda: (True, ""))
+    assert c.unblock_ip(ATTACKER, WEB)["status"] in ("unblocked", "not_found")
+
+
+def test_the_isolation_notes_an_unreadable_config_its_verdict_unchanged(monkeypatch):
+    """The isolation of a bare NIC reads our tag for what it carried before (U2) — the config unreadable by then (read
+    at the start, unreadable when the tag is read), in the VM's group alone. Its verdict never changes for it: both
+    NICs in our quarantine, `isolated`; the line once, a note (`quarantine_group_note`). Red under M3381 (the
+    isolation passes nothing: no note)."""
+    f, c, _ = _two_bare(monkeypatch)
+    group = c._quarantine_group
+
+    def unreadable_then(vm_rg):
+        c._quarantine_settings = _unreadable_config
+        try:
+            return group(vm_rg)
+        finally:
+            c._quarantine_settings = lambda: (True, "")
+    monkeypatch.setattr(c, "_quarantine_group", unreadable_then)
+    out = c.isolate_vm(WEB)
+    assert out["status"] == "isolated", out
+    assert _UNREAD in out.get("quarantine_group_note", ""), out
+    assert all(actions._is_quarantine_nsg(n["nsg"] or "") for n in f.nics.values())
+    monkeypatch.setattr(c, "_quarantine_group", group)
+    assert "quarantine_group_note" not in c.isolate_vm(WEB)
+
+
+# ── RET1, the review r1 (2): nothing of ours seen, only the config unreadable — the gesture refused ─────────────
+#
+# A VM never isolated, no state, its NICs bare (its subnet's NSG only), the config unreadable. The verification says
+# « not verified » for the config alone: `release_needed` said True and the gesture went on — a probation prepared
+# (its ports rule placed on Azure when administration ports are exposed), a `release_partial` that wrote an isolation
+# state for a VM never isolated, the state the model reads as « État actuel de la VM ». Now refused, a line for a
+# human; nothing cleared nor written: no probation, no state, no write on the fake.
+
+def _never_isolated(monkeypatch):
+    """The world of the review's probe (p2): `web`'s two NICs bare, its subnet's NSG, never isolated; then the
+    config unreadable. Returns the world, the connector and the fake's writes from then on."""
+    from glorfindel.response.state import _load_isolation_state
+    f, c, _ = _two_bare(monkeypatch, subnet_nsg=True)
+    assert _load_isolation_state(WEB) is None
+    monkeypatch.setattr(c, "_quarantine_settings", _unreadable_config)
+    writes: list = []
+    f.chaos = lambda op, phase, write: writes.append(op) if write and phase == "before" else None
+    return f, c, writes
+
+
+def _nothing_written(writes) -> None:
+    from glorfindel import probation
+    from glorfindel.response.state import _load_isolation_state
+    assert writes == [], writes
+    assert probation.load(WEB) is None and _load_isolation_state(WEB) is None
+
+
+def test_the_cli_refuses_a_release_only_the_unreadable_config_keeps_from_verified(monkeypatch):
+    """`glorfindel release web --yes`: exit 1, the line « configuration unreadable: fix it, then release again » (the
+    CLI's boundary says it in one line) — nothing written. The config readable again, « nothing to release », as
+    before RET1. Red under M3038."""
+    from click.testing import CliRunner
+    from glorfindel import cli
+    f, c, writes = _never_isolated(monkeypatch)
+    monkeypatch.setattr(actions, "AzureConnector", lambda **_k: c)
+    monkeypatch.setattr(cli, "_record_manual_action", lambda *a, **k: None)
+    res = CliRunner().invoke(cli.cli, ["release", WEB, "--yes"])
+    assert res.exit_code == 1, (res.output, res.exception)
+    assert "configuration unreadable: fix it, then release again" in res.output, res.output
+    _nothing_written(writes)
+    monkeypatch.setattr(c, "_quarantine_settings", lambda: (True, ""))
+    res = CliRunner().invoke(cli.cli, ["release", WEB, "--yes"])
+    assert res.exit_code == 0 and "No active isolation found" in res.output, (res.output, res.exception)
+    _nothing_written(writes)
+
+
+def test_the_queue_refuses_it_too_and_says_why_on_its_receipt(tmp_path, monkeypatch):
+    """The same gesture asked through the queue (FS1b, the code of the CLI). The queue asks a state first
+    (`nothing_to_undo`): here a stale one, its rules gone, the NIC bare by design. The receipt `refused` (guard), its
+    reason the same line; nothing written, the state as it was. Red under M3038."""
+    from glorfindel import probation
+    from glorfindel.response.state import _load_isolation_state, _save_isolation_state
+    from .test_action_queue_watch import _ask, _receipt, make_world
+    w = make_world(tmp_path, monkeypatch)
+    f, c = w["fake"], w["conn"]
+    f.nics[key(NIC)]["nsg"] = None                         # bare by design: its subnet's NSG only
+    _save_isolation_state("web", {"resource_id": WEB, "isolated_at": "2026-12-01T10:00:00+00:00"})
+    state = _load_isolation_state(WEB)
+    monkeypatch.setattr(c, "_quarantine_settings", _unreadable_config)
+    writes: list = []
+    f.chaos = lambda op, phase, write: writes.append(op) if write and phase == "before" else None
+    doc = _ask(w, "release_isolation")
+    w["q"].poll()
+    r = _receipt(w, doc)
+    assert (r["state"], r["code"]) == ("refused", "guard"), r
+    assert "configuration unreadable: fix it, then release again" in r["reason"], r
+    assert writes == [] and probation.load(WEB) is None and _load_isolation_state(WEB) == state
+
+
+def test_a_rule_of_ours_still_on_a_nic_is_released_though_the_config_is_unreadable(monkeypatch):
+    """The refusal is for nothing seen: web isolated by rules, the config unreadable — its rules still on a NIC,
+    the gesture goes on (`release_needed` True) as before; the release says what it could not read."""
+    from glorfindel.gestures import release_needed
+    f, c, s_nsg = _two_bare(monkeypatch, subnet_nsg=True)
+    monkeypatch.setenv("GLORFINDEL_QUARANTINE_NSG", "0")
+    monkeypatch.setattr(c, "_quarantine_settings", lambda: (False, ""))
+    assert c.isolate_vm(WEB)["status"] == "isolated"
+    monkeypatch.setattr(c, "_quarantine_settings", _unreadable_config)
+    assert release_needed(c, WEB, said=[]) is True

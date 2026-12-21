@@ -3790,9 +3790,9 @@ MUTANTS += [
      "    try:\n        return _held_in_quarantine(nic_id)\n    except StateUnreadable:\n        return True\n",
      "    try:\n        return _held_in_quarantine(nic_id)\n    except StateUnreadable:\n        return False\n"),
     ("M1522", "an unreadable state escapes unblock_ip after its deletions (SEC4b, review)", UNB,
-     # Since U3F the read is _original_away's, in the same try.
-     "            try:\n                original = self._original_away(t0, rg)\n",
-     "            original = self._original_away(t0, rg)\n            try:\n                pass\n"),
+     # Since U3F the read is _original_away's, in the same try (RET1: its `failed` handed down).
+     "            try:\n                original = self._original_away(t0, rg, failed)\n",
+     "            original = self._original_away(t0, rg, failed)\n            try:\n                pass\n"),
     ("M1523", "a new state written over the VM's unreadable one (SEC4b, review)", STA,
      "    if not _unreadable_in(directory, vm_ref):\n        return \"\"\n    f = _state_file(", "    return \"\"\n    f = _state_file("),
     ("M1524", "the local state's card makes a VM tile, counted unprotected (SEC4b, review)", JSG,

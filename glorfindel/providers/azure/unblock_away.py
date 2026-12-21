@@ -139,13 +139,14 @@ class UnblockAwayMixin:
                                 + how.format(" si ce blocage n'est plus voulu"))
         return said
 
-    def _original_away(self, t0: dict, vm_rg: str) -> str | None:
+    def _original_away(self, t0: dict, vm_rg: str, failed: list | None = None) -> str | None:
         """The NIC's own NSG when it is off the NIC — where a block lies, out of sight
         until the release puts it back: unblocked meanwhile, `not_found` was answered and
         the IP was blocked again at the release. In our quarantine (L27), or left with no
         NSG at all, our quarantine taken off by hand (U3F, #293: a block cut off before
         its state, then isolated and left bare — the sweep only looked behind a
-        quarantine). None: nothing away. Unknown RAISES — never "none" on a guess."""
+        quarantine). None: nothing away. Unknown RAISES — never "none" on a guess. `failed`: the unblock's —
+        a bare NIC's tag read in the VM's group alone, the config unreadable, said there once (RET1)."""
         nic_id, q = t0["nic_id"], t0.get("quarantine")
         if not q and t0.get("own_nsg_id"):
             return None                          # its own NSG is on it: in its views
@@ -158,7 +159,7 @@ class UnblockAwayMixin:
             # `not_found` was answered (I8S, ISU #264).
             return self._original_from_tags(q, nic_id) if original is _UNKNOWN else self._tag_over_none(q, nic_id)
         # Bare: our tag on the region's quarantine NSG, as the release reads it (U2).
-        tagged, q_bare = self._bare_nic_original(t0, vm_rg)
+        tagged, q_bare = self._bare_nic_original(t0, vm_rg, failed)     # the config unreadable: said (RET1)
         if q_bare is not None:
             return tagged
         if original is _UNKNOWN and _held_in_quarantine(nic_id):
