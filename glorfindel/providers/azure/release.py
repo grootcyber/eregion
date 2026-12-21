@@ -418,7 +418,7 @@ class ReleaseMixin:
                         failed.append(err)
                 failed += [f"{u} : laissée" for u in self._unattributable_fixed(t, rules)]
         # Our quarantine of each NIC's region, where no state names its quarantine: a pair left there (INV18)
-        regional, r_failed = self._regional_quarantines(targets, rg, left, cache)
+        regional, r_failed = self._regional_quarantines(targets, rg, left, cache, guard)   # one listing (QSB1)
         found.update({("q6", str(s)): str(s) for s in r_failed if isinstance(s, Note)})   # RET1: said, never failed
         r_failed = [s for s in r_failed if not isinstance(s, Note)]
         # Each line once, whatever it says: one the sweep said already is not said again — the config unreadable,

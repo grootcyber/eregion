@@ -139,8 +139,10 @@ class AwayRulesMixin:
             q = left.get(nid)
             if q is not None:
                 yield t0, q, keep
-            r = (regional or {}).get(nid)        # our quarantine of its region, the state silent (INV18)
-            if r is not None and (q is None or (r[0].lower(), r[1].lower()) != (q[0].lower(), q[1].lower())):
+            # Our quarantine of its region, the state silent (INV18): the configured group's, then each group's (QSB1)
+            for r in (regional or {}).get(nid, ()):
+                if q is not None and (r[0].lower(), r[1].lower()) == (q[0].lower(), q[1].lower()):
+                    continue
                 yield t0, r, keep
             for a in away.get(nid, ()):
                 if (a[0].lower(), a[1].lower()) in governs or (q and (a[0].lower(), a[1].lower())
@@ -209,6 +211,10 @@ class AwayRulesMixin:
                 if err:
                     failed.append(gone + err)
             if len(failed) > before and into is keep:      # the first kept: the state's, then the region's
+                # Another quarantine of ours after the first (another group's, QSB1): kept too, in `nsgs_left` —
+                # the retry, `quarantines_left` naming the first, reads the subscription's listing no more.
+                (keep_away.setdefault(t0["nic_id"].rstrip("/"), []).append(list(q))
+                 if t0["nic_id"].rstrip("/") in keep else None)
                 keep.setdefault(t0["nic_id"].rstrip("/"), list(q))
             elif len(failed) > before:
                 keep_away.setdefault(t0["nic_id"].rstrip("/"), []).append(list(q))

@@ -25,7 +25,7 @@ _PROVED = f"{_U}test_a_pair_its_hash_proves_is_taken_off_by_the_stateless_releas
 MUTANTS = [
     ("M3606", "the stateless release never reads our quarantine of the region: a pair left there behind a "
      "`released` (INV18)", _REL,
-     "        regional, r_failed = self._regional_quarantines(targets, rg, left, cache)\n",
+     "        regional, r_failed = self._regional_quarantines(targets, rg, left, cache, guard)   # one listing (QSB1)\n",
      "        regional, r_failed = {}, []\n"),
     ("M3607", "an NSG of our quarantine's name read whatever its tag says: one not ours searched and touched "
      "(INV18, Q6)", _QO,

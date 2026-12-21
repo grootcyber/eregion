@@ -1,0 +1,54 @@
+"""QSB1 (#2138, the maintainer's decision of 21/12, « search the whole subscription »): the release reads our
+quarantine NSG of a NIC's region in every group, not only the one configured at the release. INV18's limit, written
+by SUI2: `quarantine_rg` changed during the isolation, the NIC taken out of the older quarantine by hand (its NSG
+back), the state lost — the read in the configured group found nothing, the release said `released`, the pair stayed
+on our quarantine NSG of the older group. Now, for a NIC whose quarantine nothing names, the subscription's NSGs are
+listed too, once per release (`_subscription_quarantines`, quarantine_origin.py), and each NSG of that name with our
+tag searched as the configured group's (`_left_quarantine_rules`, away.py).
+
+M3787 never searches the listing (the limit back); M3788 takes an NSG of that name whatever its tag (Q6); M3789
+passes a listing that fails in silence (a `released` on a search never made); M4022 lists again for each region
+(one listing per release, its cost); M4023 keeps for the retry only the first quarantine whose search fails (the
+other group's unsaid behind the retry, which no longer lists); M4024 lists for a NIC whose quarantine the release
+knows (a release by its state reads nothing more). M3787–M3789, M4022–M4024."""
+_QO = "glorfindel/providers/azure/quarantine_origin.py"
+_AWAY = "glorfindel/providers/azure/away.py"
+_U = "tests/unit/test_release_regional_quarantine.py::"
+_MOVED = f"{_U}test_the_group_moved_the_pair_on_the_older_quarantine_goes_with_the_release"
+
+MUTANTS = [
+    ("M3787", "the subscription's listing never searched: the group moved, the pair left on our older quarantine "
+     "NSG behind a `released` (QSB1)", _QO,
+     "            if known is None:              # nothing names its quarantine: ours of its region in every group "
+     "(QSB1)\n",
+     "            if False:\n"),
+    ("M3788", "an NSG of our quarantine's name in the listing taken whatever its tag: one not ours searched and "
+     "touched (QSB1, Q6)", _QO,
+     '            if k[1] != name.lower() or (getattr(nsg, "tags", None) or {}).get("managed-by") != "glorfindel":\n',
+     "            if k[1] != name.lower():\n"),
+    ("M3789", "a listing that fails passed in silence: a `released` on a search never made (QSB1)", _QO,
+     "                failed.append(line)             # never `released` on a listing that did not happen (QSB1)\n",
+     "                pass\n"),
+    ("M4022", "the subscription listed again for each region: one listing per release no more (QSB1)", _QO,
+     '        if "nsgs" not in guard and "nsgs_unread" not in guard:\n',
+     "        if True:\n"),
+    ("M4023", "a second quarantine of ours whose search fails not kept for the retry: the retry, its state naming "
+     "the first, lists no more and leaves the other unsaid (QSB1)", _AWAY,
+     "                 if t0[\"nic_id\"].rstrip(\"/\") in keep else None)\n",
+     "                 if False else None)\n"),
+    ("M4024", "the listing read for a NIC whose quarantine the release knows: a release by its state reads more "
+     "(QSB1)", _QO,
+     "            if known is None:              # nothing names its quarantine: ours of its region in every group "
+     "(QSB1)\n",
+     "            if True:\n"),
+]
+
+TESTS = {
+    "M3787": f"{_MOVED}[absent] {_MOVED}[ours]",
+    "M3788": f"{_U}test_an_nsg_of_our_name_without_our_tag_in_another_group_is_neither_read_nor_written",
+    "M3789": f"{_U}test_a_listing_that_fails_is_said_never_released[rg-new] "
+             f"{_U}test_a_listing_that_fails_is_said_never_released[rg-old]",
+    "M4022": f"{_U}test_the_listing_is_read_once_for_several_nics_and_regions",
+    "M4023": f"{_U}test_two_quarantines_of_ours_left_unproven_are_both_kept_for_the_retry",
+    "M4024": f"{_U}test_a_release_by_its_state_lists_nothing_more",
+}
