@@ -7624,12 +7624,22 @@ briques:
   - id: g-reprise-finit-levee
     composant: glorfindel
     poste: g-agir
-    nom: "The resume of a partial lift finishes the lift: a probation pending found after a resume that proved the lift done (the CLI, the queue, the watch's lift on a verdict that prepares none) turns active by the same code as a lift done, its 24 h counted from the resume, then ends and takes its ports rule off as usual; the cards that held the lift close, said and traced; a verification refused or an unreadable config leave it pending; the exposed zone's hold said forgotten once the lift is no longer held; mutants M2539, M5272-M5274 caught"
+    nom: "The resume of a partial lift finishes the lift: a probation pending found after a resume that proved the lift done (the CLI, the queue, the watch's lift on a verdict that prepares none) turns active by the same code as a lift done, its 24 h counted from the resume, then ends and takes its ports rule off as usual; the cards that held the lift close, said and traced; a verification refused or an unreadable config leave it pending; the exposed zone's hold said forgotten once the lift is no longer held, or its block no longer marked; a confirmation that fails said, the probation still prepared; mutants M2539, M5272-M5274, M5373-M5375 caught"
     etat: main
     release: "0.7"
     lots: [REP1]
     issue: 2136
     doc: docs/design/preuves.md
+
+  - id: g-suites-relectures-1220b
+    composant: glorfindel
+    poste: g-verifier
+    nom: "The follow-ups of the reviews of I3T, SUI1 and the version 0.8.11, grouped: the limit of the release's search by region written (it reads our quarantine NSG only in the group configured at the release: the group changed since the isolation, the NIC taken out of the old quarantine by hand and given an NSG back (a bare NIC is looked for everywhere), its state lost, the read in the new group without the pair (a 404, or our quarantine NSG there without it), the release says released and the pair stays there; a design question, no fix); the quarantine NSG a partial release keeps for its retry checked by name, not by presence; each reader of the configured quarantine group held by a mutant of its own; stale line references, a comment and a docstring brought to the code; no product code changed; mutants M1457-M1459 caught"
+    etat: main
+    release: "0.7"
+    lots: [SUI2]
+    issue: 2131
+    doc: docs/azure.md
 
   - id: s-garde-nuit-journaux-api
     composant: socle
