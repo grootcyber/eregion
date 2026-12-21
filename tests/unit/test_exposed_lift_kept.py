@@ -365,6 +365,34 @@ def test_a_hold_said_is_forgotten_once_the_lift_is_no_longer_held(cfg_file, monk
     assert exposed_blocks._held_said == {}
 
 
+def test_a_hold_said_of_a_block_no_longer_marked_is_forgotten_at_the_next_pass(cfg_file, monkeypatch):
+    """REP1, the review r1 (1): a hold said whose block is never seen again by `_lift` — written again between two
+    passes (a new mark, not due), or lifted by a human — forgotten at the next pass all the same: only the holds of
+    the blocks still marked are kept. Red under M5374."""
+    f, c, s_nsg, placed = _bare_blocked(monkeypatch)
+    t0 = _deadline() + timedelta(seconds=1)
+    good = cfg_file.read_text()
+    cfg_file.write_text("network_zones: [\n")                       # unreadable: not YAML
+    [r], _ = _pass(f, c, t0)
+    assert r["outcome"] == "held" and len(exposed_blocks._held_said) == 1, r
+    marked = exposed_blocks.marked
+
+    def renewed():                                                  # a detection wrote it again: a new mark, 24 h
+        return [{**e, "exposed": {**e["exposed"], "at": (t0 + timedelta(minutes=1)).isoformat(),
+                                  "expires_at": (t0 + timedelta(hours=24)).isoformat()}} for e in marked()]
+    monkeypatch.setattr(exposed_blocks, "marked", renewed)
+    assert _pass(f, c, t0 + timedelta(minutes=2))[0] == []          # not due: `_lift` never sees the old mark
+    assert exposed_blocks._held_said == {}
+    monkeypatch.setattr(exposed_blocks, "marked", marked)
+    [r], _ = _pass(f, c, t0 + timedelta(minutes=3))
+    assert r["outcome"] == "held" and len(exposed_blocks._held_said) == 1, r
+    cfg_file.write_text(good)
+    assert c.unblock_ip(HOST, WEB)["status"] == "unblocked"         # a human lifts it between two passes
+    assert not _entry(HOST)
+    assert _pass(f, c, t0 + timedelta(minutes=4))[0] == []
+    assert exposed_blocks._held_said == {}
+
+
 # ── KeptLine, copied as any string (the review r2 of ISO26) ─────────────────────────────────
 
 def test_a_kept_line_survives_copy_deepcopy_and_pickle():

@@ -107,6 +107,7 @@ def expiry_pass(connector, now: datetime | None = None) -> list[dict]:
     from glorfindel.client_network import load
     from glorfindel.internet_lift import rested, resting
     entries = marked()
+    _forget_holds(entries)
     if not entries:
         return []
     now = now or datetime.now(timezone.utc)
@@ -144,9 +145,17 @@ def _close_replaced(entries: list[dict]) -> None:
                         ip, entry.get("vm_name"))
 
 
+def _forget_holds(entries: list[dict]) -> None:
+    """The holds said of a block no longer marked forgotten (REP1, the review r1, 1): lifted by a human, or written
+    again (a new mark) between two passes — never seen again by ``_lift``. In place: the module's dict."""
+    for key in set(_held_said) - {_held_key(e) for e in entries}:
+        del _held_said[key]
+
+
 def _lift(connector, entry: dict, why: str, now: datetime, snap) -> dict:
     """``_lift_once``; a lift no longer held (lifted, kept, failed, renewed, gone) forgets that its hold was said
-    (REP1, RET1's review: ``_held_said`` emptied — never a memory that grows with each block ever held)."""
+    (REP1, RET1's review: ``_held_said`` emptied); a block no longer marked, at the next pass (``_forget_holds``) —
+    never a memory that grows with each block ever held."""
     out = _lift_once(connector, entry, why, now, snap)
     if out.get("outcome") not in ("held", "busy"):
         _held_said.pop(_held_key(entry), None)
