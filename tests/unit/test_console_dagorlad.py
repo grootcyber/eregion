@@ -20,6 +20,7 @@ import eregion_console.api as api  # noqa: E402
 from eregion_console import board  # noqa: E402
 from eregion_core import watch_gate  # noqa: E402
 from eregion_core.exercise_plan import load_catalog  # noqa: E402
+from eregion_core.experiment import is_ready  # noqa: E402
 
 BOARD_RULES = api._board_rules     # the route's own reading, before a test replaces it
 RG = "/subscriptions/s/resourceGroups/rg-celebrimbor/providers/Microsoft.Compute/virtualMachines/"
@@ -80,7 +81,9 @@ def test_the_board_reads_the_catalogue_and_only_the_enrolled_targets(client):
     assert reds["T1110.001"]["available"] and reds["T1110.001"]["injector"] == "annatar"
     assert reds["vm-shutdown"]["kind"] == "fault" and reds["vm-shutdown"]["injector"] == "gothmog"
     assert reds["T1486"]["destructive"] is True
-    assert not any(r["available"] for r in b["reds"] if r["status"] != "implemented")
+    # not ready (is_ready: implemented or proven, STM1g) = never available; the Bastion link is
+    # proven since SPV1 (#2147) and stays as available as an implemented entry
+    assert not any(r["available"] for r in b["reds"] if not is_ready(r["status"]))
     names = [t["name"] for t in b["targets"]]
     assert names == ["vm-celebrimbor-gondolin", "vm-sentinel"]          # bree: no card
     assert {t["name"]: t["zone"] for t in b["targets"]} == {"vm-celebrimbor-gondolin": "bench",
