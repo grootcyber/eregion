@@ -19,6 +19,7 @@ from annatar.console import console, outside
 from annatar.engines.stratus import (STRATUS_SUBSCRIPTION_ENV, ResolvedTechnique, airgap_env,
                                       assert_directory_tenant, is_directory_technique,
                                       stratus_dir_env, stratus_run_env)
+from annatar.engines.stratus_output import last_lines, mask_output
 
 
 GRAPH = "https://graph.microsoft.com"
@@ -46,6 +47,11 @@ _DEFAULTS = {
 
 # A Stratus phase can provision/destroy cloud infrastructure; give it room, but bounded.
 PHASE_TIMEOUT_S = 900
+
+# SRX1 (#2148): what a phase answered is shown by its last lines, whole — never a cut in the middle of
+# one. Three: Stratus closes a phase with one or two lines of its own (« Warmup complete », the
+# resources it made) after Terraform's; more is the full log the operator does not need here.
+SHOWN_LINES = 3
 
 # V31 (#889, V-14): the Stratus/Terraform subprocess inherits a CLOSED list of names, on both
 # paths (control plane and directory) — never the whole process environment. What it needs to run
@@ -283,10 +289,18 @@ class StratusExecutor:
             # SPE1 (#1457): Stratus writes Terraform's error on stdout, its stderr often empty — say
             # stderr when it has something, else stdout. Raw here: whoever prints it uses outside().
             detail = err.strip() or out.strip()
+            # SRX1 (#2148): masked again, BEFORE the cut — a cut first could keep a value without
+            # its key. The error is printed by the engine and kept in a campaign's manifest.
+            detail = mask_output(detail)
             raise RuntimeError(
                 f"stratus {name} {self.resolved.technique_id} exited {rc}: {detail[-600:]}")
-        console.print(f"  [dim]{outside(out.strip()[-200:])}[/dim]")   # what Stratus answered
-        return out
+        # SRX1 (#2148): masked again on the bridge (another executor, a test, may answer), then its
+        # last lines shown whole, each through outside(). The engine reads the masked answer: the
+        # warmup's resource group (by its ARM path) is not a credential and stays readable.
+        answered = mask_output(out)
+        for line in last_lines(answered, SHOWN_LINES):
+            console.print(f"  [dim]{outside(line)}[/dim]")   # what Stratus answered
+        return answered
 
     def warmup(self) -> str:
         return self.run_phase("warmup")
