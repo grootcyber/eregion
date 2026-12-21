@@ -7842,8 +7842,8 @@ l'ancienne quarantaine (un NSG rendu), l'état perdu — la lecture du groupe co
 levée disait `released`, la paire restait sur l'ancien NSG de quarantaine. Décision de Jonathan du 21/12 : chercher
 dans tout l'abonnement. **Correctif** (`quarantine_origin.py`, `_subscription_quarantines`) : pour une levée sans
 état (relecture r1, ci-dessous) et une carte dont rien ne nomme la quarantaine, la levée lit la liste des NSG de
-l'abonnement, une fois par levée (celle de la garde des règles retournées reprise si elle est déjà lue ; la sienne
-gardée pour D80 et pour la garde, posée sur elle), et cherche chaque NSG au nom `nsg-glorfindel-quarantine-<région>`
+l'abonnement pour cela, une fois quand la liste est lue (celle de la garde des règles retournées reprise si elle est déjà lue ; la sienne
+gardée pour D80 et pour la garde, posée sur elle ; une liste refusée peut être relue par D80 et par la garde, relecture r2, 3), et cherche chaque NSG au nom `nsg-glorfindel-quarantine-<région>`
 à notre tag, dans tout groupe (I3R : la paire que l'empreinte prouve retirée, tout autre nom dit avec sa commande). Un NSG de ce nom sans notre tag hors du groupe configuré n'est
 ni lu, ni écrit, ni dit (la note de RET1 reste celle du groupe configuré). La liste qui échoue est dite, jamais
 `released`, même quand le groupe configuré a trouvé la paire. Un second NSG de quarantaine dont la recherche échoue
@@ -7906,6 +7906,33 @@ change le verdict), **M4399** (la garde non posée : une seconde liste) ; M3787 
 réécrit par une isolation qui n'a pas vu la carte dans l'ancienne quarantaine (un cas d'INV18) et le groupe changé,
 la paire de l'ancien groupe reste derrière un `released` ; `verify_release` sans état répond `verified: True` dans le
 cas du groupe déplacé, si bien que la CLI et la file n'appellent pas la levée (hors de ce lot).
+
+**Relecture r2 de QSB1 (changes), tranchée par Driver** : la règle reste celle de la relecture r1 (hors du groupe
+configuré, seule l'empreinte prouve ; un nom hérité sans empreinte est dit, jamais écrit, par aucun lecteur), mais
+un NSG trouvé par la liste perdait sa provenance une fois rangé dans `nsgs_left`, et deux lecteurs qui écrivent le
+prenaient ensuite pour prouvé. **1. Le reset** : `reset --from-azure` (`_out_of_sight_views`) jugeait la paire
+héritée de rg-other sur le nom et l'adresse et l'effaçait (la sonde du relecteur). **2. La reprise** : la première
+levée refusée (429) à la sortie de quarantaine, la seconde sortait la carte — `scan` était faux (`q` connu), le NSG
+de `nsgs_left` relu sans `Listed`, la paire héritée effacée. **Correctif** : la provenance gardée dans l'état — le
+NSG reste dans `nsgs_left` (`verify_release`, la CLI, la console, le reçu de la file le voient encore laissé), et
+une clé parallèle `nsgs_listed` (`away.listed_marks`, écrite avec chaque `nsgs_left`) dit lesquels viennent de la
+liste ; `_nsgs_left` relit `Listed` par cette marque, jamais par `q` ; la vue du reset porte `listed` et
+`_listed_unproven` y dit tout nom sans l'empreinte de la carte (ni la marque groupée), jamais écrit ; l'heuristique
+`scan and _is_quarantine_nsg` de `_left_nsgs` part. Une clé parallèle plutôt que des triplets dans `nsgs_left` :
+les lecteurs de `nsgs_left` (CLI, console, reçu de la file, `_nsg_pair`) restent inchangés, et un état ancien,
+sans la marque, se lit exactement comme avant. Une marque d'une autre forme rend l'état illisible (ISO18,
+`_release_keys_readable`). **La preuve** : `test_the_retry_after_the_release_took_the_nic_out_of_quarantine_still_judges_the_listing_by_hash`
+(rien d'écrit sur rg-other, le nom redit, `verify_release` jamais vérifié),
+`test_the_reset_never_takes_a_name_without_hash_on_the_quarantine_the_listing_found` (la paire sans empreinte
+jamais effacée, dite, non vérifiée), `test_a_hashed_pair_on_the_quarantine_the_listing_found_is_taken_off_by_the_retry_and_the_reset`
+(la paire à empreinte reste retirée), `test_an_older_state_without_the_mark_reads_as_before`,
+`test_a_mark_of_another_shape_makes_the_state_unreadable`. **3. La brique** ramenée au code (« once when the listing
+is read »). Mutants (`scripts/mutants/QSB1.py`) : **M4612** (la marque ignorée : l'enveloppe `Listed` des
+`nsgs_left` perdue), **M4613** (la vue du reset sans `listed`), **M4614** (tout NSG de `nsgs_left` lu comme listé :
+un état ancien ne se lit plus comme avant). **Limites** : `verify_release` compte un nom hérité d'un NSG marqué
+comme encore là plutôt que non prouvé (il rend toujours `verified: False`) ; une réisolation efface `nsgs_left` et
+sa marque ensemble, comme avant ; la remarque sur RSM3 (aucune lecture des entrées de blocage par
+`_our_quarantine` ni `_subscription_quarantines`), constat 5, va à un lot de suite.
 
 **N1220c (20/12, #2106) : une paire écrite dans notre quarantaine, ôtée après sa carte, jamais redite (L1).**
 La nuit du 20/12 (graine 373809783, sur du code non muté) : L1 à la fin de `said_then_back_after_a_full_disk`,
