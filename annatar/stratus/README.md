@@ -7,13 +7,16 @@ its own prerequisites, detonates against the cloud API, and tears them down. Its
 up in the **Azure Activity Log** (`azure_activity`, detection lot AL1); the real bench
 measurement of that detection is **ID1 (#281)**, with Jonathan.
 
-**Delivered in the code, not proven at the bench yet.** The adapter (R2a), the build from the
+**Delivered in the code; one technique proven at the bench.** The adapter (R2a), the build from the
 official source (R2BW, SPN1: Stratus Red Team v2.39.0 with no local patch), the offline toolchain
 (R2BS) and the sandbox that runs it (the engine and the detonator, the run's mailbox of IPC1) are
 on `main`. Nothing carries Stratus but an image
 built on the operator's workstation (`make orodruin-push-dev`, below); the published image of
-`make orodruin-push` never does, the CI stages nothing. The first real run at the bench is ID1
-(#281), with Jonathan ([`docs/design/stratus-cible.md`](../../docs/design/stratus-cible.md)).
+`make orodruin-push` never does, the CI stages nothing. The first real run at the bench (ID1,
+#281, with Jonathan) took place on 21/12: the shareable Bastion link, detected 461 s after the
+detonation ([#281](https://github.com/grootcyber/eregion/issues/281#issuecomment-7909841072)); its
+catalog entry is `proven` since (SPV1, #2147), the others stay `implemented` or `planned`
+([`docs/design/stratus-cible.md`](../../docs/design/stratus-cible.md)).
 
 ## We call Stratus — we never write offensive logic
 

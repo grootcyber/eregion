@@ -106,7 +106,14 @@ L'exécuteur du plan de contrôle, durci :
   le code tiers tourne dans un autre conteneur, le détonateur, qui ne reçoit que le fichier filtré.
 - **Seule une entrée prête tourne.** `allowed_techniques` ne garde que les entrées `implemented` ou
   `proven` (`eregion_core.experiment.is_ready`) ; `resolve` refuse une entrée `planned` avec la
-  raison, avant le binaire ; le dry-run montre le statut et le refus.
+  raison, avant le binaire ; le dry-run montre le statut et le refus. Une entrée passe `proven`
+  seulement avec une preuve datée au banc, un run et sa détection, relevée dans #281 ou #857 et
+  citée sur sa ligne de statut ; une garde lit le catalogue tel qu'écrit et refuse une entrée
+  `proven` sans elle (`tests/unit/test_stratus_hardening.py`). **Le lien Bastion partageable
+  (`create-bastion-shareable-link`, T1133) est `proven` depuis le 21/12** (SPV1, #2147) : run
+  `20261221T102732Z`, détecté 461 s après la détonation pour 600 s attendues
+  ([#281](https://github.com/grootcyber/eregion/issues/281#issuecomment-7909841072)). Il reste
+  sur la liste fermée : `is_ready` est la seule porte. La commande sur VM reste `implemented`.
 - **Le chemin du groupe.** `group_path` (`eregion_core/inscription.py`) ne bâtit le chemin ARM que
   d'un abonnement GUID et d'un nom de groupe valide (1 à 90 caractères ASCII parmi lettres,
   chiffres, `.`, `_`, `-`, `(`, `)`, sans `.` final), sinon il refuse avant toute lecture ; le
@@ -251,9 +258,9 @@ Ces gestes iront dans `docs/operations.md` au code (avec la date), pas dans cett
 
 ## Ce que R2b ne fait pas
 
-- **Le run réel au banc** et la mesure de détection (`azure_activity`, AL1) : **ID1 (#281)** ; la lecture de cette détection par le run, sur le canal retour, est faite depuis SRD1 (#2090, § 2, « La fenêtre »).
+- **Le run réel au banc** et la mesure de détection (`azure_activity`, AL1) : **ID1 (#281)** ; la lecture de cette détection par le run, sur le canal retour, est faite depuis SRD1 (#2090, § 2, « La fenêtre »). Le premier a eu lieu le 21/12 pour le lien Bastion, détecté en 461 s : l'entrée est `proven` (SPV1, #2147, § 1).
 - **Appliquer** le rôle / la policy / le diag setting / le budget : gestes de Jonathan, jamais une session.
-- Les techniques **Entra** (dont la FIC) : hors périmètre de R2b, `planned` alors (V31, décision du 11/12 : toutes les entrées Stratus passent `implemented`, `proven` seulement avec une preuve datée au banc ; la FIC redevient `planned` le 18/12, FIC1, § 5).
+- Les techniques **Entra** (dont la FIC) : hors périmètre de R2b, `planned` alors (V31, décision du 11/12 : toutes les entrées Stratus passent `implemented`, `proven` seulement avec une preuve datée au banc, le lien Bastion depuis le 21/12, SPV1 ; la FIC redevient `planned` le 18/12, FIC1, § 5).
 - Les règles AL1 pour Run Command et le lien Bastion : à écrire (ID1).
 
 ## À mesurer au banc avant le code

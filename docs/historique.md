@@ -12,10 +12,12 @@ _Extrait tel quel de `CLAUDE.md` le 2026-10-15 (lot DX1) : les TTPs validés en 
 | T1548.003 | Sudo priv esc | Syslog DCR | 40s | `isolate_vm` (root confirmé) |
 | T1110+T1548 | Run parallèle | — | 41s/59s | block → isolate (incident context) |
 | T1136.001 | Account creation (purple loop) | Syslog DCR (authpriv) | 21–49s‡ | `snapshot + escalade` (few-shot b36a5a7, confidence < 0.7 → gate) — règle proposée + approuvée via purple loop |
+| T1133 (moteur Stratus) | Lien Bastion partageable (`create-bastion-shareable-link`), run `20261221T102732Z` du 21/12, depuis Orodruin armé | Journal d'activité (`azure_activity`, AL1), lu par le run sur le canal retour (SRD1, CHN1) | 461 s§ | détection ; cycle complet à rc 0, état final `COLD` ; la carte de la console reste à relever ([#281](https://github.com/grootcyber/eregion/issues/281#issuecomment-7909841072)) |
 
 \* T1041 : latence StorageBlobLogs variable (ingestion Azure, pas la query). SLA fonctionnel, à surveiller.
 † T1548 run parallèle (T1110+T1548) : detection_timeout possible si DCR saturé — contention infra Azure, pas un bug Glorfindel.
 ‡ T1136.001 : scénario créé spécifiquement pour valider le purple loop end-to-end (`detection_missed → propose_detection_rule → approve-rule → détection réussie`). Règle approuvée dans `detection_rules.yaml` lors du run 20260608T143312Z. Ingestion DCR Syslog empiriquement rapide (21–49s) mais peut monter à >300s sur spike Azure — `expected_latency_s: 480` dans la règle + `detection.timeout: 600s` dans le scénario couvrent le P99. Commit `dd48b12`.
+§ T1133 (Stratus) : premier run réel d'une technique Stratus. Le délai compte depuis la détonation, le warmup n'y est pas ; le catalogue attend 600 s. La preuve est relevée sur [#281](https://github.com/grootcyber/eregion/issues/281#issuecomment-7909841072) ; l'entrée du catalogue est passée `proven` (SPV1, #2147).
 
 ⚠️ **Run Azure du 2026-10-05 — ce tableau est à relire** :
 - Les temps de détection ci-dessus comptaient depuis la **réception** d'`attack_started`, émis par Annatar **après** l'étape d'attaque (42 s rapportés pour ~135 s réels). `detection_time_s` compte désormais depuis le début de l'attaque (`attack_time`, T0 d'Annatar).
