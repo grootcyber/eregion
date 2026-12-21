@@ -468,7 +468,7 @@ def test_a_card_that_cannot_be_filed_never_stops_the_lift(monkeypatch):
 def test_the_watchs_release_confirms_the_probation_and_files_its_card(monkeypatch):
     from glorfindel import release_precondition
     _probation(status="pending")
-    monkeypatch.setattr(probation, "confirm", lambda rid: {**probation.load(rid), "status": "active"})
+    monkeypatch.setattr(probation, "confirm", lambda rid, now=None: {**probation.load(rid), "status": "active"})
     incidents = type("I", (), {"forget_facts": lambda self, rid: None})()
     release_precondition.after_release({"signal_id": "s", "event": "recovery_complete"}, "release_isolation",
                                        {"status": "released"}, VM, incidents, lambda *a: None,

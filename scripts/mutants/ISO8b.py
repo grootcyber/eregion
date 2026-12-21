@@ -22,7 +22,7 @@ MUTANTS = [
      "        noted, why = _noted_hold(signal)\n", '        noted, why = "", _noted_hold(signal)[1]\n'),
     ("M337", "the lift done no longer closes the cards that held a lift of the same isolation: a replay's "
      "card stays pending on a VM released (ISO8b, P3)", PRE,
-     "        close_held(signal, resource_id, verdict)\n", "        pass\n"),
+     "        close_held(signal, resource_id, verdict, why)\n", "        pass\n"),
     ("M338", "a deallocation without a Succeeded ties the command again: an Accepted or a Started alone, a "
      "deallocation never proven done, stands for the restore's (ISO8b, Q19)", WATCH,
      '        elif "Succeeded" not in statuses:\n', "        elif False:\n"),

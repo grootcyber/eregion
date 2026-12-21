@@ -7801,20 +7801,70 @@ configuration juste avant et se retiennent si elle est illisible : seule une con
 cette lecture et le déblocage passe, et le déblocage dit alors `unblock_partial` ; la note de l'isolation n'est pas
 relayée jusqu'à l'annonce du graphe (`isolation_note.platform_note`) ; dans les sorties du reset et du déblocage,
 la ligne dit « release not verified » (les mots de la levée, voulus identiques par la fiche ; hors levée, le sens
-est « non vérifié »). **La probation d'une levée partielle (mesuré, arrêté : un choix de conception)** : sur
-`recovery_complete`, la probation est préparée `pending` avant le geste (LEV3, LEV4, depuis le 03/12) et confirmée
-par `after_release` seulement sur `released`. Une levée `release_partial` la laisse `pending` : `probation.due` ne
-lit que `active` et `ending`, elle ne finit jamais seule, sa règle des ports (si des ports d'administration étaient
-exposés) n'est jamais ôtée, et la VM reste dans `probation.LIVE` (ses signaux décidés par le code). Si la reprise
-trouve encore une règle, elle repasse par le geste humain, qui prépare et confirme sa probation (« confirmed by the
-next lift », `probation.prepare`) ; si elle trouve tout propre,
-`release_needed` efface l'état (« No active isolation found — state cleared ») sans rien faire de la probation, qui
-reste `pending` pour toujours. Mesuré sur le faux Azure, aussi sur `origin/main` 7202f59a2 : la lecture par région
-refusée (INV18, un 403), la levée autonome dit `release_partial`, la probation `pending`, `due` vide ; la reprise
-par la CLI, la lecture rendue, efface l'état, la probation toujours `pending`. Une configuration vraiment illisible
-n'y mène pas : `release_precondition.recheck` la lit et retient la levée avant `probation.prepare`. Le corriger
-demande de choisir ce que devient la probation préparée quand la reprise trouve la levée faite (la confirmer, ses
-24 h comptées depuis la reprise ; l'abandonner, sa règle ôtée) : une question à Jonathan.
+est « non vérifié »). **La probation d'une levée partielle** : mesurée ici (une
+levée `release_partial` la laissait `pending`, et la reprise qui trouvait tout propre effaçait l'état sans rien en
+faire), tranchée par Jonathan le 21/12 et corrigée par REP1 (ci-dessous).
+
+**REP1 (21/12, #2136) : la reprise d'une levée partielle finit la levée.** Décision de Jonathan du 21/12 (« la
+reprise finit la levée ») : quand la reprise trouve la levée faite, elle finit ce qu'une levée réussie aurait fait.
+Avant : sur `recovery_complete`, la probation est préparée `pending` avant le geste (LEV3, LEV4) et confirmée par
+`after_release` seulement sur `released` ; une levée `release_partial` la laissait `pending` (`probation.due` ne lit
+que `active` et `ending` : jamais finie, sa règle des ports jamais ôtée, la VM dans `probation.LIVE`), et la reprise
+qui ne trouvait plus de règle à nous (`release_needed` faux) effaçait l'état (« No active isolation found — state
+cleared », le reçu `nothing_to_release`) sans rien faire de la probation, `pending` pour toujours. Mesuré sur le
+faux Azure, sur `origin/main` 7202f59a2 : la lecture par région refusée (INV18, un 403), la levée autonome dit
+`release_partial`, la probation `pending` ; la reprise par la CLI, la lecture rendue, efface l'état, la probation
+toujours `pending`. Maintenant, dans chaque chemin de reprise — la CLI (`release`), la file (`_do_release_isolation`),
+la levée de la watch sur un verdict qui ne prépare pas de probation — une probation `pending` trouvée après une
+reprise qui a PROUVÉ la levée faite est finie par le même code qu'une levée réussie
+(`release_precondition.settle`, extrait d'`after_release`, jamais une copie ; `lift_resume.finish` pour les
+gestes) : la probation passe `active`, ses 24 h comptées depuis la reprise (`probation.confirm(now=…)`), puis finit
+à son heure et ôte sa règle des ports comme d'habitude ; les cartes qui retenaient la levée se ferment (« Lifted by
+the resume of the lift (<qui>): the resume found this isolation lifted; … ») ; la carte `probation_started` est
+déposée ; les faits de B3a sont oubliés (`gestures.released`) ; la VM garde sa surveillance. Le geste le dit : la
+CLI ajoute la ligne `RESUMED` et celle de la probation sous « No active isolation found », la file rend un reçu
+`released` avec `resumed` et `probation` (avant : `nothing_to_release`), la levée de la watch les met sur son
+`outcome`, et la CLI le trace comme une levée (`_record_manual_action`). Inchangés : une reprise sans probation
+`pending` (aucune, ou `active`, `ending`, `suspended`, illisible : `lift_resume.pending` ne lit que `pending`, une
+lecture qui échoue n'est jamais « pending ») ; un `released` du premier coup (la confirmation d'`after_release`,
+le verdict « probation »). Une vérification refusée (`verify_release` qui ne lit pas les règles : `release_partial`)
+ou une configuration illisible (`ReleaseRefused`, RET1) lèvent avant : la probation reste `pending`. Avec REP1,
+les suites de la relecture de RET1 : `exposed_blocks._held_said` oublie une retenue dite dès que la levée n'est
+plus retenue (levée, gardée, échouée, renouvelée, partie : la mémoire ne grandit plus avec chaque blocage jamais
+retenu), et la docstring d'`exposed_blocks` et `docs/glorfindel.md` disent l'issue `held`. Suites de la
+relecture r1 de REP1 : une retenue dite d'un blocage qui n'est plus marqué (levé à la main, ou réécrit, une
+nouvelle marque, entre deux passes : `_lift` ne le revoit jamais) est oubliée à la passe suivante
+(`_forget_holds`, ne garde que les clés des entrées encore marquées) ; une reprise dont la confirmation échoue
+(un disque plein) dit la levée faite et la probation toujours préparée (`lift_resume.UNCONFIRMED`), jamais « now
+begins » à côté de « not confirmed » ; la levée de la watch dit `resumed` par `lift_resume.FOUND` (« found still
+prepared: this lift done »), jamais « the lift was already done » : elle peut avoir ôté elle-même une règle
+restée. **La preuve**
+(`tests/unit/test_lift_resumed.py`, le monde de `test_probation_ports` : une levée sur `recovery_complete` coupée
+par la lecture refusée du NSG de quarantaine de la région, la probation `pending` et sa règle des ports posée, une
+carte « already acted on » d'un rejeu) : `test_the_cli_resume_finishes_the_lift`,
+`test_the_queue_resume_finishes_the_lift`, `test_the_watchs_lift_on_a_verdict_that_prepares_none_finishes_it`
+(chaque fois `active`, `started_at` à l'heure de la reprise, `ends_at` 24 h après, la carte fermée, `due` vide à
++23 h et la VM à +25 h, la règle des ports ôtée par `end`) ;
+`test_a_resume_whose_verification_is_refused_leaves_the_probation_pending` (la CLI dit « partially released »,
+code 2, la carte en attente) ; `test_a_resume_on_an_unreadable_config_leaves_the_probation_pending` (code 1, aucune
+écriture) ; `test_a_resume_without_a_probation_pending_is_unchanged` (aucune probation, puis une `active`
+intacte) ; `test_a_resume_whose_confirmation_fails_says_the_probation_still_prepared` (la confirmation qui
+échoue : « not confirmed », jamais « now begins », la probation `pending`) ;
+`test_a_hold_said_is_forgotten_once_the_lift_is_no_longer_held` et
+`test_a_hold_said_of_a_block_no_longer_marked_is_forgotten_at_the_next_pass` (`test_exposed_lift_kept.py`).
+Mutants (`scripts/mutants/REP1.py`) : **M2539** (la reprise de la CLI ne finit rien), **M5272** (celle de la file),
+**M5273** (la levée de la watch ne cherche pas de probation `pending`), **M5274** (`_held_said` jamais vidé), et de
+la relecture r1 **M5373** (« now begins » sur une confirmation qui échoue), **M5374** (la retenue d'un blocage
+qui n'est plus marqué jamais oubliée), **M5375** (la levée de la watch dit « already done ») ; M337 (ISO8b)
+réancré sur le nouvel appel de `close_held`, son sens inchangé. **Reste** : `verify_release` ne lit pas
+le NSG de quarantaine de la région (la limite d'INV18 et de RET1) : une reprise dont seule cette lecture reste
+refusée prouve la levée faite comme elle le prouvait déjà pour effacer l'état, et finit la probation ; le geste
+humain dont le plan dit « sans probation » (`human_lift.after`) ne finit pas une `pending` antérieure ; il n'y a
+pas de reprise autonome hors d'un nouveau job de restauration ; la file ne repasse pas par `_check` sur une reprise ;
+la reprise par la CLI finit la probation sans la question de confirmation ni la porte LEV5 (`--door`) : la levée
+d'origine les a passées, la quarantaine est déjà ôtée ; une reprise humaine en même temps qu'une levée de la watch
+peut confirmer la probation deux fois (deux cartes `probation_started`), bénin, la même course qu'avant pour
+l'effacement de l'état.
 
 **SUI2 (20/12, #2131) : les suites des relectures d'I3T, de SUI1 et de la 0.8.11.** Aucun code produit changé.
 Le test d'I3T de la reprise d'une levée partielle, le groupe de quarantaine déplacé
