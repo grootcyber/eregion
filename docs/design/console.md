@@ -1810,7 +1810,10 @@ sur un prototype dans la console à sa taille de fenêtre :
 - **« Cercle à droite », « To judge, puis le fil »** : là où le cercle centré laisse moins de 300 px de chaque côté (les
   coins de SKY6 : 1 280 × 900, 1 430 × 1 129, 1 600 × 1 000, une moitié de 34″), le cercle se cale à droite
   (`xMaxYMid`) et la place des deux côtés passe à gauche : To judge en haut, le fil dessous, la légende en bas, chacun
-  aussi large que le cercle le permet là où il est ; les bandeaux à droite des listes de gauche — de To judge et du fil,
+  aussi large que le cercle le permet là où il est — To judge jusqu'à 440 px, comme sur les côtés (SKY24, #2151, 21/12 :
+  il était tenu à 300 px, où la tête d'une carte, avec EXERCISE, DETECT ONLY et son heure, ne tenait plus : l'heure
+  sortait de la liste, une barre pour la faire défiler de côté). Dans le ciel, la tête d'une carte reste sur sa ligne :
+  le titre se coupe d'abord, puis l'heure (« … ») ; jamais la liste ne défile de côté ; les bandeaux à droite des listes de gauche — de To judge et du fil,
   plus large que lui : leur hauteur n'est jamais lue, ils ne passent jamais sur le fil. Sur les grands écrans
   (« sides ») et dans une fenêtre haute (« below »), la disposition ne change pas ; le fil s'y élargit comme partout ;
 - **« le plus de lignes vues »** : le fil descend jusqu'à la légende, et le cercle se fait un peu plus petit s'il le faut

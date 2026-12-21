@@ -15,6 +15,7 @@ functions on neighbours of the test's.
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 from tests.unit import js_engine
@@ -76,7 +77,8 @@ def test_a_box_nearly_square_the_circle_at_the_right_the_three_at_the_left():
         assert got["feed"]["maxH"] <= g["top"] - 14 - got["feed"]["top"]
         assert min(got["gap"].values()) >= 0, got["gap"]                    # each off the circle
     small = _lists(1056, 754)
-    assert small["judge"]["width"] <= 300 and small["legend"]["width"] <= 430
+    # SKY24: To judge as wide as in the sides (COL, 440), the circle permitting — no longer 300.
+    assert small["judge"]["width"] <= 440 and small["legend"]["width"] <= 430
 
 
 def test_lists_taller_than_the_box_are_held_off_the_circle_and_scroll():
@@ -574,7 +576,8 @@ def test_the_page_sets_the_lists_zoom_and_writes_their_places_in_their_own_px():
     lg = got["wide"]["sky-legend"]
     assert float(lg["width"][:-2]) == round(got["layout"]["legend"]["width"] / 1.5 * 10) / 10
     assert got["narrowZoom"] == 1 and got["narrowAt"] == 1
-    assert got["narrow"]["sky-judge"]["width"] == "300px" and got["narrow"]["sky-judge"]["left"] == "10px"   # as before
+    # SKY24: as wide as the circle lets it, at most COL — no longer 300 (a tall To judge, 414 px here).
+    assert got["narrow"]["sky-judge"]["width"] == "414px" and got["narrow"]["sky-judge"]["left"] == "10px"
 
 
 _FALLBACK = r"""
@@ -656,3 +659,48 @@ def test_in_a_tall_window_the_card_is_held_above_the_lists():
     """The relecture: at 900 × 1400, « open its card ▸ » laid the card over the feed, 721 px from its target."""
     bottom, docked = json.loads(js_engine.run(_CARD_TALL.replace("SKY_SRC", SKY).replace("FNS", js_engine.take(JS, "_skyPlaceCard"))))
     assert docked is False and bottom <= 820
+
+
+def test_to_judge_at_the_left_of_the_circle_is_as_wide_as_the_circle_lets_it():
+    """SKY24 (#2151; Jonathan 21/12, « une barre de slide horizontale sur la colonne to judge sur un petit écran alors
+    qu'on a la place »): the circle at the right, To judge was held to 300 px — a card's head (EXERCISE, DETECT ONLY,
+    its time) no longer held in it, its time out of the list. As wide as in the sides now (COL, 440), the circle
+    permitting; never into it."""
+    for w, h in ((1415, 1025), (1056, 754), (1696, 1234), (1256, 900)):        # Jonathan's window, then SKY7's
+        got = _lists(w, h)
+        assert got["arr"] == "left" and got["judge"]["width"] == 440, (w, h, got["judge"])
+        assert got["gap"]["judge"] >= 0, (w, h, got["gap"])
+    for w, h in ((1415, 1025), (1696, 1234)):                     # tall: narrower where the circle comes, still past 300
+        got = _lists(w, h, tall=True)
+        assert 300 < got["judge"]["width"] < 440 and got["gap"]["judge"] >= 0, (w, h, got["judge"], got["gap"])
+    for w, h in ((900, 700), (760, 900)):                         # a small box: what the circle leaves, at least 200
+        for tall in (False, True):
+            got = _lists(w, h, tall=tall)
+            assert 200 <= got["judge"]["width"] <= 440 and got["gap"]["judge"] >= 0, (w, h, tall, got["judge"])
+
+
+def _sky_rule(selector):
+    """The declarations of every rule of BASE for exactly `selector`, merged in their order (a later one wins)."""
+    got = {}
+    for m in re.finditer(r"(?m)^\s*([^{}\n]+?)\s*\{([^{}]*)\}", BASE):
+        if selector in [s.strip() for s in m.group(1).split(",")]:
+            for decl in m.group(2).split(";"):
+                if ":" in decl:
+                    k, v = decl.split(":", 1)
+                    got[k.strip()] = v.split("/*")[0].strip()
+    return got
+
+
+def test_in_the_sky_a_card_s_head_cuts_its_time_never_the_list_scrolled_sideways():
+    """SKY24: in a narrow To judge, the title cut to nothing (JUG8), the time « 10:42 UTC · 27m ago » went on past the
+    list's edge — a bar to scroll it sideways. The time gives way too now (« … »), the head held in its line; the
+    title takes what is left, never more than its text (measured in a Chromium at 200 to 440 px)."""
+    head = _sky_rule("body.sky-full #judge-list .judge-head")
+    assert head.get("overflow") == "hidden" and head.get("min-width") == "0", head
+    ts = _sky_rule("body.sky-full #judge-list .judge-ts")
+    assert ts.get("flex-shrink") == "1" and ts.get("min-width") == "0", ts
+    assert ts.get("overflow") == "hidden" and ts.get("text-overflow") == "ellipsis" and ts.get("white-space") == "nowrap", ts
+    what = _sky_rule("body.sky-full #judge-list .judge-what")
+    grow, shrink, basis = what.get("flex", "").split()
+    assert int(grow) >= 100 and shrink == "1" and basis == "0" and what.get("max-width") == "max-content", what
+    assert what.get("text-overflow") == "ellipsis" and what.get("min-width") == "0", what
