@@ -46,6 +46,7 @@ VM_PRINCIPAL = "00000000-0000-0000-0000-0000000000e2"
 OPERATOR = "00000000-0000-0000-0000-0000000000e3"
 INJECTOR = "00000000-0000-0000-0000-0000000000e4"
 OWN = "00000000-0000-0000-0000-0000000000e5"
+RESTORER = "00000000-0000-0000-0000-0000000000e6"     # WHO6: one of GLORFINDEL_RESTORE_PRINCIPALS
 DCR = f"{GROUP}/providers/Microsoft.Insights/dataCollectionRules/dcr-example"
 NSG_WRITE = "MICROSOFT.NETWORK/NETWORKSECURITYGROUPS/WRITE"
 
@@ -236,11 +237,14 @@ def test_an_unknown_principal_is_said_unknown_even_under_glorfindel_s_mark():
 
 
 def test_glorfindel_an_operator_an_injector_are_named(monkeypatch):
+    """WHO6: a principal that restores (GLORFINDEL_RESTORE_PRINCIPALS) named too, by caller_who's reading."""
     monkeypatch.setenv("GLORFINDEL_OWN_CALLERS", OWN)
     monkeypatch.setenv("EREGION_OPERATOR_OBJECT_ID", OPERATOR)
     monkeypatch.setenv("EREGION_INJECTOR_OBJECT_ID", INJECTOR)
+    monkeypatch.setenv("GLORFINDEL_RESTORE_PRINCIPALS", RESTORER.upper())
     for pid, known, name in ((OWN, "glorfindel", "Glorfindel"), (OPERATOR, "operator", "an operator"),
-                             (INJECTOR.upper(), "injector", "Orodruin")):
+                             (INJECTOR.upper(), "injector", "Orodruin"),
+                             (RESTORER, "restore", "a principal that restores")):
         w = of_row(_role_row(_role_body(principal=pid)), topology=_topology())
         assert (w["principal_known"], w["principal_name"]) == (known, name)
         assert UNKNOWN_PRINCIPAL not in w["limits"] and "(unknown principal)" not in said(w)

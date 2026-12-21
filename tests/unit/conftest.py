@@ -177,6 +177,9 @@ def fake_anthropic_key(monkeypatch):
     # FS1d: the console's and the bot's principals (GLORFINDEL_SERVICE_PRINCIPALS), which the watch reads for its
     # marks and never_target — never the developer's shell; a test sets them itself.
     monkeypatch.delenv("GLORFINDEL_SERVICE_PRINCIPALS", raising=False)
+    # WHO6: the principals that restore (GLORFINDEL_RESTORE_PRINCIPALS), which the watch reads for the neutralization
+    # and to name a card's caller — never the developer's shell; a test sets them itself.
+    monkeypatch.delenv("GLORFINDEL_RESTORE_PRINCIPALS", raising=False)
     # MEM2: the memory's switch (GLORFINDEL_MEMORY) never comes from the developer's shell — off, today's
     # memory; a test that wants the memory by keys sets it, or passes `mode`.
     monkeypatch.delenv("GLORFINDEL_MEMORY", raising=False)
