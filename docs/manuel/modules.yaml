@@ -7631,6 +7631,16 @@ briques:
     issue: 2131
     doc: docs/azure.md
 
+  - id: g-levee-quarantaine-abonnement
+    composant: glorfindel
+    poste: g-agir
+    nom: "A release that does not know a NIC's quarantine looks for our quarantine NSG of its region in the whole subscription, not only in the group configured now: the quarantine group changed during the isolation, the NIC taken out by hand, the state lost, the pair on the older group's quarantine NSG is taken off (an older name said with its command); one listing per release, shared with the turned guard's and D80's; an NSG of that name without our tag never read nor written; a listing that fails said, never released; a release by its state lists nothing; mutants M3787-M3789 and M4022-M4024 caught"
+    etat: main
+    release: "0.7"
+    lots: [QSB1]
+    issue: 2138
+    doc: docs/azure.md
+
   - id: s-garde-nuit-journaux-api
     composant: socle
     poste: s-documenter
