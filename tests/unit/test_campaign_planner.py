@@ -2,14 +2,15 @@
 
 from annatar.campaign.catalog import load_catalog, tactic_rank
 from annatar.campaign.planner import plan_campaign
+from eregion_core.experiment import is_ready
 
 
 def test_deterministic_plan_orders_by_killchain():
     plan = plan_campaign(use_llm=False, max_scenarios=10)
     ttps = [t.ttp for t in plan.techniques]
-    # only implemented techniques (5 in the catalog today)
+    # only ready techniques (is_ready: implemented or proven, STM1 ; SPV1 turned one proven)
     cat = load_catalog()
-    impl = {k for k, v in cat.items() if v.get("status") == "implemented"}
+    impl = {k for k, v in cat.items() if is_ready(v.get("status"))}
     assert set(ttps) <= impl
     # ordered by canonical tactic rank (non-decreasing)
     ranks = [tactic_rank(t.tactic) for t in plan.techniques]

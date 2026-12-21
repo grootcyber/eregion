@@ -5243,12 +5243,13 @@
    "composant": "annatar",
    "poste": "a-attaquer",
    "nom": "A Stratus control-plane technique in the dedicated test subscription, seen by Glorfindel",
-   "etat": "prevue",
+   "etat": "main",
    "release": "0.6",
    "lots": [
     "R2",
     "R2b",
-    "R2c"
+    "R2c",
+    "SPV1"
    ],
    "issue": 79
   },
@@ -5611,6 +5612,19 @@
     "SRX1"
    ],
    "issue": 2148,
+   "doc": "docs/design/stratus-cible.md"
+  },
+  {
+   "id": "a-stratus-premiere-preuve",
+   "composant": "annatar",
+   "poste": "a-attaquer",
+   "nom": "The first Stratus control-plane technique measured at the bench is proven in the catalog: its real run of 21/12 was detected 461 s after the detonation, for 600 s expected, and the proof filed on the bench issue is cited on the entry's status line; a guard reads the catalog as written and fails on a proven Stratus entry without that citation, and on nothing to read; the entry stays on the closed allow-list, its dry run shows proven; the other entries and the catalog schema unchanged; mutants M2553-M2554 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "SPV1"
+   ],
+   "issue": 2147,
    "doc": "docs/design/stratus-cible.md"
   },
   {

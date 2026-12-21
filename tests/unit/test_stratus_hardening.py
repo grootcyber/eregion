@@ -3,7 +3,7 @@
 - the subprocess inherits a CLOSED list of names (PATH, the locale, the CA bundle, TMPDIR) plus
   the run's identity, on both paths — never the model key, the channels, the watch key;
 - only a ready catalog entry (``implemented`` or ``proven``) runs; a ``planned`` one is refused,
-  and the dry run says so;
+  and the dry run says so; a ``proven`` one cites its dated bench proof on its status line (SPV1);
 - the resource group path is built from a GUID subscription and a valid group name only
   (``eregion_core.inscription.group_path``), before any read;
 - the target is the subscription the subprocess acts on (STS1: the dedicated one, the whole of it,
@@ -14,6 +14,9 @@ The Makefile side (the detonator gets a filtered file, never all of orodruin.env
 tests/unit/test_makefile_orodruin_run.py.
 """
 from __future__ import annotations
+
+import re
+from pathlib import Path
 
 import pytest
 
@@ -97,6 +100,58 @@ def test_describe_says_the_status_and_the_refusal():
     assert info["status"] == "planned" and "only an 'implemented' or 'proven'" in info["refused"]
     info = describe(TID, catalog=_catalog())
     assert info["status"] == "implemented" and info["refused"] == ""
+
+
+# SPV1 (#2147): a Stratus entry turns ``proven`` only with a dated bench proof, a run and its
+# detection, read in #281 or #857 and cited on its status line (the catalog's ``stratus`` header).
+# The catalog's schema is frozen (``additionalProperties: false``): the proof stays a comment, so
+# the guard reads the file as written, and holds what it reads against the loaded catalog.
+CATALOG_FILE = Path(__file__).resolve().parents[2] / "technique_catalog.yaml"
+BASTION = "azure.persistence.create-bastion-shareable-link"
+_PROOF = re.compile(r"issues/(281|857)#issuecomment-\d+")
+_ENTRY = re.compile(r"^\s*- (?:ttp|id):\s*(\S+)", re.M)
+_STATUS = re.compile(r"^\s+status:\s*([^\s#]+).*$", re.M)
+_ENGINE = re.compile(r"^\s+engine:\s*([^\s#]+)", re.M)
+
+
+def _entries_as_written() -> list[tuple[str, str, str, str]]:
+    """``(ttp or id, engine, status, status line)`` for each catalog entry, from the raw text: an
+    entry runs from its ``- ttp:`` (or a fault's ``- id:``) to the next one; its first ``status:``
+    and ``engine:`` lines are its own (they come before any nested list)."""
+    text = CATALOG_FILE.read_text(encoding="utf-8")
+    heads = list(_ENTRY.finditer(text))
+    out = []
+    for i, head in enumerate(heads):
+        block = text[head.end():heads[i + 1].start() if i + 1 < len(heads) else len(text)]
+        status, engine = _STATUS.search(block), _ENGINE.search(block)
+        out.append((head.group(1), engine.group(1) if engine else "",
+                    status.group(1) if status else "", status.group(0).strip() if status else ""))
+    return out
+
+
+def test_a_proven_stratus_entry_cites_its_bench_proof_on_its_status_line():
+    proven = [(key, line) for key, engine, status, line in _entries_as_written()
+              if engine == "stratus" and status == "proven"]
+    # never green on nothing: the Bastion link is proven since the run of 21/12 (#281)
+    assert proven, "no proven Stratus entry read in the catalog — the guard would pass on nothing"
+    for key, line in proven:
+        assert _PROOF.search(line), (f"{key}: proven without a dated bench proof cited on its status "
+                                     f"line (issues/281 or 857#issuecomment-…): {line!r}")
+    # the raw reading sees every proven Stratus entry the loaded catalog holds, no fewer
+    loaded = {ttp for ttp, e in load_catalog().items()
+              if e.get("engine") == "stratus" and e.get("status") == "proven"}
+    assert {key for key, _ in proven} == loaded
+
+
+def test_the_proven_bastion_link_still_runs_through_the_real_catalog():
+    """SPV1: the entry turned ``proven`` stays on the closed allow-list (``is_ready``, the one gate)
+    and the dry run shows its status without a refusal; the other Stratus entries are unchanged."""
+    assert BASTION in allowed_techniques()
+    info = describe(BASTION)
+    assert (info["ttp"], info["status"], info["refused"]) == ("T1133", "proven", "")
+    stratus = {ttp: e["status"] for ttp, e in load_catalog().items() if e.get("engine") == "stratus"}
+    assert stratus == {"T1098.001": "implemented", "T1651": "implemented", "T1133": "proven",
+                       "T1098": "planned"}
 
 
 def test_the_dry_run_warns_on_a_planned_entry(tmp_path, monkeypatch, capsys):

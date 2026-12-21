@@ -137,7 +137,9 @@ def test_the_catalogue_is_read_as_shipped():
     assert cat["T1110.001"].kind == "technique" and cat["T1110.001"].injector == "annatar"
     assert cat["T1486"].destructive is True
     assert cat["vm-shutdown"].kind == "fault" and cat["vm-shutdown"].injector == "gothmog"
-    assert all(e.status in ("implemented", "planned") for e in cat.values())
+    # the three statuses of the schema; proven since SPV1 (#2147: the Bastion link, measured at the bench)
+    assert all(e.status in ("implemented", "proven", "planned") for e in cat.values())
+    assert cat["T1133"].status == "proven"
 
 
 # --- the bench's VMs, as the reader reads them (inscription.TagEnrollment.vms) -------------
