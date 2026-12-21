@@ -180,7 +180,10 @@ const InfraSky = (() => {
       f.k = Math.max(f.k * (1 - SHRINK_MAX), Math.min(f.k, (box.w - 10 - LEFT_COL - LINE_GAP) / (G.W - G.cx + arcG)));
       c.x = box.w - (G.W - G.cx) * f.k; c.r = RL * f.k;
       out.padY = Math.max(0, Math.round((box.h / f.k - G.H) / 2 * 10) / 10);
-      const lg = corner('legend', false, 430, 10, 200, Math.floor(box.h / 3)), jd = corner('judge', true, 300, 10, 200, Math.floor(box.h * 0.45));
+      // SKY24 (Jonathan 21/12, « une barre de slide horizontale sur la colonne to judge … alors qu'on a la place »): To
+      // judge as wide as in the sides (COL), the circle permitting — no longer 300 px, where a card's head (EXERCISE,
+      // DETECT ONLY, its time: JUG8, WHO3, WHO5) no longer held: its time out of the list, its title at 0.
+      const lg = corner('legend', false, 430, 10, 200, Math.floor(box.h / 3)), jd = corner('judge', true, COL, 10, 200, Math.floor(box.h * 0.45));
       // GRD1 (#1364): GUARDRAILS above the legend, at the bottom left — measured: between To judge and the feed, it
       // pushed the feed down to the circle's widest, where its lines lost their time, their action, their share (370 px
       // of a line kept, 400 needed); its own lines wrap. As tall as 22 % of the box at most: the feed keeps the most.

@@ -5555,6 +5555,16 @@ briques:
     issue: 2023
     doc: docs/design/console.md
 
+  - id: k-sky-judge-width
+    composant: console
+    poste: k-voir
+    nom: "With the circle at the right, To judge as wide as the circle lets it, up to 440 px as in the sides, no longer held to 300: a card's head with EXERCISE, DETECT ONLY and its time holds in it; in the sky a card's head stays in its line, its title cut first, then its time, never the list scrolled sideways; mutants M7344-M7346 caught"
+    etat: main
+    release: "0.7"
+    lots: [SKY24]
+    issue: 2151
+    doc: docs/design/console.md
+
   - id: k-sky-satellites-facing
     composant: console
     poste: k-voir

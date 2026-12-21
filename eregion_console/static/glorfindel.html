@@ -948,6 +948,11 @@
   body.sky-full #judge-list .judge-item { cursor: pointer; min-width: 0; }
   body.sky-full #judge-list .judge-head { min-width: 0; }                       /* a narrow corner: its line cut, never out */
   body.sky-full #judge-list .judge-what { flex-shrink: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* SKY24: when even the title is cut to nothing, its time gives way too (« … »), never the list scrolled sideways —
+     the head kept in its line; the title takes what is left, never more than its text. */
+  body.sky-full #judge-list .judge-head { overflow: hidden; }
+  body.sky-full #judge-list .judge-what { flex: 1000 1 0; max-width: max-content; }
+  body.sky-full #judge-list .judge-ts { flex-shrink: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   body.sky-full #judge-list .judge-bar, body.sky-full #judge-list .judge-confirm {
     position: sticky; bottom: 0; background: var(--bg1); }
   /* JUG4: a batch's outcome in the list's flow, as in the column — never over a card; gone by itself after 10 s. */
