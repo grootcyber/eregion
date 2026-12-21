@@ -154,9 +154,17 @@ def test_a_shareable_link_url_is_masked_wherever_it_stands():
     # SUR1: a type name that ends in Credential is not a key — the error after it stays readable
     "DefaultAzureCredential: failed to acquire a token",
     "2026/12/21 10:40:52 Credentials loaded from the environment",
+    # SUR1: a sentence where credential(s) is not right before the colon keeps its cause
+    "could not create credential on associated service principal: unexpected status 403",
 ])
 def test_the_rest_is_kept_as_it_is(line):
     assert mask_output(line) == line
+
+
+def test_a_go_error_whose_credential_stands_before_its_colon_loses_its_cause():
+    """SUR1: the mask leans to the safe side — the docstring says so."""
+    assert mask_output("failed to create credential: unexpected status 403") == (
+        f"failed to create credential: {MASK}")
 
 
 # ── The option form, and the value on the next line (SUR1, #2155) ───────────────────────────

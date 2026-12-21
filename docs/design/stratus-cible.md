@@ -134,7 +134,9 @@ L'exécuteur du plan de contrôle, durci :
   `annatar/engines/stratus_output.py::mask_output` : la valeur de toute ligne dont la clé finit par
   `password`, `passwd`, `passphrase`, `secret`, `token`, `api key`, `access key`, `private key`,
   `credential` (un mot à lui : `client_credential`, `Credentials`, jamais le nom d'un type du SDK
-  comme `DefaultAzureCredential`), `username` ou `shareable link URL` (casse ignorée, suivie de `:`
+  comme `DefaultAzureCredential` ; une erreur Go en minuscules dont le mot `credential` précède
+  juste son deux-points, `failed to create credential: <err>`, perd sa cause, le masque penchant du
+  côté sûr, quand `could not create credential on <quoi>: <err>` la garde), `username` ou `shareable link URL` (casse ignorée, suivie de `:`
   ou `=`) devient `[masked]`, et toute URL de lien partageable aussi, où qu'elle soit. Deux autres
   formes sont masquées (SUR1, #2155), celles des techniques d'annuaire : une option de ligne de
   commande dont le nom finit par une de ces clés, suivie d'une espace ou d'une tabulation puis de sa

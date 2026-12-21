@@ -34,7 +34,10 @@ The limit: a mask by pattern only sees a secret whose key it knows. A secret pri
 key it does not recognise, or with a control sequence (an ANSI colour) between its key and the
 separator, goes through (docs/design/modele-de-menace.md, the Stratus boundary). A type name that
 ends in ``Credential`` (``DefaultAzureCredential: failed to acquire a token``) is not a key: the
-error after it stays readable. 
+error after it stays readable. A Go error in lower case whose
+word ``credential(s)`` stands right before its colon (``failed to create credential: <err>``)
+loses its cause: the mask leans to the safe side. ``could not create credential on <what>: <err>``
+keeps it (the word before the colon is not a key).
 """
 from __future__ import annotations
 
