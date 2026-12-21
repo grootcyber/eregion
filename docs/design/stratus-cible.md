@@ -118,6 +118,21 @@ L'exécuteur du plan de contrôle, durci :
 - **Ni le synthétiseur ni le drill.** Le synthétiseur de campagne refuse le moteur `stratus`, même
   `implemented` ; `drill.eligible` aussi : une technique Stratus ne tourne que par
   `make orodruin-stratus`. Une entrée `planned` (la FIC depuis FIC1, § 5) n'y tourne pas non plus.
+- **Ce que le sous-processus écrit, masqué (SRX1, #2148).** Stratus journalise sur sa sortie
+  standard (son paquet `log` et celui de Go, tous deux mis sur `os.Stdout` par la CLI), une ligne
+  par message précédée de l'heure (`2006/01/02 15:04:05`). Une détonation qui crée un secret l'y
+  écrit : au premier run réel (21/12), le lien partageable du Bastion, son utilisateur et son mot de
+  passe sont arrivés au terminal de l'opérateur. Une seule fonction les masque,
+  `annatar/engines/stratus_output.py::mask_output` : la valeur de toute ligne dont la clé finit par
+  `password`, `passwd`, `secret`, `token`, `api key`, `access key`, `private key`, `username` ou
+  `shareable link URL` (casse ignorée, suivie de `:` ou `=`) devient `[masked]`, et toute URL de
+  lien partageable aussi, où qu'elle soit ; le reste est gardé, dont la ligne du `warmup` qui nomme
+  son groupe par son chemin ARM (`_warmup_group`). Le détonateur masque `stdout` et `stderr` avant
+  d'écrire sa réponse dans la boîte du run : le secret ne quitte pas le bac à sable. Le pont masque
+  encore, avant l'affichage (les trois dernières lignes, entières, chacune par `outside()`) et avant
+  le détail d'une phase en échec, masqué avant d'être coupé à 600 caractères. **La limite** : un
+  masque par motif ne voit pas un secret sans clé qu'il connaît ; un secret imprimé seul, ou sous une
+  autre clé, passe.
 
 ### Le kill coupe l'identité Stratus seule (constat 2, N3)
 
@@ -219,7 +234,7 @@ L'ingestion d'`AzureActivity` est **gratuite** (pas « marginale »).
 - **Gabarit de nom et adresse Terraform par technique, au catalogue.** `<resource_prefix>-rg-<correlation.short>` et l'adresse `azurerm_resource_group.lab_environment` **diffèrent par technique** ; le préfixe **n'est pas configurable** côté Stratus. Chaque entrée `engine: stratus` déclare son `resource_prefix` et l'adresse Terraform ; l'adaptateur lit l'état à cette adresse pour relever le groupe (→ rapport, indice de remise en état). La garde n'en dépend pas (périmètre d'abonnement).
 - **`HOME` propre au run, avec le Terraform stagé lié et revérifié.** Un répertoire de travail neuf par run (état Stratus indépendant), **recevant** le binaire Terraform stagé (copie ou lien) **avec revérification de son empreinte** comme pour le binaire Stratus (R2a). Le cache de plugins reste stagé et partagé (hors-ligne).
 - **`COLD` avant `warmup`, et après `cleanup` (constat 8).** « Appartenir = inscription » suppose « rien d'autre ne vit dans l'abonnement » — **une hypothèse à mesurer**, pas un acquis : à l'armement, à COLD **avant chaque `warmup`**, et **après le `cleanup`** (sonde absente de la v2). Avec une **liste fermée des groupes qu'Azure crée lui-même** (`NetworkWatcherRG` naît avec un VNet ; Defender / `DeployIfNotExists` peuvent créer `DefaultResourceGroup-*`). Un groupe de plus de `MAX_RUN_S` **sans fenêtre vivante** est un orphelin : **`createdTime` suffit** (pas d'étiquette d'expiration). **Un seul run Stratus à la fois** dans l'abonnement dédié (COLD l'implique).
-- **Le lien Bastion masqué (constat 12).** Le secret imprimé par `create-bastion-shareable-link` est un **lien partageable de Bastion** — un accès porteur. Le masquage couvre l'affichage de `stdout` (`stratus_host.py:168`), l'erreur de `stderr` (`stratus_host.py:164-167`) **et** le rapport. Ces endroits sont nommés dès la conception.
+- **Le lien Bastion masqué (constat 12).** Le secret imprimé par `create-bastion-shareable-link` est un **lien partageable de Bastion** — un accès porteur. Le masquage couvre l'affichage de `stdout` (`stratus_host.py:168`), l'erreur de `stderr` (`stratus_host.py:164-167`) **et** le rapport. Ces endroits sont nommés dès la conception. **Fait le 21/12 (SRX1, #2148)**, après le premier run réel : la réponse du détonateur, l'affichage du pont et le détail d'erreur passent par un même masque (§ 1, « Ce que le sous-processus écrit, masqué »).
 - **Le timeout du `warmup` (constat 13).** Le `warmup` du Bastion (VNet + VM) frôle souvent `PHASE_TIMEOUT_S = 900` ; un timeout tue `stratus` et peut laisser tourner `terraform` et un verrou d'état. À mesurer par technique ; relever le plafond pour ces techniques si besoin.
 
 ---
