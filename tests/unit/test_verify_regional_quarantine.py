@@ -24,8 +24,9 @@ import pytest
 from glorfindel.actions import _load_isolation_state
 
 from .fake_azure import FakeAzure, key, nic_id
-from .test_release_regional_quarantine import (_QNAME, _TAG, NIC, WEB, _connector, _count_listings, _deletes_on,
-                                               _iso_on, _moved, _other_host, _record, _world)
+from .test_release_regional_quarantine import (_FORMS, _QNAME, _TAG, NIC, WEB, _connector, _count_listings,
+                                               _deletes_on, _iso_on, _isolated_by, _moved, _other_host, _record,
+                                               _world)
 
 
 def _refuse(monkeypatch, f, what: str) -> None:
@@ -132,6 +133,25 @@ def test_a_verification_with_its_state_reads_no_more(monkeypatch):
     calls = _count_listings(monkeypatch, f)
     c.verify_release(WEB)
     assert reads == [] and calls == [], (reads, calls)
+
+
+@pytest.mark.parametrize("gesture", ["reset", "verify"])
+@pytest.mark.parametrize("form", ["config", "env"])
+def test_a_gesture_by_rules_reads_no_quarantine_more(monkeypatch, form, gesture):
+    """A state by rules (`isolation.quarantine_nsg: false`, `GLORFINDEL_QUARANTINE_NSG=0`) names no quarantine, but it
+    is a state: neither the verification nor the reset reads our quarantine of the region by name, nor lists the
+    subscription more than the base does (the turned guard's one listing, by rules) — as the release by its state
+    (QSB1, review r1, 1). Red under M6892 (read whatever the state)."""
+    f, c, own = _isolated_by(monkeypatch, form)
+    reads: list = []
+    ours = c._our_quarantine
+    monkeypatch.setattr(c, "_our_quarantine", lambda *a: reads.append(a[:2]) or ours(*a))
+    calls = _count_listings(monkeypatch, f)
+    if gesture == "verify":
+        assert c.verify_release(WEB)["verified"] is False         # still isolated, by its rules
+    else:
+        c.sweep_vm_rules(WEB, dry_run=True)
+    assert reads == [] and len(calls) <= _FORMS[form], (reads, calls)
 
 
 # ── the gesture: `glorfindel release` and the queue ask release_needed ────────────────────────────────────────────
