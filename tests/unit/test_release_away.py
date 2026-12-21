@@ -391,11 +391,19 @@ def test_a_rule_its_placement_kept_on_the_quarantine_nsg_is_said_once(monkeypatc
 # changed while the VM was isolated (as test_glorfindel.py's `rg-moved`): the region's read finds nothing in the new
 # group (a 404), and only the NSG the NIC leaves — noted by the sweep, read from the state's placement, or kept by a
 # partial release — says where its pair is.
+# QSB1 (#2138): since, a NIC whose quarantine nothing names has our quarantine NSG of its region looked for in every
+# group, in the subscription's listing — the pair went again, the NSG left unknown. The listing refused here: a release
+# that knows the NSG the NIC leaves never lists (`released` on it), one that forgot it does, and says the listing failed.
 
 def _group_moved(monkeypatch, c) -> None:
     """The configured quarantine group changed since the isolation: our quarantine NSG of the region, read in the
-    new group, is not there."""
+    new group, is not there; and the subscription's NSGs can't be listed (QSB1): only the NSG the NIC leaves says
+    where its pair is."""
     monkeypatch.setattr(c, "_quarantine_settings", lambda: (True, "rg-moved"))
+
+    def refused():
+        raise RuntimeError("(AuthorizationFailed) the client does not have authorization")
+    monkeypatch.setattr(c._network.network_security_groups, "list_all", refused)
 
 
 def test_a_stateless_release_takes_off_the_pair_on_the_quarantine_nsg_it_leaves_the_group_moved(monkeypatch):

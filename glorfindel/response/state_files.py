@@ -175,7 +175,14 @@ def _release_keys_readable(data: dict) -> bool:
     them in silence — nowhere to look again, « verified », `released`, the pair left on the NSG: the
     state is unreadable instead, said (state.py, `_readable_shape`). Empty, they read as absent: nothing
     is looked for. Glorfindel never writes one empty; emptied by hand, the key loses the retry as a removed
-    key does, which no check of shape can see."""
+    key does, which no check of shape can see. `nsgs_listed` (QSB1, the review r2: those of `nsgs_left` the
+    subscription's listing found, judged by the NIC's hash alone) is of `nsgs_left`'s shape: dropped in silence,
+    a name without the hash on another group's quarantine NSG read as proven, written by the retry or the reset.
+    It alone is written empty (none of `nsgs_left` the listing's, an earlier mark dropped): read as absent."""
+    m = data.get("nsgs_listed", {})
+    if not (isinstance(m, dict) and all(isinstance(k, str) and k and isinstance(v, list)
+                                        and all(_nsg_pair(x) for x in v) for k, v in m.items())):
+        return False
     q, n = data.get("quarantines_left", {}), data.get("nsgs_left", {})
     return (isinstance(q, dict) and all(isinstance(k, str) and k and _nsg_pair(v) for k, v in q.items())
             and isinstance(n, dict) and all(isinstance(k, str) and k and isinstance(v, list)

@@ -24,13 +24,8 @@ from glorfindel.response.ids import _parse_nsg_resource_id, _parse_vm_resource_i
 from glorfindel.response.legacy_state import _older_record
 from glorfindel.response.policy import _ERR_MAX, WrongSubscriptionError, _first_line
 from glorfindel.response.state import (
-    _clear_block_state,
-    _clear_isolation_state,
-    _load_block_entries,
-    _load_isolation_state,
-    _save_isolation_state,
-    _update_block_entry,
-    unreadable_states,
+    _clear_block_state, _clear_isolation_state, _load_block_entries, _load_isolation_state, _save_isolation_state,
+    _update_block_entry, unreadable_states,
 )
 
 
@@ -166,6 +161,8 @@ class SweepMixin:
                     unreadable.append(older_left(t["nsg_rg"], t["nsg_name"], r, t["nic_short"], "reset non vérifié",
                                                   recorded))
                     continue
+                if mine and self._listed_unproven(t, r, hashed, seen, unreadable):
+                    continue                             # QSB1: our quarantine the listing found, its hash alone
                 if mine:
                     seen.add((nsg_key, name.lower()))
                     why = self._grouped_of(t, name) and self._grouped_reset_hold(t, rules, name, own_ips, resource_id)

@@ -25,7 +25,7 @@ _PROVED = f"{_U}test_a_pair_its_hash_proves_is_taken_off_by_the_stateless_releas
 MUTANTS = [
     ("M3606", "the stateless release never reads our quarantine of the region: a pair left there behind a "
      "`released` (INV18)", _REL,
-     "        regional, r_failed = self._regional_quarantines(targets, rg, left, cache)\n",
+     "        regional, r_failed = self._regional_quarantines(targets, rg, left, cache, guard, listing)   # QSB1\n",
      "        regional, r_failed = {}, []\n"),
     ("M3607", "an NSG of our quarantine's name read whatever its tag says: one not ours searched and touched "
      "(INV18, Q6)", _QO,
@@ -46,7 +46,7 @@ MUTANTS = [
      "            if known and (known[0].lower(), known[1].lower()) == key:\n"),
     ("M3739", "our quarantine of the region read, the NIC's rules there never searched: the pair left behind a "
      "`released` (INV18)", _AWAY,
-     "                yield t0, r, keep\n",
+     "                yield t0, r, keep_away if scan else keep\n",
      "                pass\n"),
     ("M3266", "an unreadable config passed in silence: the VM's group read, a `released` while the pair stays on "
      "the configured group's quarantine NSG (INV18, review r1)", _QO,
