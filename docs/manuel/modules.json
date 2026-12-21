@@ -9989,6 +9989,19 @@
    "doc": "docs/azure.md"
   },
   {
+   "id": "g-suites-relectures-1221b",
+   "composant": "glorfindel",
+   "poste": "g-verifier",
+   "nom": "The follow-ups of the reviews of VRS1, QSB1 and SUI3, grouped: a verification without state whose quarantine NSG of the region has unreadable rules is never verified; the configuration unreadable, a verification without state that finds nothing of ours still says not verified and the release gesture refuses, nothing cleared nor written (the safe side, written down); the reset neither reads nor writes an NSG of our quarantine's name without our tag; the listing's mark of an NSG kept for a NIC still in quarantine survives a second partial release; the release asks the same test of a gesture without state as the verification and the reset; the in-memory Azure's docstring says inferred what only the bench can measure; no behaviour changed; mutants M3082-M3084 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "SUI4"
+   ],
+   "issue": 2161,
+   "doc": "docs/azure.md"
+  },
+  {
    "id": "s-garde-nuit-journaux-api",
    "composant": "socle",
    "poste": "s-documenter",
