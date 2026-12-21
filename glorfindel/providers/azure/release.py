@@ -426,8 +426,11 @@ class ReleaseMixin:
         regional, r_failed = self._regional_quarantines(targets, rg, left, cache, guard, listing)   # QSB1
         found.update({("q6", str(s)): str(s) for s in r_failed if isinstance(s, Note)})   # RET1: said, never failed
         r_failed = [s for s in r_failed if not isinstance(s, Note)]
-        # Each line once, whatever it says: one the sweep said already is not said again — the config unreadable,
-        # which a bare NIC's read says too, first of all (SUI1).
+        # Each line of the search by region once, whatever it says: one the sweep said already is not said again
+        # (SUI1). The search's own lines — the config unreadable, the configured group's read of each region, the
+        # subscription's listing of QSB1, once per region — are each said once within it already
+        # (`_regional_quarantines`, `_subscription_quarantines`); what this joins against is the sweep's: today the
+        # config unreadable alone, which a bare NIC's read says too (SUI3).
         failed += [s for s in r_failed if s not in failed]
         failed += self._left_quarantine_rules(vm_name, targets, left, guard, mates, own_ips, cache, stuck,
                                               {} if keep is None else keep, recorded, away, keep_away, found,
