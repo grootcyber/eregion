@@ -9,7 +9,8 @@ sandbox), and on the bridge, before it is shown or put in a failed phase's error
 depth: another executor, or a test, may supply the phase's output).
 
 ``mask_output`` is the one mask, pure. A KEY is a word that says a password, a passphrase, a
-secret, a token, a key, a credential, a user name or a shareable link. Three forms of a value are masked, each becoming ``[masked]``:
+secret (``secretText`` too), a token, a key, a credential, a user name (``userPWD`` too) or a
+shareable link. Three forms of a value are masked, each becoming ``[masked]``:
 
 - on a line, the value after a key followed by ``:`` or ``=`` (``Bastion password: <v>``,
   ``client_secret=<v>``), up to the end of the line;
@@ -31,10 +32,10 @@ SUR1 (#2155): the same mask covers what a target VM answers to Run Command, befo
 shows its last 200 characters (``annatar/executors/azure_vm.py``, ``_run_shell``).
 
 The limit: a mask by pattern only sees a secret whose key it knows. A secret printed bare, under a
-key it does not recognise, or with a control sequence (an ANSI colour) between its key and the
-separator, goes through (docs/design/modele-de-menace.md, the Stratus boundary). A type name that
-ends in ``Credential`` (``DefaultAzureCredential: failed to acquire a token``) is not a key: the
-error after it stays readable. A Go error in lower case whose
+key it does not recognise (``clientCredential=``, one word in camelCase), or with a control sequence
+(an ANSI colour) between its key and the separator, goes through (docs/design/modele-de-menace.md,
+the Stratus boundary). A type name that ends in ``Credential`` (``DefaultAzureCredential: failed to
+acquire a token``) is not a key: the error after it stays readable. A Go error in lower case whose
 word ``credential(s)`` stands right before its colon (``failed to create credential: <err>``)
 loses its cause: the mask leans to the safe side. ``could not create credential on <what>: <err>``
 keeps it (the word before the colon is not a key).
@@ -49,9 +50,12 @@ MASK = "[masked]"
 # ``admin_password``, ``adminPassword``, ``"client_secret"``…), right before its ``:`` or ``=``.
 # ``credential`` only as a word of its own (``credential``, ``client_credential``, ``Credentials``):
 # the SDK's type names (``DefaultAzureCredential: <its error>``) are not keys (SUR1).
-_SECRET_KEY = (r"(?:pass(?:word|wd|phrase)|secret|token|api[ _-]?key|access[ _-]?key|private[ _-]?key"
+# SUR1: ``secretText`` (the Graph SDK's name of a new password) and ``userPWD`` are keys; ``PWD=``
+# alone (the shell's working directory) is not.
+_SECRET_KEY = (r"(?:pass(?:word|wd|phrase)|secret|secret[ _-]?text|token|api[ _-]?key|access[ _-]?key"
+               r"|private[ _-]?key"
                r"|(?<![a-z])credentials?"
-               r"|user[ _-]?name|shareable[ _-]?(?:link[ _-]?)?url)")
+               r"|user[ _-]?name|user[ _-]?pwd|shareable[ _-]?(?:link[ _-]?)?url)")
 # The head is lazy: the FIRST key on the line that says a credential, followed by its separator
 # (an earlier ``15:04:05`` of the time prefix holds no such key, so it is skipped).
 _KEYED = re.compile(rf"^(?P<head>[^\r\n]*?{_SECRET_KEY}[\"']?[ \t]*[:=])(?P<value>[^\r\n]*)$",

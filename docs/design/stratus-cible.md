@@ -132,11 +132,12 @@ L'exécuteur du plan de contrôle, durci :
   écrit : au premier run réel (21/12), le lien partageable du Bastion, son utilisateur et son mot de
   passe sont arrivés au terminal de l'opérateur. Une seule fonction les masque,
   `annatar/engines/stratus_output.py::mask_output` : la valeur de toute ligne dont la clé finit par
-  `password`, `passwd`, `passphrase`, `secret`, `token`, `api key`, `access key`, `private key`,
+  `password`, `passwd`, `passphrase`, `secret`, `secretText` (SUR1), `token`, `api key`, `access key`, `private key`,
   `credential` (un mot à lui : `client_credential`, `Credentials`, jamais le nom d'un type du SDK
   comme `DefaultAzureCredential` ; une erreur Go en minuscules dont le mot `credential` précède
   juste son deux-points, `failed to create credential: <err>`, perd sa cause, le masque penchant du
-  côté sûr, quand `could not create credential on <quoi>: <err>` la garde), `username` ou `shareable link URL` (casse ignorée, suivie de `:`
+  côté sûr, quand `could not create credential on <quoi>: <err>` la garde), `username`, `userPWD`
+  (SUR1 ; jamais `PWD=` seul, le dossier courant du shell) ou `shareable link URL` (casse ignorée, suivie de `:`
   ou `=`) devient `[masked]`, et toute URL de lien partageable aussi, où qu'elle soit. Deux autres
   formes sont masquées (SUR1, #2155), celles des techniques d'annuaire : une option de ligne de
   commande dont le nom finit par une de ces clés, suivie d'une espace ou d'une tabulation puis de sa
@@ -157,8 +158,10 @@ L'exécuteur du plan de contrôle, durci :
   le rapport de chaque run (`eregion_core/exercise_channel.py`) : l'erreur y arrive masquée. Le même masque
   couvre ce qu'une VM cible répond à Run Command, avant que l'exécuteur en affiche les 200 derniers
   caractères (`annatar/executors/azure_vm.py`, `_run_shell`, SUR1). **La limite** : un masque par
-  motif ne voit pas un secret sans clé qu'il connaît ; un secret imprimé seul, sous une autre clé, ou
-  avec une séquence de contrôle (une couleur ANSI) entre sa clé et son séparateur, passe.
+  motif ne voit pas un secret sans clé qu'il connaît ; un secret imprimé seul, sous une autre clé
+  (`clientCredential=`, un mot en camelCase qui finit par `Credential`, laissé en clair comme les
+  noms de types du SDK), ou avec une séquence de contrôle (une couleur ANSI) entre sa clé et son
+  séparateur, passe.
 
 ### Le kill coupe l'identité Stratus seule (constat 2, N3)
 

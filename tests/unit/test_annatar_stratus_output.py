@@ -135,6 +135,11 @@ def test_the_mask_hides_every_value_stratus_logs_and_keeps_each_key():
     ("credential: fake-0000", "credential: "),
     ("client_credential = fake-0000", "client_credential = "),
     ('"Credentials": "fake-0000"', '"Credentials": '),
+    # SUR1: the Graph SDK's secretText, and userPWD, in camelCase
+    ("secretText: fake-0000", "secretText: "),
+    ('"secret_text": "fake-0000"', '"secret_text": '),
+    ("userPWD=fake-0000", "userPWD="),
+    ("USER_PWD = fake-0000", "USER_PWD = "),
 ])
 def test_a_line_whose_key_says_a_credential_has_its_value_masked(line, kept):
     assert mask_output(line) == kept + MASK
@@ -154,6 +159,12 @@ def test_a_shareable_link_url_is_masked_wherever_it_stands():
     # SUR1: a type name that ends in Credential is not a key — the error after it stays readable
     "DefaultAzureCredential: failed to acquire a token",
     "2026/12/21 10:40:52 Credentials loaded from the environment",
+    # SUR1: the shell's working directory is not a user's password
+    "PWD=/home/fakeuser",
+    "OLDPWD=/tmp",
+    # SUR1, a choice: one camelCase word that ends in Credential is not a key (the Stratus boundary,
+    # « Ce qui reste »), like the SDK's type names above
+    "clientCredential=fake-0000",
     # SUR1: a sentence where credential(s) is not right before the colon keeps its cause
     "could not create credential on associated service principal: unexpected status 403",
 ])
