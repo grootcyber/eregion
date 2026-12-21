@@ -4,8 +4,9 @@ quarantine », and 21/12, « search the whole subscription »). Before, `verify_
 the NIC carries: a pair left on our quarantine NSG of its region (INV18's case, QSB1's moved group) read `verified:
 True`, `glorfindel release` and the queue, which verify first, never called the release; the reset left it too.
 
-M5368 never reads it without state (the blind spot back, for both readers); M5369 reads only the configured group,
-never the subscription's listing (QSB1's moved group back); M5370 passes a read that fails in silence (a `verified:
+M5368 never reads it without state (the blind spot back, for every gesture that asks `regional_stateless`: on
+22/12, the verification and the reset, through `regional_views`; the release tests its state itself, SUI6); M5369
+reads only the configured group, never the subscription's listing (QSB1's moved group back); M5370 passes a read that fails in silence (a `verified:
 True` on a read that did not happen); M6890 counts a name without the NIC's hash on a quarantine NSG the listing found
 as a pair still there, never said with its command (the verification no longer says what to do); M6891 drops the
 reset's views of it (`reset --from-azure` leaves the pair, `swept`); M6892 reads it with a state too (a gesture by
