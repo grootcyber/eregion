@@ -631,3 +631,147 @@ def test_a_listing_that_fails_is_said_never_released(monkeypatch, pair_in):
     out = c.release_isolation(WEB)
     assert out["status"] == "released", out
     assert _iso_on(f, q) == []
+
+
+# The review r2 of QSB1, 1 and 2: an NSG the listing found keeps its provenance in the partial state (`nsgs_listed`,
+# beside `nsgs_left`) — every later reader judges a rule there by the NIC's hash alone: the retry, even once the
+# release has taken the NIC out of our quarantine itself (its quarantine named then, the listing read no more), and
+# `reset --from-azure`. A name without the hash: said with its command, never written, by any reader.
+
+
+def _other_host(monkeypatch, q_rg: str = ""):
+    """rg-other's quarantine NSG of westeurope, tagged ours, holding the pair of another host's `web`/`web-nic` at
+    10.0.0.4 under the name before the hash (`glorfindel-iso-web-web-nic`); our `web` on nsg-web, at 10.0.0.4 too.
+    Returns the world, the connector (configured group `q_rg`), nsg-web, rg-other's NSG and the older name."""
+    monkeypatch.delenv("GLORFINDEL_QUARANTINE_NSG", raising=False)
+    f = FakeAzure()
+    own = f.add_nsg("rg-app1", "nsg-web")
+    other = f.add_nsg("rg-other", _QNAME, tags=_TAG)
+    subnet = f.add_subnet("rg-net", "vnet-hub", "app", None)
+    f.add_vm("rg-app1", "web", [{"rg": "rg-app1", "name": "web-nic", "ips": ["10.0.0.4"], "subnet": subnet,
+                                 "nsg": own}])
+    c = _connector(f, q_rg)
+    legacy = c._legacy_rule_base("glorfindel-iso", "web", "web-nic", NIC)
+    f._put_rule(f.nsgs[key(other)], _record(legacy, "Deny", "Inbound", "*", "10.0.0.4"))
+    f._put_rule(f.nsgs[key(other)], _record(f"{legacy}-out", "Deny", "Outbound", "10.0.0.4", "*"))
+    return f, c, own, other, legacy
+
+
+def _said_with_command(out_failed: list, legacy: str) -> None:
+    for name in (legacy, f"{legacy}-out"):
+        assert [s for s in out_failed if f"az network nsg rule delete -g rg-other --nsg-name {_QNAME} -n {name}"
+                in s], (name, out_failed)
+
+
+def _marked(state: dict) -> list:
+    return [[x.lower() for x in e] for e in (state.get("nsgs_listed") or {}).get(NIC, [])]
+
+
+def test_the_retry_after_the_release_took_the_nic_out_of_quarantine_still_judges_the_listing_by_hash(monkeypatch):
+    """The review r2, 2: `web` isolated in our quarantine of rg-old, the group moved to rg-new, its state lost. The
+    release takes it out of quarantine — a 429 — and lists the subscription: rg-other's older name said, rg-other
+    kept, marked. The retry takes the NIC out of quarantine: its quarantine named now, the listing read no more —
+    rg-other still the listing's by its mark: nothing written there, the name said again, `release_partial`; and
+    `verify_release` never « verified » between the two. Red under M4612 (`Listed` by this pass's knowledge, not by
+    the mark: the retry takes the other host's pair on its name and address, `released`)."""
+    f, c, own, other, legacy = _other_host(monkeypatch, "rg-old")
+    assert c.isolate_vm(WEB)["status"] == "isolated"
+    assert "rg-old" in f.nics[key(NIC)]["nsg"].lower()
+    c._quarantine_settings = lambda: (True, "rg-new")
+    _clear_isolation_state(WEB)
+    real, n = c._unquarantine, []
+
+    def flaky(*a, **k):
+        n.append(1)
+        if len(n) == 1:
+            raise RuntimeError("(TooManyRequests) 429")
+        return real(*a, **k)
+    monkeypatch.setattr(c, "_unquarantine", flaky)
+    for attempt in range(2):
+        out = c.release_isolation(WEB)
+        assert out["status"] == "release_partial", (attempt, out)
+        _said_with_command(out["failed"], legacy)
+        assert _iso_on(f, other) == sorted([legacy, f"{legacy}-out"]) and not _deletes_on(f, other)
+        state = _load_isolation_state(WEB)
+        assert _marked(state) == [["rg-other", _QNAME]], state
+        assert c.verify_release(WEB)["verified"] is False
+    assert key(f.nics[key(NIC)]["nsg"]) == key(own)          # out of quarantine on the retry
+
+
+def test_the_reset_never_takes_a_name_without_hash_on_the_quarantine_the_listing_found(monkeypatch):
+    """The review r2, 1: the release without state finds rg-other by the listing, says the older name, keeps
+    rg-other (marked); `verify_release` not « verified »; `reset --from-azure` reads rg-other as the release kept it
+    and, before, took the pair on its name and address — `swept`, the other host's pair gone. Now said with its
+    command, never written, `swept_partial`, the state kept. Red under M4613 (the reset reads the view without its
+    mark: the pair taken off)."""
+    f, c, own, other, legacy = _other_host(monkeypatch)
+    _clear_isolation_state(WEB)
+    assert c.release_isolation(WEB)["status"] == "release_partial"
+    assert _marked(_load_isolation_state(WEB)) == [["rg-other", _QNAME]]
+    assert c.verify_release(WEB)["verified"] is False
+    out = c.sweep_vm_rules(WEB)
+    assert out["status"] == "swept_partial", out
+    _said_with_command(out["failed"], legacy)
+    assert _iso_on(f, other) == sorted([legacy, f"{legacy}-out"]) and not _deletes_on(f, other)
+    assert _load_isolation_state(WEB) is not None
+    assert c.verify_release(WEB)["verified"] is False
+
+
+@pytest.mark.parametrize("reader", ["retry", "reset"])
+def test_a_hashed_pair_on_the_quarantine_the_listing_found_is_taken_off_by_the_retry_and_the_reset(monkeypatch,
+                                                                                                   reader):
+    """The mark restricts, it does not hide: web-nic's pair under its hash on rg-other, its delete refused once (a
+    429) at the release — rg-other kept, marked, beside the other host's older name. The retry, or the reset, takes
+    web-nic's pair off (the hash proves it) and leaves the older name, said."""
+    f, c, own, other, legacy = _other_host(monkeypatch)
+    base = c._placement_rule_bases("glorfindel-iso", "web", "web-nic", NIC)[0]
+    f._put_rule(f.nsgs[key(other)], _record(base, "Deny", "Inbound", "*", "10.0.0.4", 200))
+    f._put_rule(f.nsgs[key(other)], _record(f"{base}-out", "Deny", "Outbound", "10.0.0.4", "*", 200))
+    _clear_isolation_state(WEB)
+    real = c._delete_rule
+    monkeypatch.setattr(c, "_delete_rule", lambda rg, nsg, name: f"{rg}/{nsg}/{name}: (TooManyRequests) 429"
+                        if name.lower() == base.lower() else real(rg, nsg, name))
+    assert c.release_isolation(WEB)["status"] == "release_partial"
+    assert _marked(_load_isolation_state(WEB)) == [["rg-other", _QNAME]]
+    assert base in _iso_on(f, other)
+    monkeypatch.setattr(c, "_delete_rule", real)
+    out = c.release_isolation(WEB) if reader == "retry" else c.sweep_vm_rules(WEB)
+    assert out["status"] in ("release_partial", "swept_partial"), out
+    assert _iso_on(f, other) == sorted([legacy, f"{legacy}-out"])
+    _said_with_command(out["failed"], legacy)
+
+
+def _older_state(f, c, other) -> None:
+    """A partial state as the base wrote it (before QSB1): rg-other in `nsgs_left`, no `nsgs_listed`, the NIC's
+    quarantine named (`quarantines_left`: no listing on the retry)."""
+    from glorfindel.response.state import _save_isolation_state
+    _save_isolation_state(WEB, {"resource_id": WEB, "isolated_at": "2026-12-20T00:00:00+00:00",
+                                "release_failed": ["x"], "quarantines_left": {NIC: ["rg-old", _QNAME]},
+                                "nsgs_left": {NIC: [["rg-other", _QNAME]]}})
+
+
+@pytest.mark.parametrize("reader", ["retry", "reset"])
+def test_an_older_state_without_the_mark_reads_as_before(monkeypatch, reader):
+    """A state written before the mark: rg-other in `nsgs_left` reads as the base read it — the older name at web's
+    address taken on its name and address (the NSG proven by the state that kept it), by the retry and the reset.
+    Red under M4614 (every NSG of `nsgs_left` read as the listing's: an older state's proven pair said, left)."""
+    f, c, own, other, legacy = _other_host(monkeypatch)
+    _older_state(f, c, other)
+    out = c.release_isolation(WEB) if reader == "retry" else c.sweep_vm_rules(WEB)
+    assert out["status"] in ("released", "swept"), out
+    assert _iso_on(f, other) == []
+
+
+def test_a_mark_of_another_shape_makes_the_state_unreadable(monkeypatch):
+    """`nsgs_listed` of another shape than the release writes: dropped in silence, the NSG it marks read as proven —
+    the state is unreadable instead, said (ISO18's rule); absent, the state reads as before."""
+    from glorfindel.response.state_files import _release_keys_readable
+    pair = {NIC: [["rg-other", _QNAME]]}
+    assert _release_keys_readable({"nsgs_left": pair}) and _release_keys_readable({"nsgs_left": pair,
+                                                                                  "nsgs_listed": pair})
+    for bad in ("x", None, [["rg-other", _QNAME]], {NIC: [["rg-other"]]}, {NIC: [["rg-other", ""]]}, {"": pair[NIC]}):
+        assert not _release_keys_readable({"nsgs_left": pair, "nsgs_listed": bad}), bad
+    from glorfindel.providers.azure.away import listed_marks
+    assert listed_marks({}) == {}
+    assert listed_marks({NIC: [["rg-app1", "nsg-web"]]}) == {"nsgs_listed": {}}      # an earlier mark dropped
+    assert _release_keys_readable({"nsgs_left": pair, "nsgs_listed": {}})

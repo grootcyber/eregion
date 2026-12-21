@@ -8,12 +8,39 @@ from glorfindel.providers.azure.block_names import vm_block_prefix
 from glorfindel.providers.azure.nsg import _rule_name
 from glorfindel.providers.azure.older_names import listed_left, older_left, older_taken, recorded_names
 from glorfindel.providers.azure.turned import _aims_elsewhere, _held_by_turned, _turned_guard
-from glorfindel.providers.azure.quarantine import QUARANTINE_NSG_PREFIX, _is_quarantine_nsg
+from glorfindel.providers.azure.quarantine import QUARANTINE_NSG_PREFIX
 from glorfindel.providers.azure.quarantine_origin import Listed
 from glorfindel.response.ids import _parse_nsg_resource_id, _parse_vm_resource_id
 from glorfindel.response.policy import _ERR_MAX, _first_line
 from glorfindel.response.state import _recorded_original, _UNKNOWN
 from glorfindel.response.unread import _own_unread
+
+
+def _pair(x) -> bool:
+    """An NSG as a partial release writes it: [its group, its name], two non-empty strings."""
+    return isinstance(x, (list, tuple)) and len(x) == 2 and all(isinstance(y, str) and y for y in x)
+
+
+def _pairs_of(kept) -> dict:
+    """NIC id (lowercase) → {(group, name), lowercase}: the pairs of a state's key of `nsgs_left`'s shape."""
+    return {k.rstrip("/").lower(): {(x[0].lower(), x[1].lower()) for x in v if _pair(x)}
+            for k, v in (kept.items() if isinstance(kept, dict) else ()) if isinstance(k, str) and isinstance(v, list)}
+
+
+def _kept(q) -> list | Listed:
+    """An NSG kept for the retry (`keep_away`): the listing's stays `Listed`, its mark written with it (listed_marks)."""
+    return q if isinstance(q, Listed) else list(q)
+
+
+def listed_marks(keep_away: dict) -> dict:
+    """The partial state's `nsgs_listed`, beside `nsgs_left` (ISO16): those of its NSGs the subscription's listing
+    found outside the configured group (QSB1, the review r2, 1 and 2). The mark is what every later reader goes by:
+    the retry (_left_nsgs), even once this release has taken the NIC out of our quarantine, and `reset --from-azure`
+    (_out_of_sight_views, `listed`) judge a rule there by the NIC's hash alone, a name without it said, never
+    written. An older state, without the mark, reads as it always did. Written with each `nsgs_left`, empty when
+    none of it is the listing's: an earlier pass's mark never outlives the `nsgs_left` it marked."""
+    listed = {k: [list(p) for p in v if isinstance(p, Listed)] for k, v in (keep_away or {}).items()}
+    return {"nsgs_listed": {k: v for k, v in listed.items() if v}} if keep_away else {}
 
 
 def entry_placements(entries: list[dict], targets: list[dict]) -> list[dict]:
@@ -107,17 +134,20 @@ class AwayRulesMixin:
         """NIC id (lowercase) → [(rg, name)]: the NSGs the state's placements by rules name (a
         re-isolation keeps the earlier ones, _merge_isolation_placements), and those a partial
         release kept unswept (`nsgs_left`: its placement undone meanwhile, the retry looks there
-        again) — `placements` False: those alone. Each NSG once per NIC (ISO16, R-C04)."""
+        again) — `placements` False: those alone. Each NSG once per NIC (ISO16, R-C04). One the state marks found
+        by the subscription's listing (`nsgs_listed`, QSB1's review r2) comes back `Listed`, whoever reads it."""
         out: dict[str, list] = {}
+        marked = _pairs_of(state.get("nsgs_listed") if isinstance(state, dict) else None)
 
         def add(nid: str, rg: str, name: str) -> None:
             row = out.setdefault(nid.rstrip("/").lower(), [])
             if (rg.lower(), name.lower()) not in {(a.lower(), b.lower()) for a, b in row}:
-                row.append((rg, name))
+                listed = (rg.lower(), name.lower()) in marked.get(nid.rstrip("/").lower(), ())
+                row.append(Listed((rg, name)) if listed else (rg, name))
         kept = state.get("nsgs_left") if isinstance(state, dict) else None
         for k, v in (kept.items() if isinstance(kept, dict) else ()):
             for x in (v if isinstance(k, str) and k and isinstance(v, list) else ()):
-                if isinstance(x, (list, tuple)) and len(x) == 2 and all(isinstance(y, str) and y for y in x):
+                if _pair(x):
                     add(k, *x)
         rows = state.get("placements") if isinstance(state, dict) and placements else None
         for p in (rows if isinstance(rows, list) else ()):
@@ -137,8 +167,9 @@ class AwayRulesMixin:
 
         QSB1 (the review r1, 1 and 2): in a release without state (`listing`), a NIC whose quarantine nothing names
         has its region's quarantines kept in `keep_away` — `quarantines_left` would name its quarantine to the retry,
-        which then lists the subscription no more —, and an NSG of our quarantine's name a partial release kept for
-        it (`nsgs_left`) is searched as the listing's (`Listed`): only the NIC's hash proves a rule there."""
+        which then lists the subscription no more. An NSG a partial release kept that the listing found comes back
+        `Listed` by its mark in the state (_nsgs_left, the review r2, 2), never by what this pass knows: the NIC out
+        of our quarantine by this very release, its quarantine named, it is still the listing's — the hash alone."""
         governs = {(t["nsg_rg"].lower(), t["nsg_name"].lower()) for m in targets for t in self._nic_nsg_views(m)}
         for t0 in targets:
             nid = t0["nic_id"].rstrip("/").lower()
@@ -157,9 +188,8 @@ class AwayRulesMixin:
                 if (a[0].lower(), a[1].lower()) in governs | seen or (q and (a[0].lower(), a[1].lower())
                                                                        == (q[0].lower(), q[1].lower())):
                     continue
-                a = Listed(a) if scan and _is_quarantine_nsg(a[1]) else a     # kept from a listing (QSB1)
                 if t0.get("quarantine"):
-                    keep_away.setdefault(t0["nic_id"].rstrip("/"), []).append(list(a))
+                    keep_away.setdefault(t0["nic_id"].rstrip("/"), []).append(_kept(a))
                     continue
                 yield t0, a, keep_away
 
@@ -231,11 +261,11 @@ class AwayRulesMixin:
             if len(failed) > before and into is keep:      # the first kept: the state's, then the region's
                 # Another quarantine of ours after the first (another group's, QSB1): kept too, in `nsgs_left` —
                 # the retry, `quarantines_left` naming the first, reads the subscription's listing no more.
-                (keep_away.setdefault(t0["nic_id"].rstrip("/"), []).append(list(q))
+                (keep_away.setdefault(t0["nic_id"].rstrip("/"), []).append(_kept(q))
                  if t0["nic_id"].rstrip("/") in keep else None)
                 keep.setdefault(t0["nic_id"].rstrip("/"), list(q))
             elif len(failed) > before:
-                keep_away.setdefault(t0["nic_id"].rstrip("/"), []).append(list(q))
+                keep_away.setdefault(t0["nic_id"].rstrip("/"), []).append(_kept(q))   # the listing's mark kept (QSB1)
         return failed
 
     def _out_of_sight_seen(self, vm_name: str, targets: list[dict], state: dict,
@@ -286,12 +316,26 @@ class AwayRulesMixin:
                 for p in placed if p["nic_id"].rstrip("/").lower() == nid]
             wanted += [(q_rg, q_name, "NSG the NIC left, its search there kept by a partial release")
                        for q_rg, q_name in kept.get(nid, ())]
+            listed = {(p[0].lower(), p[1].lower()) for p in kept.get(nid, ()) if isinstance(p, Listed)}
             for q_rg, q_name, why in wanted:
                 if (q_rg.lower(), q_name.lower()) not in seen:
                     seen.add((q_rg.lower(), q_name.lower()))
                     views.append({**t0, "nsg_rg": q_rg, "nsg_name": q_name, "scope": "nic", "shared_nsg": True,
-                                  "ip_scoped": True, "out_of_sight": why})
+                                  "ip_scoped": True, "out_of_sight": why,     # the listing's: its hash alone (QSB1)
+                                  **({"listed": True} if (q_rg.lower(), q_name.lower()) in listed else {})})
         return views
+
+    def _listed_unproven(self, t: dict, rule, hashed: set, seen: set, said: list) -> bool:
+        """`reset --from-azure`'s (QSB1, the review r2, 1): on our quarantine NSG a release found by the subscription's
+        listing (`listed`, its mark in the state), a rule the sweep would take on its name and address — an older
+        version's name, `glorfindel-iso-<vm>-<nic>`, maybe another host's VM of that name at that address — is said
+        with its command (listed_left), never taken: only the NIC's hash (or its grouped pair's mark) proves it."""
+        name = _rule_name(rule)
+        if not t.get("listed") or name.lower() in hashed or self._grouped_of(t, name):
+            return False
+        seen.add(((t["nsg_rg"].lower(), t["nsg_name"].lower()), name.lower()))
+        said.append(listed_left(t["nsg_rg"], t["nsg_name"], rule, t["nic_short"]))
+        return True
 
     def _away_rules(self, vm_name: str, targets: list[dict], stuck: set, guard: dict, mates: list,
                     recorded: dict | None = None) -> list[str]:

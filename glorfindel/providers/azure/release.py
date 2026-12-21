@@ -1,6 +1,7 @@
 """release_isolation: undo every placement, then sweep each NIC for what the state doesn't know (A1)."""
 from __future__ import annotations
 
+from glorfindel.providers.azure.away import listed_marks
 from glorfindel.providers.azure.gone_left import gone_left
 from glorfindel.providers.azure.nsg import _deny_isolates, _ip_scoped, _nic_owns, _rule_name
 from glorfindel.providers.azure.older_names import mate_older, mates_said, mates_seen, older_left, older_undo_refusal, recorded_names
@@ -296,6 +297,7 @@ class ReleaseMixin:
                 **({"known_nics": known} if known else {}),
                 **({"quarantines_left": keep} if keep else {}),
                 **({"nsgs_left": keep_away} if keep_away else {}),
+                **listed_marks(keep_away),          # those the listing found, marked: their hash alone (QSB1)
             })
             return {"status": "release_partial", "resource_id": resource_id, "failed": failed, **said}
 

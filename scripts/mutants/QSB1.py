@@ -18,11 +18,19 @@ and a refused listing turned its `released` into `release_partial`); M4397 takes
 found outside the configured group, a name without the NIC's hash on its name and address (another host's VM of
 that name at that address: its pair gone); M4399 lists the subscription a second time for the turned guard
 (`_held_by_turned`), the listing not shared. M4023 now under its own case: the NIC still in our quarantine of rg-old,
-the configured group's second quarantine kept for the retry. M4397–M4399."""
+the configured group's second quarantine kept for the retry. M4397–M4399.
+
+The review r2 (verdict changes, Driver's word): an NSG the listing found lost its provenance once in `nsgs_left` —
+the retry, once the release had taken the NIC out of our quarantine itself, and `reset --from-azure` took a name
+without the hash there on its name and address. The provenance is now a mark of the state (`nsgs_listed`, beside
+`nsgs_left`): M4612 reads `nsgs_left` without the mark (no `Listed` envelope: the retry takes the other host's pair);
+M4613 drops the mark from the reset's view (the reset takes it); M4614 reads every NSG of `nsgs_left` as the
+listing's (an older state, without the mark, no longer reads as before). M4612–M4614."""
 _QO = "glorfindel/providers/azure/quarantine_origin.py"
 _AWAY = "glorfindel/providers/azure/away.py"
 _U = "tests/unit/test_release_regional_quarantine.py::"
 _MOVED = f"{_U}test_the_group_moved_the_pair_on_the_older_quarantine_goes_with_the_release"
+_MARK = '                listed = (rg.lower(), name.lower()) in marked.get(nid.rstrip("/").lower(), ())\n'
 
 MUTANTS = [
     ("M3787", "the subscription's listing never searched: the group moved, the pair left on our older quarantine "
@@ -62,6 +70,15 @@ MUTANTS = [
      "time (QSB1, review r1, 3)", _QO,
      '                guard.setdefault("why", _turned_guard_later(self._network, nsgs))     # one listing (review r1, 3)\n',
      "                pass\n"),
+    ("M4612", "`nsgs_left` read without the listing's mark: the retry, the NIC taken out of our quarantine by the "
+     "release itself, takes a name without the hash on another group's quarantine NSG (QSB1, review r2, 2)", _AWAY,
+     _MARK, "                listed = False\n"),
+    ("M4613", "the reset's view of an NSG the listing found without its mark: `reset --from-azure` takes a name "
+     "without the hash there on its name and address (QSB1, review r2, 1)", _AWAY,
+     '                                  **({"listed": True} if (q_rg.lower(), q_name.lower()) in listed else {})})\n',
+     "                                  })\n"),
+    ("M4614", "every NSG of `nsgs_left` read as the listing's: an older state, without the mark, no longer reads as "
+     "before (QSB1, review r2)", _AWAY, _MARK, "                listed = True\n"),
 ]
 
 TESTS = {
@@ -77,4 +94,8 @@ TESTS = {
     "M4398": " ".join(f"{_U}test_a_release_by_its_state_says_released_when_the_listing_is_refused[{x}]"
                       for x in ("config", "env", "fallback", "quarantine")),
     "M4399": f"{_U}test_the_listing_is_the_turned_guards_too",
+    "M4612": f"{_U}test_the_retry_after_the_release_took_the_nic_out_of_quarantine_still_judges_the_listing_by_hash",
+    "M4613": f"{_U}test_the_reset_never_takes_a_name_without_hash_on_the_quarantine_the_listing_found",
+    "M4614": f"{_U}test_an_older_state_without_the_mark_reads_as_before[retry] "
+             f"{_U}test_an_older_state_without_the_mark_reads_as_before[reset]",
 }
