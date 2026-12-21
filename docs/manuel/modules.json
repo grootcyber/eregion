@@ -9832,6 +9832,19 @@
    "doc": "docs/design/preuves.md"
   },
   {
+   "id": "g-config-illisible-dite",
+   "composant": "glorfindel",
+   "poste": "g-agir",
+   "nom": "An unreadable config said by every reader of a bare NIC's original: the verification of a release not verified, the reset and the unblock partial, the isolation a note only, its verdict unchanged; a release that finds the region's quarantine NSG without our tag says it as a note at each release, released kept, its probation ended as before, that NSG still never read nor touched; a release whose only gap is the unreadable config, nothing of ours on a NIC, is refused, nothing cleared nor written; the exposed zone's lift by its deadline held on an unreadable config, never a false card; mutants M3162-M3164, M3380-M3382, M3037-M3039 and M2538 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "RET1"
+   ],
+   "issue": 2132,
+   "doc": "docs/azure.md"
+  },
+  {
    "id": "g-suites-relectures-1220b",
    "composant": "glorfindel",
    "poste": "g-verifier",

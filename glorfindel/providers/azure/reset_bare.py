@@ -32,7 +32,7 @@ class ResetBareMixin:
                 failed_early.append(f'{t0["nic_short"]}: carte sans NSG, {_first_line(exc)[:_ERR_MAX]}')
                 continue
             try:
-                original, q_bare = self._bare_nic_original(t0, rg)
+                original, q_bare = self._bare_nic_original(t0, rg, failed_early)   # the config unreadable: said (RET1)
             except Exception as exc:
                 # Unread, our tag may name the NSG the NIC got since the state said
                 # "none" (another host's isolation, I8S): never "none" on a guess.

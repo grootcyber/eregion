@@ -24,6 +24,10 @@ def released(resource_id: str) -> None:
                                             resource_id, exc)
 
 
+class ReleaseRefused(RuntimeError):
+    """RET1 (the review r1, 2): a release refused before anything is cleared or written — why, for a human."""
+
+
 def release_needed(connector, resource_id: str, said: list | None = None) -> bool:
     """False when no NIC still carries an isolation rule — then the stale state is cleared, so the
     console updates. A partially isolated VM (one NIC still cut off) needs its release: the former
@@ -35,7 +39,12 @@ def release_needed(connector, resource_id: str, said: list | None = None) -> boo
 
     ISO30 (R-C06, review r1): nothing to release, what the verification read besides — an older name of
     another NIC of the VM, on an NSG that no longer governs it, never judged (``older_left``) — is said
-    once, by this gesture: in the log, and into ``said`` for the CLI's words or the queue's receipt."""
+    once, by this gesture: in the log, and into ``said`` for the CLI's words or the queue's receipt.
+
+    RET1 (the review r1, 2): not verified only because the config can't be read — the configured quarantine group
+    unknown, a bare NIC's tag read in the VM's group alone — while no NIC shows a rule of ours: raises
+    ``ReleaseRefused``, nothing cleared nor written. The gesture went on: a probation prepared (its ports rule placed
+    on Azure), a `release_partial` that wrote an isolation state for a VM never isolated."""
     try:
         verification = connector.verify_release(resource_id)
     except Exception:
@@ -54,6 +63,12 @@ def release_needed(connector, resource_id: str, said: list | None = None) -> boo
             if said is not None:
                 said += lines
         return False
+    from glorfindel.providers.azure.quarantine_origin import CONFIG_UNREAD
+    unread = [str(u) for u in verification.get("unreadable") or []]
+    if unread and all(CONFIG_UNREAD in u for u in unread) and not verification.get("still_isolated") \
+            and not verification.get("original_unknown"):
+        raise ReleaseRefused("configuration unreadable: fix it, then release again — no rule of this VM's isolation "
+                             f"seen on its NICs, nothing cleared nor written ({unread[0]})")
     return True
 
 

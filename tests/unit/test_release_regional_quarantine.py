@@ -107,12 +107,78 @@ def test_an_older_name_nothing_proves_is_left_and_said_with_the_command(monkeypa
 @pytest.mark.parametrize("tags", [{}, {"managed-by": "someone-else"}])
 def test_a_quarantine_nsg_not_ours_is_never_touched(monkeypatch, tags):
     """The NSG of our name without our tag (Q6): not ours — never swept, its rules as they are. What it may hold
-    stays unknown (N1220a's limit: an untagged NSG is never read as ours)."""
+    stays unknown (N1220a's limit: an untagged NSG is never read as ours). RET1 (#2132): said — the release passed
+    it by in silence; now one line, in the words of `quarantine_unowned` (QUN1), at each release it concerns, as a
+    note (`older_left`), the verdict `released` kept (the review r1, 1: in `failed`, every release of every VM of the
+    region turned `release_partial`, its probation never confirmed, its state kept). The NSG still untouched. Our tag
+    back (the operator), a release takes the pair off. Red under M3382 (passed by in silence) and M3037 (a failure:
+    `release_partial`)."""
+    from glorfindel.providers.azure.quarantine import QUARANTINE_UNOWNED, QUARANTINE_UNOWNED_NOTE
     f, c, own, q, base = _world(monkeypatch, tags=tags)
     out = c.release_isolation(WEB)
-    assert out["status"] == "released", out
+    assert out["status"] == "released" and "failed" not in out, out
+    said = [s for s in out.get("older_left", []) if "nsg-glorfindel-quarantine-westeurope" in s]
+    assert len(said) == 1 and QUARANTINE_UNOWNED in said[0] and "never read" in said[0], out
+    assert "not looked for" in said[0] and "release not verified" not in said[0], out
+    assert QUARANTINE_UNOWNED in QUARANTINE_UNOWNED_NOTE      # the same words as the check's (N1220a, QUN1)
     assert _iso_on(f, q) == sorted([base, f"{base}-out"])
-    assert _deletes_on(f, q) == []
+    assert _deletes_on(f, q) == [] and not [e for e in f.journal if e.get("nsg") == key(q)]
+    assert key(f.nics[key(NIC)]["nsg"]) == key(own)
+    assert _load_isolation_state(WEB) is None
+    out = c.release_isolation(WEB)                           # said again at the next release, never once only
+    assert out["status"] == "released" and len(out.get("older_left", [])) == 1, out
+    f.nsgs[key(q)]["tags"] = dict(_TAG)
+    out = c.release_isolation(WEB)
+    assert out["status"] == "released" and "older_left" not in out, out
+    assert _iso_on(f, q) == []
+
+
+def test_the_lift_on_recovery_complete_beside_a_quarantine_nsg_not_ours_ends_its_probation(monkeypatch):
+    """The review r1, 1 (RET1): the loop restore → autonomous lift, in the world of Q6 — web isolated by rules on its
+    own NSG (the region's quarantine NSG not ours, refused), restored; the watch's verdict `probation` noted. The lift
+    on `recovery_complete` says `released` and the Q6 note (`older_left`): its probation turns `active` and ends at its
+    clock, as before RET1 — in `failed`, the lift said `release_partial`, its probation stayed `pending`, never ended
+    (`probation.due` reads `active` only), its state kept. Red under M3037."""
+    import time
+    from datetime import datetime, timedelta, timezone
+    from unittest.mock import MagicMock
+    from glorfindel import escalations, probation, recovery_watch, release_precondition
+    from glorfindel.agent import execute_action
+    from glorfindel.providers.azure.quarantine import QUARANTINE_UNOWNED
+    from glorfindel.signal_origin import vouch
+    monkeypatch.setenv("AZURE_SUBSCRIPTION_ID", "s")
+    monkeypatch.setattr(escalations, "_notify", lambda esc: None)
+    monkeypatch.setattr(release_precondition, "door_again", lambda *a: "")   # the door: its own tests
+    monkeypatch.delenv("GLORFINDEL_QUARANTINE_NSG", raising=False)
+    f = FakeAzure()
+    own = f.add_nsg("rg-app1", "nsg-web")
+    q = f.add_nsg("rg-app1", "nsg-glorfindel-quarantine-westeurope", tags={"owner": "someone"})
+    subnet = f.add_subnet("rg-net", "vnet-hub", "app", None)
+    f.add_vm("rg-app1", "web", [{"rg": "rg-app1", "name": "web-nic", "ips": ["10.0.0.4"], "subnet": subnet,
+                                 "nsg": own}])
+    c = _connector(f)
+    assert c.isolate_vm(WEB)["status"] == "isolated"
+    assert key(f.nics[key(NIC)]["nsg"]) == key(own) and _iso_on(f, own)       # by rules: Q6 refused the quarantine
+    iso_at = _load_isolation_state(WEB)["isolated_at"]
+    start = datetime.fromisoformat(iso_at) + timedelta(minutes=5)
+    sig = vouch({"signal_id": "w-q6", "event": "recovery_complete", "resource_id": WEB,
+                 "raw_signal": {"run_command_neutralized": True}})
+    verdict = {"kind": "probation", "case": 8, "reason": "r", "resource_id": WEB, "disks": [],
+               "incident": {"isolated_at": iso_at, "job": "j", "job_start": start.isoformat(),
+                            "job_end": (start + timedelta(minutes=30)).isoformat()}}
+    recovery_watch._note(WEB, "j", time.time(), {WEB.lower()}, signal_id="w-q6", verdict=verdict)
+    out = execute_action({"signal": sig, "action": "release_isolation"}, connector=c, incidents=MagicMock())
+    outcome = out["outcome"]
+    assert outcome["status"] == "released" and "failed" not in outcome, outcome
+    [note] = outcome["older_left"]
+    assert QUARANTINE_UNOWNED in note and "nsg-glorfindel-quarantine-westeurope" in note, outcome
+    assert _iso_on(f, own) == [] and _iso_on(f, q) == [] and _load_isolation_state(WEB) is None
+    st = probation.load(WEB)
+    assert st["status"] == "active", st
+    later = datetime.now(timezone.utc) + timedelta(days=30)
+    assert [s["resource_id"] for s in probation.due(later)] == [WEB]
+    assert probation.end(c, WEB, now=later)["status"] == "ended"
+    assert probation.load(WEB) is None
 
 
 def test_an_nsg_of_our_name_in_another_group_is_never_read(monkeypatch):

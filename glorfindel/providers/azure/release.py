@@ -5,6 +5,7 @@ from glorfindel.providers.azure.gone_left import gone_left
 from glorfindel.providers.azure.nsg import _deny_isolates, _ip_scoped, _nic_owns, _rule_name
 from glorfindel.providers.azure.older_names import mate_older, mates_said, mates_seen, older_left, older_undo_refusal, recorded_names
 from glorfindel.providers.azure.quarantine import OriginalUnknown, _is_quarantine_nsg
+from glorfindel.providers.azure.quarantine_origin import Note
 from glorfindel.providers.azure.turned import _aims_elsewhere, _held_by_turned
 from glorfindel.providers.azure.sdk import _is_not_found
 from glorfindel.response.ids import _parse_vm_resource_id, _same_id
@@ -418,6 +419,8 @@ class ReleaseMixin:
                 failed += [f"{u} : laissée" for u in self._unattributable_fixed(t, rules)]
         # Our quarantine of each NIC's region, where no state names its quarantine: a pair left there (INV18)
         regional, r_failed = self._regional_quarantines(targets, rg, left, cache)
+        found.update({("q6", str(s)): str(s) for s in r_failed if isinstance(s, Note)})   # RET1: said, never failed
+        r_failed = [s for s in r_failed if not isinstance(s, Note)]
         # Each line once, whatever it says: one the sweep said already is not said again — the config unreadable,
         # which a bare NIC's read says too, first of all (SUI1).
         failed += [s for s in r_failed if s not in failed]

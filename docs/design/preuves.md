@@ -7725,7 +7725,8 @@ et **M3267** (relue à chaque carte : le coût) ; M3738 ne garde que le coût, l
 quarantaine étant tenu par `_left_quarantine_rules` ; M3729
 de N1220b, que la lecture par région rendait sans effet visible, est tué par le coût (la quarantaine relue).
 **Reste** : `verify_release` et `reset --from-azure` sans état ne lisent pas encore ce NSG pour une carte déjà
-sortie de la quarantaine ; un NSG de quarantaine sans notre tag n'est jamais lu (la limite de N1220a) ; les noms
+sortie de la quarantaine ; un NSG de quarantaine sans notre tag n'est jamais lu (la limite de N1220a ; depuis
+RET1, la levée le dit, une note, son verdict `released` gardé) ; les noms
 hérités sans empreinte sont pris, sur ce NSG partagé par la région, sur leur nom et l'adresse (`docs/azure.md`).
 
 **SUI1 (20/12, #2125) : les petites suites des relectures du 20/12.** La carte trouvée nue sous une configuration
@@ -7744,8 +7745,76 @@ sensible à la casse), **M3649** (la phrase de `quarantine_unowned` plus affich�
 **M3696** (la note retirée de la carte du disjoncteur), **M3697** (la ligne de la lecture par région redite),
 **M3698** (`_nic_owns` sans le contrôle de l'adresse), **M3699** (le cache lu sous la casse de l'entrée).
 **Reste** : les autres lecteurs de l'original d'une carte nue (`verify_release`, `reset --from-azure`, le déblocage
-hors de la carte, l'isolation) se rabattent encore en silence sur le groupe de la VM sous une configuration
-illisible.
+hors de la carte, l'isolation) se rabattaient encore en silence sur le groupe de la VM sous une configuration
+illisible ; ils le disent depuis RET1 (ci-dessous).
+
+**RET1 (20/12, #2132) : la configuration illisible dite par chaque lecteur, le NSG de quarantaine sans notre tag
+dit par la levée.** Un lot qui dit, sans rien toucher de plus : rien de ce qui est écrit dans Azure ne change, et un
+verdict ne change que dans un sens, un « fait » devenu partiel ou non vérifié avec la ligne qui le dit. (1) Les
+autres lecteurs de `_bare_nic_original` lui passent leur liste d'échecs, et la ligne de SUI1 (« <groupe de la VM>:
+configuration unreadable, quarantine group unknown (only the VM's read), release not verified: … ») y entre une
+fois par geste : `verify_release` dans `unknown` (`verified` faux, avant vrai) ; le reset d'une carte nue
+(`reset_bare.py`, `failed_early`) : `swept_partial`, avant `swept` ; le déblocage hors de la carte
+(`unblock_away._original_away`, la liste de `_sweep_block`) : `unblock_partial`, avant `unblocked`. L'isolation
+ne change jamais de verdict : la ligne n'y est qu'une note, `quarantine_group_note` dans sa sortie
+(`_quarantine_placement`, son argument `said`). (2) La levée qui trouve le NSG de quarantaine de la région sans
+notre tag (`_our_quarantine`) le dit, dans les mots de `quarantine_unowned` (QUN1 : la constante
+`QUARANTINE_UNOWNED`, dont `QUARANTINE_UNOWNED_NOTE` est faite, à l'octet près la même phrase) : « <groupe>/<nom>:
+the region's quarantine NSG is an NSG named as Glorfindel's quarantine but without its tag managed-by: glorfindel,
+never read (Q6): a pair of ours there is not looked for » — une note (`Note`, dans `older_left`, relayée là où
+`older_left` l'est déjà : le journal, la sortie de la CLI, la console, le reçu de la file), dite à chaque levée
+qu'elle concerne, le verdict `released` gardé ; ce NSG n'est toujours ni lu ni touché (Q6 inchangé). Relecture r1
+(1) : dans `failed`, chaque levée de chaque VM de la région devenait `release_partial` tant que le tag n'était pas
+remis — sur `recovery_complete`, la probation préparée restait `pending` (`after_release` n'agit que sur
+`released`), jamais finie (`probation.due` ne lit que `active`), sa règle des ports jamais ôtée, l'état gardé
+`release_failed` ; la reprise humaine l'effaçait en silence. (3) Relecture r1 (2) : quand les seuls manques de
+`verify_release` viennent de la configuration illisible (`CONFIG_UNREAD`) et qu'aucune carte ne porte de règle à
+nous, `release_needed` refuse le geste (`ReleaseRefused`, « configuration unreadable: fix it, then release again
+… nothing cleared nor written ») : rien n'est effacé ni écrit. La CLI le dit par sa frontière en une ligne
+(code 1), la file par un reçu `refused` (`guard`) avec la ligne. Avant : le geste continuait, une probation
+préparée (sa règle des ports posée si des ports d'administration sont exposés), un `release_partial` qui écrivait
+un état d'isolement pour une VM jamais isolée — l'état que le modèle lit comme « État actuel de la VM ». (4)
+Relecture r1 (3) : la levée à échéance de la zone exposée (`exposed_blocks._lift`) relit la configuration avant le
+déblocage et se retient si elle est illisible, comme celle d'Internet (la même ligne, « glorfindel-config.yaml
+unreadable (…) », l'issue `held`, dite une fois au journal) : plus de carte « lift failed », haute et fausse,
+reprise à chaque passe. **La preuve** :
+`test_the_verification_of_a_release_says_an_unreadable_config_never_verified`,
+`test_the_reset_of_bare_nics_says_an_unreadable_config_partial`,
+`test_the_unblock_of_bare_nics_says_an_unreadable_config_partial`,
+`test_the_isolation_notes_an_unreadable_config_its_verdict_unchanged` (`test_release_bare_nic.py`, chaque fois
+la ligne une seule fois) ; `test_a_quarantine_nsg_not_ours_is_never_touched` (`test_release_regional_quarantine.py`,
+réécrit : `released` et la note, aucune écriture sur ce NSG, la note redite à la levée suivante, puis plus de
+note le tag remis) et `test_the_lift_on_recovery_complete_beside_a_quarantine_nsg_not_ours_ends_its_probation` (le
+parcours restauration puis levée autonome dans ce monde : la probation `active`, finie à son heure) ;
+`test_the_cli_refuses_a_release_only_the_unreadable_config_keeps_from_verified`,
+`test_the_queue_refuses_it_too_and_says_why_on_its_receipt` et
+`test_a_rule_of_ours_still_on_a_nic_is_released_though_the_config_is_unreadable` (`test_release_bare_nic.py` : ni
+probation, ni état, aucune écriture dans le faux Azure ; une règle à nous encore là, le geste continue) ;
+`test_the_config_unreadable_holds_the_lift_never_a_card_of_a_failed_lift` (`test_exposed_lift_kept.py`). Mutants
+(`scripts/mutants/RET1.py`) : **M3162** (la vérification se rabat en silence), **M3163** (le reset), **M3164**
+(`_original_away`), **M3380** (`_sweep_block` ne passe pas sa liste), **M3381** (l'isolation ne note rien),
+**M3382** (le NSG sans notre tag passé en silence), et de la relecture r1 **M3037** (la ligne Q6 de nouveau un
+échec), **M3038** (le geste non refusé), **M2538** (la file ne dit pas le refus), **M3039** (la levée de la zone
+exposée non retenue) ; M1522 (SEC4b) réancré sur l'appel qui passe sa liste, son sens inchangé. **Reste** :
+`lift_unreadable` ne demande pas cette ligne ; les levées par expiration (Internet, zone exposée) relisent la
+configuration juste avant et se retiennent si elle est illisible : seule une configuration devenue illisible entre
+cette lecture et le déblocage passe, et le déblocage dit alors `unblock_partial` ; la note de l'isolation n'est pas
+relayée jusqu'à l'annonce du graphe (`isolation_note.platform_note`) ; dans les sorties du reset et du déblocage,
+la ligne dit « release not verified » (les mots de la levée, voulus identiques par la fiche ; hors levée, le sens
+est « non vérifié »). **La probation d'une levée partielle (mesuré, arrêté : un choix de conception)** : sur
+`recovery_complete`, la probation est préparée `pending` avant le geste (LEV3, LEV4, depuis le 03/12) et confirmée
+par `after_release` seulement sur `released`. Une levée `release_partial` la laisse `pending` : `probation.due` ne
+lit que `active` et `ending`, elle ne finit jamais seule, sa règle des ports (si des ports d'administration étaient
+exposés) n'est jamais ôtée, et la VM reste dans `probation.LIVE` (ses signaux décidés par le code). Si la reprise
+trouve encore une règle, elle repasse par le geste humain, qui prépare et confirme sa probation (« confirmed by the
+next lift », `probation.prepare`) ; si elle trouve tout propre,
+`release_needed` efface l'état (« No active isolation found — state cleared ») sans rien faire de la probation, qui
+reste `pending` pour toujours. Mesuré sur le faux Azure, aussi sur `origin/main` 7202f59a2 : la lecture par région
+refusée (INV18, un 403), la levée autonome dit `release_partial`, la probation `pending`, `due` vide ; la reprise
+par la CLI, la lecture rendue, efface l'état, la probation toujours `pending`. Une configuration vraiment illisible
+n'y mène pas : `release_precondition.recheck` la lit et retient la levée avant `probation.prepare`. Le corriger
+demande de choisir ce que devient la probation préparée quand la reprise trouve la levée faite (la confirmer, ses
+24 h comptées depuis la reprise ; l'abandonner, sa règle ôtée) : une question à Jonathan.
 
 **SUI2 (20/12, #2131) : les suites des relectures d'I3T, de SUI1 et de la 0.8.11.** Aucun code produit changé.
 Le test d'I3T de la reprise d'une levée partielle, le groupe de quarantaine déplacé
