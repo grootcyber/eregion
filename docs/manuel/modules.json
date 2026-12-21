@@ -5244,7 +5244,7 @@
    "poste": "a-attaquer",
    "nom": "A Stratus control-plane technique in the dedicated test subscription, seen by Glorfindel",
    "etat": "main",
-   "release": "0.6",
+   "release": "0.7",
    "lots": [
     "R2",
     "R2b",
@@ -5605,11 +5605,12 @@
    "id": "a-stratus-sortie-masquee",
    "composant": "annatar",
    "poste": "a-attaquer",
-   "nom": "What a Stratus phase prints is masked before it leaves the sandbox or is shown: the value of any line whose key says a password, a secret, a token, a key or a user name, and any shareable-link URL, become [masked], the warmup's resource group kept readable; the sandbox side masks its answer before writing it to the run's box, the bridge masks again before it shows the last three lines, whole, and before a failed phase's error; a pattern does not see a secret without a key it knows; mutants M7327-M7329 caught",
+   "nom": "What a Stratus phase prints is masked before it leaves the sandbox or is shown: the value of any line whose key says a password, a passphrase, a secret, a token, a key, a credential or a user name, and any shareable-link URL, become [masked], the warmup's resource group kept readable; a line ends at a carriage return too, kept where it was; the sandbox side masks its answer before writing it to the run's box, a crashed phase's error included, the bridge masks again before it shows the last three lines, whole, and before a failed phase's error; what a target VM answers to Run Command is masked by the same function before its last 200 characters are shown; a pattern does not see a secret without a key it knows; mutants M7327-M7329 and M7175-M7178 caught",
    "etat": "main",
    "release": "0.7",
    "lots": [
-    "SRX1"
+    "SRX1",
+    "SUR1"
    ],
    "issue": 2148,
    "doc": "docs/design/stratus-cible.md"

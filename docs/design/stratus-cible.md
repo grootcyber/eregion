@@ -132,15 +132,23 @@ L'exécuteur du plan de contrôle, durci :
   écrit : au premier run réel (21/12), le lien partageable du Bastion, son utilisateur et son mot de
   passe sont arrivés au terminal de l'opérateur. Une seule fonction les masque,
   `annatar/engines/stratus_output.py::mask_output` : la valeur de toute ligne dont la clé finit par
-  `password`, `passwd`, `secret`, `token`, `api key`, `access key`, `private key`, `username` ou
-  `shareable link URL` (casse ignorée, suivie de `:` ou `=`) devient `[masked]`, et toute URL de
-  lien partageable aussi, où qu'elle soit ; le reste est gardé, dont la ligne du `warmup` qui nomme
-  son groupe par son chemin ARM (`_warmup_group`). Le détonateur masque `stdout` et `stderr` avant
-  d'écrire sa réponse dans la boîte du run : le secret ne quitte pas le bac à sable. Le pont masque
-  encore, avant l'affichage (les trois dernières lignes, entières, chacune par `outside()`) et avant
-  le détail d'une phase en échec, masqué avant d'être coupé à 600 caractères. **La limite** : un
-  masque par motif ne voit pas un secret sans clé qu'il connaît ; un secret imprimé seul, ou sous une
-  autre clé, passe.
+  `password`, `passwd`, `passphrase`, `secret`, `token`, `api key`, `access key`, `private key`,
+  `credential` (un mot à lui : `client_credential`, `Credentials`, jamais le nom d'un type du SDK
+  comme `DefaultAzureCredential`), `username` ou `shareable link URL` (casse ignorée, suivie de `:`
+  ou `=`) devient `[masked]`, et toute URL de lien partageable aussi, où qu'elle soit ; le reste est
+  gardé à l'octet, dont la ligne du `warmup` qui nomme son groupe par son chemin ARM
+  (`_warmup_group`). Une ligne finit à `\n`, `\r\n` ou un `\r` seul (SUR1, #2155) : chaque fin est
+  gardée à sa place, aucun `\r` n'est remplacé. Le détonateur masque `stdout` et `stderr` avant
+  d'écrire sa réponse dans la boîte du run, l'erreur d'une phase qui plante aussi : le secret ne
+  quitte pas le bac à sable. Le pont masque encore, avant l'affichage (les trois dernières lignes,
+  entières, chacune par `outside()`) et avant le détail d'une phase en échec, masqué avant d'être
+  coupé à 600 caractères. Ce détail devient l'erreur que le moteur imprime, et une campagne la
+  garde dans son manifeste (`entry.error`) ; ce manifeste est lui aussi publié vers Imladris, avec
+  le rapport de chaque run (`eregion_core/exercise_channel.py`) : l'erreur y arrive masquée. Le même masque
+  couvre ce qu'une VM cible répond à Run Command, avant que l'exécuteur en affiche les 200 derniers
+  caractères (`annatar/executors/azure_vm.py`, `_run_shell`, SUR1). **La limite** : un masque par
+  motif ne voit pas un secret sans clé qu'il connaît ; un secret imprimé seul, sous une autre clé, ou
+  avec une séquence de contrôle (une couleur ANSI) entre sa clé et son séparateur, passe.
 
 ### Le kill coupe l'identité Stratus seule (constat 2, N3)
 
@@ -200,7 +208,7 @@ Aujourd'hui `RowAttribution` (`detection_rules.py:1158-1163, 1327-1329`) lit le 
 - **(N4)** la watch passe aussi par `is_enrolled` et `zone_allows` (`exercise.py:522-556`) : l'inscription et la zone `bench` de l'abonnement dédié viennent de la **config d'Imladris**, jamais `production` ;
 - **(N8)** la watch **refuse** comme cible d'une fenêtre non seulement l'abonnement du banc, mais aussi celui de **Imladris** et celui de la **VM d'Orodruin** — tenus de sa config, jamais de la fenêtre ;
 - lister les règles **AL1** qui vont tirer sur le `warmup`/`cleanup` : p. ex. `nsg-change-outside-glorfindel` sur le NSG que crée la technique (carte critique) ;
-- dire qu'**aucune règle actuelle** ne détecte Run Command, ni le lien Bastion par un autre appelant — c'est ID1, mais à écrire. Les lignes `AzureActivity` de l'abonnement dédié sont des **données contrôlées** par qui agit dedans ; AL1 décide **sans modèle**, à garder ainsi.
+- dire quelles règles détectent Run Command et le lien Bastion par un autre appelant : elles existent depuis AL3 (`run-command-by-external-caller`, `bastion-shareable-link-created`, ci-dessous « État (AL3) »), et la seconde a détecté le run réel du 21/12 (#281). Reste à mesurer au banc la détection de Run Command quand le moteur la joue (ID1). Les lignes `AzureActivity` de l'abonnement dédié sont des **données contrôlées** par qui agit dedans ; AL1 décide **sans modèle**, à garder ainsi.
 
 **État (AL3, #867, 17/11).** Deux points sont faits côté watch, l'étiquetage « exercice » non :
 
@@ -242,7 +250,7 @@ L'ingestion d'`AzureActivity` est **gratuite** (pas « marginale »).
 - **Gabarit de nom et adresse Terraform par technique, au catalogue.** `<resource_prefix>-rg-<correlation.short>` et l'adresse `azurerm_resource_group.lab_environment` **diffèrent par technique** ; le préfixe **n'est pas configurable** côté Stratus. Chaque entrée `engine: stratus` déclare son `resource_prefix` et l'adresse Terraform ; l'adaptateur lit l'état à cette adresse pour relever le groupe (→ rapport, indice de remise en état). La garde n'en dépend pas (périmètre d'abonnement).
 - **`HOME` propre au run, avec le Terraform stagé lié et revérifié.** Un répertoire de travail neuf par run (état Stratus indépendant), **recevant** le binaire Terraform stagé (copie ou lien) **avec revérification de son empreinte** comme pour le binaire Stratus (R2a). Le cache de plugins reste stagé et partagé (hors-ligne).
 - **`COLD` avant `warmup`, et après `cleanup` (constat 8).** « Appartenir = inscription » suppose « rien d'autre ne vit dans l'abonnement » — **une hypothèse à mesurer**, pas un acquis : à l'armement, à COLD **avant chaque `warmup`**, et **après le `cleanup`** (sonde absente de la v2). Avec une **liste fermée des groupes qu'Azure crée lui-même** (`NetworkWatcherRG` naît avec un VNet ; Defender / `DeployIfNotExists` peuvent créer `DefaultResourceGroup-*`). Un groupe de plus de `MAX_RUN_S` **sans fenêtre vivante** est un orphelin : **`createdTime` suffit** (pas d'étiquette d'expiration). **Un seul run Stratus à la fois** dans l'abonnement dédié (COLD l'implique).
-- **Le lien Bastion masqué (constat 12).** Le secret imprimé par `create-bastion-shareable-link` est un **lien partageable de Bastion** — un accès porteur. Le masquage couvre l'affichage de `stdout` (`stratus_host.py:168`), l'erreur de `stderr` (`stratus_host.py:164-167`) **et** le rapport. Ces endroits sont nommés dès la conception. **Fait le 21/12 (SRX1, #2148)**, après le premier run réel : la réponse du détonateur, l'affichage du pont et le détail d'erreur passent par un même masque (§ 1, « Ce que le sous-processus écrit, masqué »).
+- **Le lien Bastion masqué (constat 12).** Le secret imprimé par `create-bastion-shareable-link` est un **lien partageable de Bastion** — un accès porteur. Le masquage couvre l'affichage de `stdout` et l'erreur d'une phase en échec (`StratusExecutor.run_phase`, `annatar/executors/stratus_host.py`), la réponse du détonateur (`serve`, `annatar/executors/stratus_detonator.py`) **et** le rapport. Ces endroits sont nommés dès la conception. **Fait le 21/12 (SRX1, #2148)**, après le premier run réel : la réponse du détonateur, l'affichage du pont et le détail d'erreur passent par un même masque (§ 1, « Ce que le sous-processus écrit, masqué »).
 - **Le timeout du `warmup` (constat 13).** Le `warmup` du Bastion (VNet + VM) frôle souvent `PHASE_TIMEOUT_S = 900` ; un timeout tue `stratus` et peut laisser tourner `terraform` et un verrou d'état. À mesurer par technique ; relever le plafond pour ces techniques si besoin.
 
 ---
@@ -277,7 +285,7 @@ Ces gestes iront dans `docs/operations.md` au code (avec la date), pas dans cett
 - **Le run réel au banc** et la mesure de détection (`azure_activity`, AL1) : **ID1 (#281)** ; la lecture de cette détection par le run, sur le canal retour, est faite depuis SRD1 (#2090, § 2, « La fenêtre »). Le premier a eu lieu le 21/12 pour le lien Bastion, détecté en 461 s : l'entrée est `proven` (SPV1, #2147, § 1).
 - **Appliquer** le rôle / la policy / le diag setting / le budget : gestes de Jonathan, jamais une session.
 - Les techniques **Entra** (dont la FIC) : hors périmètre de R2b, `planned` alors (V31, décision du 11/12 : toutes les entrées Stratus passent `implemented`, `proven` seulement avec une preuve datée au banc, le lien Bastion depuis le 21/12, SPV1 ; la FIC redevient `planned` le 18/12, FIC1, § 5).
-- Les règles AL1 pour Run Command et le lien Bastion sont écrites depuis AL3 (#867, § 4, « État ») : `run-command-by-external-caller` (T1651) et `bastion-shareable-link-created` (T1133) ; la seconde a détecté le run du 21/12. La détection de Run Command par le moteur reste à mesurer au banc (ID1).
+- Les règles AL1 pour Run Command et le lien Bastion sont écrites depuis AL3 (#867, § 2, « État (AL3) ») : `run-command-by-external-caller` (T1651) et `bastion-shareable-link-created` (T1133) ; la seconde a détecté le run du 21/12. La détection de Run Command par le moteur reste à mesurer au banc (ID1).
 
 ## À mesurer au banc avant le code
 
