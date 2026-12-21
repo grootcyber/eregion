@@ -8,10 +8,22 @@ in the detonator, before its response is written to the run's box (the secret do
 sandbox), and on the bridge, before it is shown or put in a failed phase's error (defence in
 depth: another executor, or a test, may supply the phase's output).
 
-``mask_output`` is the one mask, pure: on each line whose key says a password, a passphrase, a
-secret, a token, a key, a credential or a user name, followed by ``:`` or ``=``, the value becomes
-``[masked]``; any shareable-link URL becomes ``[masked]`` wherever it stands. Everything else is kept
-as it is — the warmup's line that names its resource group by its ARM path stays readable
+``mask_output`` is the one mask, pure. A KEY is a word that says a password, a passphrase, a
+secret, a token, a key, a credential, a user name or a shareable link. Three forms of a value are masked, each becoming ``[masked]``:
+
+- on a line, the value after a key followed by ``:`` or ``=`` (``Bastion password: <v>``,
+  ``client_secret=<v>``), up to the end of the line;
+- a command-line option whose name ends with a key, followed by a space or a tab, then its value
+  (``--password <v>``, ``--client-secret '<v>'``, ``--federated-token "<v>"``, SUR1): the value is
+  the next word, or what its quotes enclose (the quotes stay); a lone ``\`` that continues the
+  command on the next line is not a value;
+- the value printed alone on the line after a key that ends its line with no value (SUR1):
+  ``token:`` then, on the first following line that says anything — blank lines, and lines that
+  carry only the log's time prefix, are skipped — a single word, the time prefix aside. That line
+  is masked whole; a line of several words is not a value, it is kept, and the wait ends there.
+
+Any shareable-link URL becomes ``[masked]`` wherever it stands. Everything else is kept as it is,
+byte for byte — the warmup's line that names its resource group by its ARM path stays readable
 (``engine._warmup_group``). A line ends at ``\n``, ``\r\n`` or a lone ``\r`` (SUR1, #2155): a value
 after a carriage return is masked like any other, and every line end is kept as it was written.
 
@@ -22,7 +34,7 @@ The limit: a mask by pattern only sees a secret whose key it knows. A secret pri
 key it does not recognise, or with a control sequence (an ANSI colour) between its key and the
 separator, goes through (docs/design/modele-de-menace.md, the Stratus boundary). A type name that
 ends in ``Credential`` (``DefaultAzureCredential: failed to acquire a token``) is not a key: the
-error after it stays readable.
+error after it stays readable. 
 """
 from __future__ import annotations
 
@@ -46,6 +58,17 @@ _SHAREABLE_URL = re.compile(r"\b[a-z][a-z0-9+.-]*://[^\s\"'<>]*shareable[^\s\"'<
 # SUR1 (#2155): what ends a line — a carriage return too, alone or before ``\n``. Without it, a line
 # that carries a ``\r`` escapes the mask (``_KEYED`` stops at the ``\r``, never at the line's end).
 _LINE_END = re.compile(r"(\r\n|\r|\n)")
+# SUR1: an option whose name ends with a key, then a space or a tab, then its value — quoted (the
+# quotes stay) or the next word (``az login … --username <v> --password <v>``).
+_OPTION = re.compile(rf"(?P<head>(?<![\w-])--[\w-]*?{_SECRET_KEY}[ \t]+)"
+                     r"(?:'(?P<sq>[^'\r\n]*)'|\"(?P<dq>[^\"\r\n]*)\"|(?P<bare>[^\s'\"]\S*))",
+                     re.IGNORECASE)
+# The time prefix of a Stratus log line (``2006/01/02 15:04:05``, microseconds optional).
+_LOG_TIME = r"(?:\d{4}/\d{2}/\d{2}[ \t]+\d{2}:\d{2}:\d{2}(?:\.\d+)?)"
+# SUR1: a line that says nothing — blank, or the time prefix alone (``log.Println("\n" + value)``).
+_SAYS_NOTHING = re.compile(rf"[ \t]*(?:{_LOG_TIME}[ \t]*)?")
+# SUR1: a value printed alone on its line, the time prefix aside: one word, no space nor tab inside.
+_ALONE = re.compile(rf"(?P<head>[ \t]*(?:{_LOG_TIME}[ \t]+)?)(?P<value>\S+)(?P<tail>[ \t]*)")
 
 
 def _mask_value(m: re.Match) -> str:
@@ -54,6 +77,39 @@ def _mask_value(m: re.Match) -> str:
         return m.group(0)                      # a key with nothing after it: nothing to hide
     lead = value[:len(value) - len(value.lstrip())]
     return f"{m.group('head')}{lead}{MASK}"
+
+
+def _mask_option(m: re.Match) -> str:
+    head = m.group("head")
+    for group, quote in (("sq", "'"), ("dq", '"')):
+        if m.group(group) is not None:
+            return f"{head}{quote}{MASK}{quote}" if m.group(group) else m.group(0)
+    if m.group("bare") == "\\":
+        return m.group(0)                      # the command goes on on the next line: no value here
+    return f"{head}{MASK}"
+
+
+def _ends_on_an_empty_key(line: str) -> bool:
+    """The line's first key, followed by its separator, has nothing after it (``token:``)."""
+    m = _KEYED.match(line)
+    return bool(m) and not m.group("value").strip()
+
+
+def _mask_lines(lines: list[str]) -> list[str]:
+    masked, waiting = [], False                # waiting: the line before ended on an empty key
+    for line in lines:
+        if waiting:
+            if _SAYS_NOTHING.fullmatch(line):
+                masked.append(line)
+                continue
+            waiting = False
+            alone = _ALONE.fullmatch(line)
+            if alone:
+                masked.append(f"{alone.group('head')}{MASK}{alone.group('tail')}")
+                continue
+        masked.append(_KEYED.sub(_mask_value, _OPTION.sub(_mask_option, line)))
+        waiting = _ends_on_an_empty_key(line)
+    return masked
 
 
 def mask_output(text):
@@ -66,7 +122,7 @@ def mask_output(text):
     if not isinstance(text, str):
         return text
     pieces = _LINE_END.split(_SHAREABLE_URL.sub(MASK, text))
-    pieces[::2] = [_KEYED.sub(_mask_value, line) for line in pieces[::2]]   # the lines, not their ends
+    pieces[::2] = _mask_lines(pieces[::2])     # the lines, not their ends
     return "".join(pieces)
 
 

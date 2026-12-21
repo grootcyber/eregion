@@ -135,7 +135,15 @@ L'exécuteur du plan de contrôle, durci :
   `password`, `passwd`, `passphrase`, `secret`, `token`, `api key`, `access key`, `private key`,
   `credential` (un mot à lui : `client_credential`, `Credentials`, jamais le nom d'un type du SDK
   comme `DefaultAzureCredential`), `username` ou `shareable link URL` (casse ignorée, suivie de `:`
-  ou `=`) devient `[masked]`, et toute URL de lien partageable aussi, où qu'elle soit ; le reste est
+  ou `=`) devient `[masked]`, et toute URL de lien partageable aussi, où qu'elle soit. Deux autres
+  formes sont masquées (SUR1, #2155), celles des techniques d'annuaire : une option de ligne de
+  commande dont le nom finit par une de ces clés, suivie d'une espace ou d'une tabulation puis de sa
+  valeur (`--username <v>`, `--password <v>` de l'`az login` que `backdoor-application-sp` imprime ;
+  `--federated-token "<v>"`, les guillemets gardés ; un `\` seul, qui continue la commande, n'est pas
+  une valeur) ; et la valeur portée seule par une ligne après une clé qui finit sa ligne sans valeur
+  (`token:` puis le jeton des techniques FIC) : la première ligne qui dit quelque chose — une ligne
+  vide, ou qui ne porte que l'heure du journal, est sautée — est masquée si elle n'a qu'un mot, l'heure
+  mise à part ; une ligne de plusieurs mots est gardée, et l'attente s'arrête là. Le reste est
   gardé à l'octet, dont la ligne du `warmup` qui nomme son groupe par son chemin ARM
   (`_warmup_group`). Une ligne finit à `\n`, `\r\n` ou un `\r` seul (SUR1, #2155) : chaque fin est
   gardée à sa place, aucun `\r` n'est remplacé. Le détonateur masque `stdout` et `stderr` avant
