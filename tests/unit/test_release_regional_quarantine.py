@@ -8,7 +8,8 @@ base of 20/12, `test_invariant_regressions.py`, INV18). Now, for each NIC whose 
 release also reads our quarantine NSG of its region — in our group (the configured one, else the VM's), by its
 name, and only when its tag says it is ours (Q6) — and looks there for that NIC's rules, as on the quarantine NSG
 it leaves (I3R): a pair its hash proves, taken off; an older name nothing proves, left and said with the command
-(`release_partial`). Never an NSG a block entry names (RSM3), never one not ours. Cost: one read of an NSG per
+(`release_partial`). Where to look comes from the NIC's region and our tag, never from a block entry (RSM3);
+never an NSG not ours. Cost: one read of an NSG per
 region, for a release that does not know a NIC's quarantine.
 
 On the in-memory Azure (fake_azure.py): no Azure call. Oracles from the fake's world (the rules on each NSG, the

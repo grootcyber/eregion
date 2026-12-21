@@ -157,8 +157,9 @@ class OriginMixin:
         in the group our quarantine NSGs are made in (the configured one, else the VM's, as
         `_bare_nic_original`; the config unreadable, the VM's is read and the release said not verified:
         the configured group unknown, never a `released` on a read that fails) — and, since QSB1, in the
-        subscription's listing, below —, and only when its tag says it is ours (Q6): never an NSG a
-        block entry names (RSM3), nor anyone's of that name without our tag. Not read for a NIC that carries
+        subscription's listing, below —, and only when its tag says it is ours (Q6), never anyone's of that
+        name without our tag; where to look comes from the NIC's region and our tag, never from a block
+        entry (RSM3: the release never reads an entry to know where to look). Not read for a NIC that carries
         it now (its rules there may be all that cuts it off), nor for one whose quarantine the release
         already knows (`left`), nor for a bare one (_away_rules looks everywhere). Returns (NIC id,
         lowercase → [(group, name)]; what failed: a read that fails is said, the release not verified).
@@ -174,7 +175,11 @@ class OriginMixin:
         `guard`), and each NSG of that name with our tag, in any group, is searched — never one the NIC carries
         now, never the configured group's twice, never one not ours (Q6). Those are `Listed`: only the NIC's hash
         proves a rule there (the review r1, 2). A listing that fails is said, never `released`, even when the
-        configured group held the pair: it proves nothing of the other groups."""
+        configured group held the pair: it proves nothing of the other groups.
+
+        VRS1 (#2143): `verify_release` and `reset --from-azure` without state read it too, through
+        `regional_reads.py` (the same call, `listing=True`): a pair left there is no release verified, and
+        the reset takes off what the NIC's hash proves."""
         from glorfindel.providers.azure.quarantine import QUARANTINE_NSG_PREFIX
         q_rg, unread = self._quarantine_group(vm_rg)            # the configured group (INV18)
         guard = {} if guard is None else guard
