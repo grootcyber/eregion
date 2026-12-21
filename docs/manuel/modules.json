@@ -7496,6 +7496,19 @@
    "doc": "docs/design/console.md"
   },
   {
+   "id": "g-plan-controle-restauration",
+   "composant": "glorfindel",
+   "poste": "g-detecter",
+   "nom": "A control-plane card names a principal that restores: its object id one of GLORFINDEL_RESTORE_PRINCIPALS, read as the neutralization reads it, never its application; the card says by a principal that restores (GLORFINDEL_RESTORE_PRINCIPALS, <id>), never which pair; after Glorfindel and the operator, before the injector, so an id both lists name is never an exercise nor the injector's gesture for the T0; the console's blue badge restore principal, on a card and as a group's author; display only, nothing reaches the model, a card from before unchanged; mutants M7091-M7093 caught, M6127 re-anchored",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "WHO6"
+   ],
+   "issue": 2158,
+   "doc": "docs/glorfindel.md"
+  },
+  {
    "id": "k-judge-duplicate",
    "composant": "console",
    "poste": "k-juger",
