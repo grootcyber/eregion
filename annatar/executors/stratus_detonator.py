@@ -21,6 +21,10 @@ rest with a response that says why, never a silence. Each phase run or refused l
 journal (the container's standard output and ``detonator.log`` in the box, which the Makefile
 prints, controls shown, before it removes the box): the time, the request's id, the phase, the
 return code or the reason. Nothing Stratus printed is copied there.
+
+SRX1 (#2148): what Stratus printed is masked (``mask_output``: a credential's value, a shareable-link
+URL) BEFORE the response is written to the box — a password a detonation logged does not leave the
+sandbox. The bridge masks it again before it shows it (defence in depth).
 """
 from __future__ import annotations
 
@@ -32,6 +36,7 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
+from annatar.engines.stratus_output import mask_output
 from eregion_core.terminal import literal
 
 REQ = "request.json"
@@ -158,11 +163,14 @@ def serve(ipc_dir: str | Path, run_one, *, poll: float = POLL_S, sleep=time.slee
         else:
             try:
                 out, err, rc = run_one(phase)
-                resp = {"id": req.get("id"), "stdout": out, "stderr": err, "rc": rc}
+                # SRX1: masked here, before the box — the secret never leaves the sandbox.
+                resp = {"id": req.get("id"), "stdout": mask_output(out), "stderr": mask_output(err),
+                        "rc": rc}
                 say(f"{head} rc={_said(rc)}")
             except Exception as e:    # a crash in the detonator is a failed phase, never a hang
                 resp = {"id": req.get("id"), "stdout": "",
                         "stderr": f"detonator: {type(e).__name__}: {e}"[:500], "rc": 1}
+                resp["stderr"] = mask_output(resp["stderr"])   # SRX1: an exception may quote it
                 say(f"{head} rc=1 crashed: {type(e).__name__}")
             sequence.record(phase, resp["rc"])
         # Clear the request BEFORE answering: the engine writes the next phase's request as soon

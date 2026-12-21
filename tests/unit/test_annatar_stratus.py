@@ -2269,7 +2269,8 @@ def test_the_journal_carries_nothing_stratus_printed(tmp_path):
     out = "Terraform said: subscription 00000000-0000-0000-0000-000000000000 token=abc"
     answers, ran, lines = _serve_once(tmp_path, [{"id": 1, "phase": "warmup"}],
                                       run_one=lambda p: (out, "an error on stderr", 0))
-    assert answers[0]["stdout"] == out                                   # the engine still gets it
+    # the engine still gets it — its credential masked first (SRX1, #2148)
+    assert answers[0]["stdout"] == out.replace("token=abc", "token=[masked]")
     assert lines[0] == 'T detonator request=1 phase="warmup" rc=0'
     assert "Terraform" not in "\n".join(lines) and "stderr" not in "\n".join(lines)
 

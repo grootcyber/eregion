@@ -37,8 +37,8 @@ MUTANTS = [
      '            console.print(f"  [dim]{outside(output.strip())}[/dim]")\n',
      '            console.print(f"  [dim]{output.strip()}[/dim]")\n'),
     ("M5637", "Stratus's output printed as markup (SEC-Fa)", STRATUS,
-     '        console.print(f"  [dim]{outside(out.strip()[-200:])}[/dim]")   # what Stratus answered\n',
-     '        console.print(f"  [dim]{out.strip()[-200:]}[/dim]")\n'),
+     '            console.print(f"  [dim]{outside(line)}[/dim]")   # what Stratus answered\n',
+     '            console.print(f"  [dim]{line}[/dim]")\n'),
     ("M5638", "a Stratus phase's error printed raw: its own print raises over it (SEC-Fa, the defect "
      "back)", ENGINE,
      '            console.print(f"[red]Stratus phase failed:[/red] {type(e).__name__}: {outside(e)}")\n',

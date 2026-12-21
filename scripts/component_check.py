@@ -97,7 +97,7 @@ COMPONENTS: dict[str, Component] = {
         absent_deps=GLORFINDEL_ONLY_DEPS,
         tests=(
             "test_annatar_atomic.py", "test_annatar_stratus.py", "test_stratus_hardening.py",
-            "test_annatar_stratus_detection.py",
+            "test_annatar_stratus_detection.py", "test_annatar_stratus_output.py",
             "test_stratus_build.py", "test_stratus_sbom.py",
             "test_annatar_cli.py",
             "test_annatar_detection.py", "test_annatar_console.py",
