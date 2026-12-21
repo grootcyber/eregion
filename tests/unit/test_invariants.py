@@ -3334,8 +3334,14 @@ class IsolationMachine(RuleBasedStateMachine):
             return
         side = data.draw(st.sampled_from(["source", "destination"]), label="side")
         values = [v for v in [r.get(f"{side}_address_prefix")] + list(r.get(f"{side}_address_prefixes") or []) if v]
-        held = sorted({_asg_id(g) for c in self.fake.nics.values() for ip in c["ips"] if ip in values
-                       for g in asgs_of(c, ip)})
+        # N1221a: the rule's own NIC's groups, when its name ends with a NIC's mark — a NIC's pair rewritten on a
+        # group side holds every address of its VM (INV13, `_rewrite_holds`), its other NICs' too: their groups are
+        # not the rule's own, and a reassertion in human_only puts nothing back (I4 would blame a write never made).
+        # Every NIC only for a rule no mark ends (a block's, the quarantine's).
+        mark = r["name"].removesuffix("-out").rsplit("-", 1)[-1]
+        marked = re.fullmatch(r"[0-9a-f]{6}|[0-9a-f]{8}|[0-9a-f]{32}", mark)
+        own = [c for c in self.fake.nics.values() if not marked or mark in _nic_marks(c["id"])]
+        held = sorted({_asg_id(g) for c in own for ip in c["ips"] if ip in values for g in asgs_of(c, ip)})
         nobody = _asg("rg-net", "asg-nobody")
         group = data.draw(st.one_of(st.just(nobody), st.sampled_from([nobody] + held)), label="group")
         r[f"{side}_address_prefix"], r[f"{side}_address_prefixes"] = None, None
