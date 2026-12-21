@@ -698,6 +698,10 @@ class QueueWatch:
             raise aq.Refused("guard", str(exc)) from None
         if not needed:
             self._settle(card)       # ISO30 (R-C06): another NIC's older names left, never judged, said on the receipt
+            from glorfindel.lift_resume import finish      # REP1: a lift cut midway, its probation pending, finished
+            if done := finish(req.resource_id, f"queue:{req.service}"):
+                return "done", {k: v for k, v in done.items() if k != "lines"} | ({"older_left": said} if said else {}), \
+                    None, "no isolation rule on Azure: state cleared; " + done["resumed"]
             return "done", {"status": "nothing_to_release", **({"older_left": said} if said else {})}, None, \
                 "no isolation rule on Azure: state cleared"
         lift = _door_gate(req, plan(self.connector, req.resource_id))   # LEV3: the restore read here, the one rule
