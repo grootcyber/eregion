@@ -5851,6 +5851,9 @@ fois le modèle de repli (`docs/raisonnement.md`, §2.3), et le harnais fait de 
 « Asked again » ne compte plus que les reprises au même modèle. L'appel au repli est mesuré à son prix (rôle
 `fallback`, `(N to the fallback model)` sur la ligne du genre). Chaque run garde aussi, par tirage, `models` et
 `decided_by` (vide quand personne n'a décidé), dans `JSON_OUT` et dans l'attestation, que le CD lit comme avant.
+Pour un tirage refusé, `refusals` garde la catégorie que dit le fournisseur (vide s'il n'en dit pas) et ce qu'est
+devenu le repli (DEP7), et la ligne les compte : `general_harms → category ×1` se lit « catégorie `general_harms`,
+hors de celles que le repli peut reprendre : Sonnet 5 n'a pas été demandé ».
 **À lire avant de signer** : une décision du repli compte dans les notes du modèle demandé ; `decided_by` dit combien.
 La borne d'appels compte le repli : 324 pour un modèle qui en a un, 162 sinon. Rejoué au taux de refus du 22/12, un
 run complet fait 186 ou 189 appels, et va donc à son terme.

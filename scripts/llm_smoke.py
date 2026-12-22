@@ -34,6 +34,7 @@ RFS1: a decision the model refused (`content_filter`) or whose answer was cut (`
 tool call holds; after a refusal decide asks the fallback model once (eregion_core/models.py, REFUSAL_FALLBACK). Each
 run keeps, for each of its draws, the model of each call (`models`) and the one that decided (`decided_by`, « » when
 none did); the summary says apart how many draws were refused, taken by the fallback, left without a decision.
+DEP7: and, for a refused draw, the category the provider gave and what became of the fallback (`refusals`), one word each.
 
 HRN2: `--max-usd` bounds a run — its measured cost, and its calls (`--max-calls`, by default cases
 × runs × draws, twice that for a model with a fallback, RFS1: harness_meter.run_bound); an unknown cost
@@ -417,7 +418,15 @@ def _asks(out: dict) -> dict:
     return {"asks": [e["asks"] for e in entries],
             "finish_reasons": [e["finish_reasons"] for e in entries],
             "models": [e.get("models") or [] for e in entries],           # RFS1: one per call
-            "decided_by": [_decided_by(e) for e in entries]} if entries else {}
+            "decided_by": [_decided_by(e) for e in entries],
+            "refusals": [_refusal(e) for e in entries]} if entries else {}
+
+
+def _refusal(entry: dict) -> dict | None:
+    """DEP7: what the provider and decide made of a draw's refusal — its category (« » when none is said) and the
+    fallback's outcome, two words, never the provider's explanation; None when the draw was not refused."""
+    refusal = entry.get("refusal")
+    return {"category": refusal["category"], "fallback": refusal["fallback"]} if refusal else None
 
 
 def _decided_by(entry: dict) -> str:
@@ -449,13 +458,18 @@ def _same_model(models: list) -> int:
 def _refusals_line(slots: list[dict]) -> str:
     """RFS1: the draws of the run the model refused — a third of the calls on 22/12, which « asked again » did not
     say —, those the fallback model decided, those left without a decision, and the answers cut."""
+    from collections import Counter
+
     from glorfindel.decision_call import CUTS, REFUSALS
     draws = [(reasons, by) for s in slots for reasons, by in zip(s.get("finish_reasons") or [], s.get("decided_by") or [])]
     refused = [by for reasons, by in draws if REFUSALS & set(reasons)]
     cut = sum(1 for reasons, by in draws if not REFUSALS & set(reasons) and reasons and reasons[-1] in CUTS)
     taken = sum(1 for by in refused if by)
+    kinds = Counter(f"{r['category'] or 'no category'} → {r['fallback']}"
+                    for s in slots for r in s.get("refusals") or [] if r)
     return (f"{len(refused)}/{len(draws)} draws refused by the model"
             + (f"; {taken} decided by the fallback model, {len(refused) - taken} left without a decision" if refused else "")
+            + (" (" + ", ".join(f"{k} ×{n}" for k, n in sorted(kinds.items())) + ")" if kinds else "")
             + (f"; {cut} answer(s) cut, never read as a decision" if cut else ""))
 
 
@@ -845,7 +859,7 @@ def _draw(slot: dict) -> dict:
     conf = slot.get("confidence")
     return {"good": bool(slot.get("good")), "action": str(slot.get("action") or "")[:64],
             "confidence": None if conf is None else round(float(conf), 3),
-            **{k: slot[k] for k in ("asks", "finish_reasons", "models", "decided_by") if k in slot}}   # NTC1, RFS1: never the text
+            **{k: slot[k] for k in ("asks", "finish_reasons", "models", "decided_by", "refusals") if k in slot}}   # NTC1, RFS1: never the text
 
 
 def harness_pass(results: list[dict], runs: int, lock: Path, ref: str = "",

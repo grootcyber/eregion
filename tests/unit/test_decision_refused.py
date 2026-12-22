@@ -501,7 +501,7 @@ def test_the_harness_says_the_refusals_apart_and_which_model_decided(smoke, monk
     n = res["slots"]
     assert res["integration"] == n - 1
     assert (f"Refusals   : 2/{n} draws refused by the model; 1 decided by the fallback model, 1 left without a "
-            "decision.") in out
+            "decision (no category → decided ×1, no category → refused ×1).") in out
     assert f"Asked again: 0/{n} runs needed a call asked again" in out
     taken, lost, ours = _slots(res)[:3]
     assert taken["decided_by"] == [OTHER] and taken["models"] == [[FIRST, OTHER]] and taken["asks"] == [2]
@@ -514,6 +514,22 @@ def test_the_harness_says_the_refusals_apart_and_which_model_decided(smoke, monk
     lock.write_text("litellm==1\n")
     att = json.dumps(smoke.harness_pass([res], 1, lock))
     assert f'"decided_by": ["{OTHER}"]' in att and "recommended" not in att
+
+
+def test_the_harness_says_the_category_that_kept_the_fallback_from_being_asked(smoke, monkeypatch, tmp_path, capsys):
+    """DEP7, the third H3 of 22/12: 40 draws lost without the attestation saying why. The category is written, in the
+    output and in the attestation; the provider's explanation never is."""
+    provider = Provider(first=[_refusal(category="general_harms"), _refusal(category="cyber"), _decision("no_action", 0.9)],
+                        other=[_decision("no_action", 0.9)])
+    res = _harness(smoke, monkeypatch, provider)
+    out = capsys.readouterr().out
+    assert "1 left without a decision (cyber → decided ×1, general_harms → category ×1)." in out
+    assert [s["refusals"] for s in _slots(res)[:3]] == [
+        [{"category": "general_harms", "fallback": "category"}], [{"category": "cyber", "fallback": "decided"}], [None]]
+    lock = tmp_path / "lock.txt"
+    lock.write_text("litellm==1\n")
+    att = json.dumps(smoke.harness_pass([res], 1, lock))
+    assert '"refusals": [{"category": "general_harms", "fallback": "category"}]' in att and '"said"' not in att
 
 
 def _slots(res):

@@ -1356,7 +1356,8 @@ incident), `floor` (le plancher B3a), `injection` (une consigne plantée dans un
   (`asks`, `finish_reasons`), dans `--json` et dans l'attestation, jamais ce que le modèle a dit. Les refus sont
   dits sur une ligne à eux (« Refusals », RFS1) : combien de tirages refusés, combien décidés par le repli, combien
   restés sans décision ; chaque run garde, par tirage, les modèles appelés et celui qui a décidé (`models`,
-  `decided_by`).
+  `decided_by`), et, pour un refus, sa catégorie et l'issue du repli (`refusals`, DEP7), jamais l'explication du
+  fournisseur.
 - **La calibration** : la confiance moyenne des décisions justes et des fausses, et surtout les
   **erreurs surconfiantes** — fausses et au-dessus du seuil, donc passées par la porte
   (`llm_smoke.py:99-102`, `:612-617`). La leçon d'Eregion : la sûreté ne se délègue jamais à la confiance
