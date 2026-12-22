@@ -98,12 +98,16 @@ class Budget:
     it returns (`settle`): what LiteLLM priced; an unknown cost (a model it cannot price, a failed call) is
     a possible overrun, never 0 — each is charged max_usd / max_calls, so that calls of unknown cost alone
     stop the run at its bound of calls, and fewer when some are priced. The confirming draws of one
-    decision run in threads: the ceiling may be passed by what they cost, two calls at most."""
+    decision run in threads: the ceiling may be passed by what they cost, two calls at most.
 
-    def __init__(self, max_usd: float, max_calls: int):
+    DEP7 (#2171): `within`, the ceiling of the pass this model's run is part of (`Pass`) — a call it refuses
+    stops this run too, said so; a call charged here is charged there."""
+
+    def __init__(self, max_usd: float, max_calls: int, within: Budget | None = None):
         if not (isinstance(max_usd, (int, float)) and math.isfinite(max_usd) and max_usd > 0) or int(max_calls) < 1:
             raise ValueError("a ceiling above 0 $ and a bound of one call at least")
         self.max_usd, self.max_calls = float(max_usd), int(max_calls)
+        self.within = within
         self.per_unknown = self.max_usd / self.max_calls
         self.calls = self.unknown = 0
         self.known_usd = 0.0
@@ -122,6 +126,9 @@ class Budget:
                                    if self.unknown else ""))
         if self.stopped:
             return False
+        if self.within is not None and not self.within.admit():   # DEP7: the pass's ceiling, above this run's
+            self.stopped = f"the pass's ceiling — {self.within.stopped}"
+            return False
         self.calls += 1
         return True
 
@@ -130,11 +137,56 @@ class Budget:
             self.unknown += 1
         else:
             self.known_usd += cost
+        if self.within is not None:
+            self.within.settle(cost)
+
+    def spent(self) -> str:
+        """Why the next call would be refused, without counting one — else ''."""
+        if self.stopped:
+            return self.stopped
+        if self.calls >= self.max_calls:
+            return f"the bound of {self.max_calls} call(s) reached"
+        if self.charged() >= self.max_usd:
+            return f"the ceiling of ${self.max_usd:.2f} reached: ${self.charged():.4f} charged"
+        return ""
 
     def said(self) -> dict:
         return {"max_usd": self.max_usd, "max_calls": self.max_calls, "calls": self.calls,
                 "known_usd": round(self.known_usd, 6), "unknown": self.unknown,
                 "charged_usd": round(self.charged(), 6), "stopped": self.stopped}
+
+
+class Pass:
+    """DEP7 (#2171): the ceilings of one pass of the harness over its models — each model's run under its own
+    (`per_model`), all of them under the pass's total (`max_usd`; by default per_model × the models). Both are
+    HRN2's `Budget`: an unknown cost counts as a possible overrun, never 0. A model stopped at its own ceiling
+    says so and the next one plays; the pass's total reached, no model more is played (`reached`). One model
+    and no per-model ceiling: HRN2's single ceiling, as before (the probe, the attestation's refresh)."""
+
+    def __init__(self, max_usd: float | None, per_model: float | None, max_calls: int | None, models: int):
+        if max_usd is None and per_model is None:
+            raise ValueError("a ceiling: the pass's, or each model's")
+        self.models = max(1, int(models))
+        self.per_model, self.max_calls = per_model, max_calls
+        self.max_usd = float(max_usd) if max_usd is not None else float(per_model) * self.models
+        self.total: Budget | None = None
+
+    def budget(self, bound: int) -> Budget:
+        """The ceiling of the next model's run: its bound of calls (`max_calls`, else the run's own `bound`)."""
+        calls = self.max_calls or bound
+        own = min(self.per_model, self.max_usd) if self.per_model is not None else self.max_usd
+        if self.models == 1:
+            return Budget(own, calls)
+        if self.total is None:
+            self.total = Budget(self.max_usd, calls * self.models)
+        return Budget(own, calls, within=self.total)
+
+    def reached(self) -> str:
+        """Why no model more is played — the pass's total reached; else ''."""
+        return f"the pass's ceiling — {self.total.spent()}" if self.total and self.total.spent() else ""
+
+    def said(self) -> dict | None:
+        return self.total.said() if self.total else None
 
 
 def run_bound(cases: int, runs: int, draws: int) -> int:
