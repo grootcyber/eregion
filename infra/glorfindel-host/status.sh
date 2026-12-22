@@ -2,8 +2,9 @@
 # `make imladris-status` — is the pre-observation running? One look, read-only.
 #
 # Azure side (local az): the VMs of the defender and of the bench, the last backups.
-# On the VM (two ssh: the deployed reference, then the rest): containers, errors of the last 24 h, discovery,
-# bot, cards to judge and the week's count, disk and memory, then the model's budget (STB1). Nothing is written anywhere;
+# On the VM (two ssh: the deployed reference, then the rest): containers, errors of the last 24 h, failed
+# decisions, answers without the decision tool (NTC1), discovery, bot, cards to judge and
+# the week's count, disk and memory, then the model's budget (STB1). Nothing is written anywhere;
 # the console's token is read on the VM and never printed, nor put on a command line: under
 # its name, EREGION_CONSOLE_TOKEN, when it is not empty, else under its former name,
 # GLORFINDEL_WARROOM_TOKEN (H0's .env has only that one: nothing to rename) — the console's
@@ -55,6 +56,10 @@ since = (datetime.now(timezone.utc) - timedelta(hours=24)).isoformat()
 print(sum(1 for x in e.all_escalations() if x.get("escalation_type") == "cycle_failed" and str(x.get("first_seen")) >= since))' 2>/dev/null || echo "?")
 mark="✓"; [ "$nf" != "0" ] && mark="⚠"
 echo "  $mark failed decisions in 24 h: $nf"
+# NTC1 (#2179): the model answered without its decision tool — asked again, twice at most; what stayed without one
+# is an escalation. Counted on the watch's debug lines (glorfindel/decision_call.py), never the model's words.
+docker exec eregion-watch python -m glorfindel.decision_call 2>/dev/null \
+  || echo "  ⚠ answers without the decision tool in 24 h: ? (the watch did not answer, or its image predates NTC1)"
 disc=$(docker compose logs --no-color --since 10m watch 2>&1 | grep -E "heartbeat" | tail -1 | sed -E 's/.*heartbeat/heartbeat/')
 [ -n "$disc" ] && echo "  ✓ discovery: $disc" || echo "  ✗ discovery: no heartbeat in 10 min"
 last=$(docker compose logs --no-color bot 2>&1 | grep -E "Posted" | tail -1 | sed -E 's/.*Posted/last card posted:/')

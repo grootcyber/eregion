@@ -15,7 +15,7 @@ from rich.markup import escape as _esc_markup
 from glorfindel import action_breaker, learned_threshold   # DJA1: the actions' breaker; CAL1: the learned threshold
 from glorfindel import block_cut     # ISO6b: a blocked address's sessions cut, only when it was seen to log in
 from glorfindel import card_wrote, corroboration   # CPW1: what was written; SEC-A3b: the proof from another source
-from glorfindel import guards     # POL1: the table of the guards, in their order — the policy read in one place
+from glorfindel import decision_call, guards   # NTC1: asked again without a tool call; POL1: the guards' table, in order
 from glorfindel import probation_decision   # LEV4: a detection on a VM in probation, decided by the code (§6.3)
 from glorfindel.action_target import suspicious_ip as _extract_suspicious_ip   # the address a block takes
 from glorfindel.response import forensic_source   # ISO10a (R-A10): a forensic source of the signal, said
@@ -98,6 +98,7 @@ class GlorfindelState(TypedDict):
     telemetry_gaps: list[str]   # investigative queries that FAILED (G2) — never shown to the model
     decision_temperature: float | None  # temperature of the first draw; None = model's default (D-1)
     decision_draws: list[dict]  # every draw asked before a disruptive autonomous action (D-1)
+    decision_asks: list[dict]   # each draw's calls, the answers without the tool (NTC1): on the debug line only
     decision_model: str         # the model called (DOS2): on the debug line only, never in the memory
     uncontained: str            # a characterized detection a snapshot alone answers (V-11): its card's reason
     card_reason: dict           # MBC2c (P8): the code's path's reason as its card says it ({of, said}), not read back
@@ -1657,11 +1658,10 @@ def _confirming_draws(litellm, call: dict, n: int, threshold: float) -> tuple[li
     Returns (draws, responses)."""
     import contextvars          # PRT2: each draw in its decision's context — its share of the model's budget
     from concurrent.futures import ThreadPoolExecutor
-    from eregion_core.llm_call import completion_with_tool
 
     def one(_):
         try:
-            resp = completion_with_tool(litellm, "security_decision", **call)
+            resp = decision_call.ask(litellm, "security_decision", **call)
         except Exception as exc:
             return {"action": "", "confidence": 0.0, "escalate": True,
                     "error": _first_line(exc)}, None
@@ -1726,8 +1726,8 @@ def _apply_agreement_guard(d: dict, draws: list[dict], required: int) -> None:
 
 
 def _usage(responses: list) -> dict | None:
-    """Token usage summed over every draw of the decision (P1 observability)."""
-    usages = [u for u in (getattr(r, "usage", None) for r in responses) if u is not None]
+    """Token usage summed over every draw of the decision (P1 observability), each time it was asked (NTC1)."""
+    usages = [u for u in (getattr(r, "usage", None) for r in decision_call.answers(responses)) if u is not None]
     if not usages:
         return None
     fields = {"input_tokens": "prompt_tokens", "output_tokens": "completion_tokens",
@@ -1870,7 +1870,7 @@ def decide(
     if base_url:
         kwargs["base_url"] = base_url
 
-    from eregion_core.llm_call import completion_with_tool, temperature_refused
+    from eregion_core.llm_call import temperature_refused
     from glorfindel.config import llm_timeout_s
     call = dict(
         model=model,
@@ -1891,7 +1891,7 @@ def decide(
         **kwargs,
     )
     try:
-        response = completion_with_tool(
+        response = decision_call.ask(
             litellm, "security_decision", temperature=_DECISION_TEMPERATURE, **call)
     except Exception as exc:
         # Rate limit, timeout, auth, network: previously this escaped the graph and
@@ -1967,7 +1967,7 @@ def decide(
         "held_by": d.get("held_by", ""),
         "autonomy_gate": gate,
         "decision_temperature": temperature,
-        "decision_draws": draws,
+        "decision_draws": draws, "decision_asks": decision_call.said(responses),
         "decision_model": model,
         "uncontained": uncontained,
         "floor": floor,
