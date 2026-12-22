@@ -410,7 +410,8 @@ def test_the_harness_stops_at_its_ceiling_and_writes_no_pass(smoke, monkeypatch,
     assert smoke.main() == 3
     assert not passed.exists()
     [run] = json.loads(out.read_text())["models"]
-    assert run["budget"]["max_calls"] == len(smoke.SCENARIOS) * 3 * 3 and run["budget"]["calls"] == 2
+    assert run["budget"]["max_calls"] == len(smoke.SCENARIOS) * 3 * 3 * 2      # MODEL has a fallback (RFS1)
+    assert run["budget"]["calls"] == 2
     assert run["stopped"].startswith("the ceiling of $1.00 reached") and len(run["measure"]["calls"]) == 2
     assert all(c["role"] == "decision" for c in run["measure"]["calls"])      # no draw: no thread raced
     assert len(run["cases"]) == 1

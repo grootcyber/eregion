@@ -1,5 +1,5 @@
 """RFS1 (#2183): a decision the provider refused, or cut, decides nothing; after a refusal the fallback model is
-asked once, through the guard at its own price (glorfindel/decision_call.py, decision_refusal.py). M10027–M10033.
+asked once, through the guard at its own price (glorfindel/decision_call.py, decision_refusal.py). M10027–M10034.
 Measured by tests/unit/test_decision_refused.py, on the answers LiteLLM builds."""
 CALL = "glorfindel/decision_call.py"
 _T = "tests/unit/test_decision_refused.py"
@@ -29,6 +29,10 @@ MUTANTS = [
      "glorfindel/learned_threshold.py",
      "        value, source, said = applied(action, t[action], cards, base, grave or other, now)\n",
      "        value, source, said = applied(action, t[action], cards, base, grave, now)\n"),
+    ("M10034", "the harness's bound of calls without the fallback's: a run refused as on 22/12 is paid, then cut (RFS1)",
+     "scripts/harness_meter.py",
+     "    asked = 2 if models.refusal_fallback(model) else 1\n",
+     "    asked = 1\n"),
 ]
 TESTS = {
     "M10027": f"{_T}::test_two_refusals_go_to_a_human_and_no_third_model_is_asked "
@@ -41,4 +45,5 @@ TESTS = {
     "M10032": f"{_T}::test_a_refusal_of_another_category_goes_to_a_human",
     "M10033": f"{_T}::test_a_lowering_accepted_never_applies_to_the_fallback_model "
               f"{_T}::test_decide_holds_the_fallback_at_the_base_where_the_default_model_passes",
+    "M10034": f"{_T}::test_a_run_refused_as_on_the_22nd_of_december_goes_to_its_end",
 }

@@ -1696,7 +1696,7 @@
    "id": "g-decision-refusee",
    "composant": "glorfindel",
    "poste": "g-decider",
-   "nom": "An answer the model's provider refused or cut decides nothing, whatever its tool call holds; after a refusal the same call goes once to a second model (Sonnet 5.5 to Sonnet 5), through the budget's guard at its own price, behind the same gates and never at a looser learned threshold, else a human decides; the card says which model decided; counted over 24 hours by make imladris-status, said by the harness; mutants M10027-M10033 caught",
+   "nom": "An answer the model's provider refused or cut decides nothing, whatever its tool call holds; after a refusal the same call goes once to a second model (Sonnet 5.5 to Sonnet 5), through the budget's guard at its own price, behind the same gates and never at a looser learned threshold, else a human decides; the card says which model decided; counted over 24 hours by make imladris-status, said by the harness; mutants M10027-M10034 caught",
    "etat": "main",
    "release": "0.7",
    "lots": [

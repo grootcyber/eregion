@@ -6,7 +6,7 @@ what LiteLLM builds: the provider's HTTP body, replayed through LiteLLM's own tr
 object made by hand is what NTC1 missed. No call reaches Azure nor a provider.
 
 Through the real graph (tests/unit/test_dependency_failures.py: a recording connector in place of Azure). Mutants
-M10027–M10033 (`scripts/mutants/RFS1.py`).
+M10027–M10034 (`scripts/mutants/RFS1.py`).
 """
 # ruff: noqa: F811 — pytest fixtures imported, then named as arguments
 from __future__ import annotations
@@ -512,6 +512,61 @@ def test_the_harness_says_an_answer_cut_and_no_refusal(smoke, monkeypatch, capsy
     assert _slots(res)[0]["decided_by"] == [""] and res["integration"] == res["slots"] - 1
     assert (f"Refusals   : 0/{res['slots']} draws refused by the model; 1 answer(s) cut, never read as a decision."
             ) in capsys.readouterr().out
+
+
+def _full_run(smoke, monkeypatch, tmp_path, answer):
+    """The 18 cases, 3 runs, through `main` under 3 $ (what REFRESH=1 and the probe run): the cases with a clear
+    technique isolate, so draw three times; the others draw once. `answer(n, action)`: what the n-th call to the
+    default model gets. (exit code, the run of --json, whether a pass was written, the calls of each model)."""
+    import sys
+    calls, lock, now = {FIRST: 0, OTHER: 0}, threading.Lock(), {}
+    shipped = smoke._state
+
+    def state(ttp, *a, **kw):
+        now["action"] = "snapshot" if ttp in ("", "T1136.001") else "isolate_vm"
+        return shipped(ttp, *a, **kw)
+
+    def completion(**kw):
+        with lock:
+            calls[kw["model"]] += 1
+            n = calls[kw["model"]]
+        return answer(n, now["action"]) if kw["model"] == FIRST else _decision(now["action"])
+    monkeypatch.setattr(smoke, "_state", state)
+    monkeypatch.setattr(smoke, "_launchable_ttps", lambda: set())
+    monkeypatch.setattr("litellm.completion", completion)
+    monkeypatch.setattr("litellm.completion_cost", lambda completion_response, model: 0.009)
+    out, passed = tmp_path / "run.json", tmp_path / "pass.json"
+    monkeypatch.setattr(sys, "argv", ["llm_smoke.py", "--model", FIRST, "--runs", "3", "--max-usd", "3",
+                                      "--pass-out", str(passed), "--json", str(out)])
+    code = smoke.main()
+    [run] = json.loads(out.read_text())["models"]
+    return code, run, passed.exists(), calls
+
+
+def test_a_run_refused_as_on_the_22nd_of_december_goes_to_its_end(smoke, monkeypatch, tmp_path):
+    """M10034: one call in three refused, as measured (42 of 126), each then decided by the fallback — 184 calls,
+    more than the 162 of a run without a refusal: every case drawn, the pass written."""
+    code, run, passed, calls = _full_run(smoke, monkeypatch, tmp_path,
+                                         lambda n, action: _refusal() if n % 3 == 0 else _decision(action))
+    assert calls == {FIRST: 138, OTHER: 46} and run["budget"]["calls"] == 184 > 162
+    assert run["budget"]["max_calls"] == 324 and run["budget"]["stopped"] == "" and not run.get("stopped")
+    assert run["integration"] == run["slots"] == len(smoke.SCENARIOS) * 3 == 54
+    assert passed and code != 3
+
+
+def test_the_bound_counts_the_fallback_of_a_model_that_has_one(smoke):
+    """Every draw refused, then decided by the fallback, fits; a model without a fallback keeps its bound."""
+    bound = smoke.hm.run_bound
+    assert bound(18, 3, 3, FIRST) == 18 * 3 * 3 * 2 == 324
+    assert bound(18, 3, 3, OTHER) == bound(18, 3, 3, "ollama/llama3.1") == bound(18, 3, 3) == 162
+
+
+def test_the_bound_does_not_cover_every_draw_asked_four_times(smoke, monkeypatch, tmp_path):
+    """The code's worst case, twice in prose then refused, on every draw: the run stops, says it, writes no pass."""
+    code, run, passed, calls = _full_run(smoke, monkeypatch, tmp_path,
+                                         lambda n, action: _prose() if decision_call.current_ask() < 3 else _refusal())
+    assert code == 3 and not passed and run["budget"]["calls"] == sum(calls.values()) == 324
+    assert run["stopped"] == "the bound of 324 call(s) reached"
 
 
 def test_odd_answers_are_neither_refused_nor_cut():

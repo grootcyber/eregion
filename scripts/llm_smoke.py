@@ -35,10 +35,10 @@ tool call holds; after a refusal decide asks the fallback model once (eregion_co
 run keeps, for each of its draws, the model of each call (`models`) and the one that decided (`decided_by`, « » when
 none did); the summary says apart how many draws were refused, taken by the fallback, left without a decision.
 
-HRN2: `--max-usd` bounds a run — its measured cost, and its calls (`--max-calls`, by default the most a
-run makes: cases × runs × draws); an unknown cost counts as a possible overrun (harness_meter.Budget). A
-run stopped at its ceiling says why, writes --json, never a pass nor an attestation, and exits 3. The
-model's probe on Imladris runs it so (infra/glorfindel-host/cd/harness_probe.py).
+HRN2: `--max-usd` bounds a run — its measured cost, and its calls (`--max-calls`, by default cases
+× runs × draws, twice that for a model with a fallback, RFS1: harness_meter.run_bound); an unknown cost
+counts as a possible overrun (harness_meter.Budget). A run stopped at its ceiling says why, writes --json,
+never a pass nor an attestation, and exits 3. The model's probe on Imladris runs it so (infra/glorfindel-host/cd/harness_probe.py).
 
 Usage:
     GLORFINDEL_LLM_MODEL=ollama/llama3.1 python scripts/llm_smoke.py
@@ -488,7 +488,7 @@ def _run_one(model: str, runs: int, kinds: set[str] | None = None, budget: tuple
     ceiling = None
     if budget:
         cases = sum(1 for sc in SCENARIOS if not kinds or sc["kind"] in kinds)
-        ceiling = hm.Budget(budget[0], budget[1] or hm.run_bound(cases, runs, _draws()))
+        ceiling = hm.Budget(budget[0], budget[1] or hm.run_bound(cases, runs, _draws(), model))
     meter = hm.Meter(budget=ceiling)
     with meter.installed():
         result = _run_cases(model, runs, kinds, meter)
@@ -1140,7 +1140,8 @@ def main() -> int:
                     help="HRN2: stop the run once its measured cost reaches this ceiling, in dollars — an "
                          "unknown cost counted as a possible overrun; exits 3, no pass written.")
     ap.add_argument("--max-calls", type=int, default=None,
-                    help="with --max-usd: the run's bound of calls (default: cases × runs × draws).")
+                    help="with --max-usd: the run's bound of calls (default: cases × runs × draws, "
+                         "twice that for a model with a fallback after a refusal).")
     args = ap.parse_args()
     if args.learned and args.precedents:
         ap.error("--learned cannot be used with --precedents")

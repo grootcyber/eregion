@@ -140,12 +140,18 @@ class Budget:
                 "charged_usd": round(self.charged(), 6), "stopped": self.stopped}
 
 
-def run_bound(cases: int, runs: int, draws: int) -> int:
-    """The most calls a run of the decision's harness makes: each run of each case one decision, and its
-    confirming draws when it isolates or blocks (GLORFINDEL_DECISION_DRAWS in all) — 18 × 3 × 3 = 162. A draw
-    asked again (NTC1), or asked to the fallback model after a refusal (RFS1), is not in it: it takes the room of the cases that make no confirming draw, and a run that
-    would pass the bound all the same stops there and says so."""
-    return max(1, cases) * max(1, runs) * max(1, draws)
+def run_bound(cases: int, runs: int, draws: int, model: str = "") -> int:
+    """The default bound of calls of a run of the decision's harness: each run of each case one decision, and its
+    confirming draws when it isolates or blocks (GLORFINDEL_DECISION_DRAWS in all) — 18 × 3 × 3 = 162; twice
+    that, 324, for a model with a fallback (`models.refusal_fallback`, RFS1).
+
+    Covered: every draw of every case refused, each asked once to the fallback. On 22/12 one call in three
+    was refused: replayed, a whole run is 186 or 189 calls. Not covered: the draws asked again for want of a tool call (NTC1). They take the room of the
+    draws that were not made or not refused; the code's own worst case is `decision_call.MAX_CALLS` calls a draw
+    with a fallback (648), `MAX_ASKS` without (486). A run that would pass the bound stops there and says so. In
+    dollars the ceiling is `max_usd`, whatever this bound."""
+    asked = 2 if models.refusal_fallback(model) else 1
+    return max(1, cases) * max(1, runs) * max(1, draws) * asked
 
 
 class Meter:
