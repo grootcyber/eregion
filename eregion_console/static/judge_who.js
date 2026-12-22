@@ -4,6 +4,9 @@
 // phrase in « Line », unfolded. The caller is the watch's field `who` (WHO1, glorfindel/caller_who.py): the console
 // reads no name to say who it is — `known` is the watch's, compared on the object id —, never the card's phrase.
 //   « operator account »   blue, never green: a fact, not a verdict (`known: operator`)
+//   « restore principal »  blue, never green: a fact, not a verdict (`known: restore`, WHO6) — one of
+//                           GLORFINDEL_RESTORE_PRINCIPALS; which pair (the console's, the bot's, the workstation's), the
+//                           watch does not know, nor does this page
 //   « ⚠ Glorfindel's … »    red: its identity, or a rule it manages, written by another
 //   amber                   what to look at: an address new for this caller (eregion_console/who_view.py: on none of
 //                           its cards of the 30 days, the last 24 hours aside — a stolen token looks like its owner,
@@ -54,6 +57,9 @@ const _WHO_MARKS = {
   not_by_injector: ['jw-amb', '⚠ not the injector', "An exercise window covered it, but the injector did not make the operation: real — the line window says why"],
   not_stratus_exercise: ['jw-amb', '⚠ not the Stratus engine', "A window of the Stratus engine named this subscription, but the operation is no exercise of the engine: real — the line window says why"],
 };
+// WHO6 (#2158): a principal that restores, as the watch knows it (`known: restore`) — the same badge on a card and as
+// a group's author, its title on a card only.
+const _WHO_RESTORE = ['jw-me', 'restore principal', "Its object id is one of GLORFINDEL_RESTORE_PRINCIPALS, a principal that restores: a fact, not a verdict — which pair, the watch does not know"];
 const _WHO_INJECTOR = ['jw-inj', 'injector', "One of an injector's ids (EREGION_INJECTOR_OBJECT_ID: Orodruin; EREGION_STRATUS_OBJECT_ID or _CLIENT_ID: the Stratus engine): a fact, not a verdict — which one, the Activity Log line says"];
 // WHO5 (#2079): the injectors this page knows by the name the watch writes (glorfindel/injector_identity.py), each its title.
 const _WHO_INJECTORS = {
@@ -78,6 +84,7 @@ function _whoBadges(w, c) {
   if (glorfindel) out.push(_whoBadge(..._WHO_MARKS.glorfindel_identity));
   if (marks.includes('glorfindel_managed')) out.push(_whoBadge(..._WHO_MARKS.glorfindel_managed));
   if (known === 'operator') out.push(_whoBadge('jw-me', 'operator account', "Its object id is the operator's (EREGION_OPERATOR_OBJECT_ID): a fact, not a verdict — a token of it, used elsewhere, would say the same"));
+  else if (known === 'restore') out.push(_whoBadge(..._WHO_RESTORE));           // WHO6
   else if (known === 'injector') out.push(_whoInjector(w, true));                // WHO5: which one, when the watch says
   else if (known && known !== 'glorfindel') out.push(_whoBadge('jw-raw', known, 'Said by the watch, unknown to this page'));
   if (c && c.who_outside === true) out.push(_whoBadge(..._WHO_OUTSIDE));      // WHO3: who_view.outside's, never guessed here
@@ -217,6 +224,7 @@ function _whoAuthor(w, k) {
   const known = _whoText(w.known), name = _whoText(w.name);
   if (known === 'operator') return _whoBadge('jw-me', 'operator account', '');
   if (known === 'glorfindel') return _whoBadge('jw-grave', "⚠ Glorfindel's identity", '');
+  if (known === 'restore') return _whoBadge(_WHO_RESTORE[0], _WHO_RESTORE[1], '');   // WHO6
   if (known === 'injector') return _whoInjector(w, false);                        // WHO3, WHO5: which one
   if (known) return _whoBadge('jw-raw', known, '');
   if (name) return `<b class="jw-name" title="${_attr(name)}">${_attr(name)}</b>`;

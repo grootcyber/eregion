@@ -699,6 +699,38 @@ def test_the_retry_after_the_release_took_the_nic_out_of_quarantine_still_judges
     assert key(f.nics[key(NIC)]["nsg"]) == key(own)          # out of quarantine on the retry
 
 
+def test_a_nic_still_in_quarantine_keeps_the_listings_mark_on_what_its_state_left(monkeypatch):
+    """SUI4 (QSB1's review r2, 2, one step further): rg-other marked the listing's by a first partial release (the
+    NIC's way out of quarantine refused, a 429). A second partial: the way out refused again, and the listing too —
+    rg-other comes only from the state's `nsgs_left`, its `Listed` envelope from the mark, kept for the NIC still in
+    quarantine (`_left_nsgs`): the mark written again. The third takes the NIC out (its quarantine named, the
+    listing read no more): rg-other still judged by the hash alone — the other host's older name said, never taken.
+    Red under M3083 (the envelope dropped when kept: the mark lost by the second, the third free to take the pair)."""
+    f, c, own, other, legacy = _other_host(monkeypatch, "rg-old")
+    assert c.isolate_vm(WEB)["status"] == "isolated"
+    c._quarantine_settings = lambda: (True, "rg-new")
+    _clear_isolation_state(WEB)
+    real, n = c._unquarantine, []
+
+    def flaky(*a, **k):
+        n.append(1)
+        if len(n) <= 2:
+            raise RuntimeError("(TooManyRequests) 429")
+        return real(*a, **k)
+    monkeypatch.setattr(c, "_unquarantine", flaky)
+    nsgs = f.network.network_security_groups
+    listing = nsgs.list_all
+    for attempt in range(3):
+        monkeypatch.setattr(nsgs, "list_all", (lambda: (_ for _ in ()).throw(RuntimeError("(TooManyRequests) 429")))
+                            if attempt == 1 else listing)
+        out = c.release_isolation(WEB)
+        assert out["status"] == "release_partial", (attempt, out)
+        assert _iso_on(f, other) == sorted([legacy, f"{legacy}-out"]) and not _deletes_on(f, other), (attempt, out)
+        assert _marked(_load_isolation_state(WEB)) == [["rg-other", _QNAME]], (attempt, _load_isolation_state(WEB))
+    _said_with_command(out["failed"], legacy)
+    assert key(f.nics[key(NIC)]["nsg"]) == key(own)          # out of quarantine on the third
+
+
 def test_the_reset_never_takes_a_name_without_hash_on_the_quarantine_the_listing_found(monkeypatch):
     """The review r2, 1: the release without state finds rg-other by the listing, says the older name, keeps
     rg-other (marked); `verify_release` not « verified »; `reset --from-azure` reads rg-other as the release kept it

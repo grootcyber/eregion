@@ -415,3 +415,111 @@ def test_display_only_the_decision_but_who_unchanged(lines, monkeypatch):
     assert {k: v for k, v in named.items() if k != "who"} == {k: v for k, v in plain.items() if k != "who"}
     assert {**named["who"], "injector": ""} == plain["who"]
     assert "injector" not in named["signal"]
+
+
+# ── WHO6 (#2158): a principal that restores, named on the card ───────────────────────────
+
+RST = "a9999999-b999-c999-d999-e99999999999"      # one of GLORFINDEL_RESTORE_PRINCIPALS (a placeholder)
+
+
+def test_a_principal_that_restores_is_named_by_its_object_id(env):
+    """M7091: GLORFINDEL_RESTORE_PRINCIPALS never read — the caller a bare id again, as on the bench of 21/12."""
+    env.setenv("GLORFINDEL_RESTORE_PRINCIPALS", f"{ELSE.upper()}, {RST.upper()}")
+    assert caller_who.known((RST,), False, oid=f" {RST} ") == "restore"
+    assert caller_who.named({}, {"Caller": RST, "CallerObjectId": RST}) == (
+        f"a principal that restores (GLORFINDEL_RESTORE_PRINCIPALS, {RST})")
+    assert agent._caller_said({}, {"CallerObjectId": RST}) == (
+        f"a principal that restores (GLORFINDEL_RESTORE_PRINCIPALS, the object identity {RST} "
+        "(read in Claims, Caller empty))")
+    _window(env, REAL)
+    who = agent._card_who(_control({"Caller": RST, "CallerObjectId": RST}), False)
+    assert (who["known"], who["injector"], who["oid"], who["marks"]) == ("restore", "", RST, [])
+    # Never by its application (SEC-H, as the neutralization): a user signed in through it is not it.
+    assert caller_who.known((OTHER, RST), False, oid=OTHER, app=RST) == ""
+    assert caller_who.known((RST,), False, oid="", app=RST) == ""
+    # Lines that name several callers: no label, as `known`.
+    assert caller_who.named({}, {"Caller": RST, "CallerObjectId": RST}, several=True) == RST
+
+
+def test_the_reading_is_the_neutralizations(env, monkeypatch):
+    """One reading of the variable: `recovery_watch.restore_principals`, the neutralization's — never a second
+    parse that could differ."""
+    from glorfindel import recovery_watch
+    monkeypatch.setattr(recovery_watch, "restore_principals", lambda: frozenset({RST}))
+    assert caller_who.known((RST,), False, oid=RST.upper()) == "restore"
+    monkeypatch.setattr(recovery_watch, "restore_principals", lambda: frozenset())
+    env.setenv("GLORFINDEL_RESTORE_PRINCIPALS", RST)
+    assert caller_who.known((RST,), False, oid=RST) == ""
+
+
+@pytest.mark.parametrize("raw", [None, "", " , "])
+def test_the_variable_empty_or_absent_changes_nothing(env, raw):
+    if raw is not None:
+        env.setenv("GLORFINDEL_RESTORE_PRINCIPALS", raw)
+    env.setenv("EREGION_INJECTOR_OBJECT_ID", INJ)
+    env.setenv("EREGION_OPERATOR_OBJECT_ID", OPER)
+    assert caller_who.known((RST,), False, oid=RST) == ""
+    assert caller_who.named({}, {"Caller": RST, "CallerObjectId": RST}) == RST
+    assert caller_who.known((OPER,), False, oid=OPER) == "operator"
+    assert caller_who.known((INJ,), False, oid=INJ) == "injector"
+
+
+def test_glorfindel_then_the_operator_then_the_restore(env):
+    """M7093: the restore read before Glorfindel — the console's pair, in GLORFINDEL_SERVICE_PRINCIPALS and in the
+    restore's list (docs/design/identites.md), said a principal that restores, not Glorfindel's identity."""
+    env.setenv("GLORFINDEL_RESTORE_PRINCIPALS", f"{OWN},{OPER},{RST}")
+    env.setenv("GLORFINDEL_SERVICE_PRINCIPALS", OWN)
+    env.setenv("EREGION_OPERATOR_OBJECT_ID", OPER)
+    assert caller_who.known((OWN,), False, oid=OWN) == "glorfindel"
+    assert caller_who.known((RST,), True, oid=RST) == "glorfindel"            # AL1's mark on the row
+    assert caller_who.known((OPER,), False, oid=OPER) == "operator"
+    assert caller_who.known((RST,), False, oid=RST) == "restore"
+    assert caller_who.named({}, {"Caller": OWN, "CallerObjectId": OWN}) == f"Glorfindel (its own identity, {OWN})"
+
+
+def test_a_principal_that_restores_and_is_listed_an_injector_is_never_an_exercise(env, tmp_path):
+    """M7092: the injector read before the restore — an id both lists name made an exercise, and the T0's guard
+    (analysis/containment.py `by_injector`, T0I1) took it for the injector's own gesture."""
+    import json
+
+    from analysis import containment
+    env.setenv("GLORFINDEL_RESTORE_PRINCIPALS", RST)
+    env.setenv("EREGION_INJECTOR_OBJECT_ID", f"{INJ} {RST}")
+    assert caller_who.known((RST,), False, oid=RST) == "restore"
+    assert caller_who.known((INJ,), False, oid=INJ) == "injector"
+    _window(env, EXERCISE)
+    signal = _control({"Caller": RST, "CallerObjectId": RST})
+    assert agent._cycle_source(signal) == REAL
+    who = agent._card_who(signal, False)
+    assert who["known"] == "restore" and who["injector"] == ""
+    assert "not_by_injector" in who["marks"] and who["window"]["why"] == "not_injector"
+    _window(env, REAL)
+    env.chdir(tmp_path)
+    signal = {**signal, "event": "detection", "context": {**signal["context"], "run_id": "watch-who6"}}
+    state = agent._control_plane_decision({"signal": signal})
+    agent._write_debug_record(state)
+    (line,) = [json.loads(x) for x in (tmp_path / "runs" / "glorfindel" / "watch-who6_debug.jsonl")
+               .read_text().splitlines()]
+    assert line["who"]["known"] == "restore" and containment.by_injector(line) is False
+
+
+def test_display_only_the_restore_changes_no_decision(env):
+    """No mode, no guard, no action reads `known`: the decision with the restore's list or without it is the same
+    but its `who` and the phrase that names the caller; the signal never holds it."""
+    _window(env, REAL)
+    signal = {**_control({"Caller": RST, "CallerObjectId": RST}), "event": "detection"}
+    plain = agent._control_plane_decision({"signal": signal})
+    env.setenv("GLORFINDEL_RESTORE_PRINCIPALS", RST)
+    named = agent._control_plane_decision({"signal": signal})
+    assert named["who"]["known"] == "restore" and plain["who"]["known"] == ""
+    assert {**named["who"], "known": ""} == plain["who"]
+    said = f"a principal that restores (GLORFINDEL_RESTORE_PRINCIPALS, {RST})"
+    differ = {k for k in named if named[k] != plain.get(k)}
+    for k in differ - {"who"}:
+        assert json_dumps(named[k]).replace(said, RST) == json_dumps(plain[k]), k
+    assert "restore" not in json_dumps(named["signal"])
+
+
+def json_dumps(value) -> str:
+    import json
+    return json.dumps(value, sort_keys=True, default=str)

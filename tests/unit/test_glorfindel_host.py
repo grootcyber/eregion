@@ -1589,8 +1589,8 @@ def test_add_writes_its_one_variable_into_an_existing_file_only(tmp_path, monkey
     with pytest.raises(SystemExit) as exc:
         host_env.add("EREGION_ACTION_QUEUE", str(dst))
     assert ("--add writes GLORFINDEL_INJECTOR_PRINCIPALS, EREGION_INJECTOR_OBJECT_ID, EREGION_STRATUS_SUBSCRIPTION, "
-            "EREGION_STRATUS_OBJECT_ID, EREGION_STRATUS_CLIENT_ID, EREGION_PROTECTED_SUBSCRIPTIONS only"
-            in str(exc.value))                                          # WHO2, WSUB1
+            "EREGION_STRATUS_OBJECT_ID, EREGION_STRATUS_CLIENT_ID, EREGION_PROTECTED_SUBSCRIPTIONS, "
+            "GLORFINDEL_RESTORE_PRINCIPALS only" in str(exc.value))   # WHO2, WSUB1, SUI5
     assert dst.read_text(encoding="utf-8") == _IN_PLACE
 
 
@@ -1601,6 +1601,71 @@ def test_the_makefile_adds_the_line_then_checks_the_file():
     assert recipe == [
         "\t@.venv/bin/python infra/glorfindel-host/host_env.py --add GLORFINDEL_INJECTOR_PRINCIPALS $(HOST_ENV)",
         "\t@.venv/bin/python infra/glorfindel-host/host_env.py --check $(HOST_ENV) >/dev/null"]
+
+
+# ── SUI5 (#2164): the principals that restore, on an Imladris in place ──────────────────────
+RESTORE_OID = "00000000-0000-0000-0000-0000000000d1"     # placeholders, never real ids
+RESTORE_OID_2 = "00000000-0000-0000-0000-0000000000d2"
+
+
+@pytest.mark.parametrize("value", [RESTORE_OID, f"{RESTORE_OID},{RESTORE_OID_2}", f'"{RESTORE_OID},{RESTORE_OID_2}"',
+                                   f"'{RESTORE_OID}'", "fake-not-an-id"])
+def test_add_writes_the_restore_principals_as_make_imladris_env_would(tmp_path, monkeypatch, capsys, value):
+    """SUI5: `--add GLORFINDEL_RESTORE_PRINCIPALS` (make imladris-env-restore-principals) on an Imladris in place —
+    its line the one make imladris-env writes for a new host.env from the same environment, to the byte, nothing
+    more checked (the writing checks nothing more: the operator decides it); appended, every other byte kept;
+    replaced where it stands the second time; --check passes; the key said, never the value."""
+    _operator_env(monkeypatch, GLORFINDEL_RESTORE_PRINCIPALS=value)
+    _never_target_env(monkeypatch)
+    fresh = tmp_path / "fresh.env"
+    assert host_env.main(str(fresh)) == 0
+    line = next(raw for raw in fresh.read_text(encoding="utf-8").splitlines(keepends=True)
+                if raw.startswith("GLORFINDEL_RESTORE_PRINCIPALS="))
+    dst = tmp_path / "host.env"
+    dst.write_text(_IN_PLACE, encoding="utf-8")
+    capsys.readouterr()
+    assert host_env.add("GLORFINDEL_RESTORE_PRINCIPALS", str(dst)) == 0
+    assert dst.read_text(encoding="utf-8") == _IN_PLACE + line
+    assert host_env.check(str(dst)) == 0
+    out = capsys.readouterr()
+    assert "GLORFINDEL_RESTORE_PRINCIPALS added" in out.out and value.strip("\"'") not in out.out + out.err
+    head, tail = _IN_PLACE.split("EREGION_ACTION_QUEUE=1\n")
+    dst.write_text(head + "GLORFINDEL_RESTORE_PRINCIPALS=fake-stale\nEREGION_ACTION_QUEUE=1\n" + tail, encoding="utf-8")
+    assert host_env.add("GLORFINDEL_RESTORE_PRINCIPALS", str(dst)) == 0
+    assert dst.read_text(encoding="utf-8") == head + line + "EREGION_ACTION_QUEUE=1\n" + tail
+    assert "replaced" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("value, said", [
+    (None, "docs/glorfindel.md, REC1"), ("", "docs/glorfindel.md, REC1"),
+    (f"{RESTORE_OID}\nEREGION_ACTION_QUEUE=1", "a line break"), (f"{RESTORE_OID}$HOME", "a dollar sign"),
+])
+def test_add_refuses_restore_principals_make_imladris_env_would_refuse_writing_nothing(tmp_path, monkeypatch, value,
+                                                                                       said):
+    """SUI5: empty in the operator's environment (its hint: REC1, never Orodruin's), or a value the writing refuses
+    (`unsafe`) — refused, the variable named, never the value; host.env untouched, nothing left beside it."""
+    _operator_env(monkeypatch)
+    if value is not None:
+        monkeypatch.setenv("GLORFINDEL_RESTORE_PRINCIPALS", value)
+    dst = tmp_path / "host.env"
+    dst.write_text(_IN_PLACE, encoding="utf-8")
+    with pytest.raises(SystemExit) as exc:
+        host_env.add("GLORFINDEL_RESTORE_PRINCIPALS", str(dst))
+    assert said in str(exc.value) and "GLORFINDEL_RESTORE_PRINCIPALS" in str(exc.value)
+    assert RESTORE_OID not in str(exc.value) and "orodruin-principal" not in str(exc.value)
+    assert dst.read_text(encoding="utf-8") == _IN_PLACE
+    assert [p.name for p in tmp_path.iterdir()] == ["host.env"]
+
+
+def test_the_makefile_adds_the_restore_principals_then_checks_the_file():
+    """SUI5: make imladris-env-restore-principals runs --add on HOST_ENV, then --check, as imladris-env-injector
+    does; its line in make help."""
+    text = (HOST.parents[1] / "Makefile").read_text(encoding="utf-8")
+    recipe = text.split("\nimladris-env-restore-principals:\n", 1)[1].split("\n\n", 1)[0].splitlines()
+    assert recipe == [
+        "\t@.venv/bin/python infra/glorfindel-host/host_env.py --add GLORFINDEL_RESTORE_PRINCIPALS $(HOST_ENV)",
+        "\t@.venv/bin/python infra/glorfindel-host/host_env.py --check $(HOST_ENV) >/dev/null"]
+    assert "make imladris-env-restore-principals " in text and " imladris-env-restore-principals " in text
 
 
 # ── WHO2 (#2021): Orodruin's identity on a card of the control plane ─────────────────────────
