@@ -296,6 +296,27 @@ def test_a_mates_pair_on_the_quarantine_another_nic_leaves_goes_when_the_mate_is
     assert _ours(f, q) == []
 
 
+def test_a_mates_pair_goes_when_a_state_names_the_quarantine_for_the_other_nic_alone(monkeypatch):
+    """N1222a (#2169): as above, but a state is there — written over by an isolation that saw only the second NIC
+    in our quarantine, its placement alone. A state, so nothing reads our quarantine of the region for the first
+    (VRS1: with a state, nothing more is read), and no placement names it for the first: only the second's
+    reading of the NSG it leaves finds the first's pair there (INV2). Since VRS1 the test above passes by the
+    region's reading as well, M424 no longer seen there: here, that pair taken off — `swept`, the NSG empty of
+    our rules; never `swept` with the first's pair left, nothing naming it any more."""
+    from glorfindel.response.state import _save_isolation_state
+    f, c, app, one, two, q, pairs, own = _app_in_quarantine(monkeypatch)
+    state = _load_isolation_state(app)
+    state["placements"] = [p for p in state["placements"] if key(p["nic_id"]) == key(two)]
+    assert len(state["placements"]) == 1
+    f.nics[key(one)]["nsg"] = own[one]
+    _clear_isolation_state(app)
+    _save_isolation_state(app, state)
+    out = c.sweep_vm_rules(app)
+    assert out["status"] == "swept", out
+    assert key(f.nics[key(one)]["nsg"]) == key(own[one]) and key(f.nics[key(two)]["nsg"]) == key(own[two])
+    assert _ours(f, q) == [], _ours(f, q)
+
+
 # ── INV14 (#2012): the block of a NIC the reset leaves in our quarantine, its original unreadable ─────────
 
 ATTACKER = "203.0.113.7"
