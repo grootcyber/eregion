@@ -4,7 +4,10 @@ whose key is missing skipped and said, never the whole pass failed; and, offline
 of each candidate — its price, its tools, the forced choice and the temperature decide sends.
 
 No call to a model, no network: litellm.completion is a fake that runs LiteLLM's own check of the parameters
-(`get_optional_params`, what it raises before any request), on LiteLLM's shipped map of prices."""
+(`get_optional_params`, what it raises before any request), on LiteLLM's shipped map of prices — the map the
+conftest keeps (LITELLM_LOCAL_MODEL_COST_MAP: no thread of LiteLLM fetches its online map in the tests). In
+service, the online map replaces it a second after the import, and differs for five of these models
+(docs/raisonnement.md, §7.5): what is measured here is what the shipped map guarantees."""
 from __future__ import annotations
 
 import importlib.resources
@@ -104,6 +107,19 @@ def test_an_unknown_cost_is_charged_in_both_ceilings_never_zero(hm):
     assert b.charged() == pytest.approx(0.2) and p.total.charged() == pytest.approx(0.2)
 
 
+def test_an_unknown_cost_weighs_on_the_total_what_it_weighs_on_its_model(hm):
+    """M10015: a total (2 $) below each model's ceiling × the models (3 × 3 $): a call of unknown cost is charged to
+    the total its model's share (2 $ / 10 calls), never the total's smaller one (2 $ / 30) — the first model's ten
+    unpriced calls reach the total, no model more is played."""
+    p = hm.Pass(2.0, 3.0, 10, 3)
+    first = p.budget(999)
+    assert first.per_unknown == pytest.approx(0.2) and p.total.per_unknown == pytest.approx(0.2)
+    while first.admit():
+        first.settle(None)
+    assert first.calls == 10 and p.total.charged() == pytest.approx(2.0)
+    assert p.reached().startswith("the pass's ceiling — the ceiling of $2.00 reached")
+
+
 def test_one_model_keeps_hrn2s_single_ceiling(hm):
     """The probe of Imladris and the attestation's refresh: one model, --max-usd alone — one Budget, as before."""
     b = hm.Pass(3.0, None, None, 1).budget(162)
@@ -167,13 +183,16 @@ def test_a_candidate_without_its_key_is_skipped_said_never_the_whole_pass(smoke,
         assert f"→ {m}: skipped — GEMINI_API_KEY absente" in said
 
 
-def test_an_attestation_never_drops_its_model_nor_plays_the_candidates(smoke, monkeypatch, tmp_path, capsys):
+@pytest.mark.parametrize("option", ["--pass-out", "--attest", "--reference"])
+def test_an_attestation_never_drops_its_model_nor_plays_the_candidates(smoke, monkeypatch, tmp_path, capsys, option):
+    """Each of the attestation's three options (H3): a missing key stops everything (exit 2), `candidates` refused
+    — before the attestation's own checks, nothing read nor run."""
     _keys(monkeypatch, missing=("ANTHROPIC_API_KEY",))
     monkeypatch.setattr(smoke, "_run_one", lambda *a, **k: pytest.fail("nothing is run"))
+    monkeypatch.setattr(smoke, "read_reference", lambda *a, **k: pytest.fail("nothing is read"))
     from eregion_core.models import DEFAULT_LLM_MODEL
-    for argv in (["--model", DEFAULT_LLM_MODEL, "--runs", "3", "--pass-out", str(tmp_path / "p.json")],
-                 ["--models", "candidates", "--runs", "3", "--pass-out", str(tmp_path / "p.json")]):
-        monkeypatch.setattr(sys, "argv", ["llm_smoke.py", *argv])
+    for models in (["--model", DEFAULT_LLM_MODEL], ["--models", "candidates"]):
+        monkeypatch.setattr(sys, "argv", ["llm_smoke.py", *models, "--runs", "3", option, str(tmp_path / "p.json")])
         assert smoke.main() == 2
     said = capsys.readouterr().out
     assert "ANTHROPIC_API_KEY absente — nothing run" in said and "never an attestation" in said
@@ -208,8 +227,24 @@ def test_make_llm_compare_bounds_the_simple_mode(monkeypatch):
 
 # ── What LiteLLM 1.114.2 knows of each candidate, offline ────────────────────────────────────────
 
+def test_litellm_reads_its_shipped_map_in_the_tests():
+    """The conftest's LITELLM_LOCAL_MODEL_COST_MAP: LiteLLM loaded its shipped map, forced, and no thread of its own
+    fetches the online one (`litellm-model-cost-map-refresh`, from 1.114.2) — by its native transport, which the
+    network guard does not see — nor replaces a test's table a second later: the measure below never moves with
+    the day's online map."""
+    import threading
+
+    import litellm  # noqa: F401
+    from litellm.litellm_core_utils.get_model_cost_map import get_model_cost_map_source_info
+    info = get_model_cost_map_source_info()
+    assert (info["source"], info["is_env_forced"]) == ("local", True), info
+    assert not [t for t in threading.enumerate() if t.name == "litellm-model-cost-map-refresh"]
+
+
 # $ per million tokens (in, out) on LiteLLM's shipped map; None: unknown — not mapped, or mapped at 0 for a model
-# that is not local (MBC3: the harness's ceiling then counts each call a possible overrun).
+# that is not local (MBC3: the harness's ceiling then counts each call a possible overrun). The online map, which
+# replaces it in service, read on 22/12 (DEP7's review): claude-sonnet-5-6 2 / 10, claude-opus-5-6 4 / 20,
+# mistral-5-flash 0.21 / 0.60, mistral-5-nano 0.105 / 0.30, gpt-6.3-astra 8 / 40 (docs/raisonnement.md, §7.5).
 PRICES = {
     "anthropic/claude-sonnet-5-5": (2.0, 10.0),
     "anthropic/claude-sonnet-5-6": None,
@@ -232,14 +267,18 @@ UNMAPPED = {"mistral/mistral-5-flash", "mistral/mistral-5-nano"}
 NO_FORCED_CHOICE = {"anthropic/claude-sonnet-5-5"}
 # temperature=0 refused by LiteLLM itself: decide's draws fall back to the provider's default sampling.
 NO_TEMPERATURE = {"anthropic/claude-sonnet-5-5", "openai/gpt-6.2-sol", "openai/gpt-6.1-terra", "openai/gpt-6-luna"}
-# tool_choice refused outright, forced or "auto": unusable by decide as it calls (cited, out of the list).
+# tool_choice refused outright, forced or "auto", on the shipped map: unusable by decide as it calls (cited, out of
+# the list). The online map of 22/12 accepts its tools and forced choice, refuses temperature 0; and refuses the
+# forced choice and temperature 0 of claude-sonnet-5-6 and claude-opus-5-6 (decide's fallback: "auto", no
+# temperature).
 NO_TOOL_CHOICE = {"openai/gpt-6.3-astra"}
 
 
 @pytest.fixture
 def shipped(monkeypatch):
-    """LiteLLM's shipped map of prices, whatever map its import loaded (online in CI): the measure does not move
-    with the day's map."""
+    """LiteLLM's shipped map of prices, set again whatever map its import loaded — the conftest already keeps the
+    online one out (`test_litellm_reads_its_shipped_map_in_the_tests`): the measure does not move with the day's
+    map."""
     import litellm
     path = importlib.resources.files("litellm") / "model_prices_and_context_window_backup.json"
     monkeypatch.setattr(litellm, "model_cost", json.loads(path.read_text(encoding="utf-8")))

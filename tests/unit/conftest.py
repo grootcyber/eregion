@@ -5,6 +5,14 @@ import types
 
 import pytest
 
+# DEP7 (#2171): LiteLLM's shipped map of prices, never its online one — set before anything imports litellm.
+# From 1.114.2 its import installs the shipped map, then a thread (`litellm-model-cost-map-refresh`) fetches the
+# online map and puts it in its place about a second later: over a test's own table (a monkeypatch), and by its
+# own native transport, which the network guard below does not see. With this variable LiteLLM starts no thread
+# and fetches nothing (litellm/litellm_core_utils/get_model_cost_map.py, `_remote`); its subprocesses inherit it.
+# Proved by tests/unit/test_harness_candidates.py (`test_litellm_reads_its_shipped_map_in_the_tests`).
+os.environ["LITELLM_LOCAL_MODEL_COST_MAP"] = "True"
+
 
 def _beside(name: str):
     """A module of this folder, loaded by its path: this conftest is also copied alone, with its

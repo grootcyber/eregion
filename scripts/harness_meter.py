@@ -160,8 +160,10 @@ class Pass:
     """DEP7 (#2171): the ceilings of one pass of the harness over its models — each model's run under its own
     (`per_model`), all of them under the pass's total (`max_usd`; by default per_model × the models). Both are
     HRN2's `Budget`: an unknown cost counts as a possible overrun, never 0. A model stopped at its own ceiling
-    says so and the next one plays; the pass's total reached, no model more is played (`reached`). One model
-    and no per-model ceiling: HRN2's single ceiling, as before (the probe, the attestation's refresh)."""
+    says so and the next one plays; the pass's total reached, no model more is played (`reached`). A call of
+    unknown cost is charged to the total what its model's ceiling charges it (max_usd / its bound of calls), never
+    the total's smaller share. One model and no per-model ceiling: HRN2's single ceiling, as before (the probe,
+    the attestation's refresh)."""
 
     def __init__(self, max_usd: float | None, per_model: float | None, max_calls: int | None, models: int):
         if max_usd is None and per_model is None:
@@ -179,6 +181,9 @@ class Pass:
             return Budget(own, calls)
         if self.total is None:
             self.total = Budget(self.max_usd, calls * self.models)
+        # A call of unknown cost weighs on the total what it weighs on its model's own ceiling, never less: a
+        # total below each model's ceiling × the models (MAX_USD given) stops unpriced models as early as priced.
+        self.total.per_unknown = max(self.total.per_unknown, own / calls)
         return Budget(own, calls, within=self.total)
 
     def reached(self) -> str:

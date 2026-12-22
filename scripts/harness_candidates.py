@@ -7,8 +7,8 @@ with its reason, never the whole pass failed. A comparison only: never an attest
 in service, by its name).
 
 The strings are LiteLLM's (provider/model). What LiteLLM 1.114.2 knows of each — its price, its tools, its
-forced choice, our parameters — is read offline by tests/unit/test_harness_candidates.py; docs/raisonnement.md
-says it. Loaded only for the token `candidates`: the probe of Imladris copies llm_smoke.py and
+forced choice, our parameters — is read offline on its shipped map by tests/unit/test_harness_candidates.py; in
+service its online map replaces the shipped one, and differs for some; docs/raisonnement.md says both. Loaded only for the token `candidates`: the probe of Imladris copies llm_smoke.py and
 harness_meter.py alone (infra/glorfindel-host/cd/harness_probe.py, HARNESS)."""
 from __future__ import annotations
 
@@ -35,8 +35,9 @@ CANDIDATES = (
     "mistral/mistral-large-4",
 )
 
-# Cited, out of the default list: its price (8 / 40 $ per million tokens, in / out), and LiteLLM 1.114.2
-# refuses `tool_choice` for it — decide forces its tool. Named explicitly to be played (MODELS=…).
+# Cited, out of the default list: its price (8 / 40 $ per million tokens, in / out). LiteLLM 1.114.2's shipped map
+# refuses `tool_choice` for it — decide forces its tool —; its online map, which replaces the shipped one in
+# service, accepts it (22/12, docs/raisonnement.md, §7.5). Named explicitly to be played (MODELS=…).
 CITED = ("openai/gpt-6.3-astra",)
 
 
