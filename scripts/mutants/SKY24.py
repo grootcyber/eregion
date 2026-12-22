@@ -15,8 +15,8 @@ MUTANTS = [
      "  body.sky-full #judge-list .judge-ts { flex-shrink: 1; min-width: 0; overflow: hidden;",
      "  body.sky-full #judge-list .judge-ts { flex-shrink: 0; min-width: 0; overflow: hidden;"),
     ("M7346", "the head no longer held in its line in the sky: what passes its edge shown out of the list (SKY24)", HTML,
-     "  body.sky-full #judge-list .judge-head { overflow: hidden; }\n",
-     "  body.sky-full #judge-list .judge-head { }\n"),
+     "  body.sky-full #judge-list .judge-head { min-width: 0; overflow: clip; overflow-clip-margin: 3px; }\n",
+     "  body.sky-full #judge-list .judge-head { min-width: 0; }\n"),
 ]
 
 TESTS = {f"M{n}": _T for n in range(7344, 7347)}

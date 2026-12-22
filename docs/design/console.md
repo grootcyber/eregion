@@ -1813,7 +1813,7 @@ sur un prototype dans la console à sa taille de fenêtre :
   aussi large que le cercle le permet là où il est — To judge jusqu'à 440 px, comme sur les côtés (SKY24, #2151, 21/12 :
   il était tenu à 300 px, où la tête d'une carte, avec EXERCISE, DETECT ONLY et son heure, ne tenait plus : l'heure
   sortait de la liste, une barre pour la faire défiler de côté). Dans le ciel, la tête d'une carte reste sur sa ligne :
-  le titre se coupe d'abord, puis l'heure (« … ») ; jamais la liste ne défile de côté ; les bandeaux à droite des listes de gauche — de To judge et du fil,
+  le titre se coupe d'abord, puis l'heure (« … ») ; jamais la liste ne défile de côté (la tête coupée par un `overflow: clip`, jamais une boîte qui défile, 3 px au-delà de son bord : l'anneau de focus de sa case et du pli d'un groupe n'est jamais rogné, SUI6, #2166) ; les bandeaux à droite des listes de gauche — de To judge et du fil,
   plus large que lui : leur hauteur n'est jamais lue, ils ne passent jamais sur le fil. Sur les grands écrans
   (« sides ») et dans une fenêtre haute (« below »), la disposition ne change pas ; le fil s'y élargit comme partout ;
 - **« le plus de lignes vues »** : le fil descend jusqu'à la légende, et le cercle se fait un peu plus petit s'il le faut

@@ -696,7 +696,7 @@ def test_in_the_sky_a_card_s_head_cuts_its_time_never_the_list_scrolled_sideways
     list's edge — a bar to scroll it sideways. The time gives way too now (« … »), the head held in its line; the
     title takes what is left, never more than its text (measured in a Chromium at 200 to 440 px)."""
     head = _sky_rule("body.sky-full #judge-list .judge-head")
-    assert head.get("overflow") == "hidden" and head.get("min-width") == "0", head
+    assert head.get("overflow") in ("hidden", "clip") and head.get("min-width") == "0", head   # clip: SUI6
     ts = _sky_rule("body.sky-full #judge-list .judge-ts")
     assert ts.get("flex-shrink") == "1" and ts.get("min-width") == "0", ts
     assert ts.get("overflow") == "hidden" and ts.get("text-overflow") == "ellipsis" and ts.get("white-space") == "nowrap", ts
@@ -704,3 +704,22 @@ def test_in_the_sky_a_card_s_head_cuts_its_time_never_the_list_scrolled_sideways
     grow, shrink, basis = what.get("flex", "").split()
     assert int(grow) >= 100 and shrink == "1" and basis == "0" and what.get("max-width") == "max-content", what
     assert what.get("text-overflow") == "ellipsis" and what.get("min-width") == "0", what
+
+
+def _px(value):
+    """« 3px » → 3.0; anything else (none, a keyword) → 0."""
+    m = re.fullmatch(r"(\d+(?:\.\d+)?)px", (value or "").strip())
+    return float(m.group(1)) if m else 0.0
+
+
+def test_in_the_sky_a_card_s_head_never_cuts_the_focus_ring_of_its_box_nor_of_its_fold():
+    """SUI6 (#2166, SKY24's review): the head held in its line by `overflow: hidden` cut the focus ring of a card's
+    box and of a group's fold — the keyboard no longer saw where it was. Clipped now, never a scroll box, as far
+    past its edge as the fold's ring reaches (its width, its offset): the box's ring, the browser's, within it too
+    (measured in a Chromium: `hidden` and a clip without margin cut both; 3 px, both whole, no sideways scroll)."""
+    head = _sky_rule("body.sky-full #judge-list .judge-head")
+    assert head.get("overflow") == "clip", head                    # hidden: a scroll box, its edge cuts the ring
+    fold = _sky_rule(".grp-fold:focus-visible")
+    ring = _px(fold.get("outline", "").split()[0]) + _px(fold.get("outline-offset"))
+    assert ring >= 3, fold
+    assert _px(head.get("overflow-clip-margin")) >= ring, (head, fold)

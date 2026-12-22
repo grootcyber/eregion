@@ -5580,6 +5580,16 @@ briques:
     issue: 2151
     doc: docs/design/console.md
 
+  - id: k-sky-judge-focus-ring
+    composant: console
+    poste: k-voir
+    nom: "In the sky, a card's head in To judge held in its line by a clip, never a scroll box, 3 px past its edge: the keyboard's focus ring of its box and of a group's fold never cut, the list never scrolled sideways (measured in a Chromium); the sky's duplicate rules of the head and its title merged; two comments of the reviews of VRS1 and SEC14 brought to the code (N1221a's brick already right); mutants M3073-M3074 caught"
+    etat: main
+    release: "0.7"
+    lots: [SUI6]
+    issue: 2166
+    doc: docs/design/console.md
+
   - id: k-sky-satellites-facing
     composant: console
     poste: k-voir
