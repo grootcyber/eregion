@@ -95,6 +95,10 @@ def test_a_cost_litellm_cannot_compute_is_unknown_never_zero(hm, monkeypatch):
     monkeypatch.setattr(litellm, "model_cost", {"anthropic/claude-hrn2-priced": {
         "input_cost_per_token": 1e-6, "output_cost_per_token": 5e-6, "litellm_provider": "anthropic",
         "mode": "chat"}})
+    # LiteLLM 1.114.2 (DEP7) caches its lookups on the table's version — its id, its size, its writes: a new
+    # table at the id of a freed one, of the same size, read stale (a run of the harness's files, measured).
+    # The table said changed, as LiteLLM asks of whoever edits it (1.100.4 has the same name).
+    litellm.utils._invalidate_model_cost_lowercase_map()
     priced = ModelResponse(model="claude-hrn2-priced",
                            usage={"prompt_tokens": 1000, "completion_tokens": 200, "total_tokens": 1200})
     assert hm.litellm_cost(litellm, priced, "anthropic/claude-hrn2-priced") == pytest.approx(0.002)

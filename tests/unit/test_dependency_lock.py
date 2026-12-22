@@ -232,11 +232,12 @@ def test_a_header_it_cannot_read_is_refused_never_taken_for_one_without_exceptio
 def test_the_committed_locks_admit_oauthlib_and_nothing_else_unread():
     """The locks as committed: their exceptions said outright, each one read, each one passed again
     by a make lock at the lock's own LOCK_DATE. oauthlib (DEP2) in the two locks that pin it;
-    filelock (DEP5, #1750) in all four."""
+    filelock (DEP5, #1750) in all four; litellm (DEP7, #2171) in the three that pin it."""
     req = ROOT / "requirements"
-    assert lock_flags.exceptions(req / "dev.txt") == {"filelock": "2026-12-05", "oauthlib": "2026-11-05"}
-    assert lock_flags.exceptions(req / "glorfindel.txt") == {"filelock": "2026-12-05", "oauthlib": "2026-11-05"}
-    assert lock_flags.exceptions(req / "annatar.txt") == {"filelock": "2026-12-05"}
+    raised = {"filelock": "2026-12-05", "litellm": "2026-12-22"}
+    assert lock_flags.exceptions(req / "dev.txt") == {**raised, "oauthlib": "2026-11-05"}
+    assert lock_flags.exceptions(req / "glorfindel.txt") == {**raised, "oauthlib": "2026-11-05"}
+    assert lock_flags.exceptions(req / "annatar.txt") == raised
     assert lock_flags.exceptions(req / "audit.txt") == {"filelock": "2026-12-05"}
     for name in LOCKS:
         lock = req / name
@@ -298,10 +299,12 @@ def test_make_lock_upgrade_package_moves_that_package_alone(tmp_path):
     for name in ("dev.txt", "glorfindel.txt"):                   # the two that pin oauthlib
         assert "--generate-hashes --exclude-newer 2026-10-26T00:00:00Z --upgrade-package oauthlib " \
                "--exclude-newer-package filelock=2026-12-05T00:00:00Z " \
+               "--exclude-newer-package litellm=2026-12-22T00:00:00Z " \
                "--exclude-newer-package oauthlib=2026-11-05T00:00:00Z -o" in calls[name], calls[name]
-    for name in ("annatar.txt", "audit.txt"):                    # untouched: their command as before (DEP5's date kept)
+    untouched = {"annatar.txt": " --exclude-newer-package litellm=2026-12-22T00:00:00Z", "audit.txt": ""}
+    for name, litellm in untouched.items():                      # their command as before (DEP5's, DEP7's dates kept)
         assert "--generate-hashes --exclude-newer 2026-10-26T00:00:00Z " \
-               "--exclude-newer-package filelock=2026-12-05T00:00:00Z -o" in calls[name] \
+               f"--exclude-newer-package filelock=2026-12-05T00:00:00Z{litellm} -o" in calls[name] \
             and "upgrade" not in calls[name] and "oauthlib" not in calls[name], calls[name]
     assert {n: (ROOT / "requirements" / n).read_bytes() for n in LOCKS} == before
 
