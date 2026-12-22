@@ -934,8 +934,8 @@ def _render_escalation(e: dict) -> None:
     if note := str(e.get("forensic_note") or ""):    # ISO10c: the isolation proposed, said before the click
         table.add_row("Forensic source", f"[bold red]⚠ {_esc_markup(_ids_masked(note))}[/bold red]")
     table.add_row("Run", _outside(e["run_id"]))
-    if isinstance(hint := e.get("audit_hint"), dict) and hint.get("said"):     # SEC-A3e: a hint, never a proof
-        table.add_row("Audit hint", _outside(str(hint["said"])))
+    for name, said in (("Audit hint", e.get("audit_hint")), ("Model", e.get("refusal"))):     # SEC-A3e, RFS1
+        table.add_row(name, _outside(str(said["said"]))) if isinstance(said, dict) and said.get("said") else None
     console.print(table)
     _render_next_steps(e)
     console.print(f"  [dim]glorfindel ack {_outside(shlex.quote(str(e['id'])))}[/dim]\n")

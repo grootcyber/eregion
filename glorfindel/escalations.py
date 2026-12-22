@@ -9,7 +9,7 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from glorfindel import gate_exceptions, own_cards, rule_title, verdict_cause
+from glorfindel import decision_refusal, gate_exceptions, own_cards, rule_title, verdict_cause
 
 _STORE = Path.home() / ".glorfindel" / "escalations.jsonl"
 # ENQ6a (#1312; docs/design/enquete-raisonnee.md §3.4): the card of a lesson that relaxes, proper to one
@@ -646,6 +646,7 @@ def record(
     dedup_of: dict | None = None,
     rows_card: str = "",
     rows_fresh: tuple[list[dict], int, str] | None = None,
+    refusal: dict | None = None,
 ) -> str:
     """Append an escalation and return its id.
 
@@ -686,6 +687,11 @@ def record(
     `audit_hint` (SEC-A3e, #1699, glorfindel/audit_source.py): what the audit channel's table found for this
     card, said as a hint — never a proof (CR17). Beside the card, the latest each time it folds; never part of
     the dedup nor of what is material: it changes neither the type, nor the key, nor the debit of the card.
+
+    `refusal` (RFS1, #2183, glorfindel/decision_refusal.py): the model refused this decision — which one, which one
+    decided in its place (or none), its line. For the console, the bot, the CLI and the learned threshold; never part
+    of the dedup. It follows the decision the card says: written (or taken away) when a decision made again rewrites
+    the card; a refusal that left nobody to decide, not said yet, rewrites it. None: no key.
 
     `gate_exception` (PRT3, #1308, glorfindel/gate_exceptions.py): the exception the watch proposes on a card
     `gate_exception_proposed` — its VM, rule, motif, base; the human's answer is written beside it
@@ -846,6 +852,7 @@ def record(
                 # address) — the card says why it waits now, never the reason of a verdict it no longer carries
                 # (R-B05: « no proof » before, « its flows alone » now); the first kept in `first_reason`.
                 material = material or _verdict_changed(e.get("corroboration"), corroboration)
+                material = material or decision_refusal.newly_undecided(e, refusal)      # RFS1: nobody decided
                 # DJA1b: a breaker's card held again names the latest trip that held it — approved, it
                 # gives its incident back under the trip open now; its text says that trip's (a state read
                 # unreadable included).
@@ -865,6 +872,9 @@ def record(
                         e["reason"] = reason
                     e["suggested_steps"] = steps
                     e["confidence"] = confidence
+                    e.pop("refusal", None)                      # RFS1: that of the decision said, never another's
+                    if refusal:
+                        e["refusal"] = dict(refusal)
                     if explanation:
                         e["explanation"] = explanation
                     e["updated_at"] = now
@@ -960,6 +970,8 @@ def record(
         esc.update(forensic)                            # ISO10c: the signal's forensic source, said before the click
     if audit_hint:
         esc["audit_hint"] = dict(audit_hint)            # SEC-A3e: a hint, never a proof
+    if refusal:
+        esc["refusal"] = dict(refusal)                  # RFS1: the model refused, which one decided
     if who:
         esc["who"] = dict(who)                          # WHO1: who made the operation, for the console
     if wrote:

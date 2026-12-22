@@ -1452,6 +1452,19 @@ def test_the_calls_asked_again_are_read_past_by_the_guard(agent, monkeypatch):
     assert "Integration broken" in _refused(agent, monkeypatch, _attestation(_pass(NEW_LOCK, draws=lost)))
 
 
+def test_the_refusals_of_an_attestation_are_read_past_by_the_guard_too(agent, monkeypatch):
+    """RFS1 (#2183): each draw says the model of each call and the one that decided. A draw the fallback took is
+    judged as any other; one nobody took is a decision missing — never a pass."""
+    def taken(d, by="anthropic/claude-sonnet-5"):
+        return {**d, "asks": [2], "finish_reasons": [["content_filter", "tool_calls" if by else "content_filter"]],
+                "models": [["anthropic/claude-sonnet-5-5", "anthropic/claude-sonnet-5"]], "decided_by": [by]}
+    every = {label: [taken(RIGHT)] * 3 for label, _k in CASES}
+    assert (_judge(agent, monkeypatch, _attestation(_pass(NEW_LOCK, draws=every)))
+            == _judge(agent, monkeypatch, _attestation()))
+    lost = {**every, PAIR: [taken(RIGHT), taken(RIGHT), taken(_wrong(None, "<no-tool-call>"), "")]}
+    assert "Integration broken" in _refused(agent, monkeypatch, _attestation(_pass(NEW_LOCK, draws=lost)))
+
+
 def test_a_net_regression_is_refused_by_name(agent, monkeypatch):
     """Right on every draw on the lock in service, wrong on every draw on the candidate."""
     why = _refused(agent, monkeypatch, _attestation(_pass(NEW_LOCK, draws={PAIR: [_wrong(0.5)] * 3})))

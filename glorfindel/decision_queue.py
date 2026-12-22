@@ -252,7 +252,8 @@ def calls_made(data: dict, state, reserved: int) -> int:
     none when it was skipped or blocked before. A decision: none when the model was never reached
     (`decision_model` unset: `decide` read an identity or the control plane in depth), else its draws
     (`decision_draws`: the first and the confirming ones of D-1), or the first alone, and the calls asked again
-    when the answer had no tool (NTC1, `decision_asks`: beyond the reserve, counted once the decision ended)."""
+    when the answer had no tool, or to the fallback model after a refusal (NTC1, RFS1, `decision_asks`: beyond the
+    reserve, counted once the decision ended)."""
     if not isinstance(state, dict) or state.get("cycle_error"):
         return reserved
     if data.get("event") == "detection_missed":
