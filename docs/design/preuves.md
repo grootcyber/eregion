@@ -8185,7 +8185,7 @@ ne dit plus que la liste, et son `return False` devenait le jumeau de M5369 (sur
 la lecture là où il n'y a pas d'état, son sens d'origine. Ce que SUI6 lui faisait dire de plus (le `return False` vu
 par la levée aussi, qui la prend à `regional_stateless` depuis SUI4) reste tenu hors de lui : la levée sans liste
 (M3787 de QSB1, M3606 d'INV18) ou listant avec un état (M4398 de QSB1), et ce `return False` ou `return True`
-rougissent `test_release_regional_quarantine.py` et `test_release_away.py` (mesuré à la fusion : 15 et 6 échecs). **Le test de N1222a paramétré** (`same`, `moved`) : depuis
+rougissent `test_release_regional_quarantine.py` (mesuré à la fusion : 15 échecs sous `return False`, 6 sous `return True` ; `test_release_away.py` reste vert sous les deux). **Le test de N1222a paramétré** (`same`, `moved`) : depuis
 VRS2, dans le groupe configuré, la lecture du groupe trouve aussi la paire de la première carte, et M424, M10019,
 M10020 s'y endormaient — la leçon de N1222a ; `moved` (`isolation.quarantine_rg` passé depuis à rg-new, sans NSG de
 quarantaine) laisse le balayage des autres cartes seul lecteur de la paire, et les attrape. Mutants
