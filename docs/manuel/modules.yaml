@@ -7701,6 +7701,16 @@ briques:
     issue: 2135
     doc: docs/design/preuves.md
 
+  - id: g-balayage-des-autres-cartes-avec-etat
+    composant: glorfindel
+    poste: g-verifier
+    nom: "M424 caught again: since VRS1 a reset without state reads our quarantine NSG of the region for each NIC, which took off the first NIC's pair in ISO24's test as well, so skipping the mates' sweep on the quarantine NSG a NIC leaves changed nothing it saw (the release gate of the 0.8.12 red by it alone); with a state nothing more is read, and the state of a partial isolation naming the quarantine for the other NIC alone leaves the mates' sweep the only reading of that pair: a test of that case, red under M424; on M424's path (a NIC leaving the quarantine during the reset) no product defect found, Glorfindel's code unchanged; known limit, left to a lot of its own: no NIC leaving the quarantine and a state by rules there, the reset leaves both pairs on our quarantine (`swept`) where the release takes them off (INV18); mutants M10019-M10020 caught, ISO24's, QSB1's and VRS1's still caught"
+    etat: main
+    release: "0.7"
+    lots: [N1222a]
+    issue: 2169
+    doc: docs/design/preuves.md
+
   - id: g-levee-quarantaine-abonnement
     composant: glorfindel
     poste: g-agir
