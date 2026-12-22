@@ -7710,6 +7710,16 @@ briques:
     issue: 2144
     doc: docs/design/preuves.md
 
+  - id: g-suites-relectures-1222
+    composant: glorfindel
+    poste: g-verifier
+    nom: "The follow-ups of QUN1, of the host's environment gesture of 21/12 and of the red side, grouped: the reasons a verdict is not proposed said in plain English (a run that played no technique, a run that belongs to no request, a request that is not the drill of the week, a run not on exactly one wire of its request's status), their codes and meanings kept; the principals that restore written on a host in place by make imladris-env-restore-principals, the one line make imladris-env would write for a new environment file, every other line kept to the byte, nothing more checked: the operator still decides it; QUN1's two fixes already held by mutants, nothing added there; mutants M7896-M7898 caught"
+    etat: main
+    release: "0.7"
+    lots: [SUI5]
+    issue: 2164
+    doc: docs/operations.md
+
   - id: g-groupe-de-sa-carte
     composant: glorfindel
     poste: g-verifier
