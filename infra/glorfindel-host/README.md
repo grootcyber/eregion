@@ -399,7 +399,7 @@ make imladris-console-rotate         # tous les 90 jours (#deploy le rappelle) :
 make imladris-tunnel                 # le secours (macOS, ou un coup d'œil sans armer les 12 h) : le tunnel au premier plan, jusqu'à Ctrl+C ;
                                      # comme celui du poste (SEC-G) : -F none, écoute sur 127.0.0.1, la clé d'hôte épinglée — la clé SSH vient de l'agent ou de HOST_SSH_KEY
 make imladris-logs                   # vérifier « heartbeat → N VM(s) » et l'absence d'erreur d'identité
-make imladris-status                 # tout tourne ? VMs, sauvegardes, services, erreurs 24 h, réponses sans l'outil de décision (NTC1), cartes à juger, budget du modèle (STB1)
+make imladris-status                 # tout tourne ? VMs, sauvegardes, services, erreurs 24 h, réponses sans l'outil de décision (NTC1), décisions refusées par le modèle (RFS1), cartes à juger, budget du modèle (STB1)
 make imladris-report                 # rapport d'observation (SINCE=4w pour la période)
 make imladris-pull                   # copie locale de ~/.glorfindel (verdicts, mémoire) — chaque semaine
 make imladris-down                   # détruit la VM et son état (mémoire comprise)
@@ -1256,7 +1256,7 @@ Reste à mesurer : le premier passage réel — la première release publiée ap
 
 **Ce qu'elle ne fait jamais** : changer un mode, une règle ou une configuration ; écrire dans la mémoire de Glorfindel ; bloquer le CD ou la watch. Elle ne prend aucun verrou du CD ni de la watch ; seulement le sien, propre à la sonde (`~/.eregion-cd/probe/.lock`) : les passages du CD continuent, la watch tourne comme avant, rien n'est redémarré. Sur une dérive, les modes restent ta décision.
 
-**Le plafond.** 3 $ de coût mesuré par run (le run du 23/11 coûtait environ 1,15 $). Le plafond laisse de la place à la variance des tirages (une isolation tire deux fois de plus) et à une hausse du prix, et borne un modèle facturé autrement. Il est vérifié avant chaque appel : au-delà, l'appel n'est pas fait, le run s'arrête, et la sonde le dit sans rien comparer. Un coût inconnu (un modèle que LiteLLM ne sait pas chiffrer, un appel en échec) compte comme un dépassement possible, jamais 0 : chacun coûte 3 $ / 162. Un run tout inconnu s'arrête donc à 162 appels, ce qu'un run complet fait au plus (18 cas × 3 runs × 3 tirages) ; un run mêlé s'arrête plus tôt. Jamais un run sans borne : un modèle gratuit s'arrête aussi à 162 appels. Le harnais est coupé à 2 h (un run prend une dizaine de minutes).
+**Le plafond.** 3 $ de coût mesuré par run (le run du 23/11 coûtait environ 1,15 $). Le plafond laisse de la place à la variance des tirages (une isolation tire deux fois de plus) et à une hausse du prix, et borne un modèle facturé autrement. Il est vérifié avant chaque appel : au-delà, l'appel n'est pas fait, le run s'arrête, et la sonde le dit sans rien comparer. Un coût inconnu (un modèle que LiteLLM ne sait pas chiffrer, un appel en échec) compte comme un dépassement possible, jamais 0 : chacun coûte 3 $ / la borne d'appels. Cette borne vaut 162 (18 cas × 3 runs × 3 tirages), et 324 pour un modèle qui a un modèle de repli, comme `claude-sonnet-5-5` : un refus ajoute un appel (RFS1, `docs/operations.md`, « Le plafond d'un run »). Un run tout inconnu s'arrête donc à sa borne ; un run mêlé s'arrête plus tôt. Jamais un run sans borne : un modèle gratuit s'y arrête aussi. Le harnais est coupé à 2 h (un run prend une dizaine de minutes).
 
 **Le coût** : un run par semaine, environ 1,15 $, soit **environ 5 $ par mois** (4,3 runs), 13 $ au pire (le plafond, chaque semaine).
 

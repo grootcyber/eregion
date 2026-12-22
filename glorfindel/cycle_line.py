@@ -4,11 +4,12 @@ of Glorfindel that decided and the rule that detected.
 
 What it writes (`decision_fields`, merged into the line by `agent._write_debug_record`):
 - `decision_temperature` and `decision_draws`, as before (D-1: `scripts/llm_smoke.py` reads the first);
-- `decision_asks` (NTC1): for each draw, the calls it took and, for an answer without the decision tool, its
+- `decision_asks` (NTC1, RFS1): for each draw, the calls it took, the model of each and why each answer ended, what
+  the fallback did after a refusal (its category when known), and, for an answer without the decision tool, its
   finish reason and the first characters of what it said — the model's text: data, never shown raw
   (`glorfindel/decision_call.py`);
 - once the model was called (`decision_model` in the state, set by `decide` even on a failed call):
-  `decision_model`, the model's string; `decision_sampling`, the first draw's — the temperature asked,
+  `decision_model`, the string of the model whose answer was read (the fallback's after a refusal, RFS1); `decision_sampling`, the first draw's — the temperature asked,
   whether the model refused it, and what it then was (`fixed`, or `provider_default`: a model that
   refuses a temperature, claude-sonnet-5-5 the default, measured 26/10); `confirming_sampling`, the other
   draws' (D-1: asked with no temperature, always the provider's default — `decision_draws` says whether

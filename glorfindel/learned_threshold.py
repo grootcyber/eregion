@@ -16,6 +16,9 @@ alone — no call to the cloud, none to the model:
   nor a snapshot the rule's ceiling brought back from the model's isolation (`ceiling.lowered`: its confidence is
   the isolation's); a card that cannot be read (a field of another type) is skipped and counted (`unread`), said,
   and never takes the table down;
+- **a card one of whose draws the fallback model answered** (RFS1, its `refusal`; `decision_refusal.learns`) never
+  says « right » here, and its « wrong » is an error that fills no band: the verdicts of one model never lower the
+  threshold of the other, a wrong of either tightens it;
 - **its truth is read by `apprentissage.verite`** (ENQ6a), never from the confidence: after a gesture (isolate,
   block, snapshot), a false alarm is an error, and so is an action too strong — the attack was real, the gesture
   was not the right one —, and a « wrong » whose cause is unsaid (one of the two: the side to err on); after a
@@ -155,7 +158,7 @@ def table(cards) -> dict[str, list[dict]]:
 
 def table_read(cards) -> tuple[dict[str, list[dict]], int]:
     """`table`, and the count of the cards that could not be read — each skipped, never the table taken down."""
-    from glorfindel import calibration
+    from glorfindel import calibration, decision_refusal
     out = {a: [_row(*b) for b in BANDS] for a in ACTIONS}
     unread = 0
     for card in cards or ():
@@ -165,13 +168,16 @@ def table_read(cards) -> tuple[dict[str, list[dict]], int]:
                 continue
             said, weight = taught
             label = band_of(calibration.judged_confidence(card))
+            teaches, fills = decision_refusal.learns(card, said)      # RFS1: a verdict on the fallback model
         except Exception:                      # a field of another type: skipped, counted, said
             unread += 1
             continue
+        if not teaches:
+            continue
         row = next(r for r in out[card["action"]] if r["band"] == label)
         bench = card.get("source") == "exercise"
-        row["weight"] += weight
-        row["human_weight"] += 0.0 if bench else weight
+        row["weight"] += weight if fills else 0.0
+        row["human_weight"] += weight if fills and not bench else 0.0
         row["errors"] += weight if said == "wrong" else 0.0
         row["cards"] += 1
         row["bench"] += bench
@@ -185,7 +191,7 @@ def _judged(r: dict, action: str) -> dict:
     """A band filled (its count at least `min_count`), its error rate, and whether it holds or fails its target."""
     target, need = TARGETS[action], min_count(action)
     filled = r["weight"] >= need - _EPS
-    rate = r["errors"] / r["weight"] if r["weight"] > 0 else None
+    rate = min(1.0, r["errors"] / r["weight"]) if r["weight"] > 0 else None
     fails = r["errors"] >= target * max(r["human_weight"], need) - _EPS and r["errors"] > 0   # the bench never dilutes
     return {"filled": filled, "error_rate": rate, "fails": fails,
             "holds": filled and not fails and rate is not None and rate < target}
@@ -271,11 +277,13 @@ def applied(action: str, rows: list[dict], cards, base: float, grave: bool,
     return base, DEFAULT, said
 
 
-def for_decision(action, signal: dict, base: float, now: datetime | None = None, keep: bool = True) -> Threshold:
+def for_decision(action, signal: dict, base: float, now: datetime | None = None, keep: bool = True,
+                 other: bool = False) -> Threshold:
     """The threshold the gate applies to `action` on this decision: the base (`agent._confidence_threshold`), raised
     alone by the table, or lowered as a human accepted — never for a grave technique, nor past 90 days. The table
     unreadable or absent: the base, or the last raise kept (CAL1b), said. A raise computed is kept, none removed —
-    never in dry-run (`keep` False: nothing written). Never raises."""
+    never in dry-run (`keep` False: nothing written). `other` (RFS1): the decision is the fallback model's, after a
+    refusal — a lowering, accepted on the verdicts of both, never applies to it. Never raises."""
     from glorfindel import decision_queue, escalations, threshold_hold as hold
     now = now or datetime.now(timezone.utc)
     action = str(action or "")
@@ -290,7 +298,7 @@ def for_decision(action, signal: dict, base: float, now: datetime | None = None,
         hold.absent(action, base, now)                           # CAL1b: an absent store never lets a raise go
         cards = escalations.all_escalations()
         t, unread = table_read(cards)
-        value, source, said = applied(action, t[action], cards, base, grave, now)
+        value, source, said = applied(action, t[action], cards, base, grave or other, now)
     except Exception as exc:                  # never a decision lost to its table: the base, said
         why = f"{type(exc).__name__}: {str(exc)[:120]}"
         value, source, kept = hold.held(action, base, now)       # CAL1b: max(base, the last raise kept)

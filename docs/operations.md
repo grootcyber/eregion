@@ -5647,8 +5647,10 @@ fixée, et le même verrou a donné 51/51, puis 50/51 (29/10).
 
 **Le coût : deux fois celui d'un passage.** Un passage, c'est 18 cas × 3 runs = 54 décisions (le cas `floor` de B3a compris).
 Une action disruptive est tirée 3 fois (`GLORFINDEL_DECISION_DRAWS`, D-1), une décision prudente
-une fois. Cela fait environ 140 appels au modèle par passage, 162 au plus, et environ 280 pour
-les deux, 324 au plus. La première fois, l'installation du venv de référence prend en plus
+une fois. Sans refus, cela fait environ 140 appels au modèle par passage (162 si chaque décision est tirée 3 fois),
+et environ 280 pour les deux. Chaque refus ajoute un appel au modèle de repli (RFS1) : au taux du 22/12, 186 et 189
+appels par passage, et 324 si chaque tirage est refusé. Ce mode n'a pas de plafond ; `REFRESH=1` en a un
+(ci-dessous). La première fois, l'installation du venv de référence prend en plus
 quelques minutes (un `pip install` du verrou).
 
 **Une PR de verrou ne porte pas de code qui exige ses nouvelles dépendances.** La référence fait
@@ -5820,7 +5822,7 @@ the 138 priced …`. Chaque ligne par genre et le classement disent aussi la par
 « unknown » (`per decision unknown ($0.0100 known)`, `run unknown ($1.1200 known)`, HRN2). Les jetons
 restent alors là pour le calcul à la main. Avec plusieurs modèles, le classement final ajoute une table
 « COST & LATENCY ». `JSON_OUT=<fichier>` (ou `--json`) garde le
-résumé par genre et chaque appel (son rôle, `decision`, `draw`, `reask` ou `proposal`, sa latence, ses jetons,
+résumé par genre et chaque appel (son rôle, `decision`, `draw`, `reask`, `fallback` ou `proposal`, sa latence, ses jetons,
 son coût, son erreur).
 
 **Une réponse sans l'outil, redemandée (NTC1, #2179).** `decide` redemande, deux fois au plus, quand la réponse
@@ -5830,8 +5832,19 @@ Une décision ainsi récupérée compte dans l'intégration. Chaque appel redema
 sur la ligne du genre) et son coût est celui de sa décision. Chaque run garde, par tirage, `asks` (le nombre
 d'appels) et `finish_reasons` (les raisons d'arrêt), dans `JSON_OUT` et dans l'attestation : le CD d'Imladris
 lit les tirages sans s'y arrêter. Ce que le modèle a répondu à la place de l'outil n'est écrit dans aucun des
-deux. La borne d'appels d'un run (162) ne compte pas les reprises : elles prennent la place des cas sans tirage de
-confirmation ; un run qui la dépasserait s'arrête et le dit (HRN2).
+deux. La borne d'appels d'un run ne compte pas ces reprises : elles prennent la place des tirages qui n'ont pas eu
+lieu ou n'ont pas été refusés ; un run qui la dépasserait s'arrête et le dit (« Le plafond d'un run », ci-dessous).
+
+**Une décision refusée, demandée au modèle de repli (RFS1, #2183).** Une réponse refusée (`content_filter`) ou
+coupée (`length`) n'est jamais notée comme une décision, quoi qu'elle porte. Après un refus, `decide` demande une
+fois le modèle de repli (`docs/raisonnement.md`, §2.3), et le harnais fait de même. Une ligne à part le dit, par exemple :
+`Refusals   : 42/126 draws refused by the model; 40 decided by the fallback model, 2 left without a decision.`
+« Asked again » ne compte plus que les reprises au même modèle. L'appel au repli est mesuré à son prix (rôle
+`fallback`, `(N to the fallback model)` sur la ligne du genre). Chaque run garde aussi, par tirage, `models` et
+`decided_by` (vide quand personne n'a décidé), dans `JSON_OUT` et dans l'attestation, que le CD lit comme avant.
+**À lire avant de signer** : une décision du repli compte dans les notes du modèle demandé ; `decided_by` dit combien.
+La borne d'appels compte le repli : 324 pour un modèle qui en a un, 162 sinon. Rejoué au taux de refus du 22/12, un
+run complet fait 186 ou 189 appels, et va donc à son terme.
 
 **L'attestation ne change pas.** Les mesures n'entrent ni dans `requirements/harness.json` ni dans le
 passage de référence (`--pass-out`) : `harness_pass` garde ses champs, à l'octet. Le CD d'Imladris
@@ -5854,7 +5867,7 @@ Le fichier garde chaque appel et chaque tirage : il va hors du dépôt, jamais �
 `~/.glorfindel/harness-probe/` (`infra/glorfindel-host/README.md`, « La sonde du modèle »).
 
 **Son coût, en ordre de grandeur** (estimé, pas mesuré : c'est ce que le run dira). Un passage fait
-18 cas × 3 runs = 54 décisions, soit environ 140 appels, 162 au plus (« Le coût » ci-dessus). Un appel
+18 cas × 3 runs = 54 décisions, soit environ 140 appels sans refus, 324 au plus (« Le coût » ci-dessus). Un appel
 lit environ 4 000 à 5 000 jetons : le prompt système, l'outil et le message, dont le prompt système en
 cache. Il rend quelques centaines de jetons, plus le raisonnement du modèle, facturé en sortie. Au
 tarif de `claude-sonnet-5-5` (2 $ par million de jetons en entrée, 10 $ en sortie, 0,10 $ en lecture
@@ -6188,8 +6201,14 @@ clés avec son run de bout en bout ; sinon, les clés ne s'allument pas, et la q
 
 **Le plafond.** `--max-usd <dollars>` borne un run du harnais de la décision. `scripts/harness_meter.py`
 (`Budget`) le vérifie avant chaque appel : un appel refusé n'est jamais fait. Au-delà du coût mesuré, ou
-au-delà de la borne d'appels (`--max-calls`, par défaut ce qu'un run fait au plus : cas × runs × tirages,
-162 pour un run complet), le run s'arrête et dit pourquoi. Un coût inconnu compte comme un dépassement
+au-delà de la borne d'appels (`--max-calls`), le run s'arrête et dit pourquoi. Par défaut, cette borne vaut
+cas × runs × tirages, 162 pour un run complet, et le double, 324, pour un modèle qui a un modèle de repli
+(`harness_meter.run_bound`, RFS1). Elle couvre un run dont chaque tirage est refusé puis demandé au repli. Elle ne
+couvre pas en plus les reprises de NTC1 : le pire cas du code est de quatre appels par tirage, 648 (trois sans repli,
+486), et un tel run s'arrête à sa borne. Les bornes des genres `ENQUETE=1` et `PRECEDENTS=1` ne comptent pas le
+repli : un run très refusé peut les atteindre (`MAX_CALLS=<n>` les relève). En dollars, la borne reste `max_usd` :
+à 0,009 à 0,011 $ l'appel, un run au taux du 22/12 coûte environ 1,7 à 2,1 $, sous les 3 $ ; un run dont presque
+chaque tirage est refusé peut s'arrêter à 3 $ avant ses 324 appels. Un coût inconnu compte comme un dépassement
 possible, jamais 0 : chacun coûte `max_usd / max_calls`, si bien qu'un run tout inconnu s'arrête à sa
 borne d'appels, et un run mêlé plus tôt. Les tirages d'une décision tournent en parallèle : le plafond
 peut être dépassé de ce qu'ils coûtent, deux appels au plus. Un run arrêté écrit `--json` (avec son
@@ -6456,6 +6475,12 @@ glorfindel.decision_call`) : `⚠ answers without the decision tool in 24 h: 6, 
 again, 1 not`. `✓` à zéro ; `·` quand toutes ont été récupérées ; `⚠` quand un tirage est resté sans décision (une
 carte, ou une action retenue) ou qu'un fichier ne se lit pas. Jamais les mots du modèle. Une image d'avant NTC1
 est dite telle.
+
+**Les décisions refusées par le modèle (RFS1, #2183).** La même commande écrit la ligne suivante : `· decisions refused
+by the model in 24 h: 5 draw(s) — 5 decided by the fallback model, 0 left without a decision`. `✓` à zéro ; `·` quand
+le repli les a toutes décidées ; `⚠` quand un tirage est resté sans décision, qu'une réponse a été coupée (« cut before
+their end ») ou qu'un fichier ne se lit pas. Un tirage refusé n'est jamais compté dans la ligne du dessus. Beaucoup
+de refus : rien à régler sur Imladris ; les cartes disent quel modèle a décidé, et le nombre se dit à l'Orchestre.
 
 **Dans `make imladris-status` (STB1, #1962).** Une section « Model budget » à la fin de la partie VM, lue sur la VM
 par le ssh du statut, dans le conteneur de la watch (`docker exec eregion-watch python -m

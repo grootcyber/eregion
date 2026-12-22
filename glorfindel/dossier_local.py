@@ -10,6 +10,7 @@ reaches the signal, the memory or the model; no gate reads it.
 """
 from __future__ import annotations
 
+from glorfindel import decision_refusal
 from glorfindel.enquiry import catalog
 from glorfindel.dossier import (
     EN_ATTENTE, ILLISIBLE, ISOLATION, LISTED, LU, RECURRENCE_DAYS, SANS_OBJET, VIDE, WINDOWS_ONLY,
@@ -214,7 +215,9 @@ def _decision_facts(state: dict, source: str, exercise_run: str, now: str) -> li
                          else f"no confirming draw asked (required: {required})")))
     model = str(state.get("decision_model") or "")
     if model:
-        out.append(fact("F6d", "model", etat=LU, dit=f"model {model}", valeurs={"modele": model},
+        refused = decision_refusal.card_field(state) or {}       # RFS1: refused, and which model decided
+        out.append(fact("F6d", "model", etat=LU, dit=f"model {model}" + (f" ({refused['said']})" if refused else ""),
+                        valeurs={"modele": model, **({"refus": refused} if refused else {})},
                         lecture="decision_model", **c))
         sampling = {"premier": cycle_line.sampling(state),
                     "confirmation": dict(cycle_line.CONFIRMING_SAMPLING) if draws else None}

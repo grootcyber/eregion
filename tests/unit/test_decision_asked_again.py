@@ -1,8 +1,9 @@
 """NTC1 (#2179) — an answer without the decision tool is asked again, twice at most.
 
-claude-sonnet-5-5 refuses a forced tool and, asked with `tool_choice="auto"`, sometimes answers in prose:
-8 draws of the harness out of 54 on 22/12. `glorfindel/decision_call.py` makes the same call again, each time
-through the process's guard (the breaker in dollars); an answer that holds a tool call, readable or not, never is.
+claude-sonnet-5-5 refuses a forced tool: asked with `tool_choice="auto"`, an answer may come without it.
+`glorfindel/decision_call.py` makes the same call again, each time through the process's guard (the breaker in
+dollars); an answer that holds a tool call, readable or not, never is. (What the harness lost on 22/12 was refusals,
+measured since: tests/unit/test_decision_refused.py, RFS1.)
 
 Through the real graph where the card matters (G2's set-up: a recording connector in place of Azure), the
 model a fake: no call reaches Azure nor a provider. Mutants M10016–M10018 (`scripts/mutants/NTC1.py`).
@@ -178,8 +179,8 @@ def test_a_tool_call_that_cannot_be_read_is_never_asked_again(guard, arguments):
     final, _ = _respond(model, conn)
     assert len(model.calls) == 1 and g.counted == 1
     assert conn.writes() == [] and final["escalate"] is True
-    assert _asks() == [{"asks": 1, "finish_reasons": ["tool_calls"], "recovered": False, "without_tool": [],
-                        "stopped": ""}]
+    assert _asks() == [{"asks": 1, "finish_reasons": ["tool_calls"], "models": [model.calls[0]["model"]],
+                        "recovered": False, "without_tool": [], "stopped": ""}]
 
 
 def test_the_breaker_in_dollars_counts_each_ask(tmp_path):

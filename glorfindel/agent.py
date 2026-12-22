@@ -15,7 +15,7 @@ from rich.markup import escape as _esc_markup
 from glorfindel import action_breaker, learned_threshold   # DJA1: the actions' breaker; CAL1: the learned threshold
 from glorfindel import block_cut     # ISO6b: a blocked address's sessions cut, only when it was seen to log in
 from glorfindel import card_wrote, corroboration   # CPW1: what was written; SEC-A3b: the proof from another source
-from glorfindel import decision_call, guards   # NTC1: asked again without a tool call; POL1: the guards' table, in order
+from glorfindel import decision_call, decision_refusal, guards   # NTC1, RFS1: asked again, refused; POL1: the guards' table, in order
 from glorfindel import probation_decision   # LEV4: a detection on a VM in probation, decided by the code (§6.3)
 from glorfindel.action_target import suspicious_ip as _extract_suspicious_ip   # the address a block takes
 from glorfindel.response import forensic_source   # ISO10a (R-A10): a forensic source of the signal, said
@@ -99,7 +99,7 @@ class GlorfindelState(TypedDict):
     decision_temperature: float | None  # temperature of the first draw; None = model's default (D-1)
     decision_draws: list[dict]  # every draw asked before a disruptive autonomous action (D-1)
     decision_asks: list[dict]   # each draw's calls, the answers without the tool (NTC1): on the debug line only
-    decision_model: str         # the model called (DOS2): on the debug line only, never in the memory
+    decision_model: str         # the model that answered (DOS2, RFS1): on the debug line only, never in the memory
     uncontained: str            # a characterized detection a snapshot alone answers (V-11): its card's reason
     card_reason: dict           # MBC2c (P8): the code's path's reason as its card says it ({of, said}), not read back
     floor: str                  # why the floor proposes isolate_vm (B3a): brute force succeeded, then root
@@ -771,7 +771,7 @@ def _parse_decision(response) -> tuple[dict, object]:
                 "d'action) — revue humaine requise."
                 + (f" {d['escalation_reason']}" if d["escalation_reason"] else ""))
         elif not d["escalation_reason"]:
-            d["escalation_reason"] = "LLM returned no action — human review required"
+            d["escalation_reason"] = decision_refusal.undecided(response) or "LLM returned no action — human review required"
     return d, raw_conf
 
 
@@ -1666,7 +1666,7 @@ def _confirming_draws(litellm, call: dict, n: int, threshold: float) -> tuple[li
             return {"action": "", "confidence": 0.0, "escalate": True,
                     "error": _first_line(exc)}, None
         x, raw_conf = _parse_decision(resp)
-        guards.run(guards.DRAW, {"decision": x, "raw_conf": raw_conf, "threshold": threshold})   # POL1
+        guards.run(guards.DRAW, {"decision": x, "raw_conf": raw_conf, "threshold": decision_refusal.draw_threshold(threshold, resp)})   # POL1, RFS1
         return _draw_summary(x), resp
 
     if n <= 0:
@@ -1893,10 +1893,10 @@ def decide(
     try:
         response = decision_call.ask(
             litellm, "security_decision", temperature=_DECISION_TEMPERATURE, **call)
+        model = response.model or model     # RFS1: the model whose answer is read, the fallback's after a refusal
     except Exception as exc:
-        # Rate limit, timeout, auth, network: previously this escaped the graph and
-        # ended as one console line in the watch worker — a detected threat dropped
-        # with no escalation and no debug file.
+        # Rate limit, timeout, auth, network: previously this escaped the graph and ended as one console
+        # line in the watch worker — a detected threat dropped with no escalation and no debug file.
         from glorfindel import model_budget     # PRT2: refused by the budget or the provider's limit
         if model_budget.refused(exc):
             return model_budget.code_decision(state, exc, mode, gate, model)
@@ -1905,7 +1905,7 @@ def decide(
 
     d, raw_conf = _parse_decision(response)
     enquete = interrupteur.citations(response, state)     # ENQ5b (§6.3): what it cites, checked by the code
-    threshold = learned_threshold.for_decision(d["action"], signal, _confidence_threshold(), keep=not state.get("dry_run"))   # CAL1, CAL1b
+    threshold = learned_threshold.for_decision(d["action"], signal, _confidence_threshold(), other=decision_refusal.by_fallback(response), keep=not state.get("dry_run"))   # CAL1, CAL1b
     incident = state.get("incident")
     # POL1 (#1415): the guards in the table's order (glorfindel/guards.py, MODEL) — what each reads, what it holds.
     cycle = guards.run(guards.MODEL, {
@@ -2208,7 +2208,7 @@ def compromise_card(state: GlorfindelState) -> GlorfindelState:
                              "List its sessions and what it ran since the login (`last`, `journalctl`).",
                              "Block the address if it is not done, then judge the VM (isolate, restore)."],
             ttp=signal.get("ttp", ""), severity=signal.get("severity", ""),
-            confidence=state.get("confidence", 0.0),
+            confidence=state.get("confidence", 0.0), refusal=decision_refusal.card_field(state),
             # One address, one card: a second compromise on the VM is never folded into the first.
             action_params={"ip": str(ip)} if ip else None,
             rule_name=(signal.get("context") or {}).get("rule_name", ""),
@@ -2385,7 +2385,7 @@ def escalate_to_human(state: GlorfindelState) -> GlorfindelState:
             # SLF1: a detection attributed to no VM says so on its card, never its anchor's name.
             attribution=_card_attribution(signal), breaker=state.get("breaker") or None,   # DJA1: its incident
             # RDW1: the rule's ceiling brought the decision back — the model's proposal kept, said.
-            ceiling=_card_ceiling(state), enquete=interrupteur.carte(state),   # ENQ5b: the hypotheses
+            ceiling=_card_ceiling(state), enquete=interrupteur.carte(state), refusal=decision_refusal.card_field(state),   # ENQ5b, RFS1
             corroboration=corroboration.card_field(state.get("corroboration")),     # SEC-A3b: for the console, the bot
             # ISO10c: the isolation proposed says, before the click, that the signal's source is a forensic source —
             # unless its card says it already (ISO10a: an isolation done, its check failed).
@@ -2735,7 +2735,7 @@ def _record_executed(state: GlorfindelState, source: str, exercise_run: str) -> 
             action_params=({"ip": ip, **({"port": port} if port else {})} if ip else None),
             rule_name=(signal.get("context") or {}).get("rule_name", ""),
             source=source, exercise_run=exercise_run, explanation=state.get("explanation", ""),
-            target=_card_target(signal), action_key=_executed_key(state), executed=executed,
+            target=_card_target(signal), action_key=_executed_key(state), executed=executed, refusal=decision_refusal.card_field(state),
             attribution=_card_attribution(signal), corroboration=corroboration.card_field(state.get("corroboration")),
         )
     except Exception as exc:          # said, and the announcement and the debug line still go
@@ -2780,7 +2780,7 @@ def _record_floor_card(state: GlorfindelState, source: str, exercise_run: str) -
             severity=signal.get("severity", ""),
             confidence=state.get("confidence", 0.0),
             rule_name=(signal.get("context") or {}).get("rule_name", ""),
-            source=source,
+            source=source, refusal=decision_refusal.card_field(state),
             exercise_run=exercise_run,
             target=_card_target(signal),
             explanation=state.get("explanation", ""),
@@ -2847,7 +2847,7 @@ def _record_ceiling_card(state: GlorfindelState, source: str, exercise_run: str)
             severity=signal.get("severity", ""),
             confidence=float(ceiling.get("confidence") or 0.0),
             rule_name=(signal.get("context") or {}).get("rule_name", ""),
-            source=source,
+            source=source, refusal=decision_refusal.card_field(state),
             exercise_run=exercise_run,
             target=_card_target(signal),
             explanation=state.get("explanation", ""),
@@ -2883,7 +2883,7 @@ def _record_uncontained(state: GlorfindelState, source: str, exercise_run: str) 
             severity=signal.get("severity", ""),
             confidence=state.get("confidence", 0.0),
             rule_name=(signal.get("context") or {}).get("rule_name", ""),
-            source=source,
+            source=source, refusal=decision_refusal.card_field(state),
             exercise_run=exercise_run,
             explanation=state.get("explanation", ""),
             attribution=_card_attribution(signal),

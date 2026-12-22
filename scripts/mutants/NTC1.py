@@ -9,8 +9,8 @@ MUTANTS = [
      "    for n in range(1, MAX_ASKS + 1):\n",
      "    for n in range(1, 2):\n"),
     ("M10017", "the ask again made outside the guard: neither bounded nor counted by the breaker (NTC1)", CALL,
-     "            answer = llm_call.completion_with_tool(litellm, tool_name, **kwargs)\n",
-     "            answer = (llm_call.completion_with_tool(litellm, tool_name, **kwargs) if n == 1\n"
+     "            answer = _call(litellm, tool_name, kwargs, n)\n",
+     "            answer = (_call(litellm, tool_name, kwargs, n) if n == 1\n"
      "                      else litellm.completion(**kwargs))\n"),
     ("M10018", "the asks again past their bound: a model that never calls the tool is paid twelve times (NTC1)", CALL,
      "    for n in range(1, MAX_ASKS + 1):\n",
