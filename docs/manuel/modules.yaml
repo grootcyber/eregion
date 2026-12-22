@@ -7508,6 +7508,16 @@ briques:
     issue: 2107
     doc: docs/sessions.md
 
+  - id: s-atelier-opus-5-6
+    composant: socle
+    poste: s-documenter
+    nom: "The lots' workshop moves to Opus 5.6: elrond's agents, the model palantir expects (a turn Opus 5.6 hands to Opus 5.5 is a fallback, reviewed), the night's pass and the review verdict, whose key the check now reads with its model (an Opus 5.5 key only when published before a dated transition window, another model's or none never); Glorfindel's, Annatar's, the analysis' and the harness' models unchanged; in effect for the night after the maintainer's next make night-install; mutants M10005-M10007 caught"
+    etat: main
+    release: "0.7"
+    lots: [MDL1]
+    issue: 2172
+    doc: docs/elrond.md
+
   - id: g-contournement-a-cote-non-couverte
     composant: glorfindel
     poste: g-verifier
