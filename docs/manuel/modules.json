@@ -5244,7 +5244,7 @@
    "poste": "a-attaquer",
    "nom": "A Stratus control-plane technique in the dedicated test subscription, seen by Glorfindel",
    "etat": "livree",
-   "release": "0.6",
+   "release": "0.7",
    "version": "0.8.12",
    "lots": [
     "R2",
@@ -5615,6 +5615,19 @@
     "SRX1"
    ],
    "issue": 2148,
+   "doc": "docs/design/stratus-cible.md"
+  },
+  {
+   "id": "a-stratus-sortie-masquee-suites",
+   "composant": "annatar",
+   "poste": "a-attaquer",
+   "nom": "The mask of what a Stratus phase prints reads more: a passphrase, a credential (a word of its own), secretText and userPWD are keys, never PWD= alone; a line ends at a carriage return too, kept where it was; a command-line option named by a key takes its value masked (the az login a directory technique prints, --password after a tab), and so does a value printed alone on the line after an empty key (a FIC token); a crashed phase's error is masked in the sandbox; what a target VM answers to Run Command is masked before its last 200 characters are shown, and the output of a failed integrity check before it is shown; clientCredential, a secret without a key and an ANSI colour between key and separator still pass; mutants M7175-M7178 and M7843-M7847 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "SUR1"
+   ],
+   "issue": 2155,
    "doc": "docs/design/stratus-cible.md"
   },
   {
