@@ -7,6 +7,7 @@ from glorfindel.providers.azure.nsg import _deny_isolates, _ip_scoped, _nic_owns
 from glorfindel.providers.azure.older_names import mate_older, mates_said, mates_seen, older_left, older_undo_refusal, recorded_names
 from glorfindel.providers.azure.quarantine import OriginalUnknown, _is_quarantine_nsg
 from glorfindel.providers.azure.quarantine_origin import Note
+from glorfindel.providers.azure.regional_reads import regional_stateless
 from glorfindel.providers.azure.turned import _aims_elsewhere, _held_by_turned
 from glorfindel.providers.azure.sdk import _is_not_found
 from glorfindel.response.ids import _parse_vm_resource_id, _same_id
@@ -266,7 +267,7 @@ class ReleaseMixin:
         keep_away: dict = {}                 # and the others the NICs left (ISO16)
         found: dict = {}                     # another NIC's older names, on an NSG that no longer governs it (ISO30)
         told: dict = {}                      # a deleted VM's rules no record names: taken off, or said (ISO22b)
-        stateless = "placements" not in state and not _older_record(state)   # it alone lists the subscription (QSB1)
+        stateless = regional_stateless(state)      # it alone lists the subscription (QSB1), as VRS1 reads it (SUI4)
         failed += self._sweep_isolation(rg, vm_name, remaining, known, resource_id, found=found, told=told,
                                         left=self._quarantines_left(state), listing=stateless,
                                         keep=keep, away=self._nsgs_left(state), keep_away=keep_away)

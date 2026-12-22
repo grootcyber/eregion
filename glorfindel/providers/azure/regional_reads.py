@@ -30,7 +30,8 @@ REGIONAL_WHY = "our quarantine NSG of its region, which no state names"
 
 def regional_stateless(state: dict) -> bool:
     """A gesture without state, as the release reads it (QSB1): no placement, no older version's record — it alone
-    reads our quarantine of the region and lists the subscription."""
+    reads our quarantine of the region and lists the subscription. The release asks it too (`release.py`, SUI4): one
+    expression for the three gestures, never two that drift apart."""
     return "placements" not in state and not _older_record(state)
 
 
