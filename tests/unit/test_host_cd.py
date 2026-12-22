@@ -1440,6 +1440,18 @@ def test_a_clean_attestation_says_nothing_in_orange(agent, monkeypatch):
     assert said["orange"] == "" and "no clear regression" in said["note"]
 
 
+def test_the_calls_asked_again_are_read_past_by_the_guard(agent, monkeypatch):
+    """NTC1 (#2179): the harness writes, on each draw, the calls it took and why they ended — more fields than
+    the guard knows: judged as without them, right or wrong."""
+    def more(d):
+        return {**d, "asks": [2, 1, 1], "finish_reasons": [["stop", "tool_calls"], ["tool_calls"], ["tool_calls"]]}
+    every = {label: [more(RIGHT)] * 3 for label, _k in CASES}
+    assert (_judge(agent, monkeypatch, _attestation(_pass(NEW_LOCK, draws=every)))
+            == _judge(agent, monkeypatch, _attestation()))
+    lost = {**every, PAIR: [more(RIGHT), more(RIGHT), more(_wrong(None, "<no-tool-call>"))]}
+    assert "Integration broken" in _refused(agent, monkeypatch, _attestation(_pass(NEW_LOCK, draws=lost)))
+
+
 def test_a_net_regression_is_refused_by_name(agent, monkeypatch):
     """Right on every draw on the lock in service, wrong on every draw on the candidate."""
     why = _refused(agent, monkeypatch, _attestation(_pass(NEW_LOCK, draws={PAIR: [_wrong(0.5)] * 3})))

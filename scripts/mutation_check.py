@@ -847,8 +847,8 @@ MUTANTS = [
      "        _apply_agreement_guard(d, draws, required)\n", ""),
     ("M204", "the confirming draws repeat the first draw's temperature: they probe nothing (D-1)",
      "glorfindel/agent.py",
-     '            resp = completion_with_tool(litellm, "security_decision", **call)\n',
-     '            resp = completion_with_tool(litellm, "security_decision", '
+     '            resp = decision_call.ask(litellm, "security_decision", **call)\n',
+     '            resp = decision_call.ask(litellm, "security_decision", '
      "temperature=_DECISION_TEMPERATURE, **call)\n"),
     ("M205", "a confirming draw below the confidence threshold agrees (D-1)", "glorfindel/guards.py",     # POL1: _p(MODEL) on the entry « confidence »
      '_p(MODEL, DRAW), "confidence"),\n',
