@@ -47,7 +47,9 @@ seul sur le banc, dans le mode de chaque VM.
     (`az ad sp show --id "$EREGION_CONSOLE_AZURE_CLIENT_ID" --query id -o tsv`). Il se pose sur le
     poste : dans le `.envrc`, que `make imladris-env` copie dans un `host.env` neuf ; sur un
     Imladris en place (`host_env.py` n'écrase pas un `host.env` existant : le jeton de la console
-    changerait), à la main dans `infra/glorfindel-host/host.env`, puis `make imladris-push`.
+    changerait), `make imladris-env-restore-principals` (SUI5) n'écrit que sa ligne dans
+    `infra/glorfindel-host/host.env`, depuis le `.envrc` chargé, toutes les autres gardées à l'octet,
+    puis `make imladris-push`.
     Pris au prochain démarrage de la watch. Vide, chaque levée lue sur Azure est une carte. La forme
     du `caller` dans le journal d'activité (appId ou object id) reste à mesurer. Mais son état Terraform porte, pour le banc, « Eregion Glorfindel Restore
     Neutralize » (Run Command, sorti du rôle Restore) sur chaque VM de `restore_vms` (gondolin,

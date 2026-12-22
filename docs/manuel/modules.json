@@ -5243,8 +5243,9 @@
    "composant": "annatar",
    "poste": "a-attaquer",
    "nom": "A Stratus control-plane technique in the dedicated test subscription, seen by Glorfindel",
-   "etat": "main",
+   "etat": "livree",
    "release": "0.6",
+   "version": "0.8.12",
    "lots": [
     "R2",
     "R2b",
@@ -5593,8 +5594,9 @@
    "composant": "annatar",
    "poste": "a-attaquer",
    "nom": "The Stratus SBOM tests no longer fail at random on a tick of the clock: their test zip, built twice and compared by its sha256, was stamped with the current time (2 s steps); it now carries a fixed date, and a test moves the clock by a day and finds the same bytes; the shipped code unchanged; no mutant, only tests change",
-   "etat": "main",
+   "etat": "livree",
    "release": "0.7",
+   "version": "0.8.12",
    "lots": [
     "SBM2"
    ],
@@ -5606,8 +5608,9 @@
    "composant": "annatar",
    "poste": "a-attaquer",
    "nom": "What a Stratus phase prints is masked before it leaves the sandbox or is shown: the value of any line whose key says a password, a secret, a token, a key or a user name, and any shareable-link URL, become [masked], the warmup's resource group kept readable; the sandbox side masks its answer before writing it to the run's box, the bridge masks again before it shows the last three lines, whole, and before a failed phase's error; a pattern does not see a secret without a key it knows; mutants M7327-M7329 caught",
-   "etat": "main",
+   "etat": "livree",
    "release": "0.7",
+   "version": "0.8.12",
    "lots": [
     "SRX1"
    ],
@@ -5619,8 +5622,9 @@
    "composant": "annatar",
    "poste": "a-attaquer",
    "nom": "The first Stratus control-plane technique measured at the bench is proven in the catalog: its real run of 21/12 was detected 461 s after the detonation, for 600 s expected, and the proof filed on the bench issue is cited on the entry's status line; a guard reads the catalog as written and fails on a proven Stratus entry without that citation, and on nothing to read; the entry stays on the closed allow-list, its dry run shows proven; the other entries and the catalog schema unchanged; mutants M2553-M2554 caught",
-   "etat": "main",
+   "etat": "livree",
    "release": "0.7",
+   "version": "0.8.12",
    "lots": [
     "SPV1"
    ],
@@ -7169,12 +7173,26 @@
    "composant": "console",
    "poste": "k-voir",
    "nom": "With the circle at the right, To judge as wide as the circle lets it, up to 440 px as in the sides, no longer held to 300: a card's head with EXERCISE, DETECT ONLY and its time holds in it; in the sky a card's head stays in its line, its title cut first, then its time, never the list scrolled sideways; mutants M7344-M7346 caught",
-   "etat": "main",
+   "etat": "livree",
    "release": "0.7",
+   "version": "0.8.12",
    "lots": [
     "SKY24"
    ],
    "issue": 2151,
+   "doc": "docs/design/console.md"
+  },
+  {
+   "id": "k-sky-judge-focus-ring",
+   "composant": "console",
+   "poste": "k-voir",
+   "nom": "In the sky, a card's head in To judge held in its line by a clip, never a scroll box, 3 px past its edge: the keyboard's focus ring of its box and of a group's fold never cut, the list never scrolled sideways (measured in a Chromium); the sky's duplicate rules of the head and its title merged; two comments of the reviews of VRS1 and SEC14 brought to the code (N1221a's brick already right); mutants M3073-M3074 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "SUI6"
+   ],
+   "issue": 2166,
    "doc": "docs/design/console.md"
   },
   {
@@ -7494,6 +7512,19 @@
    ],
    "issue": 2079,
    "doc": "docs/design/console.md"
+  },
+  {
+   "id": "g-plan-controle-restauration",
+   "composant": "glorfindel",
+   "poste": "g-detecter",
+   "nom": "A control-plane card names a principal that restores: its object id one of GLORFINDEL_RESTORE_PRINCIPALS, read as the neutralization reads it, never its application; the card says by a principal that restores (GLORFINDEL_RESTORE_PRINCIPALS, <id>), never which pair; after Glorfindel and the operator, before the injector, so an id both lists name is never an exercise nor the injector's gesture for the T0; the console's blue badge restore principal, on a card and as a group's author; display only, nothing reaches the model, a card from before unchanged; mutants M7091-M7093 caught, M6127 re-anchored",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "WHO6"
+   ],
+   "issue": 2158,
+   "doc": "docs/glorfindel.md"
   },
   {
    "id": "k-judge-duplicate",
@@ -9889,8 +9920,9 @@
    "composant": "glorfindel",
    "poste": "g-agir",
    "nom": "An unreadable config said by every reader of a bare NIC's original: the verification of a release not verified, the reset and the unblock partial, the isolation a note only, its verdict unchanged; a release that finds the region's quarantine NSG without our tag says it as a note at each release, released kept, its probation ended as before, that NSG still never read nor touched; a release whose only gap is the unreadable config, nothing of ours on a NIC, is refused, nothing cleared nor written; the exposed zone's lift by its deadline held on an unreadable config, never a false card; mutants M3162-M3164, M3380-M3382, M3037-M3039 and M2538 caught",
-   "etat": "main",
+   "etat": "livree",
    "release": "0.7",
+   "version": "0.8.12",
    "lots": [
     "RET1"
    ],
@@ -9902,8 +9934,9 @@
    "composant": "glorfindel",
    "poste": "g-agir",
    "nom": "The resume of a partial lift finishes the lift: a probation pending found after a resume that proved the lift done (the CLI, the queue, the watch's lift on a verdict that prepares none) turns active by the same code as a lift done, its 24 h counted from the resume, then ends and takes its ports rule off as usual; the cards that held the lift close, said and traced; a verification refused or an unreadable config leave it pending; the exposed zone's hold said forgotten once the lift is no longer held, or its block no longer marked; a confirmation that fails said, the probation still prepared; mutants M2539, M5272-M5274, M5373-M5375 caught",
-   "etat": "main",
+   "etat": "livree",
    "release": "0.7",
+   "version": "0.8.12",
    "lots": [
     "REP1"
    ],
@@ -9915,8 +9948,9 @@
    "composant": "glorfindel",
    "poste": "g-verifier",
    "nom": "The follow-ups of the reviews of I3T, SUI1 and the version 0.8.11, grouped: the limit of the release's search by region written (it reads our quarantine NSG only in the group configured at the release: the group changed since the isolation, the NIC taken out of the old quarantine by hand and given an NSG back (a bare NIC is looked for everywhere), its state lost, the read in the new group without the pair (a 404, or our quarantine NSG there without it), the release says released and the pair stays there; a design question, no fix); the quarantine NSG a partial release keeps for its retry checked by name, not by presence; each reader of the configured quarantine group held by a mutant of its own; stale line references, a comment and a docstring brought to the code; no product code changed; mutants M1457-M1459 caught",
-   "etat": "main",
+   "etat": "livree",
    "release": "0.7",
+   "version": "0.8.12",
    "lots": [
     "SUI2"
    ],
@@ -9928,8 +9962,9 @@
    "composant": "glorfindel",
    "poste": "g-verifier",
    "nom": "The follow-ups of the reviews of QUN1, DOC25, SUI1 and N1221a, grouped: the comment of the release's join of the search by region says what it joins today (the search's own lines said once within it, the sweep's config-unreadable line the only one shared); the invariants machine's list of rules without a NIC's mark names the older version's fixed-name deny-all, which the world lays (the form suffixed by the VM it never creates); the escape of the watch's sentence beneath its row, and the breaker's executed card's note, each held by a mutant; no product code changed; mutants M3537-M3539 caught",
-   "etat": "main",
+   "etat": "livree",
    "release": "0.7",
+   "version": "0.8.12",
    "lots": [
     "SUI3"
    ],
@@ -9937,12 +9972,26 @@
    "doc": "docs/design/preuves.md"
   },
   {
+   "id": "g-suites-relectures-1222",
+   "composant": "glorfindel",
+   "poste": "g-verifier",
+   "nom": "The follow-ups of QUN1, of the host's environment gesture of 21/12 and of the red side, grouped: the reasons a verdict is not proposed said in plain English (a run that played no technique, a run that belongs to no request, a request that is not the drill of the week, a run not on exactly one wire of its request's status), their codes and meanings kept; the principals that restore written on a host in place by make imladris-env-restore-principals, the one line make imladris-env would write for a new environment file, every other line kept to the byte, nothing more checked: the operator still decides it; QUN1's two fixes already held by mutants, nothing added there; mutants M7896-M7898 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "SUI5"
+   ],
+   "issue": 2164,
+   "doc": "docs/operations.md"
+  },
+  {
    "id": "g-groupe-de-sa-carte",
    "composant": "glorfindel",
    "poste": "g-verifier",
    "nom": "The invariants machine's world narrows one of our denies to an application security group only with the groups of the rule's own NIC, the one its name's mark names, every NIC only for a rule no NIC's mark ends: a NIC's pair rewritten on a group side holds every address of its VM since INV13, and the world could put another NIC's group on it, which a reassertion in human_only rightly leaves, and I4 blamed Glorfindel for a write it never made (I4 of the Mutants run of 21/12, on unmutated code, the world's, red since ISO5 met INV13); I4 unchanged; Glorfindel's code unchanged; the run's seed green at 1000 examples, the machines' mutants of its shard caught",
-   "etat": "main",
+   "etat": "livree",
    "release": "0.7",
+   "version": "0.8.12",
    "lots": [
     "N1221a"
    ],
@@ -9954,8 +10003,9 @@
    "composant": "glorfindel",
    "poste": "g-verifier",
    "nom": "M424 caught again: since VRS1 a reset without state reads our quarantine NSG of the region for each NIC, which took off the first NIC's pair in ISO24's test as well, so skipping the mates' sweep on the quarantine NSG a NIC leaves changed nothing it saw (the release gate of the 0.8.12 red by it alone); with a state nothing more is read, and the state of a partial isolation naming the quarantine for the other NIC alone leaves the mates' sweep the only reading of that pair: a test of that case, red under M424; on M424's path (a NIC leaving the quarantine during the reset) no product defect found, Glorfindel's code unchanged; known limit, lifted by VRS2: no NIC leaving the quarantine and a state by rules there, the reset leaves both pairs on our quarantine (`swept`) where the release takes them off (INV18); mutants M10019-M10020 caught, ISO24's, QSB1's and VRS1's still caught",
-   "etat": "main",
+   "etat": "livree",
    "release": "0.7",
+   "version": "0.8.12",
    "lots": [
     "N1222a"
    ],
@@ -9967,8 +10017,9 @@
    "composant": "glorfindel",
    "poste": "g-agir",
    "nom": "A release that does not know a NIC's quarantine looks for our quarantine NSG of its region in the whole subscription, not only in the group configured now: the quarantine group changed during the isolation, the NIC taken out by hand, the state lost, the pair on the older group's quarantine NSG is taken off (an older name said with its command); only a release without state lists the subscription for it, once when the listing is read, shared with D80's and the turned guard's (a refused listing may be read again by D80 and the turned guard); outside the configured group only the NIC's hash proves a rule (a legacy name without hash said with its command, never written, by the release, its retry and reset --from-azure: the state marks each NSG the listing found, nsgs_listed); an NSG of that name without our tag never read nor written; a listing that fails said, never released; a release by its state, quarantine or rules, lists no more than before and keeps its verdict under a refused listing; mutants M3787-M3789, M4022-M4024, M4397-M4399 and M4612-M4614 caught",
-   "etat": "main",
+   "etat": "livree",
    "release": "0.7",
+   "version": "0.8.12",
    "lots": [
     "QSB1"
    ],
@@ -9980,8 +10031,9 @@
    "composant": "glorfindel",
    "poste": "g-verifier",
    "nom": "verify_release and reset --from-azure without state look for our quarantine NSG of each NIC's region where the release looks, in the configured group and in the subscription's listing: a pair left there after the NIC was taken out by hand, its state lost, is no release verified, so the CLI and the queue call the release, which takes it off, and the reset takes off the pair the NIC's hash proves; an older name nothing proves, or a name without the hash on a quarantine NSG the listing found, said with its command, never written; a read that fails said, never verified nor swept; an NSG of that name without our tag never read; a gesture with a state that names our quarantine reads nothing more (by rules: until VRS2); RSM3's text brought to the code (where to look comes from the NIC's region and our tag, never from a block entry); mutants M5368-M5370 and M6890-M6892 caught",
-   "etat": "main",
+   "etat": "livree",
    "release": "0.7",
+   "version": "0.8.12",
    "lots": [
     "VRS1"
    ],
@@ -9993,12 +10045,26 @@
    "composant": "glorfindel",
    "poste": "g-agir",
    "nom": "The quarantine NSG laid out in Azure's range of priorities (100-4096, measured on the bench on 21/12: Azure refuses 90): inbound the denies an isolation withholds at 100-119, the forensic access at 120, deny everything at 130; outbound unchanged (100, DNS 110, IMDS 111); an isolation with forensic sources no longer fails; what opens the quarantine judged by direction; a quarantine laid out before read intact (the forensic sources cut there, a note) and rewritten in place at its next application; the in-memory Azure spares no rule its range any more; to measure on the bench: an isolation with a forensic source, the rewrite of a quarantine in place; mutants M7265-M7270 caught",
-   "etat": "main",
+   "etat": "livree",
    "release": "0.7",
+   "version": "0.8.12",
    "lots": [
     "QPR1"
    ],
    "issue": 2153,
+   "doc": "docs/azure.md"
+  },
+  {
+   "id": "g-suites-relectures-1221b",
+   "composant": "glorfindel",
+   "poste": "g-verifier",
+   "nom": "The follow-ups of the reviews of VRS1, QSB1 and SUI3, grouped: a verification without state whose quarantine NSG of the region has unreadable rules is never verified; the configuration unreadable, a verification without state that finds nothing of ours still says not verified and the release gesture refuses, nothing cleared nor written (the safe side, written down); the reset neither reads nor writes an NSG of our quarantine's name without our tag; the listing's mark of an NSG kept for a NIC still in quarantine survives a second partial release; the release asks the same test of a gesture without state as the verification and the reset; the in-memory Azure's docstring says inferred what only the bench can measure; no behaviour changed; mutants M3082-M3084 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "SUI4"
+   ],
+   "issue": 2161,
    "doc": "docs/azure.md"
   },
   {

@@ -14,9 +14,11 @@ reset's views of it (`reset --from-azure` leaves the pair, `swept`); M6892 searc
 VRS2 (#2174) turned M6892: it read our quarantine with a state too, which VRS2 made the product (the configured
 group's, as the release by its state — the maintainer's decision of 22/12); its anchor gone, it is now the half VRS2
 keeps of VRS1's limit, the listing (`listing=True` whatever the state), seen by the same test, turned and renamed.
-VRS2's M10024 is the old line's contrary (the read skipped with a state). M5368 moved with it: `regional_stateless`
-now says only whether the subscription is listed (`False` there was M5369's twin), so M5368 skips the read where there
-is no state, as before VRS1."""
+VRS2's M10024 is the old line's contrary (the read skipped with a state). M5368 moved with it: `regional_stateless`,
+which the release asks too since SUI4 (one expression for the three gestures), now says only whether the subscription
+is listed (`False` there was M5369's twin for the verification and the reset), so M5368 skips the read of
+`regional_views` where there is no state, as before VRS1 — the release's reading untouched by it, held by QSB1's and
+INV18's own mutants."""
 _RR = "glorfindel/providers/azure/regional_reads.py"
 _SWEEP = "glorfindel/providers/azure/sweep.py"
 _U = "tests/unit/test_verify_regional_quarantine.py::"

@@ -946,12 +946,12 @@
      JUG3's « select all », its bar and its confirmation kept, at the foot of what is seen. */
   body.sky-full #judge-list .judge-item > :not(.judge-head):not(.judge-target) { display: none; }
   body.sky-full #judge-list .judge-item { cursor: pointer; min-width: 0; }
-  body.sky-full #judge-list .judge-head { min-width: 0; }                       /* a narrow corner: its line cut, never out */
-  body.sky-full #judge-list .judge-what { flex-shrink: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  /* SKY24: when even the title is cut to nothing, its time gives way too (« … »), never the list scrolled sideways —
-     the head kept in its line; the title takes what is left, never more than its text. */
-  body.sky-full #judge-list .judge-head { overflow: hidden; }
-  body.sky-full #judge-list .judge-what { flex: 1000 1 0; max-width: max-content; }
+  /* A narrow corner: its line cut, never out. SKY24: when even the title is cut to nothing, its time gives way too
+     (« … »), never the list scrolled sideways — the head kept in its line; the title takes what is left, never more
+     than its text. SUI6: clipped, never a scroll box, 3 px past its edge — the focus ring of its box and of a
+     group's fold (2 px, 1 px away) never cut (measured in a Chromium: `hidden` cut both, no sideways scroll). */
+  body.sky-full #judge-list .judge-head { min-width: 0; overflow: clip; overflow-clip-margin: 3px; }
+  body.sky-full #judge-list .judge-what { flex: 1000 1 0; min-width: 0; max-width: max-content; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   body.sky-full #judge-list .judge-ts { flex-shrink: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   body.sky-full #judge-list .judge-bar, body.sky-full #judge-list .judge-confirm {
     position: sticky; bottom: 0; background: var(--bg1); }

@@ -29,9 +29,11 @@ MUTANTS = [
      "        return \"real\", \"\"\n    except Exception:  # labelling must never break a cycle\n"),
     ("M6127", "the injector read before the operator: an operator's id in both lists makes an exercise (WHO2)", WHO,
      "    if seen & NeverTarget.from_env().operators:\n        return KNOWN_OPERATOR, None\n"
+     "    if _restores(oid):\n        return KNOWN_RESTORE, None\n"
      "    made = _injector(oid, app)\n    if made:\n        return KNOWN_INJECTOR, made\n",
      "    made = _injector(oid, app)\n    if made:\n        return KNOWN_INJECTOR, made\n"
-     "    if seen & NeverTarget.from_env().operators:\n        return KNOWN_OPERATOR, None\n"),
+     "    if seen & NeverTarget.from_env().operators:\n        return KNOWN_OPERATOR, None\n"
+     "    if _restores(oid):\n        return KNOWN_RESTORE, None\n"),   # WHO6: re-anchored, the restore between
     ("M6128", "the injector compared without lower case: its id in capitals not known (WHO2)", INJ,
      "        key = str(oid or \"\").strip().lower() or str(app or \"\").strip().lower()\n",
      "        key = str(oid or \"\").strip() or str(app or \"\").strip()\n"),

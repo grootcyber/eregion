@@ -9206,7 +9206,7 @@ MUTANTS += [
 TESTS["M2959"] = "tests/unit/test_pip_audit_issues.py"
 
 
-# SEC14 after its review (M3075–M3084): a window is « pulled » only when the pull wrote it down; the
+# SEC14 after its review (M3075–M3081): a window is « pulled » only when the pull wrote it down; the
 # record under one flock; the CI's audit never red on a push; the script's pin by a normal path;
 # annatar init under the lock.
 MUTANTS += [
