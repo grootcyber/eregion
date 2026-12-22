@@ -3868,10 +3868,15 @@ le dépôt. Rien de ce qui part sur Imladris ne nomme la paire (`infra/glorfinde
    de lui que `host_env.py` recopie la variable, et un `host.env` réécrit (`make imladris-env`, un Imladris
    reconstruit) la reprend de là — ajoutée dans `host.env` seul, elle s'y perdrait, et la neutralisation
    d'un restore du poste redeviendrait le geste d'un tiers. Sur un Imladris en place, `make imladris-env`
-   refuse d'écraser `host.env` (le jeton de la console changerait) et `--add` n'écrit que
-   `GLORFINDEL_INJECTOR_PRINCIPALS` : la même valeur se reporte alors aussi sur la ligne
-   `GLORFINDEL_RESTORE_PRINCIPALS` de `host.env`, les deux identiques. Puis `make imladris-push` et la watch
-   recréée (`make imladris-ssh`, puis `cd eregion && docker compose up -d --no-deps watch`).
+   refuse d'écraser `host.env` (le jeton de la console changerait) : `make imladris-env-restore-principals`
+   (SUI5, #2164) n'écrit alors que la ligne `GLORFINDEL_RESTORE_PRINCIPALS`, depuis le `.envrc` chargé — la
+   valeur que `make imladris-env` écrirait pour un `host.env` neuf, remplacée si elle y est, ajoutée sinon,
+   toutes les autres lignes gardées à l'octet ; puis `host_env.py --check`. Les deux restent identiques.
+   La cible ne change pas qui décide de la variable : l'opérateur, par son `.envrc` ; elle ne vérifie rien
+   de plus que `make imladris-env` (le refus d'une ligne qui casserait `host.env`). Contrôle, sans afficher
+   la valeur : `grep -c '^GLORFINDEL_RESTORE_PRINCIPALS=' infra/glorfindel-host/host.env` → 1. Puis
+   `make imladris-push` et la watch recréée (`make imladris-ssh`, puis
+   `cd eregion && docker compose up -d --no-deps watch`).
 5. **La vérification, sans montrer la clé** : `make bench-restore-check`. Elle doit dire trois ✓ : les
    deux variables posées et le fichier à l'opérateur seul, hors du dépôt ; `Certificate <empreinte>, valid
    until <date>` — la même empreinte qu'Entra montre sous les certificats de l'application

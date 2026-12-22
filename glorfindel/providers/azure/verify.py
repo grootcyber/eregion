@@ -399,6 +399,7 @@ class VerifyMixin:
         unknown += away_unknown
         # VRS1 (#2143): without state, our quarantine NSG of each NIC's region, as the release reads it (INV18,
         # QSB1) — `verified`, the state cleared, the release never called, the pair left there. One listing.
+        # VRS2 (#2174): with a state that names no quarantine (by rules), the configured group's too, never listed.
         from glorfindel.providers.azure.regional_reads import regional_seen
         guard: dict = {}
         r_still, r_unknown = regional_seen(self, vm_name, targets, state, rg, guard, cache, placed, found)

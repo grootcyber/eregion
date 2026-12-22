@@ -12,7 +12,8 @@ Now, without state (no placement, no older version's record), both read our quar
 release does (`_regional_quarantines`, `_subscription_quarantines`): a pair the NIC's hash proves is « still
 isolated » for the verification and taken off by the reset; on a quarantine NSG the listing found outside the
 configured group, a name without the hash is said with its command, never written. A read refused (403, 429) is
-never `verified: True`. An NSG of that name without our tag is never read (Q6). With a state, nothing changes.
+never `verified: True`. An NSG of that name without our tag is never read (Q6). With a state that names our quarantine,
+nothing changes; with a state by rules, the configured group's is read too, never the listing (VRS2, #2174).
 
 On the in-memory Azure (fake_azure.py): no Azure call. Oracles from the fake's world (the rules on each NSG) and from
 what the verification, the reset and the gesture return.
@@ -40,6 +41,9 @@ def _refuse(monkeypatch, f, what: str) -> None:
     else:
         monkeypatch.setattr(nsgs, "list_all", lambda: (_ for _ in ()).throw(
             RuntimeError("(TooManyRequests) 429")))
+
+
+_WRITES = ("rule.delete", "rule.write", "nsg.write", "nsg.tags", "nic.write")    # the fake's journal (SUI4)
 
 
 def _still_on(out: dict, rg: str, rule: str) -> list[str]:
@@ -95,6 +99,58 @@ def test_a_read_refused_is_never_verified(monkeypatch, what):
     assert len(said) == 1 and ("unreadable" in said[0]), out
 
 
+def test_its_rules_unreadable_are_never_verified(monkeypatch):
+    """SUI4: our quarantine NSG of the region found by name, ours, but no rule handed with it — neither by its `get`
+    nor by the subscription's listing — and its rules' own read refused (a 403): never `verified: True` — said once,
+    « rules unreadable, release not verified », the NSG named. Red under M3082 (the line dropped: nothing said,
+    `verified: True` on a read that did not happen)."""
+    f, c, own, q, base = _world(monkeypatch)
+    nsgs, rules = f.network.network_security_groups, f.network.security_rules
+    get, listing, read = nsgs.get, nsgs.list_all, rules.list
+
+    def bare(n):                             # an NSG view without its rules, as Azure may hand one
+        if (getattr(n, "name", "") or "").lower() == _QNAME:
+            n.security_rules = None
+        return n
+    monkeypatch.setattr(nsgs, "get", lambda rg, name: bare(get(rg, name)))
+    monkeypatch.setattr(nsgs, "list_all", lambda: [bare(n) for n in listing()])
+    monkeypatch.setattr(rules, "list", lambda rg, name: (_ for _ in ()).throw(
+        RuntimeError("(AuthorizationFailed) the client does not have authorization"))
+        if name.lower() == _QNAME else read(rg, name))
+    out = c.verify_release(WEB)
+    assert out["verified"] is False and not out.get("still_isolated"), out
+    said = [s for s in out["unreadable"] if "rules unreadable, release not verified" in s]
+    assert said == [f"web-nic: rg-app1/{_QNAME}, our quarantine NSG of its region, which no state names: rules "
+                    "unreadable, release not verified"], out
+    assert _iso_on(f, q) == sorted([base, f"{base}-out"]) and not _deletes_on(f, q)     # read only
+
+
+def test_a_config_unreadable_is_never_verified_and_the_gesture_refuses(monkeypatch):
+    """SUI4: the config unreadable (the configured quarantine group unknown), a verification without state, nothing of
+    ours anywhere — no pair on our quarantine NSG of the region, none on the NIC's own: `verified: False`, the line
+    `CONFIG_UNREAD` said once, and `gestures.release_needed` raises `ReleaseRefused`, nothing cleared nor written. The
+    safe side, written down: a group never read is no release verified (RET1, docs/azure.md, VRS1)."""
+    from glorfindel.gestures import ReleaseRefused, release_needed
+    from glorfindel.providers.azure.quarantine_origin import CONFIG_UNREAD
+    f, c, own, q, base = _world(monkeypatch)
+    for name in (base, f"{base}-out"):
+        f.nsgs[key(q)]["rules"].pop(name)
+    assert c.verify_release(WEB)["verified"] is True                    # readable: nothing of ours, verified
+
+    def unreadable():
+        raise ValueError("glorfindel-config.yaml: mapping values are not allowed here")
+    monkeypatch.setattr(c, "_quarantine_settings", unreadable)
+    out = c.verify_release(WEB)
+    assert out["verified"] is False and not out.get("still_isolated"), out
+    said = [s for s in out["unreadable"] if CONFIG_UNREAD in s]
+    assert len(said) == 1 and said[0].startswith("rg-app1: "), out
+    writes = len([e for e in f.journal if e.get("op") in _WRITES])
+    with pytest.raises(ReleaseRefused, match="configuration unreadable"):
+        release_needed(c, WEB)
+    assert len([e for e in f.journal if e.get("op") in _WRITES]) \
+        == writes
+
+
 def test_the_regions_quarantine_without_our_tag_is_never_read(monkeypatch):
     """An NSG of our quarantine's name without our tag (Q6), in the configured group, holding web-nic's pair: never
     read beyond its tags — its rules never listed, `verified: True` — and said beside the verdict (`older_left`), as
@@ -137,21 +193,27 @@ def test_a_verification_with_its_state_reads_no_more(monkeypatch):
 
 @pytest.mark.parametrize("gesture", ["reset", "verify"])
 @pytest.mark.parametrize("form", ["config", "env"])
-def test_a_gesture_by_rules_reads_no_quarantine_more(monkeypatch, form, gesture):
-    """A state by rules (`isolation.quarantine_nsg: false`, `GLORFINDEL_QUARANTINE_NSG=0`) names no quarantine, but it
-    is a state: neither the verification nor the reset reads our quarantine of the region by name, nor lists the
-    subscription more than the base does (the turned guard's one listing, by rules) — as the release by its state
-    (QSB1, review r1, 1). Red under M6892 (read whatever the state)."""
+def test_a_gesture_by_rules_reads_the_configured_quarantine_and_lists_no_more(monkeypatch, form, gesture):
+    """A state by rules (`isolation.quarantine_nsg: false`, `GLORFINDEL_QUARANTINE_NSG=0`) names no quarantine: since
+    VRS2 (#2174, the maintainer's decision of 22/12, « read as the release »), the verification and the reset read our
+    quarantine of the region in the configured group by name — once, as the release by that state (INV18) —, but never
+    search the subscription for it, nor list it more than the base does (the turned guard's one listing, by rules):
+    the listing is the release's without state alone (QSB1, review r1, 1). Until VRS2 this test froze the contrary
+    (VRS1: nothing read with a state); red under M10024 (the read skipped for a state by rules) and under M6892, turned
+    (the subscription searched with a state too)."""
     f, c, own = _isolated_by(monkeypatch, form)
     reads: list = []
     ours = c._our_quarantine
     monkeypatch.setattr(c, "_our_quarantine", lambda *a: reads.append(a[:2]) or ours(*a))
+    searched: list = []
+    listed = c._subscription_quarantines
+    monkeypatch.setattr(c, "_subscription_quarantines", lambda *a: searched.append(a[0]) or listed(*a))
     calls = _count_listings(monkeypatch, f)
     if gesture == "verify":
         assert c.verify_release(WEB)["verified"] is False         # still isolated, by its rules
     else:
         c.sweep_vm_rules(WEB, dry_run=True)
-    assert reads == [] and len(calls) <= _FORMS[form], (reads, calls)
+    assert reads == [("rg-app1", _QNAME)] and searched == [] and len(calls) <= _FORMS[form], (reads, searched, calls)
 
 
 # ── the gesture: `glorfindel release` and the queue ask release_needed ────────────────────────────────────────────
@@ -208,6 +270,21 @@ def test_the_reset_says_a_read_refused_partial(monkeypatch, what):
     out = c.sweep_vm_rules(WEB)
     assert out["status"] == "swept_partial", out
     assert [s for s in out["failed"] if _QNAME in s and "unreadable" in s], out
+
+
+def test_the_reset_never_reads_nor_writes_the_regions_quarantine_without_our_tag(monkeypatch):
+    """SUI4: an NSG of our quarantine's name without our tag (Q6), in the configured group, holding web-nic's pair
+    under its hash: `reset --from-azure` without state never lists its rules nor deletes one — the pair stays — as
+    the verification never reads it (`test_the_regions_quarantine_without_our_tag_is_never_read`)."""
+    f, c, own, q, base = _world(monkeypatch, tags={"owner": "someone"})
+    lists: list = []
+    real = f.network.security_rules.list
+    monkeypatch.setattr(f.network.security_rules, "list", lambda rg, n: lists.append((rg.lower(), n.lower()))
+                        or real(rg, n))
+    out = c.sweep_vm_rules(WEB)
+    assert not [x for x in lists if x[1] == _QNAME], lists
+    assert _iso_on(f, q) == sorted([base, f"{base}-out"]) and not _deletes_on(f, q), out
+    assert not [s for s in out.get("deleted", []) if _QNAME in s.lower()], out
 
 
 def test_the_reset_with_its_state_reads_no_more(monkeypatch):

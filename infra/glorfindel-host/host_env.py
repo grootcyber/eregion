@@ -100,6 +100,9 @@ that subscription an exercise (the card says why).
 `--add NAME host.env` (`make imladris-env-injector`): on an Imladris in place, the one line of NAME (ADDABLE)
 written from the operator's environment into the existing host.env — its line replaced, or appended — every
 other line kept to the byte (the console's token, the queue's keys, identity's lines, all written by hand).
+GLORFINDEL_RESTORE_PRINCIPALS too (SUI5, `make imladris-env-restore-principals`): its value the one make
+imladris-env writes (unquoted, `unsafe`), nothing more checked — the operator's environment decides it, as for
+a new host.env.
 The writing itself never touches an existing host.env: it refuses (the token would change).
 
 A value written, any of COPIED, never holds a line break, a carriage return, a quote, a `$` or a
@@ -210,7 +213,11 @@ STRATUS_SUB = "EREGION_STRATUS_SUBSCRIPTION"
 STRATUS_IDS = ("EREGION_STRATUS_OBJECT_ID", "EREGION_STRATUS_CLIENT_ID")
 PROTECTED_SUBS = "EREGION_PROTECTED_SUBSCRIPTIONS"
 STRATUS = (STRATUS_SUB, *STRATUS_IDS, PROTECTED_SUBS)
-ADDABLE = (INJECTOR, INJECTOR_OBJECT, *STRATUS)
+# SUI5: the principals that restore (REC1) — their Run Command, then their deallocation, alone decide the
+# neutralization the lift reads. `--add` writes the value make imladris-env would write, nothing more checked
+# (the writing checks nothing more either): it changes how the line reaches host.env, never who decides it.
+RESTORE = "GLORFINDEL_RESTORE_PRINCIPALS"
+ADDABLE = (INJECTOR, INJECTOR_OBJECT, *STRATUS, RESTORE)
 # The model's key is required by its provider (model_missing), never here.
 REQUIRED = ("AZURE_SUBSCRIPTION_ID",)
 MODEL = "GLORFINDEL_LLM_MODEL"
@@ -907,10 +914,13 @@ def add(name: str, dst: str, environ=None) -> int:
     if not value:
         raise SystemExit(f"{name} is empty in your environment (load .envrc; " + (
             "docs/operations.md, WSUB1, says how to read it" if name in STRATUS
+            else "docs/glorfindel.md, REC1, says which object ids" if name == RESTORE
             else "make orodruin-principal prints its line") + ") — nothing written")
     unsafe({name: value})
     if name in STRATUS:                                                 # WSUB1: read with the file's others
         problem = stratus_problem({k: model_value(v) for k, v in read_env(path).items()} | {name: value})
+    elif name == RESTORE:                                               # SUI5: as make imladris-env writes it
+        problem = ""
     else:
         problem = (injector_problem if name == INJECTOR else injector_object_problem)(value)
     if problem:

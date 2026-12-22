@@ -210,7 +210,7 @@ DOCKER_GLORFINDEL_WATCH = $(WATCH_KEY_DIR) && $(RUNS_DIRS) && $(GLORFINDEL_AZURE
 	imladris-cd-install imladris-cd-check imladris-cd-enable imladris-cd-disable \
 	imladris-cd-status imladris-cd-retry imladris-cd-rollback imladris-cd-uninstall \
 	imladris-probe-check imladris-probe-enable imladris-probe-disable imladris-probe-run \
-	imladris-env imladris-env-injector imladris-report imladris-detection imladris-url imladris-status imladris-pull \
+	imladris-env imladris-env-injector imladris-env-restore-principals imladris-report imladris-detection imladris-url imladris-status imladris-pull \
 	imladris-console-rotate imladris-console-rotate-go imladris-console-token-note imladris-console-token-note-go \
 	imladris-model imladris-campaign-report imladris-containment imladris-fault-rate imladris-known imladris-fingerprint celebrimbor-workload \
 	dir-tenant-guard dir-tenant-init dir-tenant-plan dir-tenant-apply dir-tenant-output \
@@ -338,6 +338,7 @@ help:
 	@echo "  make imladris-up [OPERATOR_CIDR=] [YES=1]    Crée la VM (confirmation, sauf YES=1)"
 	@echo "  make imladris-env                            host.env depuis ton .envrc (sans secret Azure)"
 	@echo "  make imladris-env-injector                   On an Imladris in place: the one line GLORFINDEL_INJECTOR_PRINCIPALS (INJ1), every other kept"
+	@echo "  make imladris-env-restore-principals         On an Imladris in place: the one line GLORFINDEL_RESTORE_PRINCIPALS (REC1), every other kept"
 	@echo "  make imladris-push [HUMAN_ONLY=1]            host.env + config sur la VM (modes d'Imladris gardés ; HUMAN_ONLY=1 : tout en human_only)"
 	@echo "  make imladris-client-rules [CLIENT_RULES=]   Règles du banc fondues dans la couche du client d'Imladris (WL1), la watch redémarre"
 	@echo "  make imladris-report [SINCE=7d]              Rapport d'observation"
@@ -1510,6 +1511,14 @@ imladris-env:
 # imladris-push. Rien ne part vers Imladris : make imladris-push ensuite, puis la watch recréée.
 imladris-env-injector:
 	@.venv/bin/python infra/glorfindel-host/host_env.py --add GLORFINDEL_INJECTOR_PRINCIPALS $(HOST_ENV)
+	@.venv/bin/python infra/glorfindel-host/host_env.py --check $(HOST_ENV) >/dev/null
+
+# SUI5 (#2164) : de même pour GLORFINDEL_RESTORE_PRINCIPALS (REC1), les principaux qui restaurent — la seule
+# ligne, depuis ton .envrc chargé, la valeur que make imladris-env écrirait pour un host.env neuf ; toutes les
+# autres lignes gardées à l'octet. Puis --check. Rien ne part vers Imladris : make imladris-push ensuite, puis
+# la watch recréée. Qui décide de la variable ne change pas : toi, par ton .envrc.
+imladris-env-restore-principals:
+	@.venv/bin/python infra/glorfindel-host/host_env.py --add GLORFINDEL_RESTORE_PRINCIPALS $(HOST_ENV)
 	@.venv/bin/python infra/glorfindel-host/host_env.py --check $(HOST_ENV) >/dev/null
 
 # V-32 : avant chaque commande vers Imladris — la clé d'hôte vérifiée par HOST_SSH_FINGERPRINT, ou rien

@@ -103,7 +103,7 @@ _SUB_RE = re.compile(r"^/subscriptions/(?P<name>[^/]+)$", re.I)
 _RG_RE = re.compile(r"^/subscriptions/[^/]+/resourcegroups/(?P<name>[^/]+)$", re.I)
 _RES_RE = re.compile(r"^/subscriptions/[^/]+/resourcegroups/[^/]+/providers/(?P<path>.+)$", re.I)
 # How the card names a known principal (caller_who's names).
-_KNOWN_NAMES = {"glorfindel": "Glorfindel", "operator": "an operator"}
+_KNOWN_NAMES = {"glorfindel": "Glorfindel", "operator": "an operator", "restore": "a principal that restores"}
 
 
 def _clean(value, limit: int = TEXT_MAX) -> str:

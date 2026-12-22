@@ -7992,7 +7992,8 @@ configuré (INV18), ou dans un autre après un `isolation.quarantine_rg` changé
 `glorfindel release` et la file vérifient d'abord (`gestures.release_needed`) : `verify_release` ne lisait que les NSG
 que la carte porte, disait `verified: True`, l'état effacé, « nothing to release », la levée jamais appelée ;
 `reset --from-azure` disait `swept`, la paire laissée. Mesuré sur `origin/main` bb3a72a18 : le fichier de test du lot
-y est rouge, 15 échecs sur 17 (seuls les deux tests « avec un état » passent). **Correctif** (dans la ligne des
+y est rouge, 15 échecs et 6 réussites sur 21 cas (les six qui passent : les deux tests « avec un état » et les
+quatre cas « par règles » ; recompté par SUI4 sur bb3a72a18). **Correctif** (dans la ligne des
 décisions de Jonathan du 20/12, « la levée lit toujours notre quarantaine », et du 21/12, « chercher dans tout
 l'abonnement » ; aucune décision neuve) : `glorfindel/providers/azure/regional_reads.py`. Sans état (aucun placement,
 aucun relevé d'une version antérieure, comme la levée le lit) et pour une carte dont rien ne nomme la quarantaine,
@@ -8003,7 +8004,8 @@ est dite encore là, `verified: False` : le geste appelle la levée, qui la reti
 l'empreinte prouve ; un ancien nom non prouvé, ou un nom sans empreinte sur un NSG trouvé par la liste hors du
 groupe configuré (`Listed`, le juge partagé `_unhashed` d'`away.py`), est dit avec sa commande, jamais écrit ; une
 lecture qui échoue est dite, jamais `verified: True` ni `swept` ; un NSG de ce nom sans notre tag n'est jamais lu.
-Un geste avec son état, par notre quarantaine ou par règles, ne lit rien de plus. **Le texte de RSM3 ramené au
+Un geste avec son état, par notre quarantaine ou par règles, ne lit rien de plus (par règles : jusqu'à VRS2, plus
+bas, qui retourne M6892). **Le texte de RSM3 ramené au
 code** : la levée ne lit jamais une entrée de blocage pour savoir où chercher — la région de la carte et notre tag le
 disent (la docstring de `_regional_quarantines`, `docs/azure.md`, ce paragraphe et celui d'INV18). **L'oracle ne
 change pas** (la machine à invariants non touchée). **La preuve** : `tests/unit/test_verify_regional_quarantine.py`
@@ -8020,6 +8022,28 @@ reset sans état qui demande cette lecture (la vérification qui suit une levée
 lecture par nom par région et une liste des NSG de l'abonnement. **Limites** : le reset relit les règles du NSG par
 vue (sans cache partagé avec la lecture par région) ; `_out_of_sight_seen` compte encore « encore là » un nom hérité
 d'un NSG marqué `listed` dans `nsgs_left` (côté sûr : `verified: False`).
+
+**SUI4 (21/12, #2161) : les suites des relectures de VRS1, QSB1 et SUI3.** Aucun changement de comportement.
+**Tenu** : la branche de `regional_seen` où le NSG de quarantaine de la région est trouvé mais ses règles illisibles
+(ni sa lecture par nom ni la liste ne les donnent, leur propre lecture refusée), jamais vérifiée, n'était tenue par
+rien ; la configuration illisible, une vérification sans état qui ne trouve rien de nous rend `verified: False`
+(`CONFIG_UNREAD`) et `release_needed` lève `ReleaseRefused` — le côté sûr, écrit (`docs/azure.md`) et figé ; le reset
+ne lit ni n'écrit un NSG de notre nom de quarantaine sans notre tag (seule la vérification le montrait) ; l'enveloppe
+`Listed` d'un NSG de `nsgs_left` gardé pour une carte encore dans notre quarantaine (`_left_nsgs`), et celle de
+`_kept`. **Ramené au code** : la levée appelle `regional_stateless` au lieu de recopier son expression ; la docstring
+de `fake_azure.py` dit déduit, à mesurer au banc, le refus entier d'un NSG écrit avec ses règles (seule la plage
+100–4096 est mesurée, QPR1) ; le décompte de VRS1, recompté sur bb3a72a18 (15 échecs et 6 réussites sur 21 cas) ; une
+répétition de SUI3. **Déjà fait sur `main`, sauté** : le texte de RSM3 (« la levée ne lit jamais une entrée de blocage
+pour savoir où chercher »), déjà dans la docstring de `_regional_quarantines` et dans `docs/azure.md` depuis VRS1.
+**L'oracle ne change pas** (la machine à invariants non touchée, la docstring de `fake_azure.py` seule). **La
+preuve** : `tests/unit/test_verify_regional_quarantine.py` (`test_its_rules_unreadable_are_never_verified`,
+`test_a_config_unreadable_is_never_verified_and_the_gesture_refuses`,
+`test_the_reset_never_reads_nor_writes_the_regions_quarantine_without_our_tag`),
+`tests/unit/test_release_regional_quarantine.py`
+(`test_a_nic_still_in_quarantine_keeps_the_listings_mark_on_what_its_state_left`). Mutants
+(`scripts/mutants/SUI4.py`) : **M3082** (les règles illisibles passées sous silence : `verified: True`), **M3083**
+(l'enveloppe `Listed` perdue pour une carte encore en quarantaine : la marque perdue au deuxième essai), **M3084**
+(perdue dans `_kept`) ; 3/3 attrapés.
 
 **N1220c (20/12, #2106) : une paire écrite dans notre quarantaine, ôtée après sa carte, jamais redite (L1).**
 La nuit du 20/12 (graine 373809783, sur du code non muté) : L1 à la fin de `said_then_back_after_a_full_disk`,
@@ -8063,7 +8087,7 @@ la règle de db-nic-0 le groupe de db-nic-1. La réaffirmation en `human_only` n
 (`docs/design/reaffirmation.md`), et I4 reprochait à Glorfindel une règle que le monde avait écrite.
 **Correctif** (décision de Jonathan du 21/12, `tests/unit/test_invariants.py`) : le geste ne prend que les
 groupes de la carte que nomme la marque de la règle (la fin de son nom), comme son docstring le disait ; toutes
-les cartes seulement pour une règle sans marque de carte (un blocage de périmètre ou nu, la quarantaine, l'ancien refus total d'une ancienne version, `glorfindel-isolation-deny-all` et `-out` : le monde le pose à nom fixe, `_legacy_isolation`, ses côtés `*` ne nomment l'adresse d'aucune carte, il ne prend que `asg-nobody` ; sa forme suffixée par la VM, `glorfindel-isolation-deny-all-<vm>` et `-<vm>-out`, le monde ne la crée pas — SUI3), une marque dont la carte est
+les cartes seulement pour une règle sans marque de carte (un blocage de périmètre ou nu, la quarantaine, le refus total d'une ancienne version, `glorfindel-isolation-deny-all` et `-out` : le monde le pose à nom fixe, `_legacy_isolation`, ses côtés `*` ne nomment l'adresse d'aucune carte, il ne prend que `asg-nobody` ; sa forme suffixée par la VM, `glorfindel-isolation-deny-all-<vm>` et `-<vm>-out`, le monde ne la crée pas — SUI3), une marque dont la carte est
 partie ne prenant plus que `asg-nobody`. `_scoped` (I4) ne change pas, ni aucun autre oracle, ni le code de
 Glorfindel. **La preuve** : le rejeu de la graine à 1 000 séquences, rouge sur 7202f59a2 et sur v0.8.10
 (rejeu de nuit), est vert (319 s) ; les mutants des machines de la tranche 3/14, rejoués avec la même
@@ -8098,7 +8122,8 @@ politique, puis un 403 sur son NSG) ; l'état ne nomme que la carte posée. Le t
 la forme que cette fonction écrit) est rouge sous M424 (`swept` dit, la paire restée) et vert sans ; le rejeu de
 la porte (`--only M424 --seed 874199282 --examples 500 --rounds 2`) attrape M424. Sur le chemin de M424 (une
 carte qui quitte la quarantaine pendant le reset), aucun défaut du produit trouvé : la paire est jugée une fois,
-et le balayage des autres cartes la lit quand la vue régionale ne lit rien. **Limite connue, hors de ce lot.**
+et le balayage des autres cartes la lit quand la vue régionale ne lit rien. **Limite connue, hors de ce lot (levée
+par VRS2, plus bas).**
 Quand aucune carte ne quitte la quarantaine pendant le reset et qu'un état est là, ni l'une ni l'autre lecture ne
 passe. Le cas : le monde de `_app_in_quarantine`, l'état perdu, les deux cartes remises sur leur NSG, puis une
 ré-isolation par règles (`GLORFINDEL_QUARANTINE_NSG=0`, ou la quarantaine refusée par une politique), qui écrit
@@ -8113,6 +8138,63 @@ balayage des autres cartes sauté dès qu'un état est là), **M10020** (ce qu'i
 quitte quand un état est là), attrapés ; ceux d'ISO24, de QSB1 et de VRS1 le restent. La plage M10021–M10023 est
 rendue. **Leçon** : un lot qui ajoute une lecture redondante peut endormir le mutant d'une autre ; la CI d'une PR
 ne mesure que les mutants de son lot, la porte les mesure tous.
+
+**VRS2 (22/12, #2174) : le reset et la vérification avec un état par règles lisent notre quarantaine du groupe
+configuré, comme la levée.** La limite écrite par N1222a, plus haut : une VM isolée dans notre NSG de quarantaine de
+sa région, son état perdu, ses cartes remises sur leur NSG par quelqu'un, puis une ré-isolation par règles
+(`GLORFINDEL_QUARANTINE_NSG=0`, `isolation.quarantine_nsg: false`, ou la quarantaine refusée par une politique sur la
+carte) qui écrit un état sans quarantaine. `reset --from-azure` rendait `swept` et laissait les paires du premier
+isolement sur notre quarantaine ; `verify_release` ne les lisait pas (`verified: True` une fois les règles de
+l'isolement par règles parties, la levée jamais appelée par `glorfindel release` ni la file) ; `release_isolation`,
+sur le même état, les retirait (INV18). Ces paires ne gouvernent plus aucune carte et n'ouvrent rien : le défaut
+touchait la vérité du `swept` et les règles laissées derrière nous. Mesuré sur `origin/main` 12b64211b : le fichier de
+test du lot y est rouge, 10 échecs sur 10. **Décision de Jonathan (22/12) : « lire comme la levée »**, un lot S.
+**Correctif** (`regional_reads.py`, `regional_views`) : la vérification et le reset font, avec un état, la lecture
+que la levée fait par cet état, par le même appel (`_regional_quarantines`, aucune troisième lecture) : pour chaque
+carte dont l'état ne nomme pas la quarantaine (`_quarantines_left`), notre NSG de quarantaine de sa région dans le
+groupe configuré, par son nom, une lecture par région. `regional_stateless` ne dit plus que la liste de l'abonnement
+(`listing`), qui reste à la levée sans état (QSB1) : un état par règles ne cherche jamais dans les autres groupes. La
+levée le demande aussi depuis SUI4 (une expression pour les trois gestes) : sa réponse ne change pas, et la levée,
+avec ou sans état, lit ce qu'elle lisait (`release.py` et `quarantine_origin.py` intacts à la fusion d'`origin/main`
+455d46d01). Une
+paire que l'empreinte prouve est retirée par le reset, comptée encore là par la vérification ; un ancien nom que rien
+ne prouve est dit avec sa commande, jamais écrit ; une lecture refusée est dite (`swept_partial`, l'état gardé ;
+jamais `verified: True`) ; un NSG de ce nom sans notre tag n'est jamais lu (Q6), dit à côté du verdict (RET1).
+Inchangés : un état qui nomme notre quarantaine du groupe configuré (rien de plus lu, les tests « with its state
+reads no more » de VRS1) ; le chemin sans état (VRS1) ; RSM3 (aucune entrée de blocage lue pour savoir où chercher).
+Un état qui nomme une quarantaine d'un autre groupe (le groupe déplacé depuis) fait lire aussi celle du groupe
+configuré : c'est ce que la levée fait par cet état, et la vérification doit voir ce que la levée retirerait — une
+lecture par nom par région et par geste, jamais la liste de l'abonnement
+(`test_a_state_naming_an_older_groups_quarantine_reads_the_configured_one`, relecture r1). La configuration
+illisible, un état qui nomme notre quarantaine d'un autre groupe que celui de la VM n'est plus vérifié : le groupe
+configuré inconnu, la vérification et le reset disent « configuration unreadable, quarantine group unknown (only the
+VM's read), release not verified » (`verified: False`, `swept_partial`, l'état gardé), même quand rien des nôtres ne
+reste — comme la levée (`release_partial`) ; avant : `verified: True`, `swept`
+(`test_a_state_naming_our_quarantine_with_the_config_unreadable_is_never_verified`, relecture r1).
+**L'oracle ne change pas** (la machine à invariants non touchée ; `test_invariants.py` et
+`test_invariant_regressions.py` verts). **La preuve** : `tests/unit/test_reset_verify_by_rules.py` (le cas de
+N1222a sous ses trois formes, config, environnement, politique : `swept` seulement les deux paires retirées, la
+vérification qui les voit, le geste qui appelle la levée ; un ancien nom non prouvé dit et laissé ; une lecture
+refusée jamais `swept` ni vérifiée ; un NSG sans notre tag jamais lu ; aucune recherche dans les autres groupes).
+**M6892 retourné** : il lisait notre quarantaine avec un état, ce que VRS2 fait du produit ; son test
+(`test_a_gesture_by_rules_reads_no_quarantine_more`) devient
+`test_a_gesture_by_rules_reads_the_configured_quarantine_and_lists_no_more` (la lecture du groupe configuré attendue,
+une par région, la liste de l'abonnement toujours pas), et M6892 est désormais la moitié que VRS2 garde de la limite
+de VRS1 : la liste lue avec un état (`listing=True` quel que soit l'état). **M5368 réancré** : `regional_stateless`
+ne dit plus que la liste, et son `return False` devenait le jumeau de M5369 (survivant mesuré) ; il saute désormais
+la lecture là où il n'y a pas d'état, son sens d'origine. Ce que SUI6 lui faisait dire de plus (le `return False` vu
+par la levée aussi, qui la prend à `regional_stateless` depuis SUI4) reste tenu hors de lui : la levée sans liste
+(M3787 de QSB1, M3606 d'INV18) ou listant avec un état (M4398 de QSB1), et ce `return False` ou `return True`
+rougissent `test_release_regional_quarantine.py` (mesuré à la fusion : 15 échecs sous `return False`, 6 sous `return True` ; `test_release_away.py` reste vert sous les deux). **Le test de N1222a paramétré** (`same`, `moved`) : depuis
+VRS2, dans le groupe configuré, la lecture du groupe trouve aussi la paire de la première carte, et M424, M10019,
+M10020 s'y endormaient — la leçon de N1222a ; `moved` (`isolation.quarantine_rg` passé depuis à rg-new, sans NSG de
+quarantaine) laisse le balayage des autres cartes seul lecteur de la paire, et les attrape. Mutants
+(`scripts/mutants/VRS2.py`) : **M10024** (la lecture sautée pour un état par règles : la limite remise), **M10025**
+(un ancien nom non prouvé retiré, sur notre quarantaine lue avec un état), **M10026** (une lecture refusée passée
+sous silence quand un état est là : `swept`, `verified: True`) ; 3/3 attrapés ; ceux de VRS1 (M6892 retourné, M5368
+réancré), d'INV18, de QSB1, d'ISO24 et de N1222a le restent. **Le coût** : une lecture par nom par région pour chaque
+vérification ou reset qui la demande (une VM isolée par règles, ou le groupe déplacé) ; ce NSG présent et nôtre, le
+reset liste aussi ses règles (`sweep.py`, deux appels par région ; la vérification les prend de la lecture).
 
 **PRB1 (06/12, #1802) : une règle de probation écrite sous un 429, laissée après sa fin.** La porte de
 la release 0.8.0 (run 47708004362, PR de version #1787, sur 28f32ef2) a fait tomber I7 sous Azure,

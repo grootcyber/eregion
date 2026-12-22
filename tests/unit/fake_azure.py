@@ -58,8 +58,9 @@ isolation paths, with Azure's semantics where they matter:
   The priority's range MEASURED on the bench on 21/12/2026 (M4): Azure refuses 90, « Allowed range 100-4096 »
   (SecurityRuleInvalidPriority) — no rule spared, the quarantine's forensic ones neither (QPR1, #2153; R-A10 of
   docs/design/registre-isolation.md). The others each a HYPOTHESIS, to measure on the bench (M1–M3, M5). Judged on
-  a write by the SDK (what Glorfindel writes: a rule, or an NSG with its rules, then refused whole — since QPR1); a
-  test that seeds its world by `_put_rule` (a customer's rule, a tampering) is not held to them.
+  a write by the SDK (what Glorfindel writes: a rule, or an NSG with its rules, since QPR1); an NSG with its rules
+  refused whole is inferred, to measure on the bench (only the priority's range is measured, SUI4). A test that
+  seeds its world by `_put_rule` (a customer's rule, a tampering) is not held to them.
 
 `open_flows` evaluates traffic as Azure does, independently of the connector's own
 helpers: inbound crosses the subnet's NSG then the NIC's, outbound the reverse; in each

@@ -15,7 +15,8 @@ card's field `who`, written by the watch for the console (JUG8), which never rea
     status    the status read (`ActivityStatusValue`), or ""
     marks     among MARKS, in that order: the marks the decision computes already, WHO2's
               NOT_BY_INJECTOR and WSUB1's NOT_STRATUS (`with_window`)
-    known     "glorfindel", "operator", "injector" or "": KNOWN_GLORFINDEL, KNOWN_OPERATOR, KNOWN_INJECTOR
+    known     "glorfindel", "operator", "restore", "injector" or "": KNOWN_GLORFINDEL, KNOWN_OPERATOR,
+              KNOWN_RESTORE (WHO6), KNOWN_INJECTOR
     injector  WHO5: which injector, when `known` is "injector" — its name on its line of INJECTORS
               (glorfindel/injector_identity.py: "Orodruin", "Stratus engine"), from the very reading that gave
               `known` (`_known`), never a second; else "" (several callers included)
@@ -26,16 +27,20 @@ card's field `who`, written by the watch for the console (JUG8), which never rea
 `known`: "glorfindel" when the row is marked as made under one of Glorfindel's identities (AL1's mark,
 `GlorfindelIdentity`: its configured ids, its token's, its services' principals) or when one of the
 caller's ids is one of Glorfindel's configured ids or its services' principals; else "operator" when the
-object id is one of EREGION_OPERATOR_OBJECT_ID's (eregion_core/never_target.py); else "injector" (WHO2,
+object id is one of EREGION_OPERATOR_OBJECT_ID's (eregion_core/never_target.py); else "restore" (WHO6,
+#2158) when its object id — never its application (SEC-H) — is one of GLORFINDEL_RESTORE_PRINCIPALS', read by
+the neutralization's own reading (glorfindel/recovery_watch.py `restore_principals`): a principal that restores,
+which of the pairs (the console's, the bot's, the workstation's) the watch does not know; else "injector" (WHO2,
 #2021) when its object id — else its application — is one of an injector's (EREGION_INJECTOR_OBJECT_ID,
 glorfindel/injector_identity.py); else "". Compared in lower case. Glorfindel's reading first, then the
-operator's, then the injector's: the graver one wins, should an id be in two lists — and an injector's
-label, the one that makes an exercise, is never given to an id another list names. Lines that name several
+operator's, then the restore's, then the injector's: the graver one wins, should an id be in two lists — and an
+injector's label, the one that makes an exercise, is never given to an id another list names. Lines that name several
 callers (`several_callers`): "" — the caller named is the last line's, perhaps not the one that succeeded;
 its name and ids are kept, no badge on them.
 
 WHO2: the card's phrase names a known caller (`named`): « Orodruin (injector host, <id>) », « Glorfindel
-(its own identity, <id>) », « an operator (EREGION_OPERATOR_OBJECT_ID, <id>) » — the id still readable.
+(its own identity, <id>) », « an operator (EREGION_OPERATOR_OBJECT_ID, <id>) », WHO6's « a principal that
+restores (GLORFINDEL_RESTORE_PRINCIPALS, <id>) » — the id still readable.
 And the source of a cycle of the control plane (`source`): an exercise only when its window covers the VM
 **and** an injector made the operation (`refusal` empty); else real, and its card says why (`with_window`).
 WSUB1 (#2052): the injector whose operation it must be is the window's — a VM window Orodruin's, a window on
@@ -46,8 +51,8 @@ injector, <id>) » names the engine on the card.
 Display only, but for `source` (WHO2): no mode, no guard, no action reads it; never part of a dedup (the RulePoller's identity of
 an operation, the store's); nothing of it reaches the model. One exception, outside the watch: the T0's guard
 of the measure (analysis/containment.py `by_injector`, T0I1) leaves a detection whose `known` is « injector »
-(one caller) out of the first sight of the VM; the watch's path is unchanged. A card written before WHO1 has
-no `who`.
+(one caller) out of the first sight of the VM — never « restore »; the watch's path is unchanged. A card written
+before WHO1 has no `who`; one written before WHO6 never says « restore ».
 """
 from __future__ import annotations
 
@@ -56,6 +61,7 @@ from datetime import datetime
 KNOWN_GLORFINDEL = "glorfindel"
 KNOWN_OPERATOR = "operator"
 KNOWN_INJECTOR = "injector"
+KNOWN_RESTORE = "restore"       # WHO6: one of GLORFINDEL_RESTORE_PRINCIPALS, by its object id
 READ_IN_CALLER = "caller"
 READ_IN_CLAIMS = "claims"
 # WHO2: a window covered the VM, and the injector did not make the operation (`with_window`).
@@ -101,7 +107,8 @@ WINDOW_WHY = {
 }
 # How the phrase names a known caller: « <name> (<role>, <id>) » — an injector's, from its own line.
 _KNOWN_SAID = {KNOWN_GLORFINDEL: ("Glorfindel", "its own identity"),
-               KNOWN_OPERATOR: ("an operator", "EREGION_OPERATOR_OBJECT_ID")}
+               KNOWN_OPERATOR: ("an operator", "EREGION_OPERATOR_OBJECT_ID"),
+               KNOWN_RESTORE: ("a principal that restores", "GLORFINDEL_RESTORE_PRINCIPALS")}
 
 
 def read(norm: dict, row: dict) -> dict:
@@ -141,9 +148,10 @@ def _identity(caller: dict) -> dict:
 
 
 def known(ids, glorfindel_mark: bool, *, oid: str = "", app: str = "") -> str:
-    """KNOWN_GLORFINDEL, KNOWN_OPERATOR, KNOWN_INJECTOR or "" for a caller named by `ids` (its `Caller`,
+    """KNOWN_GLORFINDEL, KNOWN_OPERATOR, KNOWN_RESTORE, KNOWN_INJECTOR or "" for a caller named by `ids` (its `Caller`,
     object id, application), compared in lower case; `glorfindel_mark`: AL1's mark on the row
-    (`GlorfindelIdentity`); `oid`, `app`: the ids an injector is read by (its object id, else its app)."""
+    (`GlorfindelIdentity`); `oid`, `app`: the ids an injector is read by (its object id, else its app) — a
+    principal that restores by `oid` alone."""
     return _known(ids, glorfindel_mark, oid=oid, app=app)[0]
 
 
@@ -157,10 +165,20 @@ def _known(ids, glorfindel_mark: bool, *, oid: str = "", app: str = "") -> tuple
         return KNOWN_GLORFINDEL, None
     if seen & NeverTarget.from_env().operators:
         return KNOWN_OPERATOR, None
+    if _restores(oid):
+        return KNOWN_RESTORE, None
     made = _injector(oid, app)
     if made:
         return KNOWN_INJECTOR, made
     return "", None
+
+
+def _restores(oid: str) -> bool:
+    """WHO6 (#2158): the object id is one of GLORFINDEL_RESTORE_PRINCIPALS', as the neutralization reads them
+    (`recovery_watch.restore_principals`, lower case) — never an application id (SEC-H)."""
+    from glorfindel.recovery_watch import restore_principals
+    key = str(oid or "").strip().lower()
+    return bool(key) and key in restore_principals()
 
 
 def _injector(oid: str, app: str):
