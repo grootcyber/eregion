@@ -8091,11 +8091,24 @@ empreinte : le balayage des autres cartes et cette lecture font le même travail
 sauter le premier ne changeait plus rien à ce test. Le comportement reste nécessaire : **avec un état, rien de
 plus n'est lu** (VRS1). Un état réécrit par une isolation qui n'a vu que la seconde carte dans notre quarantaine
 (son placement seul) ne nomme la quarantaine pour aucune autre, et seule la lecture du NSG que la seconde quitte y
-trouve la paire de la première. Le test de ce cas
-(`test_a_mates_pair_goes_when_a_state_names_the_quarantine_for_the_other_nic_alone`) est rouge sous M424
-(`swept` dit, la paire restée) et vert sans ; le rejeu de la porte (`--only M424 --seed 874199282 --examples 500
---rounds 2`) attrape M424. Aucun défaut du produit trouvé : ni un balayage fait deux fois (la paire jugée une
-fois), ni un chemin où ni l'un ni l'autre ne passe. Mutants (`scripts/mutants/N1222a.py`) : **M10019** (le
+trouve la paire de la première. Cet état est celui d'une isolation partielle (`_record_partial_isolation`) :
+une carte posée dans notre quarantaine, l'autre en échec sans rien poser (la quarantaine refusée par une
+politique, puis un 403 sur son NSG) ; l'état ne nomme que la carte posée. Le test de ce cas
+(`test_a_mates_pair_goes_when_a_state_names_the_quarantine_for_the_other_nic_alone`, l'état posé à la main dans
+la forme que cette fonction écrit) est rouge sous M424 (`swept` dit, la paire restée) et vert sans ; le rejeu de
+la porte (`--only M424 --seed 874199282 --examples 500 --rounds 2`) attrape M424. Sur le chemin de M424 (une
+carte qui quitte la quarantaine pendant le reset), aucun défaut du produit trouvé : la paire est jugée une fois,
+et le balayage des autres cartes la lit quand la vue régionale ne lit rien. **Limite connue, hors de ce lot.**
+Quand aucune carte ne quitte la quarantaine pendant le reset et qu'un état est là, ni l'une ni l'autre lecture ne
+passe. Le cas : le monde de `_app_in_quarantine`, l'état perdu, les deux cartes remises sur leur NSG, puis une
+ré-isolation par règles (`GLORFINDEL_QUARANTINE_NSG=0`, ou la quarantaine refusée par une politique), qui écrit
+un état sans quarantaine. `reset --from-azure` rend alors `swept` et laisse les deux paires sur notre quarantaine :
+aucune carte ne la quitte, et `regional_views` ne rend rien dès qu'un état existe. `release_isolation`, sur le
+même état, lit notre quarantaine du groupe configuré (`_regional_quarantines`, INV18) et retire les paires. Ce
+comportement vient de VRS1 ; M6892 (`tests/unit/test_verify_regional_quarantine.py`,
+`test_a_gesture_by_rules_reads_no_quarantine_more`) le fige. Il est renvoyé à un lot à part, une décision de
+Jonathan : le reset et la vérification avec un état lisent-ils notre quarantaine du groupe configuré, comme la
+levée depuis INV18 ? Le code de Glorfindel n'est pas changé ici. Mutants (`scripts/mutants/N1222a.py`) : **M10019** (le
 balayage des autres cartes sauté dès qu'un état est là), **M10020** (ce qu'il prend jeté sur le NSG qu'une carte
 quitte quand un état est là), attrapés ; ceux d'ISO24, de QSB1 et de VRS1 le restent. La plage M10021–M10023 est
 rendue. **Leçon** : un lot qui ajoute une lecture redondante peut endormir le mutant d'une autre ; la CI d'une PR
