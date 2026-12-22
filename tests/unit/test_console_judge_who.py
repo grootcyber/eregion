@@ -299,3 +299,28 @@ emit(JSON.stringify([_whoBadges(Object.assign({}, WHO, w)), _whoBadges(Object.as
   _whoBadges(Object.assign({}, WHO, w, { injector: 7 })), _whoAuthor(w, 'k')]));""")
     assert got[0] == got[1] == got[2] == _OLD_INJECTOR
     assert got[3] == '<span class="jw-badge jw-inj">injector</span>'
+
+
+# ── WHO6 (#2158): a principal that restores, as the watch knows it ──────────────────────────
+
+def test_the_restore_badge_says_a_principal_that_restores_blue_never_green():
+    """`known: restore` — the badge « restore principal », blue as the operator's account, a fact; its title says the
+    variable and that the pair is not known; on a card, folded and unfolded, and as a group's author. A card written
+    before WHO6 never carries it: the operator's, the injector's and an unknown `known` drawn as before."""
+    got = _run(r"""
+const r = { known: 'restore', name: '', oid: '0c0ffee0-0000-4000-8000-0000000000bb', injector: '' };
+const c = CARD({ id: 'r1' }, r);
+const out = { badge: _whoBadges(Object.assign({}, WHO, r)), line: _whoLine(c),
+  group: _judgeGroupHead('k', [c, CARD({ id: 'r2' }, r)], new Set()), author: _whoAuthor(r, 'k') };
+_jcOpen.add('w|r1'); out.open = _jcHtml(c, 'w', {});
+emit(JSON.stringify(out));""")
+    assert got["badge"] == ('<span class="jw-badge jw-me" title="Its object id is one of GLORFINDEL_RESTORE_PRINCIPALS, '
+                            'a principal that restores: a fact, not a verdict — which pair, the watch does not know">'
+                            'restore principal</span>')
+    assert got["badge"] in got["line"] and "object 0c0ffee0…" in got["line"]
+    assert ">restore principal</span>" in got["open"]
+    assert '<span class="jw-badge jw-me">restore principal</span> ×2' in got["group"]
+    assert got["author"] == '<span class="jw-badge jw-me">restore principal</span>'
+    for h in got.values():
+        assert "jw-raw" not in h and "workstation" not in h and "jw-inj" not in h
+    assert "--green" not in JW

@@ -2538,6 +2538,13 @@ décisions) :
   `known` vaut « injector ». Aucune API ne filtrait les clés de `who` (`/api/state`, `/api/to-judge`,
   `escalations.to_judge`, `who_view.with_seen` le transmettent entier). Tests `tests/unit/test_console_judge_who.py` ;
   mutant M2357, `scripts/mutants/WHO5.py`.
+- **Un principal qui restaure** (WHO6, #2158, constat du banc du 21/12). La Run Command de neutralisation d'un restore
+  lancé du poste levait une carte qui ne nommait son appelant que par son id brut. La watch écrit désormais
+  `known: restore` quand l'object id est l'un de `GLORFINDEL_RESTORE_PRINCIPALS` (`docs/glorfindel.md`, WHO6). **Le
+  badge** « restore principal », en bleu comme le compte de l'opérateur (un fait, pas un verdict), sur la carte
+  (repliée et dépliée) et comme auteur sur la ligne d'un groupe ; son title dit la variable et que la watch ne sait pas
+  laquelle des paires c'est. Une carte d'avant WHO6 n'a pas ce `known` : dessinée comme avant. Tests
+  `tests/unit/test_console_judge_who.py`.
 - **Le Skip** : vue, jamais jugée — acquittée, hors de To judge, jamais un verdict (`escalations.skip`, la route
   `POST /api/escalations/{id}/skip` dans `eregion_console/judging.py`, hors d'`api.py`, qui en descend de 29 lignes). Le
   rapport la compte non jugée et dit combien (`skipped`) ; la mémoire n'en lit rien. Dans Discord, **↷ Skip**
