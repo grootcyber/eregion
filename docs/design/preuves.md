@@ -8077,6 +8077,30 @@ tire plus le groupe d'une autre carte sur une règle marquée, donc la branche �
 que des cas qu'elle admet ; ce qu'elle refuse (le groupe d'une autre carte) n'est plus éprouvé que par le test
 unitaire de M9369 (`tests/unit/test_strict_denies_review.py`), attrapé.
 
+**N1222a (22/12, #2169) : M424 survit à la porte de la 0.8.12 (le balayage des paires des autres cartes, au
+reset).** La porte de release de la PR de version 0.8.12 (#2168, run 50984152478, l'arbre de `main` 36c9dc3de)
+rouge par son seul total des mutants : **M424** (ISO24, un `continue` après `del to_delete[start:]` dans
+`providers/azure/sweep.py` : le balayage des paires des autres cartes de la VM sauté sur le NSG de quarantaine
+qu'une carte quitte) survit. **Daté** par mesure, M424 appliqué à chaque arbre et
+`tests/unit/test_reset_left_quarantine.py` lancé : attrapé sur v0.8.11, RET1 (53c35f945), QSB1 (bb3a72a18) et
+SUI3 (df0580234), survivant depuis **VRS1** (e6e3670f0, #2146). **C'était le test, pas le produit.** Le seul test
+qui le voyait (`test_a_mates_pair_on_the_quarantine_another_nic_leaves_goes_when_the_mate_is_out_of_it`) perd
+tout l'état ; depuis VRS1, un reset sans état lit aussi notre quarantaine de la région pour chaque carte
+(`regional_reads.py`), et cette vue, ajoutée après celles des cartes, prend la paire de la première carte à son
+empreinte : le balayage des autres cartes et cette lecture font le même travail, une seule fois (`seen`), et
+sauter le premier ne changeait plus rien à ce test. Le comportement reste nécessaire : **avec un état, rien de
+plus n'est lu** (VRS1). Un état réécrit par une isolation qui n'a vu que la seconde carte dans notre quarantaine
+(son placement seul) ne nomme la quarantaine pour aucune autre, et seule la lecture du NSG que la seconde quitte y
+trouve la paire de la première. Le test de ce cas
+(`test_a_mates_pair_goes_when_a_state_names_the_quarantine_for_the_other_nic_alone`) est rouge sous M424
+(`swept` dit, la paire restée) et vert sans ; le rejeu de la porte (`--only M424 --seed 874199282 --examples 500
+--rounds 2`) attrape M424. Aucun défaut du produit trouvé : ni un balayage fait deux fois (la paire jugée une
+fois), ni un chemin où ni l'un ni l'autre ne passe. Mutants (`scripts/mutants/N1222a.py`) : **M10019** (le
+balayage des autres cartes sauté dès qu'un état est là), **M10020** (ce qu'il prend jeté sur le NSG qu'une carte
+quitte quand un état est là), attrapés ; ceux d'ISO24, de QSB1 et de VRS1 le restent. La plage M10021–M10023 est
+rendue. **Leçon** : un lot qui ajoute une lecture redondante peut endormir le mutant d'une autre ; la CI d'une PR
+ne mesure que les mutants de son lot, la porte les mesure tous.
+
 **PRB1 (06/12, #1802) : une règle de probation écrite sous un 429, laissée après sa fin.** La porte de
 la release 0.8.0 (run 47708004362, PR de version #1787, sur 28f32ef2) a fait tomber I7 sous Azure,
 graine 954205983 : « probation rules of …/rg-edge/…/api left after its end:
