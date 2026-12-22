@@ -32,7 +32,7 @@ def _load(name):
 nd = _load("notify_discord")
 ad = _load("agents_discord")
 
-PINNED, FALLBACK = "claude-opus-5-5", "claude-opus-4-8"
+PINNED, FALLBACK = "claude-opus-5-6", "claude-opus-4-8"   # MDL1: elrond pins Opus 5.6
 AGENTS_TOKEN, BOT_TOKEN = "AGENTS-SECRET-def", "BOT-SECRET-ghi"
 
 

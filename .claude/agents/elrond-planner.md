@@ -1,7 +1,7 @@
 ---
 name: elrond-planner
 description: Transforme les documents de pilotage (feuille de route, mandat du codeur) en plan elrond, avec un index et une fiche par lot. Lancé par le skill elrond.
-model: claude-opus-5-5
+model: claude-opus-5-6
 effort: medium
 ---
 

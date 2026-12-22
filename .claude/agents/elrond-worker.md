@@ -1,7 +1,7 @@
 ---
 name: elrond-worker
 description: Réalise exactement un lot d'un plan elrond, à partir de sa fiche, dans son propre worktree. Lancé par le skill elrond ; pas pour des tâches générales.
-model: claude-opus-5-5
+model: claude-opus-5-6
 isolation: worktree
 effort: high
 ---
