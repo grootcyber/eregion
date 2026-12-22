@@ -296,18 +296,24 @@ def test_a_mates_pair_on_the_quarantine_another_nic_leaves_goes_when_the_mate_is
     assert _ours(f, q) == []
 
 
-def test_a_mates_pair_goes_when_a_state_names_the_quarantine_for_the_other_nic_alone(monkeypatch):
+@pytest.mark.parametrize("group", ["same", "moved"])
+def test_a_mates_pair_goes_when_a_state_names_the_quarantine_for_the_other_nic_alone(monkeypatch, group):
     """N1222a (#2169): as above, but a state is there — the state of a partial isolation
     (`_record_partial_isolation`): one NIC put in our quarantine (here the second), the other failing without
     placing anything (our quarantine refused by a policy, then a 403 on its own NSG), the state naming only the
     NIC placed. Set by hand here, in the shape that function writes (`partial`, `failed_nic`, the placed NIC's
-    placement and rule names alone). A state, so nothing reads our quarantine of the region for the first
-    (VRS1: with a state, nothing more is read), and no placement names it for the first: only the second's
-    reading of the NSG it leaves finds the first's pair there (INV2). Since VRS1 the test above passes by the
-    region's reading as well, M424 no longer seen there: here, that pair taken off — `swept`, the NSG empty of
-    our rules; never `swept` with the first's pair left, nothing naming it any more."""
+    placement and rule names alone). No placement names the quarantine for the first: the second's reading of
+    the NSG it leaves finds the first's pair there (INV2). Since VRS2 (#2174), a state that names no quarantine
+    for a NIC reads our quarantine of the configured group for it, as the release: in the `same` group, that
+    reading finds the first's pair as well. `moved`: `isolation.quarantine_rg` moved since to rg-new (no
+    quarantine NSG there), and a state is no search of the subscription (QSB1) — the second's reading of the NSG
+    it leaves is the only one that finds the pair, where M424, M10019 and M10020 are seen. Either way that pair
+    taken off — `swept`, the NSG empty of our rules; never `swept` with the first's pair left, nothing naming it
+    any more."""
     from glorfindel.response.state import _save_isolation_state
     f, c, app, one, two, q, pairs, own = _app_in_quarantine(monkeypatch)
+    if group == "moved":
+        c._quarantine_settings = lambda: (True, "rg-new")
     state = _load_isolation_state(app)
     state["placements"] = [p for p in state["placements"] if key(p["nic_id"]) == key(two)]
     assert len(state["placements"]) == 1
