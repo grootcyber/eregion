@@ -1252,9 +1252,9 @@ une lecture du 22/12 (relecture de DEP7, `get_model_info` et `get_optional_param
 
 Un prix inconnu compte, dans le plafond du harnais comme dans le disjoncteur de la watch, comme un
 dépassement possible, jamais 0 (MBC3) : un candidat sans prix s'arrête à sa borne d'appels. En service, les
-cinq modèles de la troisième colonne sont donc comptés à leur prix, et Sonnet 5.6, Opus 5.6 et astra
-passent par le repli de `eregion_core/llm_call.py` (le choix `auto`, sans température) ; sans réseau, ils
-retombent sur la deuxième. Le prix est celui de base ; les paliers au-delà de 272 000 jetons d'OpenAI ne
+cinq modèles de la troisième colonne sont donc comptés à leur prix ; Sonnet 5.6 et Opus 5.6 passent par
+le repli de `eregion_core/llm_call.py` (le choix `auto`, sans température), astra par le seul repli sans
+température, son choix forcé gardé ; sans réseau, ils retombent sur la deuxième. Le prix est celui de base ; les paliers au-delà de 272 000 jetons d'OpenAI ne
 touchent pas une décision.
 
 ---

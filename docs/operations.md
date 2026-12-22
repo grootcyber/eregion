@@ -5862,7 +5862,7 @@ LiteLLM installe sa table livrée à son import, puis un fil à lui télécharge
 sa place environ une seconde plus tard (la 1.100.4 la chargeait pendant l'import) ; il garde la table
 livrée sans le dire si elle ne charge pas (ou si `LITELLM_LOCAL_MODEL_COST_MAP=True`). Le harnais, qui a le
 réseau, compte donc au prix de la table en ligne, qui diffère aujourd'hui de la livrée pour cinq
-candidats (§7.5). Depuis MBC3 (#1863), le
+modèles (§7.5). Depuis MBC3 (#1863), le
 harnais ne croit un 0 $ que d'un modèle local (`ollama/…`, `ollama_chat/…`, ou
 `GLORFINDEL_LLM_BASE_URL` à une adresse locale) : ailleurs, le coût est dit « unknown », jamais 0, et
 le plafond du run (`--max-usd`, HRN2) le compte au prix d'un appel inconnu. Si le rapport dit
@@ -6212,7 +6212,10 @@ passage. Désormais :
   leur plafond unique ;
 - un appel au coût inconnu pèse sur le total ce qu'il pèse sur le plafond de son modèle (le plafond du
   modèle ÷ sa borne d'appels), jamais la part plus petite du total : un `MAX_USD` plus bas que
-  `MAX_USD_MODEL` × les modèles arrête des modèles sans prix aussi tôt que des modèles chiffrés ;
+  `MAX_USD_MODEL` × les modèles arrête des modèles sans prix aussi tôt que des modèles chiffrés. Sans
+  `MAX_USD_MODEL` (en `ENQUETE=1` ou `PRECEDENTS=1`), le plafond d'un modèle est le total : un modèle peut
+  prendre tout le total du passage, et un modèle sans prix le prend à sa borne d'appels, si bien qu'aucun
+  modèle ne joue après lui. Pour comparer plusieurs modèles, poser `MAX_USD_MODEL` ;
 - `MAX_CALLS` reste la borne d'appels de chaque modèle ;
 - les modes `ENQUETE=1` et `PRECEDENTS=1` prennent `MAX_USD_MODEL` s'il est donné ; leur `MAX_USD` est
   toujours passé, et c'est **le total du passage**, tous modèles confondus : 3 $ par défaut, 8 $ avec
