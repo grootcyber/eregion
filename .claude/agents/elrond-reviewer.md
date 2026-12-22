@@ -1,7 +1,7 @@
 ---
 name: elrond-reviewer
-description: Relit en Opus 5.5 la branche d'un lot face à sa fiche, en commençant par le travail produit pendant un repli de modèle. Ne modifie rien. Lancé par le skill elrond.
-model: claude-opus-5-5
+description: Relit en Opus 5.6 la branche d'un lot face à sa fiche, en commençant par le travail produit pendant un repli de modèle. Ne modifie rien. Lancé par le skill elrond.
+model: claude-opus-5-6
 isolation: worktree
 disallowedTools: Edit, Write, NotebookEdit
 effort: high

@@ -22,6 +22,8 @@
 #   block: EREGION_AGENT_SESSION, GIT_CONFIG_GLOBAL, GH_CONFIG_DIR), and ~/.local/bin comes first on the
 #   PATH (the gh switch, docs/sessions.md, « Basculer les sessions »).
 # - NoNewPrivileges: no sudo from the pass.
+# - The model: Opus 5.6 (MDL1, #2172, 22/12), the one elrond pins (.claude/agents/elrond-*.md, palantir's
+#   EXPECTED); a change here is installed by `make night-install`.
 # - The sessions are kept on disk (no --no-session-persistence): palantir reads their transcripts for the
 #   model that answered.
 # - The subscription, never an API key (NOC1c, #1276; Jonathan's decision of 27/11): the pass runs on the
@@ -53,7 +55,7 @@ Environment=AZURE_EXTENSION_USE_DYNAMIC_INSTALL=no
 Environment=CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0
 ExecStartPre=/usr/bin/mkdir -p %h/.local/state/eregion-night
 ExecStart=/usr/bin/flock -n %h/.local/state/eregion-night/lock @CLAUDE@ -p "/elrond night" \
-  --name "Orchestre de nuit" --model claude-opus-5-5 \
+  --name "Orchestre de nuit" --model claude-opus-5-6 \
   --permission-mode @MODE@ --permission-prompts none \
   --settings @REPO@/scripts/night/settings.json \
   --max-budget-usd @BUDGET@ --output-format text

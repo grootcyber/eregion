@@ -41,12 +41,22 @@ def test_the_service_runs_one_pass_of_elrond_night_headless_at_the_repository_s_
     (start,) = d["ExecStart"]
     assert d["Type"] == ["oneshot"] and d["WorkingDirectory"] == ["@REPO@"]
     assert start.startswith("/usr/bin/flock -n %h/.local/state/eregion-night/lock @CLAUDE@ -p \"/elrond night\" ")
-    for part in ("--permission-mode @MODE@", "--permission-prompts none", "--model claude-opus-5-5",
+    for part in ("--permission-mode @MODE@", "--permission-prompts none", "--model claude-opus-5-6",
                  "--settings @REPO@/scripts/night/settings.json", "--max-budget-usd @BUDGET@"):
         assert part in start, part
     assert "--no-session-persistence" not in start          # palantir reads the transcripts
     assert d["NoNewPrivileges"] == ["yes"] and d["TimeoutStartSec"] == ["5h"]
     assert d["Environment"][0] == "PATH=@PATH@"
+
+
+def test_the_night_runs_on_the_model_palantir_expects():
+    """MDL1 (#2172): the night's pass, elrond's agents and palantir name one model, Opus 5.6; a pass on
+    another model would be taken whole for a fallback, and would merge nothing."""
+    (start,) = _directives(SERVICE)["ExecStart"]
+    model = re.search(r"--model (\S+)", start).group(1)
+    palantir = (ROOT / ".claude" / "skills" / "elrond" / "palantir.py").read_text(encoding="utf-8")
+    assert model == "claude-opus-5-6"
+    assert f'EXPECTED = os.environ.get("ELROND_MODEL", "{model}")' in palantir
 
 
 def test_never_bypass_permissions_anywhere_the_night_is_written():

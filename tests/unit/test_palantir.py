@@ -12,7 +12,7 @@ _SPEC = importlib.util.spec_from_file_location("palantir", _PATH)
 palantir = importlib.util.module_from_spec(_SPEC)
 _SPEC.loader.exec_module(palantir)
 
-PINNED = "claude-opus-5-5"
+PINNED = "claude-opus-5-6"     # MDL1 (#2172): elrond pins Opus 5.6 since 22/12
 FALLBACK = "claude-opus-4-8"
 
 
@@ -40,7 +40,7 @@ WORKER = [
     _turn("m1", PINNED, "t1", [_tool("Read", file_path="lots/R1.md")]),
     _turn("m2", PINNED, "t2", [_tool("Edit", file_path="annatar/executors/base.py")]),
     _turn("m3", PINNED, "t3", [{"type": "thinking", "thinking": ""}], stop="refusal", category="cyber"),
-    {"type": "system", "timestamp": "t3", "content": "Opus 5.5's safeguards stopped the response above"},
+    {"type": "system", "timestamp": "t3", "content": "Opus 5.6's safeguards stopped the response above"},
     _turn("m4", FALLBACK, "t4", [_tool("Write", file_path="annatar/executors/stratus.py")]),
     _turn("m4", FALLBACK, "t4", [_tool("Bash", command="pytest tests/unit -q")]),
     _turn("m5", FALLBACK, "t5", [_tool("Edit", file_path="annatar/executors/stratus.py")]),
@@ -151,3 +151,32 @@ def test_an_episode_with_edit_tools_only_has_a_complete_list(tmp_path):
     [ep] = palantir.scan(f, PINNED)["fallback_episodes"]
     assert ep["files_complete"] is True and ep["files"] == ["a.py", "b.py"] and ep["commands"] == []
     assert "review the whole diff" not in palantir.render("w", palantir.scan(f, PINNED))
+
+
+def _fresh(monkeypatch):
+    """palantir as a session loads it, without ELROND_MODEL in its environment."""
+    monkeypatch.delenv("ELROND_MODEL", raising=False)
+    spec = importlib.util.spec_from_file_location("palantir_fresh", _PATH)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def test_palantir_expects_opus_5_6_the_model_the_elrond_agents_are_pinned_to(monkeypatch):
+    """MDL1 (#2172, Jonathan's decision of 22/12): elrond runs on Opus 5.6; palantir's default and the
+    agents' frontmatter say the same model, or every turn would be taken for a fallback (or none)."""
+    assert _fresh(monkeypatch).EXPECTED == "claude-opus-5-6" == PINNED
+    agents = _PATH.parents[2] / "agents"
+    for name in ("elrond-worker", "elrond-reviewer", "elrond-planner"):
+        head = (agents / f"{name}.md").read_text(encoding="utf-8").split("---")[1]
+        assert "model: claude-opus-5-6" in head.splitlines(), name
+
+
+def test_a_turn_served_by_opus_5_5_under_opus_5_6_is_a_fallback_to_review(tmp_path, monkeypatch):
+    """Opus 5.6 hands some questions (mathematics) to Opus 5.5: what 5.5 wrote meanwhile is reviewed,
+    as for any other fallback."""
+    f = tmp_path / "w.jsonl"
+    _write(f, [WORKER[0], _turn("x1", "claude-opus-5-5", "t4", [_tool("Edit", file_path="a.py")]), WORKER[-1]])
+    r = palantir.scan(f, _fresh(monkeypatch).EXPECTED)
+    [ep] = r["fallback_episodes"]
+    assert r["verdict"] == "review-needed" and ep["model"] == "claude-opus-5-5" and ep["files"] == ["a.py"]
