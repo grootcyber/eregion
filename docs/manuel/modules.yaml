@@ -1318,6 +1318,16 @@ briques:
     issue: 1079
     doc: infra/glorfindel-host/README.md
 
+  - id: g-harnais-candidats
+    composant: glorfindel
+    poste: g-decider
+    nom: "The harness never without a ceiling: each model under its own (3 $ by default), the pass under its total, a model stopped said and the next one played, the total reached no model more; the candidates named once (the reference, then twelve), a model whose key is missing skipped and said, never in an attestation; what LiteLLM 1.114.2 knows of each, its price and the parameters it refuses, measured offline and written; mutants M10001-M10003 caught"
+    etat: main
+    release: "0.7"
+    lots: [DEP7]
+    issue: 2171
+    doc: docs/raisonnement.md
+
   - id: g-gardes
     composant: glorfindel
     poste: g-garder
@@ -7302,6 +7312,16 @@ briques:
     version: "0.8.0"
     lots: [DEP5]
     issue: 1750
+    doc: docs/operations.md
+
+  - id: s-litellm-1114
+    composant: socle
+    poste: s-signer
+    nom: "LiteLLM 1.100.4 to 1.114.2 alone in the three locks that carry it, its public advisory fixed (make audit with no litellm advisory); Gemini among the providers, its key passed by every reader of a model's key; the default model unchanged; the image's lock changes, so Imladris's CD waits for the harness's attestation, replayed and signed on this lock by Jonathan; mutant M10000 caught"
+    etat: main
+    release: "0.7"
+    lots: [DEP7]
+    issue: 2171
     doc: docs/operations.md
 
   - id: s-revue

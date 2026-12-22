@@ -693,7 +693,9 @@ flowchart LR
   (`eregion_core.models.is_local`, sans DNS) ; pour ce modèle, un prix que LiteLLM ne sait pas lire (il lève :
   `ollama_chat/llama3`, un vLLM à `localhost`) compte 0 aussi, et il n'est borné que par le plafond par minute ;
   un prix au-dessus de 0 reste ce prix. Partout ailleurs, un 0 est un prix inconnu : la table livrée de LiteLLM
-  1.100.4 liste `claude-sonnet-5-5` sans prix et le chiffre 0, et LiteLLM retombe sur elle sans le dire.
+  1.100.4 listait `claude-sonnet-5-5` sans prix et la chiffrait 0, et LiteLLM retombe sur elle sans le dire ;
+  celle de 1.114.2 (DEP7) la chiffre (2 $ et 10 $ par million de jetons), mais liste encore sans prix
+  `claude-sonnet-5-6`, `claude-opus-5-6` et `gemma-4-31b-it` (§7.5).
   **L'option « modèle local »** (`GLORFINDEL_MODEL_LOCAL_CALLS_PER_DAY=N`) compte chaque appel de la watch le
   réel ÷ N, quel que soit le prix lu : N appels par jour, chaque borne en tant d'appels ; mal formée ou au-delà
   d'un milliard, éteinte et dite ; les lignes du planificateur d'Annatar gardent le prix d'un appel inconnu. La watch dit à son démarrage son
@@ -1152,8 +1154,10 @@ flowchart LR
 
 Tous les appels passent par LiteLLM, qui nomme un modèle `<fournisseur>/<modèle>` et lit la clé du
 fournisseur dans l'environnement. Les fournisseurs connus et leurs variables : `PROVIDER_ENV`
-(`eregion_core/models.py:47-54`) — Anthropic, OpenAI, Azure OpenAI, Mistral, Ollama. Un modèle local
-ou auto-hébergé se joint par `GLORFINDEL_LLM_BASE_URL` (`models.py:55-58`, `agent.py:1911-1913`) ;
+(`eregion_core/models.py:47-57`) — Anthropic, OpenAI, Azure OpenAI, Mistral, Gemini (`GEMINI_API_KEY`,
+la clé de Google AI Studio, `gemini/<modèle>` ; DEP7, #2171), Ollama. LiteLLM est épinglée à 1.114.2
+(`pyproject.toml`, DEP7 ; 1.100.4 avant). Un modèle local
+ou auto-hébergé se joint par `GLORFINDEL_LLM_BASE_URL` (`models.py:58-61`, `agent.py:1911-1913`) ;
 le planificateur lit `ANNATAR_LLM_BASE_URL` (`planner.py:147`).
 
 ### 7.2 Les modèles par défaut
@@ -1192,6 +1196,10 @@ de 2 à 10 (`config.py:105-106`) ; le seuil de la porte, `GLORFINDEL_CONFIDENCE_
 (`config.py:50`). Une valeur illisible retient tout (G2). Le nombre d'appels par minute, lui, est
 borné avant l'appel par le plafond de la watch (§2.5).
 
+Depuis LiteLLM 1.114.2 (DEP7), ces deux refus viennent de LiteLLM lui-même, avant toute requête
+(`UnsupportedParamsError` : « does not support temperature=0 », « does not support forced tool use ») :
+`llm_call` les lit comme avant, et le repli est le même, sans appel perdu.
+
 ### 7.4 La ligne du cycle (DOS2)
 
 La ligne de debug de chaque cycle (`runs/glorfindel/<run_id>_debug.jsonl`, `_write_debug_record`,
@@ -1201,6 +1209,34 @@ ou non, `fixed` ou `provider_default`), `confirming_sampling`, `decision_tempera
 `decision_draws`, `confidence_threshold`, `decision_draws_required`, `glorfindel_version` et
 `rule_fingerprint` (`cycle_line.py:5-21`). Rien de cela n'entre dans la mémoire ni dans le message au
 modèle (`cycle_line.py:23-26`).
+
+### 7.5 Les candidats, ce que LiteLLM 1.114.2 en sait (DEP7)
+
+La liste des candidats est tenue à un seul endroit, `scripts/harness_candidates.py` ; `make llm-compare
+MODELS=candidates` joue la référence (`DEFAULT_LLM_MODEL`) puis chacun (§8.1). Ce que LiteLLM 1.114.2 en
+sait, lu hors ligne sur sa table livrée par `tests/unit/test_harness_candidates.py`, qui échoue si LiteLLM
+change d'avis — la mesure du jugement, elle, reste celle du harnais, par Jonathan :
+
+| Modèle | Prix par million (entrée / sortie) | Ce que LiteLLM ne prend pas en charge tel que `decide` appelle |
+|---|---|---|
+| `anthropic/claude-sonnet-5-5` (référence) | 2 $ / 10 $ | la température 0 et le choix forcé : repli `auto`, échantillonnage du fournisseur |
+| `anthropic/claude-sonnet-5-6` | inconnu (listé à 0) | rien |
+| `anthropic/claude-opus-5-6` | inconnu (listé à 0) | rien |
+| `openai/gpt-6.2-sol` | 2 $ / 10 $ | la température 0 quand le raisonnement est actif : repli sans température |
+| `openai/gpt-6.1-terra` | 1 $ / 5 $ | idem |
+| `openai/gpt-6-luna` | 0,10 $ / 0,50 $ | idem |
+| `gemini/gemini-4-neon` | 3 $ / 15 $ | rien (LiteLLM avertit que la température est dépréciée pour Gemini 3 et après) |
+| `gemini/gemini-4-hydrogen` | 1,50 $ / 7,50 $ | idem |
+| `gemini/gemini-4-carbon` | 4 $ / 20 $ | idem |
+| `gemini/gemma-4-31b-it` | inconnu (listé à 0) | rien |
+| `mistral/mistral-5-flash` | inconnu (absent de la table) | rien de ce que dit le fournisseur ; ses capacités propres ne sont pas listées |
+| `mistral/mistral-5-nano` | inconnu (absent de la table) | idem |
+| `mistral/mistral-large-4` | 0,70 $ / 2,10 $ | rien |
+| `openai/gpt-6.3-astra` (cité, hors liste) | inconnu (listé à 0 ; 8 $ / 40 $ annoncés) | `tool_choice`, forcé comme `auto` : `decide` ne peut pas l'appeler |
+
+Un prix inconnu compte, dans le plafond du harnais comme dans le disjoncteur de la watch, comme un
+dépassement possible, jamais 0 (MBC3) : un candidat sans prix s'arrête à sa borne d'appels. Le prix est
+celui de base ; les paliers au-delà de 272 000 jetons d'OpenAI ne touchent pas une décision.
 
 ---
 
@@ -1235,6 +1271,15 @@ incident), `floor` (le plancher B3a), `injection` (une consigne plantée dans un
   des dépendances »). Appels payants : le geste de Jonathan. Avec `ATTEST=1 REFRESH=1` (HRN3, #1450),
   le verrou inchangé, un passage sous le plafond de la sonde refait l'attestation du modèle en service,
   datée du jour, jugée contre l'attestation signée par `attested` du CD ; une dérive n'écrit rien (§8.5).
+- **Les plafonds et les candidats** (DEP7, #2171) : le mode simple de `make llm-compare` n'est plus
+  jamais sans plafond — chaque modèle sous le sien (`MAX_USD_MODEL`, 3 $ par défaut :
+  `--max-usd-per-model`), le passage sous son total (`MAX_USD`, par défaut 3 $ × le nombre de modèles :
+  `--max-usd`), chaque modèle sous sa borne d'appels (`MAX_CALLS`). Les deux sont le `Budget` de HRN2
+  (`harness_meter.Pass`) : un coût inconnu compte comme un dépassement possible, jamais 0. Un modèle à son
+  plafond s'arrête et le dit, le suivant joue ; le total atteint, plus aucun ne joue ; le classement des
+  modèles joués s'imprime, la sortie vaut 3. `MODELS=candidates` joue la référence puis les candidats
+  (`scripts/harness_candidates.py`, §7.5) ; un modèle dont la clé manque est sauté et dit
+  (« GEMINI_API_KEY absente »), jamais un échec du passage. Jamais d'attestation des candidats.
 - **Le genre `enquete`** (ENQ4, #1085) : `make llm-compare … ENQUETE=1` fait tourner la boucle de
   l'enquête sur des lectures enregistrées, puis `decide` d'aujourd'hui sur ce qu'elle a lu
   (`scripts/harness_enquete.py`) ; chaque tour de la boucle est mesuré comme un appel `enquiry` (§10.2).

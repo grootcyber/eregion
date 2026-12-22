@@ -741,6 +741,7 @@ make annatar-simulate-gap
 
 # Variables d'environnement
 ANTHROPIC_API_KEY=...               # requis si provider Anthropic (défaut)
+OPENAI_API_KEY= / MISTRAL_API_KEY= / GEMINI_API_KEY=...   # la clé du fournisseur du modèle (eregion_core/models.py, PROVIDER_ENV ; Gemini depuis DEP7 : gemini/<modèle>, Google AI Studio)
 GLORFINDEL_LLM_MODEL=...            # ex: ollama/llama3.1, openai/gpt-4o, azure/gpt-4o (défaut : anthropic/claude-sonnet-5-5, eregion_core/models.py)
 ANNATAR_LLM_MODEL=...               # planificateur de campagne d'Annatar (défaut : anthropic/claude-sonnet-4-6 — claude-sonnet-5-5 refuse ce prompt, 19/10)
 EREGION_ANALYSIS_MODEL=...          # IA d'analyse, rapport de campagne (défaut : anthropic/claude-haiku-5-5 — un autre modèle que Glorfindel ; celui de Glorfindel est refusé, IA1) ; passé à la watch par docker-compose.yml (rapport écrit sur Imladris, #167) et recopié dans host.env par host_env.py (IA1) ; le conteneur d'Annatar reçoit aussi GLORFINDEL_LLM_MODEL, pour que le refus y voie le vrai modèle de Glorfindel
@@ -5510,6 +5511,14 @@ verrou, chaque reconstruction de l'image prenait la dernière version de tout.
   botocore exige `<3.0.0`, et tzdata, que seule la 3.0.0 tirait, en sort. Le SDK d'AWS est
   installé par litellm, jamais importé hors d'un adaptateur de fournisseur
   (`tests/unit/test_provider_boundary.py`, aussi une étape de la CI).
+- DEP7 (#2171, 22/12) : litellm 1.100.4 → 1.114.2, pour l'avis de #2162 (DEP6), seul :
+  `--exclude-newer-package litellm=2026-12-22` dans l'en-tête des trois verrous qui le portent
+  (`dev.txt`, `glorfindel.txt`, `annatar.txt`) ; `audit.txt` ne le porte pas et reste identique.
+  1.114.2 tire en plus cachetools, h2, hpack et hyperframe. Sa table de prix livrée chiffre
+  `claude-sonnet-5-5` (2 $ / 10 $ par million) ; elle liste encore sans prix `claude-sonnet-5-6`,
+  `claude-opus-5-6` et Gemma. Le verrou de Glorfindel change : **le CD refuse la release sans
+  attestation H3 signée** (ci-dessous) ; jusqu'à elle, le test de l'attestation commitée
+  (`test_llm_smoke.py`) reste rouge dans la PR.
 - DEP2 (#590, 05/11) : oauthlib 4.0.0 → 4.0.1, seul, pour l'avis GHSA-3jp2-3mrg-2vxc. Il arrive
   par chromadb → kubernetes → requests-oauthlib ; aucun code d'Eregion ne l'importe.
   requests-oauthlib reste à 2.0.0 (`oauthlib>=3.0.0`). La 4.0.1 est du 31/10, après la date de
@@ -5846,8 +5855,9 @@ tarif de `claude-sonnet-5-5` (2 $ par million de jetons en entrée, 10 $ en sort
 de cache), cela fait environ 1 à 3 centimes l'appel, **de l'ordre de 2 à 5 $ pour le run**.
 
 LiteLLM 1.86.1 ne chiffrait pas `claude-sonnet-5-5` dans sa table livrée (« This model isn't mapped
-yet », mesuré le 23/11). Celle du verrou, 1.100.4, le liste **sans prix** et le chiffre 0 $ (mesuré le
-07/12, hors ligne). LiteLLM charge sa table en ligne à son import, et retombe sur la table livrée sans
+yet », mesuré le 23/11). Celle de 1.100.4 le listait **sans prix** et le chiffrait 0 $ (mesuré le
+07/12, hors ligne). Celle de 1.114.2, le verrou depuis DEP7, le chiffre (2 $ / 10 $, mesuré le 22/12,
+hors ligne) ; d'autres modèles y restent sans prix (`docs/raisonnement.md`, §7.5). LiteLLM charge sa table en ligne à son import, et retombe sur la table livrée sans
 le dire si elle ne charge pas (ou si `LITELLM_LOCAL_MODEL_COST_MAP=True`). Depuis MBC3 (#1863), le
 harnais ne croit un 0 $ que d'un modèle local (`ollama/…`, `ollama_chat/…`, ou
 `GLORFINDEL_LLM_BASE_URL` à une adresse locale) : ailleurs, le coût est dit « unknown », jamais 0, et
@@ -6183,6 +6193,34 @@ jamais un côté d'une attestation.
 
 ```bash
 python scripts/llm_smoke.py --model <modèle> --runs 3 --max-usd 3 --json run.json
+```
+
+**Chaque modèle sous son plafond, le passage sous son total (DEP7, #2171).** Avant DEP7, `make
+llm-compare` sans mode passait sans plafond, et `--max-usd` bornait chaque modèle d'un passage, pas le
+passage. Désormais :
+- `MAX_USD_MODEL` (`--max-usd-per-model`, **3 $ par défaut** en mode simple) borne le run de chaque
+  modèle : un run de `decide` coûte environ 2 $ sur Sonnet 5.5. Un modèle arrêté à son plafond le dit,
+  « (stopped) » au classement, et le suivant joue ;
+- `MAX_USD` (`--max-usd`) devient **le total du passage** dès qu'il y a plusieurs modèles, par défaut
+  `MAX_USD_MODEL` × le nombre de modèles. Atteint, aucun modèle de plus ne joue (« → m: not played —
+  the pass's ceiling »), le classement s'imprime, et le passage sort en code 3. Avec un seul modèle et
+  sans plafond par modèle, rien ne change : la sonde et le rafraîchissement de l'attestation gardent
+  leur plafond unique ;
+- `MAX_CALLS` reste la borne d'appels de chaque modèle ;
+- les modes `ENQUETE=1` et `PRECEDENTS=1` prennent `MAX_USD_MODEL` s'il est donné ; leur `--max-usd`
+  (3 $ ou 8 $ par défaut) devient lui aussi le total du passage en multi-modèles. `PROPOSALS=1` et
+  `ATTEST=1` sans `REFRESH` restent sans plafond (hors de DEP7).
+
+**Les candidats** : `MODELS=candidates` se déroule en la référence (`DEFAULT_LLM_MODEL`), puis les
+candidats de `scripts/harness_candidates.py`, chacun nommé une fois. Un modèle dont la clé du
+fournisseur manque (`GEMINI_API_KEY`, …) est sauté et dit (« → m: skipped — GEMINI_API_KEY
+absente »), les autres jouent ; sous `--attest`, `--pass-out` ou `--reference`, une clé manquante
+arrête tout (sortie 2), et `candidates` y est refusé : une comparaison, jamais une attestation. Ce que
+LiteLLM 1.114.2 sait de chaque candidat (prix, paramètres refusés) : `docs/raisonnement.md`, §7.5.
+
+```bash
+make llm-compare MODELS=candidates RUNS=3                      # 3 $ par modèle, 13 modèles : 39 $ au plus
+make llm-compare MODELS=candidates RUNS=3 MAX_USD_MODEL=2 MAX_USD=15
 ```
 
 **La sonde du modèle**, sur Imladris, une fois par semaine, la nuit : le harnais complet, sous ce
