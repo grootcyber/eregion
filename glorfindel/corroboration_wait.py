@@ -228,7 +228,7 @@ def _turn(e: dict) -> None:
             target=card.get("target") or None, attribution=card.get("attribution") or None,
             corroboration=field, audit_hint=card.get("audit_hint") or None,     # SEC-A3e: kept, a hint
             replaces={cid: f"No proof before {_hm(e.get('until'))} UTC: not corroborated."},
-            forensic=_forensic_of(card))
+            forensic=_forensic_of(card), refusal=card.get("refusal") or None)     # RFS1: who decided, kept
 
 
 def _forensic_of(card: dict) -> dict | None:

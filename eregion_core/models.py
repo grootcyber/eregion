@@ -27,10 +27,20 @@ DEFAULT_ANNATAR_MODEL = "anthropic/claude-sonnet-4-6"
 # The analysis AI (IA0, the campaign report) reasons with another model than Glorfindel's:
 # a report must not share the defender's blind spots. EREGION_ANALYSIS_MODEL overrides it.
 DEFAULT_ANALYSIS_MODEL = "anthropic/claude-haiku-5-5"
+# RFS1 (#2183): the model a decision is asked to, once, when the first one refused it (the provider's classifiers,
+# finish_reason content_filter) — the provider's own advice is never to ask the refusing model again, and the
+# fallback it documents for claude-sonnet-5-5 is claude-sonnet-5 (the maintainer, 22/12). An explicit table, by
+# exact name: a model that is not in it has no fallback, its refusal goes to a human.
+REFUSAL_FALLBACK = {"anthropic/claude-sonnet-5-5": "anthropic/claude-sonnet-5"}
 
 
 def glorfindel_model() -> str:
     return os.environ.get("GLORFINDEL_LLM_MODEL") or DEFAULT_LLM_MODEL
+
+
+def refusal_fallback(model: str) -> str:
+    """The model asked once in place of `model` after its refusal, "" when the table names none (RFS1)."""
+    return REFUSAL_FALLBACK.get(str(model or "").strip(), "")
 
 
 def annatar_model() -> str:

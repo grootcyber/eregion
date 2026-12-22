@@ -571,7 +571,7 @@ llm-smoke:
 #   make llm-compare
 #   make llm-compare MODELS=ollama/gemma4,ollama/qwen3.5 RUNS=5
 # DEP7: never without a ceiling — MAX_USD_MODEL each model's (3 $ by default: a run of decide costs about
-# 2 $ on Sonnet 5.5, 162 calls at most), MAX_USD the pass's total (default MAX_USD_MODEL × the models),
+# 2 $ on Sonnet 5.5, 324 calls at most with its fallback, 162 without), MAX_USD the pass's total (default MAX_USD_MODEL × the models),
 # MAX_CALLS each model's bound of calls (HRN2: an unknown cost counts as a possible overrun, never 0).
 # MODELS=candidates: the reference then the candidates of scripts/harness_candidates.py; a model whose
 # key is missing (GEMINI_API_KEY, …) is skipped and said, the others played.

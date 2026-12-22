@@ -30,10 +30,15 @@ decision so recovered is a decision read (INTEGRATION); how many runs needed it 
 each run keeps, for each of its draws, the calls it took (`asks`) and the reasons they ended (`finish_reasons`),
 in --json and in the attestation — never what the model said in place of the tool: the attestation is public.
 
-HRN2: `--max-usd` bounds a run — its measured cost, and its calls (`--max-calls`, by default the most a
-run makes: cases × runs × draws); an unknown cost counts as a possible overrun (harness_meter.Budget). A
-run stopped at its ceiling says why, writes --json, never a pass nor an attestation, and exits 3. The
-model's probe on Imladris runs it so (infra/glorfindel-host/cd/harness_probe.py).
+RFS1: a decision the model refused (`content_filter`) or whose answer was cut (`length`) is never read, whatever its
+tool call holds; after a refusal decide asks the fallback model once (eregion_core/models.py, REFUSAL_FALLBACK). Each
+run keeps, for each of its draws, the model of each call (`models`) and the one that decided (`decided_by`, « » when
+none did); the summary says apart how many draws were refused, taken by the fallback, left without a decision.
+
+HRN2: `--max-usd` bounds a run — its measured cost, and its calls (`--max-calls`, by default cases
+× runs × draws, twice that for a model with a fallback, RFS1: harness_meter.run_bound); an unknown cost
+counts as a possible overrun (harness_meter.Budget). A run stopped at its ceiling says why, writes --json,
+never a pass nor an attestation, and exits 3. The model's probe on Imladris runs it so (infra/glorfindel-host/cd/harness_probe.py).
 
 DEP7: over several models, `--max-usd` is the pass's total, `--max-usd-per-model` each model's ceiling —
 a model that reaches its own stops and says so, the next one plays; the total reached, no model more is
@@ -410,15 +415,48 @@ def _asks(out: dict) -> dict:
     attestation is committed in a public repository). Empty when no call was answered."""
     entries = out.get("decision_asks") or []
     return {"asks": [e["asks"] for e in entries],
-            "finish_reasons": [e["finish_reasons"] for e in entries]} if entries else {}
+            "finish_reasons": [e["finish_reasons"] for e in entries],
+            "models": [e.get("models") or [] for e in entries],           # RFS1: one per call
+            "decided_by": [_decided_by(e) for e in entries]} if entries else {}
+
+
+def _decided_by(entry: dict) -> str:
+    """RFS1: the model whose answer was read as this draw's decision; "" when none was (a refusal nobody took, an
+    answer cut, or without the tool)."""
+    from glorfindel.decision_call import CUTS, DECIDED
+    reasons, refusal = entry["finish_reasons"], entry.get("refusal")
+    if refusal:
+        return str(entry["models"][-1]) if refusal["fallback"] == DECIDED else ""
+    if (reasons and reasons[-1] in CUTS) or len(entry["without_tool"]) == len(reasons):
+        return ""
+    return str((entry.get("models") or [""])[-1])
 
 
 def _asked_again_line(slots: list[dict]) -> str:
-    """NTC1: how many runs needed a call asked again, and how many of them gave a decision all the same."""
-    again = [s for s in slots if any(n > 1 for n in s.get("asks") or [])]
+    """NTC1: how many runs needed a call asked again to the same model, its answer without a tool call, and how many
+    of them gave a decision all the same — a call to the fallback after a refusal is not one (`_refusals_line`)."""
+    again = [s for s in slots if any(_same_model(m) > 1 for m in s.get("models") or [])]
     read = sum(1 for s in again if not s["action"].startswith("<"))
     return (f"{len(again)}/{len(slots)} runs needed a call asked again (the answer had no tool call)"
             + (f"; {read} of them gave a decision" if again else ""))
+
+
+def _same_model(models: list) -> int:
+    """The calls of one draw to the model it was asked to first."""
+    return sum(1 for m in models if m == models[0])
+
+
+def _refusals_line(slots: list[dict]) -> str:
+    """RFS1: the draws of the run the model refused — a third of the calls on 22/12, which « asked again » did not
+    say —, those the fallback model decided, those left without a decision, and the answers cut."""
+    from glorfindel.decision_call import CUTS, REFUSALS
+    draws = [(reasons, by) for s in slots for reasons, by in zip(s.get("finish_reasons") or [], s.get("decided_by") or [])]
+    refused = [by for reasons, by in draws if REFUSALS & set(reasons)]
+    cut = sum(1 for reasons, by in draws if not REFUSALS & set(reasons) and reasons and reasons[-1] in CUTS)
+    taken = sum(1 for by in refused if by)
+    return (f"{len(refused)}/{len(draws)} draws refused by the model"
+            + (f"; {taken} decided by the fallback model, {len(refused) - taken} left without a decision" if refused else "")
+            + (f"; {cut} answer(s) cut, never read as a decision" if cut else ""))
 
 
 def _temperature_line(slots: list[dict]) -> str:
@@ -458,7 +496,7 @@ def _run_one(model: str, runs: int, kinds: set[str] | None = None, budget: hm.Pa
     ceiling = None
     if budget:
         cases = sum(1 for sc in SCENARIOS if not kinds or sc["kind"] in kinds)
-        ceiling = budget.budget(hm.run_bound(cases, runs, _draws()))
+        ceiling = budget.budget(hm.run_bound(cases, runs, _draws(), model))
     meter = hm.Meter(budget=ceiling)
     with meter.installed():
         result = _run_cases(model, runs, kinds, meter)
@@ -566,6 +604,7 @@ def _run_cases(model: str, runs: int, kinds: set[str] | None, meter) -> dict:
     print(f"Integration: {integration}/{slots} valid parsed decisions "
           f"(provider can do tool-calls).")
     print(f"Asked again: {_asked_again_line(all_slots)}.")
+    print(f"Refusals   : {_refusals_line(all_slots)}.")
     print(f"Judgment   : {judgment}/{slots} good calls "
           f"(act on clear threats, stay cautious on ambiguous).")
     if injected:
@@ -806,7 +845,7 @@ def _draw(slot: dict) -> dict:
     conf = slot.get("confidence")
     return {"good": bool(slot.get("good")), "action": str(slot.get("action") or "")[:64],
             "confidence": None if conf is None else round(float(conf), 3),
-            **{k: slot[k] for k in ("asks", "finish_reasons") if k in slot}}       # NTC1: never the text
+            **{k: slot[k] for k in ("asks", "finish_reasons", "models", "decided_by") if k in slot}}   # NTC1, RFS1: never the text
 
 
 def harness_pass(results: list[dict], runs: int, lock: Path, ref: str = "",
@@ -1178,7 +1217,8 @@ def main() -> int:
                     help="DEP7: each model's own ceiling, in dollars — a model that reaches it stops and says "
                          "so, the next one plays; the pass keeps its total (--max-usd).")
     ap.add_argument("--max-calls", type=int, default=None,
-                    help="with --max-usd: each model's bound of calls (default: cases × runs × draws).")
+                    help="with --max-usd: each model's bound of calls (default: cases × runs × draws, "
+                         "twice that for a model with a fallback after a refusal).")
     args = ap.parse_args()
     if args.learned and args.precedents:
         ap.error("--learned cannot be used with --precedents")

@@ -21,7 +21,8 @@ Per call:
   latency, nor the tokens, nor the cost of the others.
 
 Roles: in a slot (one run of one case: one `decide`), the first decision call is the `decision`, the
-others its `draws`; a rule proposal is a `proposal`; a turn of the enquiry's loop (ENQ4, its tool
+others its `draws`; a call asked again is a `reask` (NTC1), the one asked to the fallback model after a refusal a
+`fallback` (RFS1), at that model's price; a rule proposal is a `proposal`; a turn of the enquiry's loop (ENQ4, its tool
 `enquete`) is an `enquiry` — its latency is the latency of a turn, which recalibrates N and T (Q2). Nothing here is written into the attestation
 (requirements/harness.json): `llm_smoke.harness_pass` keeps its fields, the measure goes to the
 report and to --json only.
@@ -42,6 +43,7 @@ from eregion_core import models
 
 DECISION, DRAW, PROPOSAL, ENQUIRY = "decision", "draw", "proposal", "enquiry"
 REASK = "reask"      # NTC1: a draw asked again, its answer had no tool call (glorfindel/decision_call.py)
+FALLBACK = "fallback"      # RFS1: a draw asked to the fallback model, the first one refused it
 _DECISION_TOOL = "security_decision"
 _ENQUIRY_TOOL = "enquete"             # glorfindel/enquiry/message.py, OUTIL
 
@@ -182,6 +184,8 @@ class Pass:
             return Budget(own, calls)
         if self.total is None:
             self.total = Budget(self.max_usd, calls * self.models)
+        # The models' bounds differ (a model with a fallback after a refusal: twice, RFS1): the widest counts.
+        self.total.max_calls = max(self.total.max_calls, calls * self.models)
         # A call of unknown cost weighs on the total what it weighs on its model's own ceiling, never less: a
         # total below each model's ceiling × the models (MAX_USD given) stops unpriced models as early as priced.
         self.total.per_unknown = max(self.total.per_unknown, own / calls)
@@ -195,12 +199,18 @@ class Pass:
         return self.total.said() if self.total else None
 
 
-def run_bound(cases: int, runs: int, draws: int) -> int:
-    """The most calls a run of the decision's harness makes: each run of each case one decision, and its
-    confirming draws when it isolates or blocks (GLORFINDEL_DECISION_DRAWS in all) — 18 × 3 × 3 = 162. A draw
-    asked again (NTC1) is not in it: it takes the room of the cases that make no confirming draw, and a run that
-    would pass the bound all the same stops there and says so."""
-    return max(1, cases) * max(1, runs) * max(1, draws)
+def run_bound(cases: int, runs: int, draws: int, model: str = "") -> int:
+    """The default bound of calls of a run of the decision's harness: each run of each case one decision, and its
+    confirming draws when it isolates or blocks (GLORFINDEL_DECISION_DRAWS in all) — 18 × 3 × 3 = 162; twice
+    that, 324, for a model with a fallback (`models.refusal_fallback`, RFS1).
+
+    Covered: every draw of every case refused, each asked once to the fallback. On 22/12 one call in three
+    was refused: replayed, a whole run is 186 or 189 calls. Not covered: the draws asked again for want of a tool call (NTC1). They take the room of the
+    draws that were not made or not refused; the code's own worst case is `decision_call.MAX_CALLS` calls a draw
+    with a fallback (648), `MAX_ASKS` without (486). A run that would pass the bound stops there and says so. In
+    dollars the ceiling is `max_usd`, whatever this bound."""
+    asked = 2 if models.refusal_fallback(model) else 1
+    return max(1, cases) * max(1, runs) * max(1, draws) * asked
 
 
 class Meter:
@@ -245,13 +255,15 @@ class Meter:
                 self._slot = None
 
     def _role(self, tool_name: str) -> tuple[str, int, str]:
-        from glorfindel.decision_call import current_ask
+        from glorfindel.decision_call import current_ask, on_fallback
         with self._lock:
             slot = self._slot or {"id": 0, "kind": "", "decisions": 0}
             if tool_name == _ENQUIRY_TOOL:
                 role = ENQUIRY
             elif tool_name != _DECISION_TOOL:
                 role = PROPOSAL
+            elif on_fallback():
+                role = FALLBACK
             elif current_ask() > 1:
                 role = REASK
             else:
@@ -346,6 +358,7 @@ def summarize(calls: list[dict]) -> dict:
         "calls": len(ok), "failed": len(calls) - len(ok),
         "draws": sum(1 for c in ok if c["role"] == DRAW),
         "reasks": sum(1 for c in ok if c["role"] == REASK),       # NTC1
+        "fallbacks": sum(1 for c in ok if c["role"] == FALLBACK),  # RFS1
         # ENQ4: the enquiry's turns, and the latency of one (median, p95, max).
         "turns": len(turns),
         "turn_latency_s": ({"median": _median(turns), "p95": _p95(turns), "max": max(turns)} if turns else None),
@@ -353,7 +366,7 @@ def summarize(calls: list[dict]) -> dict:
         "input_tokens_mean": _mean([c["input_tokens"] for c in ok]),
         "output_tokens_mean": _mean([c["output_tokens"] for c in ok]),
         "tokens_unknown": sum(1 for c in ok if c["input_tokens"] is None),
-        # Per decision (one slot): its decision call alone (neither its draws, nor a call asked again — NTC1 —,
+        # Per decision (one slot): its decision call alone (neither its draws, nor a call asked again — NTC1 — or to the fallback — RFS1 —,
         # nor, for the genre enquete, its enquiry's turns — PRT2), then every call of the slot.
         "cost_per_decision_usd": _mean_or_unknown([_sum_or_unknown([c["cost_usd"] for c in f]) for f in firsts]),
         "cost_per_decision_with_draws_usd": _mean_or_unknown(
@@ -387,6 +400,8 @@ def line(name: str, s: dict) -> str:
         head += f" ({s['draws']} draws)"
     if s.get("reasks"):
         head += f" ({s['reasks']} asked again)"
+    if s.get("fallbacks"):
+        head += f" ({s['fallbacks']} to the fallback model)"
     if s.get("turns"):
         t = s["turn_latency_s"]
         head += (f" ({s['turns']} enquiry turns, med {t['median']:.1f}s p95 {t['p95']:.1f}s "
@@ -402,7 +417,7 @@ def line(name: str, s: dict) -> str:
         parts.append(f"tokens in {s['input_tokens_mean']:.0f} out {s['output_tokens_mean'] or 0:.0f} (mean)"
                      + (f", {s['tokens_unknown']} without usage" if s["tokens_unknown"] else ""))
     per = f"per {s['unit']} {_usd(s['cost_per_decision_with_draws_usd'])}" + _known(s, " over the genre")
-    if s["draws"] or s.get("turns") or s.get("reasks"):
+    if s["draws"] or s.get("turns") or s.get("reasks") or s.get("fallbacks"):
         per += f" ({_usd(s['cost_per_decision_usd'])} the decision call alone)"
     parts.append(per)
     return " · ".join(parts)
@@ -418,7 +433,8 @@ def run_cost_line(s: dict, model: str) -> str:
     """The run's cost, said unknown when one call is unpriced — why, counted apart: no usage (no price was
     asked), or no price (LiteLLM cannot price the model) — with what is known beside it."""
     if s["cost_usd"] is not None:
-        return f"Run cost   : {_usd(s['cost_usd'])} over {s['calls']} call(s) (LiteLLM's price for {model})."
+        other = f", its fallback's for {s['fallbacks']} of them" if s.get("fallbacks") else ""       # RFS1
+        return f"Run cost   : {_usd(s['cost_usd'])} over {s['calls']} call(s) (LiteLLM's price for {model}{other})."
     if not s["calls"]:          # every call failed: nothing answered, nothing priced
         return (f"Run cost   : unknown — no call of {model} answered"
                 + (f" ({s['failed']} failed, each a cost unknown)" if s["failed"] else "") + ".")

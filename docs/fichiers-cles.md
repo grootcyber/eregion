@@ -416,7 +416,11 @@ glorfindel/
                           règle ; jamais dans le `cycle` de la mémoire (`decision_fields`, appelé par store_cycle)
   decision_call.py      → NTC1 (#2179) : l'appel de la décision, redemandé (deux fois au plus) quand la réponse n'a
                           appelé aucun outil, chaque fois par la garde du budget (`ask`) ; ce qu'il en dit sur la
-                          ligne de debug (`decision_asks`) ; `python -m glorfindel.decision_call` : le compte sur 24 h
+                          ligne de debug (`decision_asks`) ; `python -m glorfindel.decision_call` : le compte sur 24 h.
+                          RFS1 (#2183) : une réponse refusée ou coupée n'est jamais lue ; après un refus, le modèle
+                          de repli une fois (`eregion_core/models.py`, `REFUSAL_FALLBACK`), quatre appels au plus
+  decision_refusal.py   → RFS1 (#2183) : ce qui se dit d'un refus (la raison de la carte sans décision, son champ
+                          `refusal`, la ligne du statut) et le seuil appris jamais plus lâche pour l'autre modèle
   enquiry/              → ENQ2 (#1064) : l'enquête d'`investigate`, sortie d'agent.py. catalog.py : le catalogue
                           fermé des six lectures (phrase pour le modèle, requête, paramètres remplis par le code,
                           fenêtre, latence, auteur, ce que chacune sait dire sous Linux et Windows) et les sept

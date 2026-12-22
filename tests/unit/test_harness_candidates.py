@@ -120,6 +120,16 @@ def test_an_unknown_cost_weighs_on_the_total_what_it_weighs_on_its_model(hm):
     assert p.reached().startswith("the pass's ceiling — the ceiling of $2.00 reached")
 
 
+def test_the_pass_s_bound_of_calls_is_the_widest_of_its_models(hm):
+    """RFS1's bound differs by model (twice with a fallback after a refusal): a narrow model played first does not cut
+    the next one at the pass's total."""
+    p = hm.Pass(None, 3.0, None, 2)
+    narrow, wide = p.budget(162), p.budget(324)
+    assert (narrow.max_calls, wide.max_calls, p.total.max_calls) == (162, 324, 648)
+    p.budget(162)
+    assert p.total.max_calls == 648
+
+
 def test_one_model_keeps_hrn2s_single_ceiling(hm):
     """The probe of Imladris and the attestation's refresh: one model, --max-usd alone — one Budget, as before."""
     b = hm.Pass(3.0, None, None, 1).budget(162)

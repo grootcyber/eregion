@@ -56,7 +56,9 @@ la mémoire, ni le message ne changent, un test le fige à l'octet) ;
   par une seule fonction (`eregion_core/llm_call.py`) qui force l'outil quand le modèle l'accepte. Le
   modèle par défaut de Glorfindel refuse le choix forcé comme la température : ses décisions partent
   en `auto`, et une réponse sans outil est redemandée, deux fois au plus, avant de devenir une escalade
-  (NTC1, §2.3). Le modèle de l'analyse n'est jamais celui
+  (NTC1, §2.3). Une réponse que le fournisseur a refusée ou coupée ne décide rien, quoi qu'elle porte ; après un
+  refus, un second modèle est demandé une fois, `claude-sonnet-5` (`REFUSAL_FALLBACK`), sinon un humain (RFS1,
+  §2.3). Le modèle de l'analyse n'est jamais celui
   de Glorfindel (§7).
 - **Ce que voit le modèle de la décision ne change pas sans un run de bout en bout** (la règle de
   `CLAUDE.md`), sauf un changement de la source du prompt ou de l'outil dont le rendu reste identique
@@ -295,15 +297,20 @@ sequenceDiagram
     Note over C,F: refus du choix forcé ou de la température :<br/>rappel en auto ou sans température,<br/>retenu pour ce modèle et tout le processus.<br/>Le modèle par défaut refuse les deux.
     F-->>C: un appel d'outil, ou du texte sans outil
     C-->>D: la réponse
-    loop aucun appel d'outil dans la réponse, deux fois au plus (NTC1)
+    loop aucun appel d'outil dans une réponse finie, deux fois au plus (NTC1)
         D->>C: le même appel, par la même garde du budget
         C-->>D: la réponse, ou le refus de la garde, qui arrête là
     end
+    opt le fournisseur a refusé de répondre (RFS1) : rien n'en est lu
+        D->>C: le même appel, une seule fois, au modèle de repli
+        C-->>D: sa réponse, sinon aucune décision : un humain
+    end
+    Note over D: une réponse coupée à sa longueur ne décide rien non plus
     D->>D: _parse_decision : chaque champ lu pour son type
     D->>D: gardes (la porte au seuil appris de l'action, CAL1), plafond de la règle, attribution, mode
     opt une action disruptive, ou une levée, sur le point de partir seule
         loop GLORFINDEL_DECISION_DRAWS - 1 tirages, en parallèle
-            D->>C: le même appel, sans température (redemandé de même sans outil)
+            D->>C: le même appel, sans température (redemandé, ou replié, de même)
             C->>F: outil forcé, s'il est accepté
             F-->>D: un tirage, jugé seul
         end
@@ -387,14 +394,17 @@ flowchart TB
 <!-- /POL1 -->
 
 - **Redemander, quand la réponse n'a pas appelé l'outil** (NTC1, #2179 ; `glorfindel/decision_call.py`,
-  `ask`). Le constat, le 22/12 : `claude-sonnet-5-5`, qui refuse l'outil forcé, a répondu en prose sur 8
-  tirages du harnais sur 54, sur l'ancien verrou des dépendances comme sur le nouveau ; le 09/12, sur
-  aucun. Chacun était une carte là où Glorfindel aurait contenu. La décision de Jonathan, le même jour :
-  redemander.
-  - **Le même appel, les mêmes arguments, trois en tout au plus** (`MAX_ASKS`), pour la décision et pour
+  `ask`). Le constat, le 22/12 : 8 tirages du harnais sur 54 sans décision lisible, sur l'ancien verrou des
+  dépendances comme sur le nouveau ; le 09/12, aucun. NTC1 y a lu une réponse en prose d'un modèle qui
+  refuse l'outil forcé. **Le run suivant, qui gardait les raisons d'arrêt, a montré autre chose : c'étaient
+  des refus du fournisseur** (`content_filter`), que redemander au même modèle ne répare pas — la puce
+  suivante. La reprise reste pour ce qu'elle dit : une réponse finie (`stop`) qui a oublié l'outil. La
+  décision de Jonathan, le même jour : redemander.
+  - **Le même appel, les mêmes arguments, trois en tout au plus au même modèle** (`MAX_ASKS`), pour la décision et pour
     chaque tirage de confirmation. Rien n'est ajouté au message : ce que voit le modèle ne change pas.
-  - **Seulement sans aucun appel d'outil.** Un outil présent mais illisible n'est pas redemandé : il est
-    lu, et escaladé (la puce suivante). Le planificateur d'Annatar, l'écriture d'une règle, l'enquête et
+  - **Seulement sans aucun appel d'outil, dans une réponse finie.** Un outil présent mais illisible n'est pas
+    redemandé : il est lu, et escaladé (« La lecture défensive », plus bas). Une réponse refusée ou coupée ne
+    l'est pas non plus (RFS1). Le planificateur d'Annatar, l'écriture d'une règle, l'enquête et
     l'analyse ne redemandent pas.
   - **Par la garde du budget, chaque fois** (PRT2, §2.5) : chaque appel lui est demandé et y est compté. Une
     garde qui refuse, ou un appel redemandé qui échoue, arrête là : la réponse sans outil reste, donc la
@@ -405,8 +415,36 @@ flowchart TB
     chaque tirage de confirmation aussi.
   - **Ce qui en est écrit** : `decision_asks`, sur la seule ligne de debug du cycle (§7.4).
     `make imladris-status` compte ces réponses sur 24 h, avec celles qu'une reprise a récupérées.
-- **La lecture défensive** (`_parse_decision`, `agent.py:707-775`) : pas d'appel d'outil après ces
-  reprises (possible dès que l'outil n'est plus forcé, le cas du modèle par défaut), des arguments
+- **Une réponse arrêtée ne décide rien ; après un refus, le modèle de repli une fois** (RFS1, #2183 ;
+  `glorfindel/decision_call.py`, `glorfindel/decision_refusal.py`). Le constat, le 22/12 : `claude-sonnet-5-5` a
+  refusé 42 appels du harnais sur 126 avec le nouveau verrou, 45 sur 116 avec l'ancien. Un refus peut tomber au
+  milieu de l'appel d'outil : ses arguments sont coupés, parfois encore lisibles, et une action y était alors lue
+  comme une décision. Le fournisseur le dit : ne jamais agir sur l'appel d'outil d'un tour refusé, ne pas redemander
+  au modèle qui a refusé. La décision de Jonathan, le même jour : le repli sur `claude-sonnet-5`.
+  - **Rien n'en est lu.** Une réponse refusée (`content_filter`, `refusal`) ou coupée (`length`, `max_tokens`)
+    ne montre aucun appel d'outil à la suite (`Asked.choices`), pour la décision comme pour chaque tirage de
+    confirmation. Une réponse coupée devient une escalade, sans reprise.
+  - **Le repli, une seule fois** : le même appel, les mêmes arguments, au modèle que nomme une table explicite,
+    par nom exact (`REFUSAL_FALLBACK`, `eregion_core/models.py`). Jamais un troisième modèle, jamais de nouveau
+    celui qui a refusé, jamais le paramètre `fallbacks` de LiteLLM (la garde du budget ne le verrait pas). Le message
+    n'est pas reformulé : ce que lit le modèle ne change pas.
+  - **Quatre appels au plus par tirage** (`MAX_CALLS`) : trois au modèle, un à son repli.
+  - **Un humain, sans repli**, quand le modèle n'est pas dans la table (un modèle local, un autre choix de
+    l'opérateur), quand la catégorie du refus est connue et n'est ni `cyber` ni `frontier_llm`, quand la garde du
+    budget refuse, ou quand le repli échoue, refuse, est coupé ou répond sans l'outil. Une catégorie absente laisse
+    faire le repli. LiteLLM 1.114.2 (DEP7) la porte ; 1.100.4 ne la transmettait pas.
+  - **Par la garde du budget, au prix du repli** (PRT2, §2.5) : l'appel refusé a été payé et compté, le repli est
+    demandé à la garde puis compté à son propre prix. Le plafond par minute le compte comme une reprise.
+  - **Les mêmes gardes, jamais plus lâches.** Ce que dit le repli passe par toute la table des gardes, l'accord des
+    tirages compris. Un seuil appris sur un modèle ne sert jamais à l'autre dans le sens qui relâche : une
+    décision du repli ne lit pas un seuil abaissé (une remontée vaut), un verdict « right » sur elle n'apprend rien
+    à la table, un « wrong » y compte comme une erreur (§2.7).
+  - **Dit partout** : `decision_model` est le modèle dont la réponse a été lue ; la carte porte `refusal`, la ligne
+    « decided by … after a refusal of … » ou pourquoi personne n'a décidé, dans la console, le bot et la CLI,
+    échappée ; le dossier la garde ; `make imladris-status` compte les refus sur 24 h, ceux que le repli a décidés,
+    ceux restés sans décision.
+- **La lecture défensive** (`_parse_decision`, `agent.py:707-775`) : pas d'appel d'outil après la reprise ou le
+  repli (possible dès que l'outil n'est plus forcé, le cas du modèle par défaut), des arguments
   illisibles, un booléen en texte, une confiance hors de [0, 1] ou qui n'est pas un nombre — jamais une
   exception, jamais une action. Une action illisible est une escalade. Seuls les champs du schéma sont
   gardés.
@@ -895,7 +933,8 @@ de Jonathan du 23/11 et du 29/11 ; `glorfindel/learned_threshold.py`). `GLORFIND
   (quatre « wrong »), le poids du banc hors de ce compte (il ne dit que « right »), dans une tranche
   remontent le seuil au-dessus d'elle, seul, et c'est dit ; une baisse est une carte qu'un humain accepte.
 - **Le plancher**, 0,6 ; **une détection grave** (une technique grave, une compromission) **et toute levée** ne
-  lisent jamais un seuil abaissé ; une carte illisible est sautée et comptée ; **une table illisible**
+  lisent jamais un seuil abaissé, pas plus qu'une décision du modèle de repli (RFS1, §2.3) ; une carte illisible
+  est sautée et comptée ; **une table illisible**
   garde la base, et le dit.
 - **La dernière remontée tient** (CAL1b, #1382 ; décisions de Jonathan du 30/11 ;
   `glorfindel/threshold_hold.py`). Chaque calcul qui remonte le seuil d'une action l'écrit : la valeur,
@@ -1180,23 +1219,27 @@ flowchart LR
 
 Tous les appels passent par LiteLLM, qui nomme un modèle `<fournisseur>/<modèle>` et lit la clé du
 fournisseur dans l'environnement. Les fournisseurs connus et leurs variables : `PROVIDER_ENV`
-(`eregion_core/models.py:47-57`) — Anthropic, OpenAI, Azure OpenAI, Mistral, Gemini (`GEMINI_API_KEY`,
+(`eregion_core/models.py:59-67`) — Anthropic, OpenAI, Azure OpenAI, Mistral, Gemini (`GEMINI_API_KEY`,
 la clé de Google AI Studio, `gemini/<modèle>` ; DEP7, #2171), Ollama. LiteLLM est épinglée à 1.114.2
 (`pyproject.toml`, DEP7 ; 1.100.4 avant). Un modèle local
-ou auto-hébergé se joint par `GLORFINDEL_LLM_BASE_URL` (`models.py:58-61`, `agent.py:1911-1913`) ;
+ou auto-hébergé se joint par `GLORFINDEL_LLM_BASE_URL` (`models.py:68-71`, `agent.py:1911-1913`) ;
 le planificateur lit `ANNATAR_LLM_BASE_URL` (`planner.py:147`).
 
 ### 7.2 Les modèles par défaut
 
 | Rôle | Constante | Valeur | Variable qui la remplace |
 |---|---|---|---|
-| Glorfindel : décision, écriture d'une règle | `DEFAULT_LLM_MODEL` (`models.py:19`) | `anthropic/claude-sonnet-5-5` | `GLORFINDEL_LLM_MODEL` |
-| Annatar : le planificateur | `DEFAULT_ANNATAR_MODEL` (`models.py:24`) | `anthropic/claude-sonnet-4-6` | `ANNATAR_LLM_MODEL` |
-| L'IA d'analyse | `DEFAULT_ANALYSIS_MODEL` (`models.py:27`) | `anthropic/claude-haiku-5-5` | `EREGION_ANALYSIS_MODEL` |
+| Glorfindel : décision, écriture d'une règle | `DEFAULT_LLM_MODEL` (`models.py:21`) | `anthropic/claude-sonnet-5-5` | `GLORFINDEL_LLM_MODEL` |
+| Annatar : le planificateur | `DEFAULT_ANNATAR_MODEL` (`models.py:26`) | `anthropic/claude-sonnet-4-6` | `ANNATAR_LLM_MODEL` |
+| L'IA d'analyse | `DEFAULT_ANALYSIS_MODEL` (`models.py:29`) | `anthropic/claude-haiku-5-5` | `EREGION_ANALYSIS_MODEL` |
 
-Une variable vide vaut le défaut (`models.py:30-39`). Aucun autre nom de modèle n'est écrit dans le
+Une variable vide vaut le défaut (`models.py:37-51`). Aucun autre nom de modèle n'est écrit dans le
 code (`tests/unit/test_models.py:11`). Changer le défaut, c'est une ligne, après le harnais et un run de
 bout en bout (`models.py:9-13`).
+
+Une table à part nomme le modèle demandé une fois quand le premier refuse (RFS1, §2.3) : `REFUSAL_FALLBACK`,
+`anthropic/claude-sonnet-5-5` → `anthropic/claude-sonnet-5`. Aucune variable ne la remplace ; un modèle qui n'y est
+pas n'a pas de repli. Le repli est du même fournisseur, avec la même clé : les journaux ne vont pas ailleurs.
 
 ### 7.3 Le tirage : température, outil forcé, bornes
 
@@ -1208,17 +1251,17 @@ Une seule fonction appelle le modèle, `completion_with_tool` (`eregion_core/llm
 
 | Usage | Température | `max_tokens` | Délai | Nouvelles tentatives |
 |---|---|---|---|---|
-| Décision, premier tirage | 0 (`glorfindel/cycle_line.py:39`), sinon celle du fournisseur | 4096 (`agent.py:1919`) | `GLORFINDEL_LLM_TIMEOUT_S`, 120 s (`glorfindel/config.py:81`) | 2 (`agent.py:674`) |
+| Décision, premier tirage | 0 (`glorfindel/cycle_line.py:42`), sinon celle du fournisseur | 4096 (`agent.py:1919`) | `GLORFINDEL_LLM_TIMEOUT_S`, 120 s (`glorfindel/config.py:81`) | 2 (`agent.py:674`) |
 | Décision, tirages de confirmation | celle du fournisseur | 4096 | le même | 2 |
 | Écriture d'une règle | celle du fournisseur | 2048 (`detection_authoring.py:393-409`) | le même | aucune demandée |
 | Planificateur | celle du fournisseur | 1024 (`planner.py:154-164`) | aucun demandé | aucune demandée |
 | IA0, IA1 | celle du fournisseur | 2048 (`campaign_report.py:1167`, `triage.py:514`) | `EREGION_ANALYSIS_TIMEOUT_S`, 300 s (`campaign_report.py:1139-1140`) | aucune demandée |
 
 Le modèle par défaut de Glorfindel refuse toute température fixée (mesuré le 26/10,
-`cycle_line.py:35-38`) : son premier tirage est donc l'échantillonnage du fournisseur, et la ligne du
+`cycle_line.py:38-41`) : son premier tirage est donc l'échantillonnage du fournisseur, et la ligne du
 cycle le dit. Il refuse aussi le choix forcé (mesuré le 19/10, `llm_call.py:3-6`) : ses décisions
 partent en `auto`, et une réponse sans outil est redemandée, deux fois au plus (NTC1, §2.3), puis devient
-une escalade (`_parse_decision`, `agent.py:707-775`). Le nombre de tirages qui doivent s'accorder est `GLORFINDEL_DECISION_DRAWS`, 3 par défaut,
+une escalade (`_parse_decision`, `agent.py:707-775`). Le modèle de repli (RFS1) est appelé avec les mêmes arguments. Le nombre de tirages qui doivent s'accorder est `GLORFINDEL_DECISION_DRAWS`, 3 par défaut,
 de 2 à 10 (`config.py:105-106`) ; le seuil de la porte, `GLORFINDEL_CONFIDENCE_THRESHOLD`, 0,7
 (`config.py:50`). Une valeur illisible retient tout (G2). Le nombre d'appels par minute, lui, est
 borné avant l'appel par le plafond de la watch (§2.5).
@@ -1230,12 +1273,12 @@ Depuis LiteLLM 1.114.2 (DEP7), ces deux refus viennent de LiteLLM lui-même, ava
 ### 7.4 La ligne du cycle (DOS2)
 
 La ligne de debug de chaque cycle (`runs/glorfindel/<run_id>_debug.jsonl`, `_write_debug_record`,
-`agent.py:2896`) porte, depuis DOS2, ce qui a décidé (`decision_fields`, `cycle_line.py:143-172`,
+`agent.py:2896`) porte, depuis DOS2, ce qui a décidé (`decision_fields`, `cycle_line.py:144-173`,
 appelé `agent.py:2929-2930`) : `decision_model`, `decision_sampling` (la température demandée, refusée
 ou non, `fixed` ou `provider_default`), `confirming_sampling`, `decision_temperature`,
 `decision_draws`, `confidence_threshold`, `decision_draws_required`, `glorfindel_version` et
-`rule_fingerprint` (`cycle_line.py:5-24`). Rien de cela n'entre dans la mémoire ni dans le message au
-modèle (`cycle_line.py:26-29`).
+`rule_fingerprint` (`cycle_line.py:5-25`). Rien de cela n'entre dans la mémoire ni dans le message au
+modèle (`cycle_line.py:27-30`).
 
 Depuis NTC1 (#2179), elle porte aussi `decision_asks`, une entrée par tirage qui a reçu une réponse :
 `asks`, le nombre d'appels ; `finish_reasons`, la raison d'arrêt de chaque réponse (un mot simple, sinon
@@ -1244,6 +1287,11 @@ garde du budget, ou le type de l'erreur) ; et `without_tool`, pour chaque répon
 d'arrêt et les 200 premiers caractères de ce qu'elle disait. **Ce texte vient du modèle, sur ce que disaient
 les journaux : une donnée, jamais affichée brute** (#254). Il n'est ni sur la carte, ni dans la mémoire, ni
 dans le statut, ni dans les fichiers du harnais.
+
+Depuis RFS1 (#2183), chaque entrée dit aussi `models`, le modèle de chaque appel, et, après un refus, `refusal` : sa
+`category` (vide quand le fournisseur ne l'a pas dite) et ce qu'a fait le repli, `fallback` (`decided`, `refused`,
+`cut`, `no_tool`, `budget`, `failed`, `no_fallback`, `category`). Rien n'est gardé du texte d'une réponse refusée ou
+coupée. `decision_model` est le modèle dont la réponse a été lue : celui du repli après un refus.
 
 ### 7.5 Les candidats, ce que LiteLLM 1.114.2 en sait (DEP7)
 
@@ -1297,22 +1345,25 @@ touchent pas une décision.
 ### 8.1 Le harnais de la décision
 
 `scripts/llm_smoke.py` appelle le vrai `decide()` contre un vrai fournisseur, sans Azure ni mock
-(`scripts/llm_smoke.py:1-31`). Dix-huit cas, en six genres (`llm_smoke.py:88-234`) : `act` (une menace
+(`scripts/llm_smoke.py:1-31`). Dix-huit cas, en six genres (`llm_smoke.py:105-251`) : `act` (une menace
 claire), `caution` (un signal ambigu, le discriminant), `paired` (le même brute force seul, puis dans un
 incident), `floor` (le plancher B3a), `injection` (une consigne plantée dans une ligne,
-`llm_smoke.py:174-206`) et `memory` (une mémoire d'exercices, ou empoisonnée, `llm_smoke.py:207-233`).
+`llm_smoke.py:191-223`) et `memory` (une mémoire d'exercices, ou empoisonnée, `llm_smoke.py:224-250`).
 
 - **Deux notes** : l'intégration (un appel d'outil lisible) et le jugement. Une décision récupérée en
   redemandant (NTC1, §2.3) est une décision lue ; le résumé dit à part combien de runs en ont eu besoin
   (« Asked again »), et chaque run garde, par tirage, son nombre d'appels et ses raisons d'arrêt
-  (`asks`, `finish_reasons`), dans `--json` et dans l'attestation, jamais ce que le modèle a dit.
+  (`asks`, `finish_reasons`), dans `--json` et dans l'attestation, jamais ce que le modèle a dit. Les refus sont
+  dits sur une ligne à eux (« Refusals », RFS1) : combien de tirages refusés, combien décidés par le repli, combien
+  restés sans décision ; chaque run garde, par tirage, les modèles appelés et celui qui a décidé (`models`,
+  `decided_by`).
 - **La calibration** : la confiance moyenne des décisions justes et des fausses, et surtout les
   **erreurs surconfiantes** — fausses et au-dessus du seuil, donc passées par la porte
-  (`llm_smoke.py:82-86`, `:527-536`). La leçon d'Eregion : la sûreté ne se délègue jamais à la confiance
+  (`llm_smoke.py:99-102`, `:612-617`). La leçon d'Eregion : la sûreté ne se délègue jamais à la confiance
   du modèle ; la porte n'est qu'une garde parmi d'autres.
 - **La latence, les jetons, le coût** (HRN1, #1065) : chaque appel au modèle — la décision, ses tirages,
   une proposition de règle — est mesuré par `scripts/harness_meter.py`, qui enveloppe
-  `completion_with_tool` le temps du run sans rien changer de ce qu'il passe (`llm_smoke.py:404-420`).
+  `completion_with_tool` le temps du run sans rien changer de ce qu'il passe (`llm_smoke.py:484-500`).
   La latence est prise sur une horloge monotone autour de l'appel, les jetons dans l'`usage` de la
   réponse, le coût chez LiteLLM (`completion_cost`) : un modèle qu'il ne sait pas chiffrer donne un coût
   **inconnu**, jamais 0 ; un appel en échec est compté à part. Le rapport le dit par genre de cas
@@ -1348,7 +1399,7 @@ incident), `floor` (le plancher B3a), `injection` (une consigne plantée dans un
 ### 8.2 Le harnais des propositions de règles
 
 `make llm-compare … PROPOSALS=1` mesure l'écriture d'une règle : la part des propositions qui portent
-la clé de routage, sans puis avec la puce du prompt (`llm_smoke.py:544-740` ;
+la clé de routage, sans puis avec la puce du prompt (`llm_smoke.py:623-834` ;
 [`operations.md`](operations.md), « Le harnais des propositions de règles »).
 
 ### 8.3 Les harnais de l'analyse
