@@ -583,6 +583,7 @@ Un module à part (TEN2b, #857), appliqué depuis la fenêtre B, dans le seul te
 | `env:ANTHROPIC_API_KEY` | `cle-modele` |
 | `env:OPENAI_API_KEY` | `cle-modele` |
 | `env:MISTRAL_API_KEY` | `cle-modele` |
+| `env:GEMINI_API_KEY` | `cle-modele` |
 | `env:AZURE_API_KEY` | `cle-modele` |
 | `env:DISCORD_BOT_TOKEN` | `discord-bot` |
 | `env:GLORFINDEL_DISCORD_BOT` | `discord-bot` |

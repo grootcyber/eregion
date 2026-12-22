@@ -76,8 +76,8 @@ HARDENED = ("--cpus", "1", "--memory", "1g", "--pids-limit", "256", "--security-
 # What the watch's container holds of the model (docker-compose.yml, x-env and x-models): its model,
 # its endpoint, its bound, and the keys of the providers. Nothing else of its environment is read.
 LLM_ENV = ("GLORFINDEL_LLM_MODEL", "GLORFINDEL_LLM_BASE_URL", "GLORFINDEL_LLM_TIMEOUT_S",
-           "ANTHROPIC_API_KEY", "OPENAI_API_KEY", "MISTRAL_API_KEY", "AZURE_API_KEY", "AZURE_API_BASE",
-           "AZURE_API_VERSION")
+           "ANTHROPIC_API_KEY", "OPENAI_API_KEY", "MISTRAL_API_KEY", "GEMINI_API_KEY", "AZURE_API_KEY",
+           "AZURE_API_BASE", "AZURE_API_VERSION")
 REPORT_RE = re.compile(r"(\d{4}-\d{2}-\d{2})(?:-(\d+))?\.json")
 SCHEMA = "eregion.harness-probe/1"
 SAID = 5                # cases named in #deploy; the others counted

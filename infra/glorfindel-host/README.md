@@ -355,6 +355,7 @@ seul sur le banc, dans le mode de chaque VM.
   | `openai/…` | `OPENAI_API_KEY` |
   | `azure/…` (Azure OpenAI) | `AZURE_API_KEY`, et `AZURE_API_BASE` ou `GLORFINDEL_LLM_BASE_URL` à sa place (la watch la passe en `base_url`, que LiteLLM prend pour l'adresse) ; `AZURE_API_VERSION` copié s'il est posé |
   | `mistral/…` | `MISTRAL_API_KEY` |
+  | `gemini/…` (Google AI Studio, DEP7) | `GEMINI_API_KEY` |
   | `ollama/…`, `ollama_chat/…` | aucune clé, mais `GLORFINDEL_LLM_BASE_URL` : dans le conteneur de la watch, l'adresse par défaut de LiteLLM (`localhost:11434`) est le conteneur lui-même |
   | `openai/…` servi par `GLORFINDEL_LLM_BASE_URL` (auto-hébergé, compatible OpenAI) | rien (`OPENAI_API_KEY` copié s'il est posé, pour un point d'accès qui en demande une) |
 

@@ -44,5 +44,6 @@ def test_the_variables_a_model_needs_follow_its_provider():
     assert models.required_env("ollama/llama3.1") == ("GLORFINDEL_LLM_BASE_URL",)
     assert models.required_env("ollama/llama3.1", base_url="http://ollama:11434") == ()
     assert models.missing_env("azure/gpt-4o", {"AZURE_API_KEY": "fake-key"}) == ["AZURE_API_BASE"]
+    assert models.required_env("gemini/gemini-4-neon") == ("GEMINI_API_KEY",)      # DEP7 (#2171)
     with pytest.raises(models.UnknownProvider):
-        models.required_env("gemini/gemini-pro")
+        models.required_env("cohere/command-r")

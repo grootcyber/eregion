@@ -448,6 +448,7 @@ PROVIDER_CASES = [
     # The watch passes the base URL as `base_url`, which LiteLLM takes for Azure's address.
     ("azure/gpt-4o", {_BASE: "https://example.openai.azure.com"}, ("AZURE_API_KEY",)),
     ("mistral/mistral-large-latest", {}, ("MISTRAL_API_KEY",)),
+    ("gemini/gemini-4-neon", {}, ("GEMINI_API_KEY",)),                    # DEP7 (#2171)
     # Local: no key, but an address — LiteLLM's default, localhost, is the watch's container.
     ("ollama/llama3.1", {}, (_BASE,)),
     ("ollama_chat/llama3.1", {}, (_BASE,)),
@@ -474,7 +475,7 @@ def test_host_env_requires_only_the_key_of_the_models_provider(model, extra, nee
         assert "fake-" not in message and (not model or model not in message)
 
 
-@pytest.mark.parametrize("model", ["gemini/gemini-pro", "claude-sonnet-4-6", "anthropic/",
+@pytest.mark.parametrize("model", ["cohere/command-r", "claude-sonnet-4-6", "anthropic/",
                                    "sk-ant-fake-secret-pasted-here", "bedrock/anthropic.claude"])
 def test_host_env_refuses_an_unknown_provider_with_the_list_never_the_value(model):
     operator = {"AZURE_SUBSCRIPTION_ID": "sub", "GLORFINDEL_LLM_MODEL": model,
@@ -483,7 +484,7 @@ def test_host_env_refuses_an_unknown_provider_with_the_list_never_the_value(mode
         host_env.host_env(operator)
     message = str(exc.value)
     assert "GLORFINDEL_LLM_MODEL" in message and "no known provider" in message
-    assert all(p in message for p in ("anthropic", "openai", "azure", "mistral", "ollama"))
+    assert all(p in message for p in ("anthropic", "openai", "azure", "mistral", "gemini", "ollama"))
     assert model not in message and "fake-key" not in message
 
 
@@ -549,11 +550,12 @@ def test_a_local_model_without_the_analysis_key_is_said_not_refused(tmp_path, mo
      {"AZURE_API_KEY", "AZURE_API_BASE", "AZURE_API_VERSION"}),
     ("ollama/llama3.1", {_BASE: "http://ollama:11434", "EREGION_ANALYSIS_MODEL": "openai/gpt-4o"},
      {"OPENAI_API_KEY"}),
+    ("gemini/gemini-4-neon", {}, {"GEMINI_API_KEY", "ANTHROPIC_API_KEY"}),     # DEP7: the analysis' default too
 ])
 def test_host_env_carries_no_other_providers_key(model, extra, carried):
     """An operator's .envrc may hold every provider's key: host.env — Imladris, then the watch —
     carries only those of the configured models' providers (the decision's, the analysis')."""
-    keys = ("ANTHROPIC_API_KEY", "OPENAI_API_KEY", "MISTRAL_API_KEY", "AZURE_API_KEY",
+    keys = ("ANTHROPIC_API_KEY", "OPENAI_API_KEY", "MISTRAL_API_KEY", "GEMINI_API_KEY", "AZURE_API_KEY",
             "AZURE_API_BASE", "AZURE_API_VERSION")
     operator = {"AZURE_SUBSCRIPTION_ID": "sub", "GLORFINDEL_LLM_MODEL": model, **extra,
                 **{k: f"fake-{k.lower()}" for k in keys}}
@@ -592,7 +594,7 @@ SECRETS = {
     "GLORFINDEL_WARROOM_TOKEN": {"war-room"},
     # D1: Annatar's campaign planner (`--llm`) too, as on Orodruin; never Gothmog.
     "ANTHROPIC_API_KEY": {"watch", "annatar"}, "OPENAI_API_KEY": {"watch"},
-    "MISTRAL_API_KEY": {"watch"}, "AZURE_API_KEY": {"watch"},
+    "MISTRAL_API_KEY": {"watch"}, "GEMINI_API_KEY": {"watch"}, "AZURE_API_KEY": {"watch"},
     # The service principal (empty on H0: managed identity): the watch, the War Room's
     # « Approve & execute », the bot's Restore / Revert buttons. D1: the injectors receive
     # theirs under the same name, filled from ANNATAR_AZURE_CLIENT_SECRET, never Glorfindel's
