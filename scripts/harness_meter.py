@@ -21,7 +21,8 @@ Per call:
   latency, nor the tokens, nor the cost of the others.
 
 Roles: in a slot (one run of one case: one `decide`), the first decision call is the `decision`, the
-others its `draws`; a rule proposal is a `proposal`; a turn of the enquiry's loop (ENQ4, its tool
+others its `draws`; a call asked again is a `reask` (NTC1), the one asked to the fallback model after a refusal a
+`fallback` (RFS1), at that model's price; a rule proposal is a `proposal`; a turn of the enquiry's loop (ENQ4, its tool
 `enquete`) is an `enquiry` — its latency is the latency of a turn, which recalibrates N and T (Q2). Nothing here is written into the attestation
 (requirements/harness.json): `llm_smoke.harness_pass` keeps its fields, the measure goes to the
 report and to --json only.

@@ -5820,7 +5820,7 @@ the 138 priced …`. Chaque ligne par genre et le classement disent aussi la par
 « unknown » (`per decision unknown ($0.0100 known)`, `run unknown ($1.1200 known)`, HRN2). Les jetons
 restent alors là pour le calcul à la main. Avec plusieurs modèles, le classement final ajoute une table
 « COST & LATENCY ». `JSON_OUT=<fichier>` (ou `--json`) garde le
-résumé par genre et chaque appel (son rôle, `decision`, `draw`, `reask` ou `proposal`, sa latence, ses jetons,
+résumé par genre et chaque appel (son rôle, `decision`, `draw`, `reask`, `fallback` ou `proposal`, sa latence, ses jetons,
 son coût, son erreur).
 
 **Une réponse sans l'outil, redemandée (NTC1, #2179).** `decide` redemande, deux fois au plus, quand la réponse
@@ -5832,6 +5832,16 @@ d'appels) et `finish_reasons` (les raisons d'arrêt), dans `JSON_OUT` et dans l'
 lit les tirages sans s'y arrêter. Ce que le modèle a répondu à la place de l'outil n'est écrit dans aucun des
 deux. La borne d'appels d'un run (162) ne compte pas les reprises : elles prennent la place des cas sans tirage de
 confirmation ; un run qui la dépasserait s'arrête et le dit (HRN2).
+
+**Une décision refusée, demandée au modèle de repli (RFS1, #2183).** Une réponse refusée (`content_filter`) ou
+coupée (`length`) n'est jamais notée comme une décision, quoi qu'elle porte. Après un refus, `decide` demande une
+fois le modèle de repli (`docs/raisonnement.md`, §2.3), et le harnais fait de même. Une ligne à part le dit, par exemple :
+`Refusals   : 42/126 draws refused by the model; 40 decided by the fallback model, 2 left without a decision.`
+« Asked again » ne compte plus que les reprises au même modèle. L'appel au repli est mesuré à son prix (rôle
+`fallback`, `(N to the fallback model)` sur la ligne du genre). Chaque run garde aussi, par tirage, `models` et
+`decided_by` (vide quand personne n'a décidé), dans `JSON_OUT` et dans l'attestation, que le CD lit comme avant.
+**À lire avant de signer** : une décision du repli compte dans les notes du modèle demandé ; `decided_by` dit combien.
+La borne de 162 ne compte pas le repli non plus : un run très refusé peut l'atteindre, s'arrête et le dit.
 
 **L'attestation ne change pas.** Les mesures n'entrent ni dans `requirements/harness.json` ni dans le
 passage de référence (`--pass-out`) : `harness_pass` garde ses champs, à l'octet. Le CD d'Imladris
@@ -6456,6 +6466,12 @@ glorfindel.decision_call`) : `⚠ answers without the decision tool in 24 h: 6, 
 again, 1 not`. `✓` à zéro ; `·` quand toutes ont été récupérées ; `⚠` quand un tirage est resté sans décision (une
 carte, ou une action retenue) ou qu'un fichier ne se lit pas. Jamais les mots du modèle. Une image d'avant NTC1
 est dite telle.
+
+**Les décisions refusées par le modèle (RFS1, #2183).** La même commande écrit la ligne suivante : `· decisions refused
+by the model in 24 h: 5 draw(s) — 5 decided by the fallback model, 0 left without a decision`. `✓` à zéro ; `·` quand
+le repli les a toutes décidées ; `⚠` quand un tirage est resté sans décision, qu'une réponse a été coupée (« cut before
+their end ») ou qu'un fichier ne se lit pas. Un tirage refusé n'est jamais compté dans la ligne du dessus. Beaucoup
+de refus : rien à régler sur Imladris ; les cartes disent quel modèle a décidé, et le nombre se dit à l'Orchestre.
 
 **Dans `make imladris-status` (STB1, #1962).** Une section « Model budget » à la fin de la partie VM, lue sur la VM
 par le ssh du statut, dans le conteneur de la watch (`docker exec eregion-watch python -m
