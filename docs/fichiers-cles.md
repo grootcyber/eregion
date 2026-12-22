@@ -414,6 +414,9 @@ glorfindel/
   cycle_line.py         → DOS2 (#1042) : ce que la ligne de debug d'un cycle dit de la décision — le modèle,
                           son échantillonnage, le seuil et les tirages en vigueur, la version, l'empreinte de la
                           règle ; jamais dans le `cycle` de la mémoire (`decision_fields`, appelé par store_cycle)
+  decision_call.py      → NTC1 (#2179) : l'appel de la décision, redemandé (deux fois au plus) quand la réponse n'a
+                          appelé aucun outil, chaque fois par la garde du budget (`ask`) ; ce qu'il en dit sur la
+                          ligne de debug (`decision_asks`) ; `python -m glorfindel.decision_call` : le compte sur 24 h
   enquiry/              → ENQ2 (#1064) : l'enquête d'`investigate`, sortie d'agent.py. catalog.py : le catalogue
                           fermé des six lectures (phrase pour le modèle, requête, paramètres remplis par le code,
                           fenêtre, latence, auteur, ce que chacune sait dire sous Linux et Windows) et les sept

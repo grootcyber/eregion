@@ -5829,8 +5829,18 @@ the 138 priced …`. Chaque ligne par genre et le classement disent aussi la par
 « unknown » (`per decision unknown ($0.0100 known)`, `run unknown ($1.1200 known)`, HRN2). Les jetons
 restent alors là pour le calcul à la main. Avec plusieurs modèles, le classement final ajoute une table
 « COST & LATENCY ». `JSON_OUT=<fichier>` (ou `--json`) garde le
-résumé par genre et chaque appel (son rôle, `decision`, `draw` ou `proposal`, sa latence, ses jetons,
+résumé par genre et chaque appel (son rôle, `decision`, `draw`, `reask` ou `proposal`, sa latence, ses jetons,
 son coût, son erreur).
+
+**Une réponse sans l'outil, redemandée (NTC1, #2179).** `decide` redemande, deux fois au plus, quand la réponse
+n'a appelé aucun outil (`docs/raisonnement.md`, §2.3). Sous les notes, une ligne le dit :
+`Asked again: 8/54 runs needed a call asked again (the answer had no tool call); 7 of them gave a decision.`
+Une décision ainsi récupérée compte dans l'intégration. Chaque appel redemandé est mesuré (`(N asked again)`
+sur la ligne du genre) et son coût est celui de sa décision. Chaque run garde, par tirage, `asks` (le nombre
+d'appels) et `finish_reasons` (les raisons d'arrêt), dans `JSON_OUT` et dans l'attestation : le CD d'Imladris
+lit les tirages sans s'y arrêter. Ce que le modèle a répondu à la place de l'outil n'est écrit dans aucun des
+deux. La borne d'appels d'un run (162) ne compte pas les reprises : elles prennent la place des cas sans tirage de
+confirmation ; un run qui la dépasserait s'arrête et le dit (HRN2).
 
 **L'attestation ne change pas.** Les mesures n'entrent ni dans `requirements/harness.json` ni dans le
 passage de référence (`--pass-out`) : `harness_pass` garde ses champs, à l'octet. Le CD d'Imladris
@@ -6494,6 +6504,13 @@ une fois, par une carte `model_budget_tripped` et sur sa ligne de démarrage.
   lecture seule et compte dans l'enveloppe des exercices **seule**, quoi que dise la ligne : une ligne
   forgée par le rouge met les exercices en pause, jamais le réel. Le contrat passe par
   `eregion_core/model_spend.py`, jamais par un import d'un composant dans l'autre.
+
+**Les réponses sans l'outil de décision, dans `make imladris-status` (NTC1, #2179).** Sous « failed decisions in
+24 h », une ligne lue sur les lignes de debug de la watch (`docker exec eregion-watch python -m
+glorfindel.decision_call`) : `⚠ answers without the decision tool in 24 h: 6, in 3 draw(s) — 2 recovered by asking
+again, 1 not`. `✓` à zéro ; `·` quand toutes ont été récupérées ; `⚠` quand un tirage est resté sans décision (une
+carte, ou une action retenue) ou qu'un fichier ne se lit pas. Jamais les mots du modèle. Une image d'avant NTC1
+est dite telle.
 
 **Dans `make imladris-status` (STB1, #1962).** Une section « Model budget » à la fin de la partie VM, lue sur la VM
 par le ssh du statut, dans le conteneur de la watch (`docker exec eregion-watch python -m

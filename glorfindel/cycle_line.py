@@ -4,6 +4,9 @@ of Glorfindel that decided and the rule that detected.
 
 What it writes (`decision_fields`, merged into the line by `agent._write_debug_record`):
 - `decision_temperature` and `decision_draws`, as before (D-1: `scripts/llm_smoke.py` reads the first);
+- `decision_asks` (NTC1): for each draw, the calls it took and, for an answer without the decision tool, its
+  finish reason and the first characters of what it said — the model's text: data, never shown raw
+  (`glorfindel/decision_call.py`);
 - once the model was called (`decision_model` in the state, set by `decide` even on a failed call):
   `decision_model`, the model's string; `decision_sampling`, the first draw's — the temperature asked,
   whether the model refused it, and what it then was (`fixed`, or `provider_default`: a model that
@@ -144,6 +147,8 @@ def decision_fields(state: dict) -> dict:
         out["decision_temperature"] = state["decision_temperature"]
     if state.get("decision_draws"):
         out["decision_draws"] = state["decision_draws"]
+    if state.get("decision_asks"):
+        out["decision_asks"] = state["decision_asks"]
     if state.get("decision_model"):
         out["decision_model"] = str(state["decision_model"])
         out["decision_sampling"] = sampling(state)

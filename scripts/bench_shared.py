@@ -419,10 +419,21 @@ def since_t0(s: float | None) -> str:
 # ── the target and its vault ──────────────────────────────────────────────────
 
 def locate_vm(name: str) -> list[dict]:
-    """Every VM of that name in the subscription (`az vm list`): [{"rg", "id"}] — one expected."""
-    vms = az_json(["vm", "list", "--query", "[].{name:name, rg:resourceGroup, id:id}"]) or []
-    return [{"rg": str(v.get("rg") or ""), "id": str(v.get("id") or "")}
+    """Every VM of that name in the subscription (`az vm list`): [{"rg", "id", "tags"}] — one expected.
+    `tags` in the same read (PFO1, #2157): a dict ({} for a VM without tags, Azure's null), or None
+    when the answer does not carry them — unread, never taken for « no tag »."""
+    vms = az_json(["vm", "list", "--query", "[].{name:name, rg:resourceGroup, id:id, tags:tags}"]) or []
+    return [{"rg": str(v.get("rg") or ""), "id": str(v.get("id") or ""), "tags": _tags(v)}
             for v in vms if str(v.get("name") or "").lower() == name.lower()]
+
+
+def _tags(vm: dict) -> dict | None:
+    if "tags" not in vm:
+        return None
+    tags = vm["tags"]
+    if tags is None:
+        return {}
+    return tags if isinstance(tags, dict) else None
 
 
 def local_vault(config: str) -> tuple[str, str, str]:

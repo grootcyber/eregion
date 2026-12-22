@@ -251,7 +251,8 @@ def calls_made(data: dict, state, reserved: int) -> int:
     drew), a state that is none. A rule proposal: one when its author was asked (`proposed_rule`),
     none when it was skipped or blocked before. A decision: none when the model was never reached
     (`decision_model` unset: `decide` read an identity or the control plane in depth), else its draws
-    (`decision_draws`: the first and the confirming ones of D-1), or the first alone."""
+    (`decision_draws`: the first and the confirming ones of D-1), or the first alone, and the calls asked again
+    when the answer had no tool (NTC1, `decision_asks`: beyond the reserve, counted once the decision ended)."""
     if not isinstance(state, dict) or state.get("cycle_error"):
         return reserved
     if data.get("event") == "detection_missed":
@@ -259,7 +260,8 @@ def calls_made(data: dict, state, reserved: int) -> int:
     turns = _enquiry_calls(state)            # ENQ5b: the turns its enquiry made, whatever became of decide
     if not state.get("decision_model"):
         return turns
-    return max(1, len(state.get("decision_draws") or [])) + turns
+    from glorfindel.decision_call import asked_again      # NTC1: an answer without the tool, asked again
+    return max(1, len(state.get("decision_draws") or [])) + asked_again(state.get("decision_asks")) + turns
 
 
 def enquiry_turns(data: dict) -> int:

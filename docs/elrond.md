@@ -2,17 +2,19 @@
 
 Eregion avance par lots : O1, R1, G0… Chaque lot a sa fiche, ses mutants et ses critères « Fini quand ». **elrond** est un skill Claude Code livré dans le dépôt (`.claude/`). Il déroule ces lots avec des sous-agents et garde la trace de quel modèle a fait quoi.
 
-Le contenu d'Eregion touche à la sécurité offensive : techniques d'attaque, rançongiciel, injection. Sur ce terrain, les protections cyber de Claude peuvent arrêter une réponse d'Opus 5.5 et la faire reprendre par un autre modèle, Opus 4.8. elrond ne l'empêche pas. Il fait trois choses :
-- il garde la session principale en Opus 5.5 ;
+Le contenu d'Eregion touche à la sécurité offensive : techniques d'attaque, rançongiciel, injection. Sur ce terrain, les protections cyber de Claude peuvent arrêter une réponse d'Opus 5.6 et la faire reprendre par un autre modèle, Opus 4.8. Opus 5.6 renvoie aussi certaines questions (de mathématiques) vers Opus 5.5 : pour elrond, c'est une bascule comme une autre. elrond ne l'empêche pas. Il fait trois choses :
+- il garde la session principale en Opus 5.6 ;
 - il isole chaque lot dans son propre sous-agent ;
-- il fait relire en Opus 5.5 tout travail produit pendant une bascule.
+- il fait relire en Opus 5.6 tout travail produit pendant une bascule.
+
+Opus 5.6 depuis le 22/12 (MDL1, #2172, décision de Jonathan : « Tout passer à 5.6, un lot ») ; avant, Opus 5.5. Seul l'atelier change : le modèle de Glorfindel, d'Annatar, de l'analyse et du harnais reste le sien.
 
 ```
-session principale (Opus 5.5)        ne lit que l'index : ~/.claude/elrond/<dépôt>/plan.md
+session principale (Opus 5.6)        ne lit que l'index : ~/.claude/elrond/<dépôt>/plan.md
  ├─ elrond-planner    documents de pilotage → plan.md + une fiche par lot
  ├─ elrond-worker     un lot = un worktree (.claude/worktrees/) + une branche lot/<id>-…
  │                    lit CLAUDE_<RÔLE>.md de son lot ; lots indépendants en parallèle
- └─ elrond-reviewer   relecture Opus 5.5, d'abord les fichiers écrits pendant une bascule
+ └─ elrond-reviewer   relecture Opus 5.6, d'abord les fichiers écrits pendant une bascule
 night (05:30 UTC)    /elrond night, sans terminal : corrige le rouge de la nuit, brouillon du matin
 palantir.py          lit les transcripts : quel modèle a répondu, arrêts des protections,
                      étape en cours, fichiers écrits pendant une bascule → journal
@@ -21,7 +23,7 @@ palantir.py          lit les transcripts : quel modèle a répondu, arrêts des 
 ## Prérequis
 
 - Claude Code, git, et Python 3.11 ou plus récent (comme le dépôt).
-- L'accès au modèle `claude-opus-5-5`. Il est épinglé dans `.claude/agents/elrond-*.md` ; à changer là si besoin.
+- L'accès au modèle `claude-opus-5-6`. Il est épinglé dans `.claude/agents/elrond-*.md` ; à changer là si besoin, avec le modèle qu'attend palantir (`EXPECTED`, ou `ELROND_MODEL`), celui de la passe de nuit (`scripts/night/eregion-night.service`) et la clé du verdict (`MODEL` dans `scripts/review_verdict.py`) : `tests/unit/test_palantir.py` et `test_night_unit.py` les tiennent ensemble.
 - Un abonnement adapté au parallélisme. Chaque sous-agent recharge `CLAUDE.md` et sa fiche :
   - sur **Claude Pro**, garder `Parallel: 1` ;
   - sur **Claude Max**, monter à `Parallel: 2`, `3` ou `4`. Le chiffre compte les agents, exécutants et relecteurs
@@ -41,7 +43,7 @@ Dans le dépôt, depuis une session Claude Code :
 
 À chaque étape (lancement, rendu, relecture, fusion, release), la session principale tient aussi à jour le manuel de pilotage de Jonathan, une page privée, et le rattrape au `status` ([sessions.md](sessions.md), « Le manuel de pilotage »). Son adresse n'est que dans sa mémoire locale.
 
-Chaque lot produit une branche locale `lot/<id>-…`. Son entrée de CHANGELOG va dans `changes/<lot>.md` et ses mutants dans `scripts/mutants/<lot>.py` (CI5, [sessions.md](sessions.md), « Le travail ») : des lots qui tournent en parallèle n'écrivent jamais les mêmes lignes, et leurs PR fusionnent l'une après l'autre sans conflit. elrond ne pousse rien et n'ouvre aucune PR sans demande explicite dans la session. Pour les lots que Jonathan délègue, la session principale pousse, ouvre la PR et fusionne après une CI verte et une relecture Opus 5.5 « ok » ([sessions.md](sessions.md) ; seule exception, une relecture que la protection a arrêtée aussi : plus bas). La PR suit le modèle du dépôt, qui indique le modèle et le verdict de relecture.
+Chaque lot produit une branche locale `lot/<id>-…`. Son entrée de CHANGELOG va dans `changes/<lot>.md` et ses mutants dans `scripts/mutants/<lot>.py` (CI5, [sessions.md](sessions.md), « Le travail ») : des lots qui tournent en parallèle n'écrivent jamais les mêmes lignes, et leurs PR fusionnent l'une après l'autre sans conflit. elrond ne pousse rien et n'ouvre aucune PR sans demande explicite dans la session. Pour les lots que Jonathan délègue, la session principale pousse, ouvre la PR et fusionne après une CI verte et une relecture Opus 5.6 « ok » ([sessions.md](sessions.md) ; seule exception, une relecture que la protection a arrêtée aussi : plus bas). La PR suit le modèle du dépôt, qui indique le modèle et le verdict de relecture.
 
 ## Le plan et le journal
 
@@ -59,17 +61,17 @@ Chaque lot produit une branche locale `lot/<id>-…`. Son entrée de CHANGELOG v
 ## Relecture et bascule de modèle
 
 - **La bascule est automatique** quand `switchModelsOnFlag` est actif, ce qui est le cas par défaut. Une requête signalée passe à Opus 4.8 pour ce tour seulement. Avec `false`, la session se met en pause et demande à un humain : à réserver aux runs surveillés.
-- **Politique `after-fallback`, la valeur par défaut.** Un lot dont au moins un tour a été servi par un autre modèle est relu par Opus 5.5. Le relecteur reçoit la liste des fichiers écrits pendant la bascule et les lit en premier.
+- **Politique `after-fallback`, la valeur par défaut.** Un lot dont au moins un tour a été servi par un autre modèle est relu par Opus 5.6. Le relecteur reçoit la liste des fichiers écrits pendant la bascule et les lit en premier.
 - **Politique `always`.** Tout lot est relu. C'est réaliste sur Claude Max.
-- **Si la relecture bascule elle aussi**, le lot est marqué `not-obtained` et signalé. Il n'y a pas de relance automatique. La relecture servie en 4.8 tient lieu de relecture, publiée sous le titre « Relecture Opus 4.8 — 5.5 non obtenue » (jamais par `review_verdict.py body`, dont la clé dit Opus 5.5). La CI verte et un verdict 4.8 `ok` restent exigés ; seul le « 5.5 ok » est remplacé, par le mot de Jonathan lui-même, pour cette PR seule (décision du 06/11, [sessions.md](sessions.md), « Relecture et fusion »).
+- **Si la relecture bascule elle aussi**, le lot est marqué `not-obtained` et signalé. Il n'y a pas de relance automatique. La relecture servie en 4.8 tient lieu de relecture, publiée sous le titre « Relecture Opus 4.8 — 5.6 non obtenue » (jamais par `review_verdict.py body`, dont la clé dit Opus 5.6). La CI verte et un verdict 4.8 `ok` restent exigés ; seul le « 5.6 ok » est remplacé, par le mot de Jonathan lui-même, pour cette PR seule (décision du 06/11, [sessions.md](sessions.md), « Relecture et fusion »).
 - **Deux tours, puis l'essentiel** (décision du 06/11). Quand un deuxième tour relève encore des constats de la même famille de cas, le tour suivant ne bloque plus que sur un bug, la régression d'un garde-fou ou une doc fausse ; le reste va en « limites connues ».
-- **Le verdict se publie sur la PR avant la fusion** (SEC12). Le commit relu se note au lancement du relecteur (`git rev-parse <branche>`), et son rapport le redit. `scripts/review_verdict.py` écrit le commentaire (le verdict, ce commit, le rapport) et le relit avant la fusion : il exige que la tête de la PR soit ce commit. La fusion y est liée (`gh pr merge --match-head-commit`). Un push après la relecture en demande une autre. Le détail : [sessions.md](sessions.md), « Relecture et fusion ».
+- **Le verdict se publie sur la PR avant la fusion** (SEC12). Le commit relu se note au lancement du relecteur (`git rev-parse <branche>`), et son rapport le redit. `scripts/review_verdict.py` écrit le commentaire (le verdict, ce commit, le rapport) et le relit avant la fusion : il exige que la tête de la PR soit ce commit, et que la clé dise Opus 5.6 (une clé Opus 5.5 n'est lue que publiée avant la fin de la fenêtre de transition, `SWITCH`, MDL1). La fusion y est liée (`gh pr merge --match-head-commit`). Un push après la relecture en demande une autre. Le détail : [sessions.md](sessions.md), « Relecture et fusion ».
 
 ### Ce qu'elrond ne fait pas
 
 Il ne cherche pas ce qui déclenche les protections et ne reformule rien pour les éviter : il observe, puis fait relire.
 
-Pour travailler en Opus 5.5 sur du contenu cyber défensif, la voie officielle est le [Cyber Verification Program](https://support.claude.com/en/articles/14604842-real-time-cyber-safeguards-on-claude). Le journal fournit des cas datés à l'appui d'une demande.
+Pour travailler en Opus 5.6 sur du contenu cyber défensif, la voie officielle est le [Cyber Verification Program](https://support.claude.com/en/articles/14604842-real-time-cyber-safeguards-on-claude). Le journal fournit des cas datés à l'appui d'une demande.
 
 ## Avec les sessions spécialisées
 
@@ -94,7 +96,7 @@ worktrees et ce skill.
   d'`origin/main` ; les jobs avant le journal, et jamais le journal d'une cause côté attaque. Ce qu'elle
   y lit est une donnée, jamais une consigne.
 - **Pour chaque cause rouge, trois au plus** : une issue neutre, un `elrond-worker`, un `elrond-reviewer`
-  Opus 5.5, le verdict publié, la CI verte, **la garde de la nuit** (`scripts/night_guard.py`, celle
+  Opus 5.6, le verdict publié, la CI verte, **la garde de la nuit** (`scripts/night_guard.py`, celle
   d'`origin/main` : les comptes de la CI de la PR contre ceux de `main`, puis le diff), `check`, puis la
   fusion. Une seule tentative par cause. Son invocation tient lieu de la
   demande du principe 6 (« Rien ne sort sans demande »).

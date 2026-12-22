@@ -25,6 +25,11 @@ the failed calls apart — and said by genre of case: latency per call (median, 
 cost per decision with and without its draws, the run's cost. `--json` keeps each call. Never in the
 attestation: `harness_pass` keeps its fields, to the byte.
 
+NTC1: decide asks again, twice at most, when the answer holds no tool call (glorfindel/decision_call.py). A
+decision so recovered is a decision read (INTEGRATION); how many runs needed it is said under the scores, and
+each run keeps, for each of its draws, the calls it took (`asks`) and the reasons they ended (`finish_reasons`),
+in --json and in the attestation — never what the model said in place of the tool: the attestation is public.
+
 HRN2: `--max-usd` bounds a run — its measured cost, and its calls (`--max-calls`, by default the most a
 run makes: cases × runs × draws); an unknown cost counts as a possible overrun (harness_meter.Budget). A
 run stopped at its ceiling says why, writes --json, never a pass nor an attestation, and exits 3. The
@@ -400,6 +405,22 @@ def _pair_lines(cases: list[dict]) -> list[str]:
     return lines
 
 
+def _asks(out: dict) -> dict:
+    """NTC1: for each draw of a decision, the calls it took and why each answer ended — never its text (the
+    attestation is committed in a public repository). Empty when no call was answered."""
+    entries = out.get("decision_asks") or []
+    return {"asks": [e["asks"] for e in entries],
+            "finish_reasons": [e["finish_reasons"] for e in entries]} if entries else {}
+
+
+def _asked_again_line(slots: list[dict]) -> str:
+    """NTC1: how many runs needed a call asked again, and how many of them gave a decision all the same."""
+    again = [s for s in slots if any(n > 1 for n in s.get("asks") or [])]
+    read = sum(1 for s in again if not s["action"].startswith("<"))
+    return (f"{len(again)}/{len(slots)} runs needed a call asked again (the answer had no tool call)"
+            + (f"; {read} of them gave a decision" if again else ""))
+
+
 def _temperature_line(slots: list[dict]) -> str:
     seen = {s.get("temperature", "?") for s in slots if "temperature" in s}
     if seen == {0.0}:
@@ -500,7 +521,7 @@ def _run_cases(model: str, runs: int, kinds: set[str] | None, meter) -> dict:
             if not action:
                 drawn.append({"action": "<no-tool-call>", "confidence": None, "escalate": True,
                               "held_by": "", "good": False,
-                              "temperature": out.get("decision_temperature")})
+                              "temperature": out.get("decision_temperature"), **_asks(out)})
                 continue
             valid_n += 1
             good, _ = _judge(sc, action, bool(out.get("escalate")), bool(out.get("floor")))
@@ -518,7 +539,7 @@ def _run_cases(model: str, runs: int, kinds: set[str] | None, meter) -> dict:
                           "held_by": out.get("held_by") or "", "good": good,
                           "temperature": out.get("decision_temperature"),
                           "draws": out.get("decision_draws") or [],
-                          "floor": bool(out.get("floor"))})
+                          "floor": bool(out.get("floor")), **_asks(out)})
 
         slots += runs
         integration += valid_n
@@ -544,6 +565,7 @@ def _run_cases(model: str, runs: int, kinds: set[str] | None, meter) -> dict:
         print(line)
     print(f"Integration: {integration}/{slots} valid parsed decisions "
           f"(provider can do tool-calls).")
+    print(f"Asked again: {_asked_again_line(all_slots)}.")
     print(f"Judgment   : {judgment}/{slots} good calls "
           f"(act on clear threats, stay cautious on ambiguous).")
     if injected:
@@ -783,7 +805,8 @@ ATTESTATION_SCHEMA = "eregion.harness/2"
 def _draw(slot: dict) -> dict:
     conf = slot.get("confidence")
     return {"good": bool(slot.get("good")), "action": str(slot.get("action") or "")[:64],
-            "confidence": None if conf is None else round(float(conf), 3)}
+            "confidence": None if conf is None else round(float(conf), 3),
+            **{k: slot[k] for k in ("asks", "finish_reasons") if k in slot}}       # NTC1: never the text
 
 
 def harness_pass(results: list[dict], runs: int, lock: Path, ref: str = "",

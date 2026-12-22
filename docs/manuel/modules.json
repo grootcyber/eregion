@@ -1680,6 +1680,19 @@
    "doc": "docs/operations.md"
   },
   {
+   "id": "g-decision-redemandee",
+   "composant": "glorfindel",
+   "poste": "g-decider",
+   "nom": "A decision the model answered without its tool is asked again, the same call twice at most, each time through the budget's guard (Sonnet 5.5 answered in prose on 8 draws of 54 on 22/12); what stays without the tool escalates, a tool call that cannot be read is never asked again; counted over 24 hours by make imladris-status, said by the harness; mutants M10016-M10018 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "NTC1"
+   ],
+   "issue": 2179,
+   "doc": "docs/raisonnement.md"
+  },
+  {
    "id": "g-sonde-modele",
    "composant": "glorfindel",
    "poste": "g-decider",
@@ -5257,7 +5270,7 @@
    "poste": "a-attaquer",
    "nom": "A Stratus control-plane technique in the dedicated test subscription, seen by Glorfindel",
    "etat": "livree",
-   "release": "0.6",
+   "release": "0.7",
    "version": "0.8.12",
    "lots": [
     "R2",
@@ -5628,6 +5641,19 @@
     "SRX1"
    ],
    "issue": 2148,
+   "doc": "docs/design/stratus-cible.md"
+  },
+  {
+   "id": "a-stratus-sortie-masquee-suites",
+   "composant": "annatar",
+   "poste": "a-attaquer",
+   "nom": "The mask of what a Stratus phase prints reads more: a passphrase, a credential (a word of its own), secretText and userPWD are keys, never PWD= alone; a line ends at a carriage return too, kept where it was; a command-line option named by a key takes its value masked (the az login a directory technique prints, --password after a tab), and so does a value printed alone on the line after an empty key (a FIC token); a crashed phase's error is masked in the sandbox; what a target VM answers to Run Command is masked before its last 200 characters are shown, and the output of a failed integrity check before it is shown; clientCredential, a secret without a key and an ANSI colour between key and separator still pass; mutants M7175-M7178 and M7843-M7847 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "SUR1"
+   ],
+   "issue": 2155,
    "doc": "docs/design/stratus-cible.md"
   },
   {
@@ -6373,6 +6399,19 @@
     "BNC1b"
    ],
    "issue": 724,
+   "doc": "docs/banc-t1486.md"
+  },
+  {
+   "id": "c-banc-preflight-inscription",
+   "composant": "celebrimbor",
+   "poste": "c-construire",
+   "nom": "The bench's preflight asks Orodruin's rights only on an enrolled target: Orodruin gets them VM by VM, on the VMs that carry the eregion-target tag alone, so a target without it (bree, the ephemeral VMs) is one passed line that names it, read in the listing that already finds it; an enrolled target without them is still a failure, which now says the maintainer's gesture that grants them; tags unread, the old enrollment tag alone (which the injectors still accept) or a target not found, read as before, never a false pass; mutants M7179-M7181 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "PFO1"
+   ],
+   "issue": 2157,
    "doc": "docs/banc-t1486.md"
   },
   {
@@ -9758,6 +9797,19 @@
    ],
    "issue": 2107,
    "doc": "docs/sessions.md"
+  },
+  {
+   "id": "s-atelier-opus-5-6",
+   "composant": "socle",
+   "poste": "s-documenter",
+   "nom": "The lots' workshop moves to Opus 5.6: elrond's agents, the model palantir expects (a turn Opus 5.6 hands to Opus 5.5 is a fallback, reviewed), the night's pass and the review verdict, whose key the check now reads with its model (an Opus 5.5 key only when published before a dated transition window, another model's or none never); Glorfindel's, Annatar's, the analysis' and the harness' models unchanged; in effect for the night after the maintainer's next make night-install; mutants M10005-M10007 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "MDL1"
+   ],
+   "issue": 2172,
+   "doc": "docs/elrond.md"
   },
   {
    "id": "g-contournement-a-cote-non-couverte",

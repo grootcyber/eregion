@@ -4,7 +4,8 @@ Glorfindel forces its decision tool (`tool_choice` naming it). Some models refus
 claude-sonnet-5-5 answers « tool_choice: type "tool" and "any" are not supported for this
 model » (measured 19/10) — every decision then failed before the model saw the signal. On
 that refusal the call is retried once with `tool_choice="auto"`, and the model remembered.
-A model that then answers without the tool gives no decision: the defensive parse
+A model that then answers without the tool gives no decision: Glorfindel's caller asks it
+again, twice at most (NTC1, glorfindel/decision_call.py), then the defensive parse
 (`agent._parse_decision`) makes it an escalation, never an action. A model that accepts the
 forced choice (claude-sonnet-4-6, the default until 19/10) is called exactly as before.
 

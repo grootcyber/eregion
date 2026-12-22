@@ -24,7 +24,9 @@ import sys
 from collections import Counter
 from pathlib import Path
 
-EXPECTED = os.environ.get("ELROND_MODEL", "claude-opus-5-5")
+# The model elrond pins (MDL1, #2172: Opus 5.6 since 22/12). Any other model that answers is a fallback
+# and its work is reviewed — Opus 5.5 included: Opus 5.6 hands some questions (mathematics) to 5.5.
+EXPECTED = os.environ.get("ELROND_MODEL", "claude-opus-5-6")
 PROJECTS = Path.home() / ".claude" / "projects"
 JOURNAL = Path(os.environ.get("ELROND_JOURNAL", Path.home() / ".claude" / "elrond" / "journal"))
 WRITE_TOOLS = {"Edit", "Write", "MultiEdit", "NotebookEdit"}

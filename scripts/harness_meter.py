@@ -41,6 +41,7 @@ from contextlib import contextmanager
 from eregion_core import models
 
 DECISION, DRAW, PROPOSAL, ENQUIRY = "decision", "draw", "proposal", "enquiry"
+REASK = "reask"      # NTC1: a draw asked again, its answer had no tool call (glorfindel/decision_call.py)
 _DECISION_TOOL = "security_decision"
 _ENQUIRY_TOOL = "enquete"             # glorfindel/enquiry/message.py, OUTIL
 
@@ -196,7 +197,9 @@ class Pass:
 
 def run_bound(cases: int, runs: int, draws: int) -> int:
     """The most calls a run of the decision's harness makes: each run of each case one decision, and its
-    confirming draws when it isolates or blocks (GLORFINDEL_DECISION_DRAWS in all) — 18 × 3 × 3 = 162."""
+    confirming draws when it isolates or blocks (GLORFINDEL_DECISION_DRAWS in all) — 18 × 3 × 3 = 162. A draw
+    asked again (NTC1) is not in it: it takes the room of the cases that make no confirming draw, and a run that
+    would pass the bound all the same stops there and says so."""
     return max(1, cases) * max(1, runs) * max(1, draws)
 
 
@@ -242,12 +245,15 @@ class Meter:
                 self._slot = None
 
     def _role(self, tool_name: str) -> tuple[str, int, str]:
+        from glorfindel.decision_call import current_ask
         with self._lock:
             slot = self._slot or {"id": 0, "kind": "", "decisions": 0}
             if tool_name == _ENQUIRY_TOOL:
                 role = ENQUIRY
             elif tool_name != _DECISION_TOOL:
                 role = PROPOSAL
+            elif current_ask() > 1:
+                role = REASK
             else:
                 role = DECISION if slot["decisions"] == 0 else DRAW
                 slot["decisions"] += 1
@@ -339,6 +345,7 @@ def summarize(calls: list[dict]) -> dict:
         "unit": "proposal" if calls and all(c["role"] == PROPOSAL for c in calls) else "decision",
         "calls": len(ok), "failed": len(calls) - len(ok),
         "draws": sum(1 for c in ok if c["role"] == DRAW),
+        "reasks": sum(1 for c in ok if c["role"] == REASK),       # NTC1
         # ENQ4: the enquiry's turns, and the latency of one (median, p95, max).
         "turns": len(turns),
         "turn_latency_s": ({"median": _median(turns), "p95": _p95(turns), "max": max(turns)} if turns else None),
@@ -346,8 +353,8 @@ def summarize(calls: list[dict]) -> dict:
         "input_tokens_mean": _mean([c["input_tokens"] for c in ok]),
         "output_tokens_mean": _mean([c["output_tokens"] for c in ok]),
         "tokens_unknown": sum(1 for c in ok if c["input_tokens"] is None),
-        # Per decision (one slot): its decision call alone (neither its draws nor, for the genre enquete,
-        # its enquiry's turns — PRT2), then every call of the slot.
+        # Per decision (one slot): its decision call alone (neither its draws, nor a call asked again — NTC1 —,
+        # nor, for the genre enquete, its enquiry's turns — PRT2), then every call of the slot.
         "cost_per_decision_usd": _mean_or_unknown([_sum_or_unknown([c["cost_usd"] for c in f]) for f in firsts]),
         "cost_per_decision_with_draws_usd": _mean_or_unknown(
             [_sum_or_unknown([c["cost_usd"] for c in s]) for s in slots.values()]),
@@ -378,6 +385,8 @@ def line(name: str, s: dict) -> str:
     head = f"{name:<10} {s['calls']} call(s)"
     if s["draws"]:
         head += f" ({s['draws']} draws)"
+    if s.get("reasks"):
+        head += f" ({s['reasks']} asked again)"
     if s.get("turns"):
         t = s["turn_latency_s"]
         head += (f" ({s['turns']} enquiry turns, med {t['median']:.1f}s p95 {t['p95']:.1f}s "
@@ -393,7 +402,7 @@ def line(name: str, s: dict) -> str:
         parts.append(f"tokens in {s['input_tokens_mean']:.0f} out {s['output_tokens_mean'] or 0:.0f} (mean)"
                      + (f", {s['tokens_unknown']} without usage" if s["tokens_unknown"] else ""))
     per = f"per {s['unit']} {_usd(s['cost_per_decision_with_draws_usd'])}" + _known(s, " over the genre")
-    if s["draws"] or s.get("turns"):
+    if s["draws"] or s.get("turns") or s.get("reasks"):
         per += f" ({_usd(s['cost_per_decision_usd'])} the decision call alone)"
     parts.append(per)
     return " · ".join(parts)
