@@ -1680,6 +1680,19 @@
    "doc": "docs/operations.md"
   },
   {
+   "id": "g-decision-redemandee",
+   "composant": "glorfindel",
+   "poste": "g-decider",
+   "nom": "A decision the model answered without its tool is asked again, the same call twice at most, each time through the budget's guard (Sonnet 5.5 answered in prose on 8 draws of 54 on 22/12); what stays without the tool escalates, a tool call that cannot be read is never asked again; counted over 24 hours by make imladris-status, said by the harness; mutants M10016-M10018 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "NTC1"
+   ],
+   "issue": 2179,
+   "doc": "docs/raisonnement.md"
+  },
+  {
    "id": "g-sonde-modele",
    "composant": "glorfindel",
    "poste": "g-decider",

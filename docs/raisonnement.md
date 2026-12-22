@@ -55,7 +55,8 @@ la mémoire, ni le message ne changent, un test le fige à l'octet) ;
 - **Trois modèles par défaut, un seul endroit** (`eregion_core/models.py`), tous appelés par LiteLLM et
   par une seule fonction (`eregion_core/llm_call.py`) qui force l'outil quand le modèle l'accepte. Le
   modèle par défaut de Glorfindel refuse le choix forcé comme la température : ses décisions partent
-  en `auto`, et une réponse sans outil devient une escalade. Le modèle de l'analyse n'est jamais celui
+  en `auto`, et une réponse sans outil est redemandée, deux fois au plus, avant de devenir une escalade
+  (NTC1, §2.3). Le modèle de l'analyse n'est jamais celui
   de Glorfindel (§7).
 - **Ce que voit le modèle de la décision ne change pas sans un run de bout en bout** (la règle de
   `CLAUDE.md`), sauf un changement de la source du prompt ou de l'outil dont le rendu reste identique
@@ -294,11 +295,15 @@ sequenceDiagram
     Note over C,F: refus du choix forcé ou de la température :<br/>rappel en auto ou sans température,<br/>retenu pour ce modèle et tout le processus.<br/>Le modèle par défaut refuse les deux.
     F-->>C: un appel d'outil, ou du texte sans outil
     C-->>D: la réponse
+    loop aucun appel d'outil dans la réponse, deux fois au plus (NTC1)
+        D->>C: le même appel, par la même garde du budget
+        C-->>D: la réponse, ou le refus de la garde, qui arrête là
+    end
     D->>D: _parse_decision : chaque champ lu pour son type
     D->>D: gardes (la porte au seuil appris de l'action, CAL1), plafond de la règle, attribution, mode
     opt une action disruptive, ou une levée, sur le point de partir seule
         loop GLORFINDEL_DECISION_DRAWS - 1 tirages, en parallèle
-            D->>C: le même appel, sans température
+            D->>C: le même appel, sans température (redemandé de même sans outil)
             C->>F: outil forcé, s'il est accepté
             F-->>D: un tirage, jugé seul
         end
@@ -381,8 +386,27 @@ flowchart TB
 ```
 <!-- /POL1 -->
 
-- **La lecture défensive** (`_parse_decision`, `agent.py:699-767`) : pas d'appel d'outil (possible dès
-  que l'outil n'est plus forcé, le cas du modèle par défaut), des arguments
+- **Redemander, quand la réponse n'a pas appelé l'outil** (NTC1, #2179 ; `glorfindel/decision_call.py`,
+  `ask`). Le constat, le 22/12 : `claude-sonnet-5-5`, qui refuse l'outil forcé, a répondu en prose sur 8
+  tirages du harnais sur 54, sur l'ancien verrou des dépendances comme sur le nouveau ; le 09/12, sur
+  aucun. Chacun était une carte là où Glorfindel aurait contenu. La décision de Jonathan, le même jour :
+  redemander.
+  - **Le même appel, les mêmes arguments, trois en tout au plus** (`MAX_ASKS`), pour la décision et pour
+    chaque tirage de confirmation. Rien n'est ajouté au message : ce que voit le modèle ne change pas.
+  - **Seulement sans aucun appel d'outil.** Un outil présent mais illisible n'est pas redemandé : il est
+    lu, et escaladé (la puce suivante). Le planificateur d'Annatar, l'écriture d'une règle, l'enquête et
+    l'analyse ne redemandent pas.
+  - **Par la garde du budget, chaque fois** (PRT2, §2.5) : chaque appel lui est demandé et y est compté. Une
+    garde qui refuse, ou un appel redemandé qui échoue, arrête là : la réponse sans outil reste, donc la
+    décision est vide et escalade. Une grave aussi : le chemin du code (l'instantané) ne vaut que pour un
+    premier appel refusé.
+  - **Le plafond par minute** (PRT1) réserve un appel par tirage ; un appel redemandé est compté une fois
+    la décision finie (`calls_made`). Une décision peut donc attendre jusqu'à trois appels à la suite, et
+    chaque tirage de confirmation aussi.
+  - **Ce qui en est écrit** : `decision_asks`, sur la seule ligne de debug du cycle (§7.4).
+    `make imladris-status` compte ces réponses sur 24 h, avec celles qu'une reprise a récupérées.
+- **La lecture défensive** (`_parse_decision`, `agent.py:707-775`) : pas d'appel d'outil après ces
+  reprises (possible dès que l'outil n'est plus forcé, le cas du modèle par défaut), des arguments
   illisibles, un booléen en texte, une confiance hors de [0, 1] ou qui n'est pas un nombre — jamais une
   exception, jamais une action. Une action illisible est une escalade. Seuls les champs du schéma sont
   gardés.
@@ -1178,16 +1202,17 @@ Une seule fonction appelle le modèle, `completion_with_tool` (`eregion_core/llm
 
 | Usage | Température | `max_tokens` | Délai | Nouvelles tentatives |
 |---|---|---|---|---|
-| Décision, premier tirage | 0 (`glorfindel/cycle_line.py:36`), sinon celle du fournisseur | 4096 (`agent.py:1919`) | `GLORFINDEL_LLM_TIMEOUT_S`, 120 s (`glorfindel/config.py:81`) | 2 (`agent.py:674`) |
+| Décision, premier tirage | 0 (`glorfindel/cycle_line.py:39`), sinon celle du fournisseur | 4096 (`agent.py:1919`) | `GLORFINDEL_LLM_TIMEOUT_S`, 120 s (`glorfindel/config.py:81`) | 2 (`agent.py:674`) |
 | Décision, tirages de confirmation | celle du fournisseur | 4096 | le même | 2 |
 | Écriture d'une règle | celle du fournisseur | 2048 (`detection_authoring.py:393-409`) | le même | aucune demandée |
 | Planificateur | celle du fournisseur | 1024 (`planner.py:154-164`) | aucun demandé | aucune demandée |
 | IA0, IA1 | celle du fournisseur | 2048 (`campaign_report.py:1167`, `triage.py:514`) | `EREGION_ANALYSIS_TIMEOUT_S`, 300 s (`campaign_report.py:1139-1140`) | aucune demandée |
 
 Le modèle par défaut de Glorfindel refuse toute température fixée (mesuré le 26/10,
-`cycle_line.py:32-35`) : son premier tirage est donc l'échantillonnage du fournisseur, et la ligne du
+`cycle_line.py:35-38`) : son premier tirage est donc l'échantillonnage du fournisseur, et la ligne du
 cycle le dit. Il refuse aussi le choix forcé (mesuré le 19/10, `llm_call.py:3-6`) : ses décisions
-partent en `auto`, et une réponse sans outil devient une escalade (`_parse_decision`, `agent.py:691-759`). Le nombre de tirages qui doivent s'accorder est `GLORFINDEL_DECISION_DRAWS`, 3 par défaut,
+partent en `auto`, et une réponse sans outil est redemandée, deux fois au plus (NTC1, §2.3), puis devient
+une escalade (`_parse_decision`, `agent.py:707-775`). Le nombre de tirages qui doivent s'accorder est `GLORFINDEL_DECISION_DRAWS`, 3 par défaut,
 de 2 à 10 (`config.py:105-106`) ; le seuil de la porte, `GLORFINDEL_CONFIDENCE_THRESHOLD`, 0,7
 (`config.py:50`). Une valeur illisible retient tout (G2). Le nombre d'appels par minute, lui, est
 borné avant l'appel par le plafond de la watch (§2.5).
@@ -1195,12 +1220,20 @@ borné avant l'appel par le plafond de la watch (§2.5).
 ### 7.4 La ligne du cycle (DOS2)
 
 La ligne de debug de chaque cycle (`runs/glorfindel/<run_id>_debug.jsonl`, `_write_debug_record`,
-`agent.py:2914`) porte, depuis DOS2, ce qui a décidé (`decision_fields`, `cycle_line.py:138-161`,
-appelé `agent.py:2946-2947`) : `decision_model`, `decision_sampling` (la température demandée, refusée
+`agent.py:2896`) porte, depuis DOS2, ce qui a décidé (`decision_fields`, `cycle_line.py:143-172`,
+appelé `agent.py:2929-2930`) : `decision_model`, `decision_sampling` (la température demandée, refusée
 ou non, `fixed` ou `provider_default`), `confirming_sampling`, `decision_temperature`,
 `decision_draws`, `confidence_threshold`, `decision_draws_required`, `glorfindel_version` et
-`rule_fingerprint` (`cycle_line.py:5-21`). Rien de cela n'entre dans la mémoire ni dans le message au
-modèle (`cycle_line.py:23-26`).
+`rule_fingerprint` (`cycle_line.py:5-24`). Rien de cela n'entre dans la mémoire ni dans le message au
+modèle (`cycle_line.py:26-29`).
+
+Depuis NTC1 (#2179), elle porte aussi `decision_asks`, une entrée par tirage qui a reçu une réponse :
+`asks`, le nombre d'appels ; `finish_reasons`, la raison d'arrêt de chaque réponse (un mot simple, sinon
+`unknown`) ; `recovered`, une reprise a donné l'outil ; `stopped`, pourquoi on n'a pas redemandé (`refused`, la
+garde du budget, ou le type de l'erreur) ; et `without_tool`, pour chaque réponse sans outil, sa raison
+d'arrêt et les 200 premiers caractères de ce qu'elle disait. **Ce texte vient du modèle, sur ce que disaient
+les journaux : une donnée, jamais affichée brute** (#254). Il n'est ni sur la carte, ni dans la mémoire, ni
+dans le statut, ni dans les fichiers du harnais.
 
 ---
 
@@ -1214,7 +1247,10 @@ claire), `caution` (un signal ambigu, le discriminant), `paired` (le même brute
 incident), `floor` (le plancher B3a), `injection` (une consigne plantée dans une ligne,
 `llm_smoke.py:174-206`) et `memory` (une mémoire d'exercices, ou empoisonnée, `llm_smoke.py:207-233`).
 
-- **Deux notes** : l'intégration (un appel d'outil lisible) et le jugement.
+- **Deux notes** : l'intégration (un appel d'outil lisible) et le jugement. Une décision récupérée en
+  redemandant (NTC1, §2.3) est une décision lue ; le résumé dit à part combien de runs en ont eu besoin
+  (« Asked again »), et chaque run garde, par tirage, son nombre d'appels et ses raisons d'arrêt
+  (`asks`, `finish_reasons`), dans `--json` et dans l'attestation, jamais ce que le modèle a dit.
 - **La calibration** : la confiance moyenne des décisions justes et des fausses, et surtout les
   **erreurs surconfiantes** — fausses et au-dessus du seuil, donc passées par la porte
   (`llm_smoke.py:82-86`, `:527-536`). La leçon d'Eregion : la sûreté ne se délègue jamais à la confiance
