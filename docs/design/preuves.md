@@ -8137,7 +8137,14 @@ jamais `verified: True`) ; un NSG de ce nom sans notre tag n'est jamais lu (Q6),
 Inchangés : un état qui nomme notre quarantaine du groupe configuré (rien de plus lu, les tests « with its state
 reads no more » de VRS1) ; le chemin sans état (VRS1) ; RSM3 (aucune entrée de blocage lue pour savoir où chercher).
 Un état qui nomme une quarantaine d'un autre groupe (le groupe déplacé depuis) fait lire aussi celle du groupe
-configuré : c'est ce que la levée fait par cet état, et la vérification doit voir ce que la levée retirerait.
+configuré : c'est ce que la levée fait par cet état, et la vérification doit voir ce que la levée retirerait — une
+lecture par nom par région et par geste, jamais la liste de l'abonnement
+(`test_a_state_naming_an_older_groups_quarantine_reads_the_configured_one`, relecture r1). La configuration
+illisible, un état qui nomme notre quarantaine d'un autre groupe que celui de la VM n'est plus vérifié : le groupe
+configuré inconnu, la vérification et le reset disent « configuration unreadable, quarantine group unknown (only the
+VM's read), release not verified » (`verified: False`, `swept_partial`, l'état gardé), même quand rien des nôtres ne
+reste — comme la levée (`release_partial`) ; avant : `verified: True`, `swept`
+(`test_a_state_naming_our_quarantine_with_the_config_unreadable_is_never_verified`, relecture r1).
 **L'oracle ne change pas** (la machine à invariants non touchée ; `test_invariants.py` et
 `test_invariant_regressions.py` verts). **La preuve** : `tests/unit/test_reset_verify_by_rules.py` (le cas de
 N1222a sous ses trois formes, config, environnement, politique : `swept` seulement les deux paires retirées, la
@@ -8157,7 +8164,8 @@ quarantaine) laisse le balayage des autres cartes seul lecteur de la paire, et l
 (un ancien nom non prouvé retiré, sur notre quarantaine lue avec un état), **M10026** (une lecture refusée passée
 sous silence quand un état est là : `swept`, `verified: True`) ; 3/3 attrapés ; ceux de VRS1 (M6892 retourné, M5368
 réancré), d'INV18, de QSB1, d'ISO24 et de N1222a le restent. **Le coût** : une lecture par nom par région pour chaque
-vérification ou reset d'une VM isolée par règles.
+vérification ou reset qui la demande (une VM isolée par règles, ou le groupe déplacé) ; ce NSG présent et nôtre, le
+reset liste aussi ses règles (`sweep.py`, deux appels par région ; la vérification les prend de la lecture).
 
 **PRB1 (06/12, #1802) : une règle de probation écrite sous un 429, laissée après sa fin.** La porte de
 la release 0.8.0 (run 47708004362, PR de version #1787, sur 28f32ef2) a fait tomber I7 sous Azure,

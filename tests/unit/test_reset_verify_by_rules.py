@@ -24,8 +24,9 @@ import pytest
 
 from glorfindel.actions import _clear_isolation_state, _load_isolation_state
 
-from .fake_azure import key
-from .test_reset_left_quarantine import _app_in_quarantine, _ours, _put
+from .fake_azure import FakeAzure, key, nic_id
+from .test_release_regional_quarantine import _count_listings
+from .test_reset_left_quarantine import _app_in_quarantine, _connector, _ours, _put
 
 _FORMS = ("config", "env", "policy")
 
@@ -173,3 +174,71 @@ def test_a_state_by_rules_never_searches_the_other_groups(monkeypatch):
     out = c.sweep_vm_rules(app)
     assert searched == [], searched
     assert _ours(f, old) == [pairs[one][0]] and _ours(f, q) == [], out
+
+
+# ── a state that names our quarantine: the two cases where it reads more (review r1 of VRS2) ──────────────────────
+
+@pytest.mark.parametrize("gesture", ["verify", "reset"])
+def test_a_state_naming_an_older_groups_quarantine_reads_the_configured_one(monkeypatch, gesture):
+    """(a) The group moved: the state names our quarantine of rg-app1, `isolation.quarantine_rg` set since to rg-new,
+    the NICs put back on their NSGs by someone. The release by that state reads our quarantine of rg-new too (INV18),
+    so the verification and the reset now read it as well — one read by name per region of the configured group, per
+    gesture (both NICs share westeurope); never the subscription's listing (QSB1). Before VRS2: no read. The pairs on
+    the quarantine the state names are taken off by the reset, still there for the verification, as before."""
+    f, c, app, one, two, q, pairs, own = _app_in_quarantine(monkeypatch)
+    for nid in (one, two):
+        f.nics[key(nid)]["nsg"] = own[nid]
+    assert c._quarantines_left(_load_isolation_state(app)), "the state names our quarantine of rg-app1"
+    c._quarantine_settings = lambda: (True, "rg-new")
+    reads: list = []
+    ours = c._our_quarantine
+    monkeypatch.setattr(c, "_our_quarantine", lambda *a: reads.append(a[:2]) or ours(*a))
+    searched: list = []
+    listed = c._subscription_quarantines
+    monkeypatch.setattr(c, "_subscription_quarantines", lambda *a: searched.append(a[0]) or listed(*a))
+    calls = _count_listings(monkeypatch, f)
+    if gesture == "verify":
+        assert c.verify_release(app)["verified"] is False                     # the pairs on rg-app1's, still there
+        assert _ours(f, q) == sorted(pairs[one] + pairs[two])
+    else:
+        assert c.sweep_vm_rules(app)["status"] == "swept"
+        assert _ours(f, q) == []
+    assert reads == [("rg-new", q.rsplit("/", 1)[-1])], reads
+    assert searched == [] and calls == [], (searched, calls)
+
+
+def test_a_state_naming_our_quarantine_with_the_config_unreadable_is_never_verified(monkeypatch):
+    """(b) The configuration unreadable: the state names our quarantine of rg-q (the configured group, not the VM's),
+    the NIC put back on its NSG, nothing of ours left anywhere. The configured group unknown, the VM's alone is read:
+    as the release says it (`release_partial`), the verification says « configuration unreadable, quarantine group
+    unknown (only the VM's read), release not verified » — never `verified: True` —, and the reset the same line,
+    `swept_partial`, the state kept. Before VRS2: `verified: True`, and `swept`."""
+    from glorfindel.providers.azure.quarantine_origin import CONFIG_UNREAD
+    monkeypatch.delenv("GLORFINDEL_QUARANTINE_NSG", raising=False)
+    f = FakeAzure()
+    subnet = f.add_subnet("rg-net", "vnet-hub", "app", None)
+    mine = f.add_nsg("rg-app1", "nsg-app1")
+    app = f.add_vm("rg-app1", "app", [{"rg": "rg-app1", "name": "app-nic1", "ips": ["10.0.0.11"],
+                                       "subnet": subnet, "nsg": mine}])
+    c = _connector(f)
+    c._quarantine_settings = lambda: (True, "rg-q")
+    assert c.isolate_vm(app)["status"] == "isolated"
+    one = nic_id("rg-app1", "app-nic1")
+    q = f.nics[key(one)]["nsg"]
+    assert "/resourcegroups/rg-q/" in q.lower() and "quarantine" in q, q
+    f.nics[key(one)]["nsg"] = mine
+    for nsg in (q, mine):
+        for name in [n for n in f.nsgs[key(nsg)]["rules"] if n.startswith("glorfindel-iso")]:
+            f.nsgs[key(nsg)]["rules"].pop(name)
+    assert c._quarantines_left(_load_isolation_state(app)), "the state names our quarantine of rg-q"
+    assert c.verify_release(app)["verified"] is True                           # the config read: nothing left
+
+    def unreadable():
+        raise RuntimeError("glorfindel-config.yaml: invalid YAML")
+    c._quarantine_settings = unreadable
+    seen = c.verify_release(app)
+    assert seen["verified"] is not True, seen
+    assert [s for s in seen["unreadable"] if CONFIG_UNREAD in s and "release not verified" in s], seen
+    out = c.sweep_vm_rules(app)                                                # the reset says it the same way
+    assert out["status"] == "swept_partial" and [s for s in out["failed"] if CONFIG_UNREAD in s], out
+    assert _load_isolation_state(app) is not None                                          # the state kept
