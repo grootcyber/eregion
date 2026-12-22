@@ -12,7 +12,8 @@ Now, without state (no placement, no older version's record), both read our quar
 release does (`_regional_quarantines`, `_subscription_quarantines`): a pair the NIC's hash proves is « still
 isolated » for the verification and taken off by the reset; on a quarantine NSG the listing found outside the
 configured group, a name without the hash is said with its command, never written. A read refused (403, 429) is
-never `verified: True`. An NSG of that name without our tag is never read (Q6). With a state, nothing changes.
+never `verified: True`. An NSG of that name without our tag is never read (Q6). With a state that names our quarantine,
+nothing changes; with a state by rules, the configured group's is read too, never the listing (VRS2, #2174).
 
 On the in-memory Azure (fake_azure.py): no Azure call. Oracles from the fake's world (the rules on each NSG) and from
 what the verification, the reset and the gesture return.
@@ -137,21 +138,27 @@ def test_a_verification_with_its_state_reads_no_more(monkeypatch):
 
 @pytest.mark.parametrize("gesture", ["reset", "verify"])
 @pytest.mark.parametrize("form", ["config", "env"])
-def test_a_gesture_by_rules_reads_no_quarantine_more(monkeypatch, form, gesture):
-    """A state by rules (`isolation.quarantine_nsg: false`, `GLORFINDEL_QUARANTINE_NSG=0`) names no quarantine, but it
-    is a state: neither the verification nor the reset reads our quarantine of the region by name, nor lists the
-    subscription more than the base does (the turned guard's one listing, by rules) — as the release by its state
-    (QSB1, review r1, 1). Red under M6892 (read whatever the state)."""
+def test_a_gesture_by_rules_reads_the_configured_quarantine_and_lists_no_more(monkeypatch, form, gesture):
+    """A state by rules (`isolation.quarantine_nsg: false`, `GLORFINDEL_QUARANTINE_NSG=0`) names no quarantine: since
+    VRS2 (#2174, the maintainer's decision of 22/12, « read as the release »), the verification and the reset read our
+    quarantine of the region in the configured group by name — once, as the release by that state (INV18) —, but never
+    search the subscription for it, nor list it more than the base does (the turned guard's one listing, by rules):
+    the listing is the release's without state alone (QSB1, review r1, 1). Until VRS2 this test froze the contrary
+    (VRS1: nothing read with a state); red under M10024 (the read skipped for a state by rules) and under M6892, turned
+    (the subscription searched with a state too)."""
     f, c, own = _isolated_by(monkeypatch, form)
     reads: list = []
     ours = c._our_quarantine
     monkeypatch.setattr(c, "_our_quarantine", lambda *a: reads.append(a[:2]) or ours(*a))
+    searched: list = []
+    listed = c._subscription_quarantines
+    monkeypatch.setattr(c, "_subscription_quarantines", lambda *a: searched.append(a[0]) or listed(*a))
     calls = _count_listings(monkeypatch, f)
     if gesture == "verify":
         assert c.verify_release(WEB)["verified"] is False         # still isolated, by its rules
     else:
         c.sweep_vm_rules(WEB, dry_run=True)
-    assert reads == [] and len(calls) <= _FORMS[form], (reads, calls)
+    assert reads == [("rg-app1", _QNAME)] and searched == [] and len(calls) <= _FORMS[form], (reads, searched, calls)
 
 
 # ── the gesture: `glorfindel release` and the queue ask release_needed ────────────────────────────────────────────
