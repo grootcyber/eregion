@@ -30,7 +30,7 @@ MUTANTS = [
     ("M5555", "a group without a rule says « rule » and no name (SKY17)", JG_JS,
      "c.rule_name ? `rule ${c.rule_name}` : 'no rule'", "`rule ${c.rule_name}`"),
     ("M5556", "the satellites' words left where the build draws them (SKY17)", DRAW_JS,
-     "paint(); place(); keepClear(); lines();", "paint(); place(); lines();"),
+     "paint(); place(); rings(); keepClear(); lines();", "paint(); place(); rings(); lines();"),
     ("M5557", "no place free: no place at all (SKY17)", SKY_JS,
      "taken.some(f => touch(m, f)))) || places[0];", "taken.some(f => touch(m, f))));"),
     ("M5558", "the details window's bound not divided by its zoom (SKY17)", GF_JS,

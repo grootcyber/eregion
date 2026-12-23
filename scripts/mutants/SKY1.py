@@ -29,7 +29,7 @@ MUTANTS = [
     ("M7901", "the constellation lost: without a grouping, the lanes' systems drawn (SKY1)", SK_JS,
      "    if (mode === 'none' || !lanes) {", "    if (!lanes) {"),
     ("M7902", "the tenant's sector not at the top (SKY1)", SK_JS,
-     "    sectors.sort((x, y) => (x.key === 'tenant' ? -1 : y.key === 'tenant' ? 1 : 0));\n", ""),
+     "    sectors.sort((x, y) => side(x) - side(y));\n", ""),
     ("M7903", "planets that never turn (SKY1)", SK_JS,
      "    const phi = 2 * Math.PI * k / Math.max(1, body.planets.length) + OMEGA * tau + body.ang;",
      "    const phi = 2 * Math.PI * k / Math.max(1, body.planets.length) + body.ang;"),

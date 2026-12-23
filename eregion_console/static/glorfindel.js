@@ -1467,7 +1467,7 @@ function _renderSky(body, resourceMap, ctx, modulesHtml) {
   if (full) _skyWrite(document.getElementById('sky-legend'), _skyLegendHtml());
   else { document.getElementById('sky-legend').innerHTML = _legend(); document.getElementById('sky-legend').dataset.sig = ''; }
   document.getElementById('sky-legend').classList.toggle('folded', full && !_skyLegendOpen);
-  _skyModelLast = { ..._skyModel([...resourceMap.values()]), watchSaid: _watchNames(_watchCards()) };   // SKY12: the band names them
+  _skyModelLast = { ..._skyModel([...resourceMap.values()]), watchSaid: _watchNames(_watchCards()), keepOff: _skyKeepOff };   // SKY12: the band names them; SKY25: the lists it keeps off
   _skyAsks(ctx);
   _skyLists();
   InfraSkyDraw.mount(document.getElementById('sky-slot'), _skyModelLast, _skyPanel, _skyPlaceCard);
@@ -1642,6 +1642,15 @@ function _skyListRects(w) {
   return ['sky-feed', 'sky-judge', 'sky-legend', 'sky-guard'].map(id => document.getElementById(id))
     .filter(e => e && e.offsetParent && e.offsetHeight)
     .map(e => { const o = e.getBoundingClientRect(); return { x: o.left - w.left, y: o.top - w.top, w: o.width, h: o.height }; });
+}
+// SKY25 (#2189): the lists over the sky, on the screen — nothing of the sky drawn under them (InfraSkyDraw cuts a name
+// there, moves a sector's words off). The feed laid along the arc (SKY13) is clipped at it: inside, the sky shows.
+function _skyKeepOff() {
+  if (!_skyFull()) return [];
+  return ['sky-feed', 'sky-judge', 'sky-legend', 'sky-guard'].map(id => document.getElementById(id))
+    .filter(e => e && e.offsetParent && e.offsetHeight)
+    .map(e => { const o = e.getBoundingClientRect();
+      return { left: o.left, top: o.top, right: o.right, bottom: o.bottom, arc: e.id === 'sky-feed' && Number.isFinite(_skyLayout?.feed?.arc) }; });
 }
 function _skyPlaceAll() { _skyPlaceCard(); _skyPlaceBubble(); }
 

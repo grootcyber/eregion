@@ -304,10 +304,13 @@ const InfraSky = (() => {
 
   // Their place: a sector per subscription (the tenant's at the top, then the order given), each body a share of
   // the circle by its weight; a sun's size and its planets' orbit by how many it holds.
-  function layout(list, gap = 0.16) {
+  // SKY25: `sides`, a sector's side of the tenant's ({ <key>: 1 | -1 }, reachSides) — 1 just after it (at its right,
+  // the circle runs clockwise), -1 at the end (just before it, at its left); the others between, in their order.
+  function layout(list, gap = 0.16, sides = null) {
     const sectors = [];
     for (const b of list) if (!sectors.some(s => s.key === b.sector)) sectors.push({ key: b.sector, out: b.out });
-    sectors.sort((x, y) => (x.key === 'tenant' ? -1 : y.key === 'tenant' ? 1 : 0));
+    const side = s => (s.key === 'tenant' ? -2 : (sides && sides[s.key]) === 1 ? -1 : (sides && sides[s.key]) === -1 ? 1 : 0);
+    sectors.sort((x, y) => side(x) - side(y));
     const total = list.reduce((n, b) => n + b.w, 0) || 1, span = 2 * Math.PI - gap * sectors.length;
     const first = list.filter(b => b.sector === sectors[0]?.key).reduce((n, b) => n + b.w, 0);
     let a = -Math.PI / 2 - (span * first / total) / 2;
@@ -372,6 +375,25 @@ const InfraSky = (() => {
       const lean = ds.reduce((n, x) => n + x.lean, 0);
       for (const x of ds) if (Number.isNaN(x.d)) x.d = lean > 0 ? -Infinity : Infinity;
       out[m] = ds.sort((x, y) => (x.d === y.d ? 0 : x.d - y.d) || x.i - y.i).map(x => x.b);
+    }
+    return out;
+  }
+  // SKY25 (#2189; Jonathan 23/12, on Imladris: the line of a group out of reach up to the frame's edge, its sector at
+  // the left, the workspace that watches it at the right): a sector out of reach beside the tenant's, on the side its
+  // workspaces stand on DETECT's arc (`dSats`, facing's, left to right) — it has DETECT's lines only. Each of its tiles
+  // counts its workspace's side (its place from the arc's middle); more at the right, just after the tenant (1), else
+  // at the end (-1): the room it took at the left, as before. A tile with no workspace counts for none.
+  function reachSides(sectors, dSats, tiles) {
+    const out = {}, n = (dSats || []).length;
+    const sideOf = id => {
+      const j = (dSats || []).findIndex(b => b.id === id || (b.more || []).includes(id));
+      return j < 0 ? 0 : Math.sign(j - (n - 1) / 2);
+    };
+    const keyOf = t => (t.tenant ? 'tenant' : t.sub || '?');
+    for (const s of sectors || []) {
+      if (!s.out || s.key === 'tenant') continue;
+      const lean = (tiles || []).filter(t => keyOf(t) === s.key && t.law).reduce((a, t) => a + sideOf(t.law), 0);
+      out[s.key] = lean > 0 ? 1 : -1;
     }
     return out;
   }
@@ -523,6 +545,66 @@ const InfraSky = (() => {
     return places.find(p => !boxesAt(p).some(m => taken.some(f => touch(m, f)))) || places[0];
   }
 
-  return { G, ANG, COLOR, SAT_MAX, OMEGA, polar, scaleFor, size, placeCard, sheetRest, SHEET_RESTS, skyFit, listZoom, skyLists, bubbleAt, BUBBLE_MS, RL, arcR, lineRight, arcClip, bodies, layout, planetAt, satellites, facing, placeSatellites, satOf, satSelf,
-           linesOf, RANK, TONE, route, intoSystem, SHIFT, laneOf, toPath, served, lit, selfOf, said, labelPlaces, touch, freePlace };
+  // SKY25 (#2189; Jonathan 23/12, on Imladris at half a screen: « le nom à rallonge … qui passe sous live feed et live
+  // feed qui passe sur … SEEN, OUT OF REACH »): nothing the sky writes under a list. `keep`, where the lists are in the
+  // drawing's units: { rects: [{ x0, y0, x1, y1, disc }], view: { x0, y0, x1, y1 } } — a list's rect, less the disc of
+  // radius `disc` around the centre when it is clipped there (the feed, its arc: inside, the sky shows), and the svg's
+  // own box, past which nothing shows. A letter's advance, 0.62 of its size (the arc's names, JetBrains Mono's 0.6).
+  const ADV = 0.62;
+  // What a band of text [ya, yb] may not cross: the spans of x the lists take there, the view's edges with them.
+  function barred(ya, yb, keep) {
+    const out = [[-Infinity, keep.view.x0], [keep.view.x1, Infinity]];
+    for (const r of keep.rects || []) {
+      if (!(r.y0 < yb && r.y1 > ya)) continue;
+      const dy = Math.max(Math.abs(ya - G.cy), Math.abs(yb - G.cy)), w = r.disc > dy ? Math.sqrt(r.disc * r.disc - dy * dy) : -1;
+      if (w < 0 || G.cx - w >= r.x1 || G.cx + w <= r.x0) out.push([r.x0, r.x1]);
+      else {
+        if (r.x0 < G.cx - w) out.push([r.x0, G.cx - w]);
+        if (r.x1 > G.cx + w) out.push([G.cx + w, r.x1]);
+      }
+    }
+    return out;
+  }
+  // A name at (x, y) — its baseline, its anchor (start: it runs right; end: left; middle: both ways) — at `size`: whole
+  // where it has the room, else cut to it, its end an ellipsis (the drawing gives it whole on hover); no room, empty.
+  // keep null (no lists known): whole.
+  function fitName(name, x, y, size, anchor, keep) {
+    const s = String(name == null ? '' : name), chars = [...s];
+    if (!keep || !chars.length) return s;
+    const bars = barred(y - 0.8 * size, y + 0.3 * size, keep);
+    if (bars.some(([a, b]) => a <= x && x <= b)) return '';
+    const right = Math.min(...bars.filter(([a]) => a > x).map(([a]) => a)) - x;
+    const left = x - Math.max(...bars.filter(([, b]) => b < x).map(([, b]) => b));
+    const room = (anchor === 'end' ? left : anchor === 'middle' ? 2 * Math.min(left, right) : right) - 2;
+    const k = Math.floor(room / (ADV * size));
+    if (k >= chars.length) return s;
+    return k >= 2 ? chars.slice(0, k - 1).join('') + '…' : k === 1 ? '…' : '';
+  }
+  // A sector's name along its arc (infra_sky_draw.js's arcLabel: n letters at `size`, `spacing` between them, at
+  // `radius`): its middle, the nearest to the sector's own where no letter is under a list or a name (keep.rects) —
+  // out from it a letter at a time, as far as its letters stay within the sector and half the gaps beside it (`gap`,
+  // layout's); a name longer than them, as far as it still covers them all. No such place: its middle, as before.
+  // The boxes its letters take, its middle at `mid` (a square per letter, about its height): what a name keeps off.
+  function ringLetters(mid, n, size, spacing, radius, below) {
+    const step = (size * ADV + spacing) / radius, half = step * n / 2, lift = below ? -0.35 * size : 0.35 * size, h = 0.45 * size;
+    return Array.from({ length: n }, (_, i) => {
+      const [x, y] = polar(mid - half + (i + 0.5) * step, radius + lift);
+      return { x0: x - h, x1: x + h, y0: y - h, y1: y + h, disc: 0 };
+    });
+  }
+  function ringPlace(a0, a1, n, size, spacing, radius, below, keep, gap = 0.16) {
+    const mid = (a0 + a1) / 2;
+    if (!keep || !(n > 0)) return mid;
+    const step = (size * ADV + spacing) / radius, half = step * n / 2, room = Math.abs((a1 - a0 + gap) / 2 - half);
+    const free = m => ringLetters(m, n, size, spacing, radius, below)
+      .every(r => !barred(r.y0, r.y1, keep).some(([a, b]) => a < r.x1 && b > r.x0));
+    for (let d = 0; d <= room + 1e-9; d += step) {
+      if (free(mid - d)) return mid - d;
+      if (d && free(mid + d)) return mid + d;
+    }
+    return mid;
+  }
+
+  return { G, ANG, COLOR, SAT_MAX, OMEGA, polar, scaleFor, size, placeCard, sheetRest, SHEET_RESTS, skyFit, listZoom, skyLists, bubbleAt, BUBBLE_MS, RL, arcR, lineRight, arcClip, bodies, layout, planetAt, satellites, facing, reachSides, placeSatellites, satOf, satSelf,
+           linesOf, RANK, TONE, route, intoSystem, SHIFT, laneOf, toPath, served, lit, selfOf, said, labelPlaces, touch, freePlace, ADV, fitName, ringPlace, ringLetters };
 })();

@@ -11,8 +11,8 @@ _S = "tests/unit/test_console_sky.py::"
 
 MUTANTS = [
     ("M6028", "the satellites by size again: the capture's lines cross (SKY20)", DRAW_JS,
-     "    const mods = S.facing(Object.fromEntries(MODS.map(([m]) => [m, S.satellites(M.backends[m] || [], served)])), M.tiles, bodyOf);\n",
-     "    const mods = Object.fromEntries(MODS.map(([m]) => [m, S.satellites(M.backends[m] || [], served)]));\n"),
+     "      return S.facing(Object.fromEntries(MODS.map(([m]) => [m, S.satellites(M.backends[m] || [], served)])), M.tiles, bodyOf);\n",
+     "      return Object.fromEntries(MODS.map(([m]) => [m, S.satellites(M.backends[m] || [], served)]));\n"),
     ("M6029", "where a satellite's tiles stand, measured from the right, not from its module's arc (SKY20)", SKY_JS,
      "as.reduce((n, a) => n + Math.cos(a), 0)) - ANG[m];", "as.reduce((n, a) => n + Math.cos(a), 0));"),
     ("M6030", "a module's satellites placed by the workspaces' tiles, whatever the module (SKY20)", SKY_JS,
