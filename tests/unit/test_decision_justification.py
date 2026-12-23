@@ -7,7 +7,7 @@ Jonathan's decision of 23/12: correct the request.
 
 What the tool and the rendered prompt ask, that no criterion of safety was lost on the way, where the justification
 goes (the state, the memory, the console), and that the cycles written before still read. Whether the model refuses
-less is no test's to say: the probe, the run end to end and the harness are Jonathan's. Mutants M10036–M10041
+less is no test's to say: the probe, the run end to end and the harness are Jonathan's. Mutants M10036–M10041, M10045
 (`scripts/mutants/RSN1.py`).
 """
 from __future__ import annotations
@@ -60,7 +60,8 @@ def _said(**fields) -> dict:
 # ── What is asked ────────────────────────────────────────────────────────────────────────────────
 
 @pytest.mark.parametrize("asked", ["Step-by-step reasoning: what happened", "reasoning", "  Q: What happened? Writes.",
-                                   "Apply the same reasoning process", "━━ How to reason ━━"])
+                                   "Apply the same reasoning process", "━━ How to reason ━━",
+                                   "pour enrichir ton raisonnement."])
 def test_control_the_former_request_is_seen(asked):
     assert ASKS_REASONING.search(asked)
 
@@ -172,6 +173,32 @@ def test_the_model_reads_a_past_cycle_as_a_justification():
     cycles = [line for line in message.splitlines() if line.startswith("**Cycle ")]
     assert len(cycles) == 2 and all(" | justification: " in c and "reasoning" not in c for c in cycles)
     assert "Étape 1 – Le signal montre une écriture." in cycles[0] and SAID in cycles[1]
+
+
+def _around() -> tuple[dict, dict]:
+    """A signal and its incident that open every section of the message: the indicator, the reads made after the
+    detection (rows, and none), the incident with an action and its context."""
+    reads = {"process_activity": [{"Computer": "bree", "Processes": 212}], "sessions_ssh": []}
+    signal = {**_ransomware(), "raw_signal": {
+        "normalized_signal": {"indicator_key": "MaxWrite", "indicator_value": 147.0, "resource": "bree"},
+        "investigative_context": reads}}
+    return signal, {"signals_count": 2, "ttps": ["T1486"], "actions_taken": [
+        {"action": "snapshot", "outcome_status": "done", "timestamp": "2026-12-23T07:00:00Z",
+         "investigative_context": reads}]}
+
+
+@pytest.mark.parametrize("past", [[], [{"summary": _cycle_to_text(_old_cycle()), "source": "real"}]])
+@pytest.mark.parametrize("incident", [False, True])
+def test_the_message_never_speaks_of_a_reasoning(past, incident):
+    """Every section the code writes, the reads made after the detection first among them."""
+    signal, opened = _around()
+    message = agent._build_user_message(signal, past, opened if incident else None)
+    for section in ("**Indicateur principal**", "## Contexte investigatif", "**process activity** (1 résultat(s))",
+                    "**sessions ssh** : aucun résultat", "## État actuel de la VM"):
+        assert section in message
+    assert ("## Incident en cours" in message) is incident and ("**Cycle 1**" in message) is bool(past)
+    assert "Utilise-les pour affiner ta décision." in message
+    assert [line for line in message.splitlines() if ASKS_REASONING.search(line)] == []
 
 
 def test_only_the_label_of_the_line_is_said_anew():

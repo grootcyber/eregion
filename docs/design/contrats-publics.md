@@ -315,7 +315,7 @@ Question de périmètre, Q1.
    contrat les met à jour, et le dit dans son fragment.
 6. **Un test d'empreinte** (proposé, CTR2) : pour chaque contrat, une empreinte canonique de sa forme,
    comparée à une table `{version: sha256}` écrite dans le test, à la manière de `USER_SHA256`
-   (`tests/unit/test_cycle_line.py:320-321`). Après le gel, la forme change sans que le numéro bouge :
+   (`tests/unit/test_cycle_line.py:322-324`). Après le gel, la forme change sans que le numéro bouge :
    rouge, avec le contrat et la règle. Le numéro bouge sans que la table ait sa ligne : rouge aussi. Ce
    qui ne compte pas dans l'empreinte : les descriptions, l'ordre des clés, les commentaires.
 7. **Des échantillons figés** (proposé) : pour chaque version publiée, quelques documents de cette

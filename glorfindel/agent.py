@@ -3454,7 +3454,7 @@ def _build_user_message(
         lines.append("\n## Contexte investigatif (requêtes post-détection)\n")
         lines.append(
             "Ces données ont été collectées automatiquement après la détection "
-            "pour enrichir ton raisonnement. Utilise-les pour affiner ta décision.\n"
+            "pour compléter le signal. Utilise-les pour affiner ta décision.\n"
         )
         for key, rows in inv_ctx.items():
             label = key.replace("_", " ")

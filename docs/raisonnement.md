@@ -305,11 +305,13 @@ même jour : corriger la demande.
 - **La mémoire n'est pas migrée.** La ligne d'un cycle, celle que lisent aussi les embeddings, garde son libellé
   « reasoning: ». Seul `_build_user_message` le dit « justification: » au modèle, pour un cycle d'avant comme pour un
   neuf. Le texte d'un ancien cycle reste ce qu'il était : le début d'un raisonnement pas à pas, 200 caractères.
+- **Le message** annonce les lectures d'après la détection « pour compléter le signal », et plus « pour enrichir ton
+  raisonnement » ; rien de ce que le code y écrit ne parle plus d'un raisonnement.
 - **La console** montre une courte justification entière ; d'un ancien texte par étapes, la conclusion, comme avant
   (`eregion_console/reasoning_text.py`).
-- **Ce que disent les tests** (`tests/unit/test_decision_justification.py`, mutants M10036–M10041) : aucun nom ni texte
-  de l'outil, ni le prompt rendu, ne demande ou ne montre un raisonnement ; les critères de sûreté sont tous là. Ce que
-  le modèle en fait, seuls le disent la sonde, le run de bout en bout (§2.4) et le harnais, de la main de Jonathan.
+- **Ce que disent les tests** (`tests/unit/test_decision_justification.py`, mutants M10036–M10041, M10045) : aucun nom ni
+  texte de l'outil, ni le prompt rendu, ni le message (hors le texte d'un ancien cycle) ne demande ou ne
+  montre un raisonnement ; les critères de sûreté sont tous là. Ce que le modèle en fait, seuls le disent la sonde, le run de bout en bout (§2.4) et le harnais, de la main de Jonathan.
 - **Les autres demandes au modèle** ne changent pas. Une seule s'en approche : `analysis`, dans l'outil qui propose
   une règle (`RULE_PROPOSAL_TOOL`, `glorfindel/detection_authoring.py`), demande pourquoi la détection a manqué.
   L'enquête, le tri, le rapport de campagne et le planificateur d'Annatar demandent un résumé ou une raison courte.
@@ -535,10 +537,11 @@ flowchart TB
 - **La dispense d'IR1a** : un changement de la source du prompt ou du schéma de l'outil, dont le rendu
   reste identique à l'octet, se passe du run. Le test le fige par deux empreintes sha256
   (`tests/unit/test_identity_plan.py`, `PROMPT_SHA256` et `TOOL_SHA256`). Elle ne vaut ni pour le message ni pour
-  les exemples. **RSN1 (#2185) n'en relève pas** : il change le prompt, les exemples, l'outil et le libellé des cycles
-  passés dans le message. Ses empreintes sont neuves, et le run de bout en bout est dû avant sa fusion.
+  les exemples. **RSN1 (#2185) n'en relève pas** : il change le prompt, les exemples, l'outil et, dans le message, le
+  libellé des cycles passés et l'annonce des lectures. Ses empreintes sont neuves, et le run de bout en bout
+  est dû avant sa fusion.
 - **Ce que figent aussi les tests** : le message et le cycle de la mémoire, inchangés à l'octet par la
-  ligne du cycle de DOS2 (`tests/unit/test_cycle_line.py:334`, `:350`) ; le prompt d'avant la puce de
+  ligne du cycle de DOS2 (`tests/unit/test_cycle_line.py:337`, `:356`) ; le prompt d'avant la puce de
   la clé de routage, pour le harnais des propositions (`tests/unit/test_detection_authoring.py:175`).
 - **Les trois autres outils, figés eux aussi** (SEC-N, #1994) : celui de la proposition de règle
   (`RULE_PROPOSAL_TOOL`, `tests/unit/test_rule_proposal_tool_frozen.py`), ceux du tri et du rapport de
