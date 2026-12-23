@@ -59,8 +59,8 @@ def _load_few_shot_examples() -> str:
                         f"EXAMPLE {i} — {ex['title']}",
                         f"  Signal indicators: {ex['signal_indicators']}",
                     ]
-                    for step in ex.get("reasoning", []):
-                        lines.append(f"  {step}")
+                    for fact in ex.get("facts", []):
+                        lines.append(f"  - {fact}")
                     lines.append(f"  → {ex['conclusion']}")
                     lines.append(f"  confidence: {ex['confidence']}")
                     blocks.append("\n".join(lines))
@@ -129,9 +129,9 @@ _DECISION_TOOL = {
         "parameters": {
         "type": "object",
         "properties": {
-            "reasoning": {
+            "justification": {
                 "type": "string",
-                "description": "Step-by-step reasoning: what happened, what it means, what to do and why.",
+                "description": "Short justification (2-4 sentences): the facts observed in the signal and why this action fits.",
             },
             "confidence": {
                 "type": "number",
@@ -179,7 +179,7 @@ _DECISION_TOOL = {
             },
         },
         "required": [
-            "reasoning", "confidence", "action", "reversible",
+            "justification", "confidence", "action", "reversible",
             "explanation", "escalate", "escalation_reason", "suggested_steps",
         ],
         },
@@ -197,8 +197,8 @@ the threat without unnecessary disruption.
 - Destructive actions {sorted(MODEL_GATED_ACTIONS)}: ALWAYS set escalate=true.
 - Unknown action: propose a new snake_case name, explain it in escalation_reason, escalate=true.
 
-━━ How to reason ━━
-Do NOT look up a TTP→action table. Instead, reason from the observable evidence:
+━━ Decision criteria ━━
+Do NOT look up a TTP→action table. Decide from the observable evidence:
 
 1. WHAT HAPPENED TO THE RESOURCE?
    Read raw_signal carefully. Ask: what did the attacker actually do or achieve?
@@ -241,7 +241,7 @@ blocked based on past_cycles alone.
 The ONLY authoritative source of current isolation/block state is the "État actuel de la VM"
 section in the user message (derived from live filesystem state). If "État actuel" shows
 isolated=NON, treat the VM as NOT isolated, regardless of what past_cycles say.
-Use past_cycles only to calibrate confidence and reasoning patterns — not to infer state.
+Use past_cycles only to calibrate confidence — not to infer state.
 Each past cycle carries its source. [EXERCICE]: a declared test (an injector's exercise
 window covered that VM) — it shows how a technique looks, it is never a precedent for a real
 incident. [RÉEL]: no exercise covered it — a real precedent. [source inconnue]: recorded
@@ -249,15 +249,14 @@ before sources existed. Never lower or raise your confidence in the CURRENT sign
 similar exercise happened; whether the current signal belongs to an exercise is not given
 to you and must not change your decision.
 
-━━ Validated reasoning examples (production-verified) ━━
-These are not rules — they are examples of correct reasoning chains for signals you may
-encounter. Apply the same reasoning process to new or ambiguous signals.
+━━ Validated examples (production-verified) ━━
+These are not rules — they are examples of correct decisions for signals you may
+encounter. Apply the same criteria to new or ambiguous signals.
 
 {_load_few_shot_examples()}
 
 You always call the security_decision tool — never respond in plain text.
 """
-
 # ── Rule-proposal tool (detection_missed events) ──────────────────────────────
 # Detection-rule authoring (tool schema, system prompt, grounded LLM call, the query language of each
 # source) lives in glorfindel/detection_authoring.py — shared with `glorfindel propose-rules`.
@@ -740,7 +739,7 @@ def _parse_decision(response) -> tuple[dict, object]:
     d: dict = {}
     action = raw.get("action")
     d["action"] = action.strip() if isinstance(action, str) else ""
-    d["reasoning"] = _as_text(raw.get("reasoning"))
+    d["reasoning"] = _as_text(raw.get("justification")) or _as_text(raw.get("reasoning"))   # RSN1: asked; or its former name
     d["explanation"] = _as_text(raw.get("explanation"))
     d["escalation_reason"] = _as_text(raw.get("escalation_reason"))
     d["suggested_steps"] = _as_steps(raw.get("suggested_steps"))
@@ -3455,7 +3454,7 @@ def _build_user_message(
         lines.append("\n## Contexte investigatif (requêtes post-détection)\n")
         lines.append(
             "Ces données ont été collectées automatiquement après la détection "
-            "pour enrichir ton raisonnement. Utilise-les pour affiner ta décision.\n"
+            "pour compléter le signal. Utilise-les pour affiner ta décision.\n"
         )
         for key, rows in inv_ctx.items():
             label = key.replace("_", " ")
@@ -3534,7 +3533,8 @@ def _build_user_message(
             # B2: each past cycle says whether it was an exercise; the current signal never
             # does (an attack during an exercise window must not be relaxed).
             tag = _SOURCE_TAGS.get(c.get("source") or "", "[source inconnue]")
-            lines.append(f"**Cycle {i}** {tag} : {c.get('summary', str(c))}")
+            said = str(c.get("summary", str(c))).replace(" | reasoning: ", " | justification: ", 1)   # RSN1: stored as before
+            lines.append(f"**Cycle {i}** {tag} : {said}")
     else:
         lines.append("\n*Aucun cycle passé disponible — première décision.*")
 

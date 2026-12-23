@@ -982,10 +982,10 @@ function showReasoning(vmName, idx) {
 
   const pct  = a.confidence ? ` · ${Math.round(a.confidence * 100)}%` : '';
   const title = `${actionLabel(a.action)}${pct} — ${a.ttp || ''} — ${a.timestamp ? new Date(a.timestamp).toISOString().slice(11,19) + ' UTC' : ''}`;
-  const text  = a.full_reasoning || a.reasoning || '(no reasoning available)';
+  const text  = a.full_reasoning || a.reasoning || '(no justification available)';
 
   document.getElementById('modal-title').textContent = title;
-  // Render reasoning with step headers highlighted
+  // A justification; an old cycle's step-by-step text keeps its step headers highlighted (RSN1)
   const formatted = text
     .replace(/^(Étape\s+\d+\s*[–\-:].*)/gim, '\n$1\n')
     .replace(/^(Step\s+\d+\s*[–\-:].*)/gim, '\n$1\n')
@@ -1467,7 +1467,7 @@ function _renderSky(body, resourceMap, ctx, modulesHtml) {
   if (full) _skyWrite(document.getElementById('sky-legend'), _skyLegendHtml());
   else { document.getElementById('sky-legend').innerHTML = _legend(); document.getElementById('sky-legend').dataset.sig = ''; }
   document.getElementById('sky-legend').classList.toggle('folded', full && !_skyLegendOpen);
-  _skyModelLast = { ..._skyModel([...resourceMap.values()]), watchSaid: _watchNames(_watchCards()) };   // SKY12: the band names them
+  _skyModelLast = { ..._skyModel([...resourceMap.values()]), watchSaid: _watchNames(_watchCards()), keepOff: _skyKeepOff };   // SKY12: the band names them; SKY25: the lists it keeps off
   _skyAsks(ctx);
   _skyLists();
   InfraSkyDraw.mount(document.getElementById('sky-slot'), _skyModelLast, _skyPanel, _skyPlaceCard);
@@ -1642,6 +1642,15 @@ function _skyListRects(w) {
   return ['sky-feed', 'sky-judge', 'sky-legend', 'sky-guard'].map(id => document.getElementById(id))
     .filter(e => e && e.offsetParent && e.offsetHeight)
     .map(e => { const o = e.getBoundingClientRect(); return { x: o.left - w.left, y: o.top - w.top, w: o.width, h: o.height }; });
+}
+// SKY25 (#2189): the lists over the sky, on the screen — nothing of the sky drawn under them (InfraSkyDraw cuts a name
+// there, moves a sector's words off). The feed laid along the arc (SKY13) is clipped at it: inside, the sky shows.
+function _skyKeepOff() {
+  if (!_skyFull()) return [];
+  return ['sky-feed', 'sky-judge', 'sky-legend', 'sky-guard'].map(id => document.getElementById(id))
+    .filter(e => e && e.offsetParent && e.offsetHeight)
+    .map(e => { const o = e.getBoundingClientRect();
+      return { left: o.left, top: o.top, right: o.right, bottom: o.bottom, arc: e.id === 'sky-feed' && Number.isFinite(_skyLayout?.feed?.arc) }; });
 }
 function _skyPlaceAll() { _skyPlaceCard(); _skyPlaceBubble(); }
 
@@ -3393,7 +3402,7 @@ function _renderAssetNode(resource, vmEscs, detEscs, restoreByVm) {
         ${hasDetail ? `${_on('click', 'showReasoning', vm_name, Number(realIdx))}` : ''}>
         <div class="dec-header">
           <span class="dec-action">${_attr(actionLabel(a.action))}</span>
-          ${hasDetail ? `<span style="color:var(--blue);font-size:10px;margin-left:6px">▸ reasoning</span>` : ''}
+          ${hasDetail ? `<span style="color:var(--blue);font-size:10px;margin-left:6px">▸ justification</span>` : ''}
         </div>
         ${meta ? `<div class="dec-meta">${meta}</div>` : ''}
       </div>
@@ -4141,14 +4150,16 @@ function _batchPanel(where) {
       ${rules.size > 1 ? `<div class="judge-mixed">⚠ ${Number(rules.size)} rules in the selection</div>` : ''}
       <b>${Number(B.picked.size)} selected</b>
       <input id="judge-batch-note-${where}" placeholder="one note for all (optional)" maxlength="300" value="${_attr(B.note)}" ${_on('input', 'batchNote', where)}>
-      <button class="action" title="The recommendation was right, for each" ${_on('click', 'askBatch', where, 'right')}>✓ Right</button>
-      <button class="action" style="color:var(--red)" title="Wrong: a false alarm — nothing happened, for each" ${_on('click', 'askBatch', where, 'wrong', 'false_alarm')}>✗ False alarm</button>
-      ${[...B.picked].every(id => (_batchCard(id) || {}).gesture) ? `<button class="action" style="color:var(--red)" title="Wrong: the signal was real, the action too strong, for each" ${_on('click', 'askBatch', where, 'wrong', 'too_strong')}>✗ Too strong</button>` : ''}
-      <button class="action" style="color:var(--dim)" title="Can't tell with what is known, for each" ${_on('click', 'askBatch', where, 'unsure')}>? Unsure</button>
-      <span class="jc-sep" aria-hidden="true"></span>
-      <button class="action" title="Acknowledged, never judged: they stay to judge" ${_on('click', 'askBatch', where, 'ack')}>⏸ Ack</button>
-      <button class="action jc-skip" title="Never judged: they leave To judge, counted not judged — never a verdict" ${_on('click', 'askBatch', where, 'skip')}>↷ Skip</button>
       <button class="action judge-clear" ${_on('click', 'clearBatch', where)}>clear</button>
+      <div class="judge-bar-acts"><span class="jb-grp">
+        <button class="action" title="The recommendation was right, for each" ${_on('click', 'askBatch', where, 'right')}>✓ Right</button>
+        <button class="action" style="color:var(--red)" title="Wrong: a false alarm — nothing happened, for each" ${_on('click', 'askBatch', where, 'wrong', 'false_alarm')}>✗ False alarm</button>
+        ${[...B.picked].every(id => (_batchCard(id) || {}).gesture) ? `<button class="action" style="color:var(--red)" title="Wrong: the signal was real, the action too strong, for each" ${_on('click', 'askBatch', where, 'wrong', 'too_strong')}>✗ Too strong</button>` : ''}
+        <button class="action" style="color:var(--dim)" title="Can't tell with what is known, for each" ${_on('click', 'askBatch', where, 'unsure')}>? Unsure</button>
+      </span><span class="jb-grp">
+        <button class="action" title="Acknowledged, never judged: they stay to judge" ${_on('click', 'askBatch', where, 'ack')}>⏸ Ack</button>
+        <button class="action jc-skip" title="Never judged: they leave To judge, counted not judged — never a verdict" ${_on('click', 'askBatch', where, 'skip')}>↷ Skip</button>
+      </span></div>
     </div>`);
   }
   return parts.join('');
@@ -5166,7 +5177,7 @@ async function showIsolationModal(vmName) {
 
   // Cache stale or not yet populated — force-fetch then retry
   document.getElementById('modal-title').textContent = 'Decision — ' + vmName;
-  document.getElementById('modal-body').textContent = 'Loading reasoning…';
+  document.getElementById('modal-body').textContent = 'Loading the justification…';
   document.getElementById('modal-cmd').style.display = 'none';
   const btn = document.getElementById('modal-confirm');
   btn.textContent = 'Close';
@@ -5185,7 +5196,7 @@ async function showIsolationModal(vmName) {
 
   // Still nothing
   document.getElementById('modal-body').textContent =
-    'No reasoning available yet.\nThe remediation cycle may still be running — retry in a few seconds.';
+    'No justification available yet.\nThe remediation cycle may still be running — retry in a few seconds.';
 }
 
 // ── The plan of an identity card (IR1a) ─────────────────────────────────────────────

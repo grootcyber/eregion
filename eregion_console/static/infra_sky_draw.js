@@ -8,7 +8,9 @@
 //   backends: { d: [{ id, name, err }], p: [...], r: [...] }, watch: <the watch's cards>,
 //   heartOf: () => { tone, short, beat } (the watch's beat, console.js watchSaid), reduced: bool,
 //   watchOpen: () => void (the page's « The watch »: its cards, SKY16 — the drawing never knows glorfindel.js),
-//   faults: [{ key, mods: ['d' | 'p' | 'r', ...], word }] (Glorfindel's own, GRD2) }.
+//   faults: [{ key, mods: ['d' | 'p' | 'r', ...], word }] (Glorfindel's own, GRD2),
+//   keepOff: () => [{ left, top, right, bottom, arc }] (SKY25: the lists over the sky, on the screen — `arc`, clipped
+//   at the arc: inside it, the sky shows) }.
 // A focus: { a: <a tile's key> } | { s: <a body's id> } | { b: <a satellite's id> } | { m: 'd' | 'p' | 'r' } | { g: 1 }
 // (Glorfindel's centre: its faults, GRD2) | null. A tile's `health` (IDT1, SKY16): '' | 'silent' | 'error' (the watch's
 // Entra ID or control plane, its logs silent or its read in error) — its core grey or red first, as its dot in the table.
@@ -21,6 +23,9 @@ const InfraSkyDraw = (() => {
   let lastBeat = '', heartAt = 0;               // SKY2: the watch's last beat seen (its `since`), the last second the heart was drawn
   const grow = new Map(), LINKS = new Map();
   let gen = 0;
+  let KEEP = null;                              // SKY25: the lists, in the drawing's units (InfraSky.fitName's keep)
+  let KEEPN = null;                             // SKY25: and the sectors' words — what a name keeps off
+  const FULL = new Map();                       // SKY25: a text that may be cut, its whole words
   const C = n => (getComputedStyle(document.documentElement).getPropertyValue('--' + n) || '').trim() || '#888';
   // Every attribute by its name written here (the console's escaping guard reads each one): none is a handler, a URL
   // or a link; another name is left out.
@@ -86,7 +91,7 @@ const InfraSkyDraw = (() => {
   };
   // A name along an arc, letter by letter, each turned to the arc — the right way up below (no textPath: no link).
   function arcLabel(s, radius, mid, below, size, spacing, col, parent) {
-    const step = (size * 0.62 + spacing) / radius, chars = [...String(s)], half = step * chars.length / 2;
+    const step = (size * S.ADV + spacing) / radius, chars = [...String(s)], half = step * chars.length / 2;
     const g = el('g', { fill: col, 'font-family': 'JetBrains Mono, ui-monospace, monospace', 'font-size': size, 'font-weight': 700, 'text-anchor': 'middle' }, parent);
     chars.forEach((ch, i) => {
       const a = below ? mid + half - (i + 0.5) * step : mid - half + (i + 0.5) * step;
@@ -121,36 +126,62 @@ const InfraSkyDraw = (() => {
       Object.entries(M.sectors || {}).map(([k, v]) => [k, v.label, !!v.out]), MODS.map(([m]) => (M.backends[m] || []).map(b => [b.id, b.name, !!b.err]))]);
     if (key !== shape) { shape = key; build(); }
     if (focusNow()?.a && !tileBy.has(focusNow().a)) { hover = pin = null; }
-    paint(); place(); keepClear(); lines(); onPlace();
+    KEEP = KEEPN = keepNow();
+    paint(); place(); rings(); keepClear(); lines(); onPlace();
     if (!raf && typeof requestAnimationFrame === 'function') raf = requestAnimationFrame(frame);
   }
 
   // ── Built once per shape ────────────────────────────────────────────────────────────────────────────────
   function build() {
-    svg.replaceChildren(); LINKS.clear(); grow.clear();
+    svg.replaceChildren(); LINKS.clear(); grow.clear(); FULL.clear();
     FC = S.size(M.tiles.length);                  // SKY4: larger for a small estate, tighter for a large one
     for (const k of ['sky', 'sectors', 'links', 'figure', 'suns', 'stars']) L[k] = el('g', { class: 'sky-' + k }, svg);
     let seed = 5; const rnd = () => (seed = (seed * 9301 + 49297) % 233280) / 233280;
     for (let i = 0; i < 120; i++) el('circle', { cx: (rnd() * G.W).toFixed(1), cy: (rnd() * G.H).toFixed(1), r: (rnd() * 1.2 + 0.3).toFixed(2), fill: C('dim'), opacity: (rnd() * 0.3 + 0.08).toFixed(2) }, L.sky);
-    laid = S.layout(S.bodies(M.tiles, M.lanes, M.mode));
-    bodyOf = new Map();
-    for (const b of laid.bodies) (b.lone ? [b.lone] : [...b.planets, ...(b.self ? [b.self] : [])]).forEach(k => bodyOf.set(k, b));
-    // The sectors: an arc and a name per subscription, the name along its arc (the right way up below).
+    const list = S.bodies(M.tiles, M.lanes, M.mode);
+    const lay = sides => {
+      laid = S.layout(list, undefined, sides);
+      bodyOf = new Map();
+      for (const b of laid.bodies) (b.lone ? [b.lone] : [...b.planets, ...(b.self ? [b.self] : [])]).forEach(k => bodyOf.set(k, b));
+      // The satellites, sized by what they serve. SKY20: side by side as their tiles stand — never by size: the
+      // capture's lines no longer cross (SKY21: an order limits crossings, never forbids them — one that serves both
+      // sides crosses another whatever the order).
+      return S.facing(Object.fromEntries(MODS.map(([m]) => [m, S.satellites(M.backends[m] || [], served)])), M.tiles, bodyOf);
+    };
+    const served = id => M.tiles.filter(t => t.law === id || t.nsg === id || t.vault === id).length;
+    let mods = lay(null);
+    // SKY25: a sector out of reach beside the tenant's, on the side of the workspaces that watch it — laid again. Moved,
+    // it may turn them the other way (facing: a workspace stands where its tiles are): then the other side, if they
+    // stay there; none that holds (measured, « none » on the bench's sample: they swap each time), the first.
+    const sides = S.reachSides(laid.sectors, mods.d, M.tiles);
+    if (Object.keys(sides).length) {
+      mods = lay(sides);
+      const again = S.reachSides(laid.sectors, mods.d, M.tiles);
+      if (JSON.stringify(again) !== JSON.stringify(sides)) {
+        const alt = lay(again);
+        if (JSON.stringify(S.reachSides(laid.sectors, alt.d, M.tiles)) === JSON.stringify(again)) mods = alt;
+        else mods = lay(sides);
+      }
+    }
+    // The sectors: an arc and a name per subscription, the name along its arc (the right way up below) — SKY25: placed
+    // where no list covers it (rings).
     const RO = grouped() ? G.RS : G.RA;
+    L.ring = [];
     laid.sectors.forEach(s => {
       const info = (M.sectors || {})[s.key] || { label: s.key };
       const r = S.arcR(), big = s.a1 - s.a0 > Math.PI ? 1 : 0, col = info.out ? C('dim') : C('blue');
       const [x1, y1] = S.polar(s.a0, r), [x2, y2] = S.polar(s.a1, r);
-      el('path', { d: `M${x1},${y1} A${r},${r} 0 ${big} 1 ${x2},${y2}`, fill: 'none', stroke: col, 'stroke-width': 1.2, opacity: 0.6, 'stroke-dasharray': info.out ? '5 5' : 'none' }, L.sectors);
+      const arc = `M${x1},${y1} A${r},${r} 0 ${big} 1 ${x2},${y2}`;
+      el('path', { d: arc, fill: 'none', stroke: col, 'stroke-width': 1.2, opacity: 0.6, 'stroke-dasharray': info.out ? '5 5' : 'none' }, L.sectors);
+      // SKY25 (second review): the name whole on hover on its arc too — its letters cut, or none where its sector has no
+      // room; a stroke the eye does not see, wide enough for the pointer.
+      const hit = el('path', { d: arc, fill: 'none', stroke: 'transparent', 'stroke-width': 14, class: 'sky-arc' }, L.sectors);
+      el('title', {}, hit).textContent = String(info.label || '');
       const below = Math.sin((s.a0 + s.a1) / 2) > 0, rt = r + (below ? 20 : 9);   // SKY8: their names follow the arc
-      arcLabel(String(info.label || '').toUpperCase(), rt, (s.a0 + s.a1) / 2, below, 10.5, 1, col, L.sectors);
+      L.ring.push({ s, rt, below, col, whole: String(info.label || ''), text: String(info.label || '').toUpperCase(), mid: NaN, shown: null, g: null });
     });
     el('circle', { cx: G.cx, cy: G.cy, r: RO, fill: 'none', stroke: C('border'), 'stroke-dasharray': '2 7', opacity: 0.5 }, L.sectors);
-    // The satellites, sized by what they serve; then Glorfindel's ring in three arcs, their names along them.
-    const served = id => M.tiles.filter(t => t.law === id || t.nsg === id || t.vault === id).length;
-    // SKY20: side by side as their tiles stand — never by size: the capture's lines no longer cross (SKY21: an order
-    // limits crossings, never forbids them — one that serves both sides crosses another whatever the order).
-    const mods = S.facing(Object.fromEntries(MODS.map(([m]) => [m, S.satellites(M.backends[m] || [], served)])), M.tiles, bodyOf);
+    // Then Glorfindel's ring in three arcs, their names along them.
     sats = S.placeSatellites(mods);
     laneIx = {}; Object.keys(sats).forEach((id, i) => { laneIx[id] = i; });
     L.bsub = {}; L.bcore = {}; L.bname = {}; L.bring = {}; L.bplaces = {};
@@ -217,8 +248,11 @@ const InfraSkyDraw = (() => {
       el('circle', { cx: x, cy: y, r: b.pr, fill: 'none', stroke: C('border'), 'stroke-dasharray': b.out ? '3 5' : '2 4', opacity: 0.9 }, g);
       const glow = el('circle', { cx: x, cy: y, r: b.rs * 2.5 }, g);
       const heart = el('circle', { cx: x, cy: y, r: b.rs, 'fill-opacity': b.out ? 0.35 : 1, 'data-core': 1 }, g);
-      const name = label(x, y + b.pr + 20, String(b.label || '').replace(/ · .*$/, ''), b.out ? C('dim') : C('text'), 10.5, 700, 'middle', g);
-      L.sun[b.id] = { g, glow, heart, name, sub: label(x, y + b.pr + 32, '', C('dim'), 9, 600, 'middle', g) };
+      const whole = String(b.label || '').replace(/ · .*$/, ''), name = label(x, y + b.pr + 20, '', b.out ? C('dim') : C('text'), 10.5, 700, 'middle', g);
+      const tip = el('title', {}, g);                                           // SKY25: whole on hover, cut or not —
+      tip.textContent = whole;                                                  // its line under it, at each paint
+      FULL.set(name, whole);
+      L.sun[b.id] = { g, glow, heart, name, tip, sub: label(x, y + b.pr + 32, '', C('dim'), 9, 600, 'middle', g) };
     }
     // The tiles: a star, a planet, a lone body — a group each, moved by its transform; the group that is its sun, the
     // NSG that is its satellite (SKY13), none.
@@ -235,6 +269,7 @@ const InfraSkyDraw = (() => {
       el('circle', { r: 6.5, 'data-core': 1 }, g);
       // SKY7 (Jonathan 27/11, « Le nom entier partout »): its Azure name, as the bubble, To judge and the card say it.
       label(17, 4, String(t.name || t.key), t.out ? C('dim') : C('text'), 10, 600, 'start', g, { 'data-label': 1 });
+      el('title', {}, g).textContent = String(t.name || t.key);               // SKY25: whole on hover, cut or not
       L.star[t.key] = g;
     }
   }
@@ -268,7 +303,9 @@ const InfraSkyDraw = (() => {
       const words = S.said(b.planets.map(k => tileBy.get(k)).filter(Boolean));
       if (self && S.said([self]).length) words.push('the group: ' + S.said([self]).join(' · '));
       const sub = `${b.planets.length} resource${b.planets.length > 1 ? 's' : ''}${words.map(w => ' · ' + w).join('')}${b.out ? ' · out of reach' : ''}`;
-      if (sun.sub.textContent !== sub) sun.sub.textContent = sub;
+      fit(sun.name); fit(sun.sub, sub);                                        // SKY25: cut where a list covers them
+      const tip = `${FULL.get(sun.name) || ''}\n${sub}`;                        // both whole on hover (review)
+      if (sun.tip.textContent !== tip) sun.tip.textContent = tip;
       sun.g.style.opacity = !f || (f.s ? f.s === id : f.a ? bodyOf.get(f.a) === b : [...b.planets, b.self].some(k => on && on.has(k))) ? '1' : '0.3';
     }
     svg.querySelectorAll('[data-b]').forEach(g => {
@@ -354,11 +391,103 @@ const InfraSkyDraw = (() => {
       const [x, y] = at(t), planet = !b.lone, lone = !planet && (grouped() || !!t.own), gr = grow.get(b.id) || 0;   // SKY8
       const sc = planet ? 0.8 + 0.2 * gr : lone ? 1.8 : 1;
       g.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) scale(${sc.toFixed(3)})`;
-      const lab = g.querySelector('[data-label]'), right = planet ? x >= b.pos[0] - 1 : x >= G.cx - 5;
+      const lab = g.querySelector('[data-label]'), whole = String(t.name || t.key);
+      let right = planet ? x >= b.pos[0] - 1 : x >= G.cx - 5;
+      // SKY25: its name cut where a list or a sector's words cover it — read where the drawing puts it (its group scaled
+      // by sc: 10 drawn); a star that stays put turns it the other way when it keeps more of it there — cut there as it
+      // was counted (review: past the names, the satellites, Glorfindel's figure, never over them).
+      const keeps = r => [...S.fitName(whole, x + (r ? 17 : -17) * sc, y + 4 * sc, 10, r ? 'start' : 'end', KEEPN)].length;
+      let by = KEEPN;
+      if (!planet && KEEPN && keeps(right) < [...whole].length) {
+        const other = { view: KEEPN.view, rects: [...KEEPN.rects, ...names(lab)] };
+        if ([...S.fitName(whole, x + (right ? -17 : 17) * sc, y + 4 * sc, 10, right ? 'end' : 'start', other)].length > keeps(right)) { right = !right; by = other; }
+      }
       lab.setAttribute('x', right ? 17 : -17); lab.setAttribute('text-anchor', right ? 'start' : 'end');
       lab.setAttribute('font-size', (10 / sc).toFixed(2)); lab.setAttribute('stroke-width', (3.5 / sc).toFixed(2));
+      fit(lab, whole, x + (right ? 17 : -17) * sc, y + 4 * sc, 10, right ? 'start' : 'end', by);
       lab.setAttribute('opacity', planet ? Math.max(gr, S.RANK(t.s) ? 1 : 0).toFixed(2) : '1');
     }
+  }
+  // SKY25 (#2189): a text the lists may cover, cut to the room it has (InfraSky.fitName) — its whole words kept
+  // (FULL: `full` given, or as kept), read at its place in the drawing (given, else its own x, y, size and anchor);
+  // what it keeps off, KEEPN unless given.
+  function fit(e, full, x, y, size, anchor, keep = KEEPN) {
+    if (!e) return;
+    if (full === undefined) full = FULL.get(e) || ''; else FULL.set(e, String(full));
+    const at = n => Number(e.getAttribute(n));
+    const s = S.fitName(full, x ?? at('x'), y ?? at('y'), size ?? at('font-size'), anchor ?? e.getAttribute('text-anchor'), keep);
+    if (e.textContent !== s) e.textContent = s;
+  }
+  // SKY25: the lists in the drawing's units — their rects on the screen (the page's keepOff), the svg's matrix undone;
+  // its own box with them, past which nothing shows. Not drawn, or no lists given: null (nothing cut, nothing moved).
+  function keepNow() {
+    const got = M && typeof M.keepOff === 'function' ? M.keepOff() : null;
+    const m = got && svg && typeof svg.getScreenCTM === 'function' ? svg.getScreenCTM() : null;
+    const b = m && m.a && m.d ? svg.getBoundingClientRect() : null;
+    if (!b || !b.width || !b.height) return null;
+    const X = v => Math.round((v - m.e) / m.a * 10) / 10, Y = v => Math.round((v - m.f) / m.d * 10) / 10;
+    return { rects: got.map(o => ({ x0: X(o.left), x1: X(o.right), y0: Y(o.top), y1: Y(o.bottom), disc: o.arc ? S.arcR() : 0 })),
+             view: { x0: X(b.left), x1: X(b.right), y0: Y(b.top), y1: Y(b.bottom) } };
+  }
+  // SKY25: each sector's name where no list covers it, nor a name that stays put (a sun's, a lone star's: a planet's
+  // moves; each as the lists alone leave it), nor Glorfindel's figure (its disc, DETECT · PROTECT · RECOVER, the line of
+  // the watch), nor the words of a sector already laid — InfraSky.ringFit; drawn again only when its place or its text
+  // changes. Where its sector leaves its words no such place, they are cut (« … », whole in its title): never one over
+  // the other, never under a list. A star's name turned the other way keeps off the same (review of f882e92e7).
+  function names(but) {
+    const span = (n, x, y, size, anchor) => {
+      const w = n * S.ADV * size;
+      if (!w) return null;
+      const x0 = anchor === 'end' ? x - w : anchor === 'middle' ? x - w / 2 : x;
+      return { x0: x0 - 2, x1: x0 + w + 2, y0: y - 0.8 * size, y1: y + 0.3 * size, disc: 0 };
+    };
+    const box = (e, x, y, size, anchor) => span([...S.fitName(FULL.get(e) || '', x, y, size, anchor, KEEP)].length, x, y, size, anchor);
+    const at = (e, n) => Number(e.getAttribute(n));
+    const out = [];
+    for (const sun of Object.values(L.sun || {})) for (const e of [sun.name, sun.sub]) out.push(box(e, at(e, 'x'), at(e, 'y'), at(e, 'font-size'), 'middle'));
+    for (const b of laid.bodies) {
+      if (!b.lone) continue;
+      const g = L.star[b.lone], lab = g && g.querySelector('[data-label]'), t = tileBy.get(b.lone);
+      if (!lab || lab === but || !t || !b.pos) continue;
+      const right = lab.getAttribute('text-anchor') !== 'end', sc = grouped() || t.own ? 1.8 : 1;   // as place() puts it
+      out.push(box(lab, b.pos[0] + (right ? 17 : -17) * sc, b.pos[1] + 4 * sc, 10, right ? 'start' : 'end'));
+    }
+    // A satellite: its ring, its name and its line as drawn (S.labelPlaces' first) — a star's name turned the other way
+    // never lands on them (measured in Chromium at half a screen: over law-bench's two lines).
+    for (const [id, places] of Object.entries(L.bplaces || {})) {
+      const s = sats[id], p = places[0], r = s ? s.r + 4 : 0;
+      if (s) out.push({ x0: s.at[0] - r, x1: s.at[0] + r, y0: s.at[1] - r, y1: s.at[1] + r, disc: 0 });
+      for (const [e, x, y, size] of [[L.bname[id], p.nx, p.ny, 11], [L.bsub[id], p.sx, p.sy, 9]]) out.push(span([...(e && e.textContent || '')].length, x, y, size, p.an));
+    }
+    // Glorfindel's figure: its disc and its arcs, in bands of 8 units; its modules' names on their arcs; the watch's line.
+    const R = G.RG + 4;
+    for (let y = G.cy - R; y < G.cy + R; y += 8) {
+      const d = y <= G.cy && G.cy <= y + 8 ? 0 : Math.min(Math.abs(y - G.cy), Math.abs(y + 8 - G.cy)), w = Math.sqrt(Math.max(0, R * R - d * d));
+      out.push({ x0: G.cx - w, x1: G.cx + w, y0: y, y1: y + 8, disc: 0 });
+    }
+    for (const [m, name] of MODS) {
+      const below = Math.sin(S.ANG[m]) > 0;
+      out.push(...S.ringLetters(S.ANG[m], [...name].length, 11, 3, below ? G.RG + 22 : G.RG + 12, below));
+    }
+    if (L.watch) out.push(span([...L.watch.textContent].length, G.cx, at(L.watch, 'y'), 10.5, 'middle'));
+    return out.filter(Boolean);
+  }
+  function rings() {
+    const keep = KEEP && { view: KEEP.view, rects: [...KEEP.rects, ...names()] }, words = [];
+    for (const o of L.ring || []) {
+      const k = keep && { view: keep.view, rects: [...keep.rects, ...words] };
+      const { mid, text } = S.ringFit(o.s.a0, o.s.a1, o.text, 10.5, 1, o.rt, o.below, k);
+      words.push(...S.ringLetters(mid, [...text].length, 10.5, 1, o.rt, o.below));
+      if (o.g && Math.abs(mid - o.mid) < 1e-6 && text === o.shown) continue;
+      if (o.g) o.g.remove();
+      o.g = arcLabel(text, o.rt, mid, o.below, 10.5, 1, o.col, L.sectors); o.mid = mid; o.shown = text;
+      el('title', {}, o.g).textContent = o.whole;
+    }
+    const kn = KEEP && { view: KEEP.view, rects: [...KEEP.rects, ...words] };
+    if (JSON.stringify(kn) === JSON.stringify(KEEPN)) return;
+    KEEPN = kn;
+    for (const sun of Object.values(L.sun || {})) { fit(sun.name); fit(sun.sub); }
+    place();
   }
   // SKY17 (#1857; Jonathan 07/12, on a mockup): each satellite's name and line at the first of their places
   // (S.labelPlaces) where they touch nothing the sky draws, nor another's already placed; none free, as drawn. Measured
@@ -543,6 +672,14 @@ const InfraSkyDraw = (() => {
     if (svg.getAttribute('preserveAspectRatio') !== `${how} meet`) svg.setAttribute('preserveAspectRatio', `${how} meet`);
     const p = Number(padY) > 0 ? Number(padY) : 0, vb = `0 ${-p} ${G.W} ${G.H + 2 * p}`;
     if (svg.getAttribute('viewBox') !== vb) svg.setAttribute('viewBox', vb);
+    // SKY25: the page places its lists, then aligns the drawing (_skyLists) — where they are now, read again; when it
+    // changed, the names and the sectors' words fitted to it, before the feed reads them (_skyFeedLines).
+    if (!M || !laid) return;
+    const k = keepNow();
+    if (JSON.stringify(k) === JSON.stringify(KEEP)) return;
+    KEEP = KEEPN = k;
+    for (const sun of Object.values(L.sun || {})) { fit(sun.name); fit(sun.sub); }
+    place(); rings(); keepClear();
   }
   // SKY6: a line of To judge or of the feed pins its tile, as a click on it in the sky would.
   function pinTo(f) { set(hover, f); }

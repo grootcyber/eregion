@@ -150,11 +150,14 @@ def test_the_model_reads_no_identity_verb_and_its_prompt_is_unchanged():
 # changed (MODEL_GATED_ACTIONS), the text did not — the proof that spares the run end to end
 # (CLAUDE.md, Conventions; Jonathan's decision of 05/11). An edit of the prompt changes them: then
 # the run end to end, and these digests updated with it.
-PROMPT_SHA256 = "36b767e85ac8ac327e2b630055787536f70d37c2d631421f7734c8ec1d24fb86"
-TOOL_SHA256 = "e14c15f091757c070e45c9854d558fa3b049915e54fc7f7f80c8f86d3d6617c2"
+# RSN1 (#2185, Jonathan's decision of 23/12) is such an edit, of the prompt, the examples and the tool: a short
+# justification asked, no written reasoning (tests/unit/test_decision_justification.py). Its run end to end is
+# Jonathan's, before the merge.
+PROMPT_SHA256 = "c9be86887050363256f6513374b5e2dc1ce001ee2cb579b3caddc58d19ad2997"
+TOOL_SHA256 = "c4b9d3e88c33f5a1b68760ece6d22fa9b1a3e283fc50f36a9ee603273b17fb4a"
 
 
-def test_what_the_model_reads_is_byte_for_byte_what_it_was_before_ir1a():
+def test_what_the_model_reads_is_frozen_byte_for_byte():
     import hashlib
     import json
 

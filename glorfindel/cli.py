@@ -2010,7 +2010,7 @@ def _render_decision(state: dict, dry_run: bool) -> None:
 
     console.print(Panel(
         _esc_markup(_ids_masked(state.get("reasoning", ""))),
-        title="[dim]Reasoning[/dim]",
+        title="[dim]Justification[/dim]",
         border_style="dim",
         padding=(0, 1),
     ))

@@ -167,7 +167,7 @@ aucune enquête. Et le modèle ne peut jamais demander une lecture : son seul ou
   source (`:3551-3559`).
 - **Le prompt** (`_SYSTEM_PROMPT`, `agent.py:172-242`) : la frontière d'autonomie, la façon de raisonner,
   les événements, l'usage des cycles passés, les exemples de `few_shot_examples.yaml` (`agent.py:30-62`).
-- **L'outil** (`_DECISION_TOOL`, `agent.py:104-170`) : `reasoning`, `confidence`, `action`,
+- **L'outil** (`_DECISION_TOOL`, `agent.py:104-170`) : `reasoning` (`justification` depuis RSN1, #2185), `confidence`, `action`,
   `reversible`, `explanation`, `escalate`, `escalation_reason`, `suggested_steps`, tous requis.
   `_parse_decision` (`agent.py:691-759`) ne garde que ces champs et lit chacun pour son type.
 - **Les tirages** (D-1) : le premier à température 0 quand le modèle l'accepte (`glorfindel/cycle_line.py:36`,

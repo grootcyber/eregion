@@ -325,7 +325,7 @@ function renderCampaignDetail(c) {
   const showing = S.showReport.has(c.dir);
   return `<div class="detail">
     <div class="dsec s-blue"><div class="dtitle">GLORFINDEL'S DECISION ON EACH RUN (read from the files, as the campaign report reads them)</div>
-      <table class="t"><tr><th>#</th><th>ttp</th><th>target</th><th>decision</th><th>reasoning (excerpt)</th></tr>${rows}</table></div>
+      <table class="t"><tr><th>#</th><th>ttp</th><th>target</th><th>decision</th><th>justification (excerpt)</th></tr>${rows}</table></div>
     ${renderContainment(d.containment)}
     ${(d.skipped || []).length ? `<div class="dsec" style="border-color:var(--yellow)"><div class="dtitle">LEFT OUT OF THE FACTS (and of the report)</div>
       ${(d.skipped || []).map(s => `<div style="color:var(--yellow)">${esc(s)}</div>`).join('')}</div>` : ''}

@@ -173,6 +173,9 @@ def _sky(draw: str) -> dict:
     return json.loads(js_engine.run(_MOUNT.replace("SKY_SRC", SKY).replace("DRAW_SRC", draw)))
 
 
+_MOUNTED = "paint(); place(); rings(); keepClear();"        # the mount's draw, in order (SKY25: rings, the sectors' names)
+
+
 @pytest.fixture(scope="module")
 def kept() -> dict:
     return _sky(DRAW)
@@ -181,7 +184,8 @@ def kept() -> dict:
 @pytest.fixture(scope="module")
 def drawn() -> dict:
     """The same skies, their words where the build draws them (keepClear taken out): what the test's scenes are."""
-    return _sky(DRAW.replace("paint(); place(); keepClear();", "paint(); place();"))   # test_the_scenes_touch_as_drawn
+    assert _MOUNTED in DRAW                     # SKY25: the mount changed once under this replace, which then did nothing
+    return _sky(DRAW.replace(_MOUNTED, _MOUNTED.replace(" keepClear();", "")))   # test_the_scenes_touch_as_drawn
 
 
 def test_the_scenes_touch_as_drawn(drawn):
