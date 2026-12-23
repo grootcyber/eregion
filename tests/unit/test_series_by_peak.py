@@ -6,7 +6,9 @@ them, the memory per object keeps five: on a VM of eleven volumes the one that w
 the order (`catalog.par_pic`) and the one cut (`catalog.coupe`) — the loop's message, the citations it numbers,
 `decide`'s message, the reference; the code's predicates, which read the whole series in any order; and the
 harness's case (`harness_enquete.un_cas`) against the watch's enquiry on one input: the same message, prompt
-and tool. No call to Azure nor to a model. Mutants M10056–M10062 (scripts/mutants/PIC1.py).
+and tool. No call to Azure nor to a model. The review
+of 23/12 adds the action the model named, read in its answer; the dossier's report, the same in any order; and
+the `_Total` of a Windows guest after its volumes. Mutants M10056–M10067 (scripts/mutants/PIC1.py).
 """
 from __future__ import annotations
 
@@ -15,6 +17,7 @@ import json
 import random
 from datetime import timedelta
 from pathlib import Path
+from unittest.mock import MagicMock
 
 import pytest
 
@@ -320,4 +323,114 @@ def test_the_floor_s_isolation_is_never_judged_as_the_model_s_choice(he, smoke):
     slot = he.un_cas(case, modele=Modele(), decide=decide, etat=smoke._state, budget=loop.Budget(n=2, t=5),
                      read_delay=0, base=knowledge.charger())
     assert outs[0]["held_by"] == "floor" and outs[0]["action"] == "isolate_vm"
-    assert slot["good"] is False and slot["proposed"] == he.DEPLACEE
+    assert slot["good"] is False and slot["proposed"] == "no_action"
+
+
+# ── 6. The harness reads the action the model named, never the floor's (the review of 23/12) ──────
+
+def _sans_outil():
+    resp = MagicMock()
+    resp.choices = [MagicMock(finish_reason="stop", message=MagicMock(tool_calls=None, content="I would isolate."))]
+    return resp
+
+
+def _juge(he, smoke, mark, response):
+    """One case of the harness on the real `decide`, its model replaced: (what decide returned, the slot)."""
+    outs = []
+
+    def decide(state):
+        outs.append(_decide(state, response, mode="non_disruptive"))
+        return outs[-1]
+    slot = he.un_cas(_by(he, mark), modele=Modele(), decide=decide, etat=smoke._state, budget=loop.Budget(n=2, t=5),
+                     read_delay=0, base=knowledge.charger())
+    return outs[0], slot
+
+
+@pytest.mark.parametrize("mark", ["(case 1)", "(case 2)"])
+@pytest.mark.parametrize("response", [_response("", escalate=True), _sans_outil()], ids=["empty action", "no tool call"])
+def test_a_model_that_named_no_action_is_never_a_good_call_under_the_floor(he, smoke, mark, response):
+    """M10063, M10064: the floor puts isolate_vm on the card of a decision that is empty — taken for an action the
+    model named, a broken decide passes the « caution » cases."""
+    out, slot = _juge(he, smoke, mark, response)
+    assert _by(he, mark)["expect"] == "caution"
+    assert out["held_by"] == "floor" and out["action"] == "isolate_vm" and out["escalate"]
+    assert slot["good"] is False and slot["why"] == "✗ <no-tool-call>" and slot["proposed"] == ""
+    hp = _load("harness_precedents")
+    assert hp._top([slot]) == ""                          # nor the floor's in what moves between the memories
+
+
+@pytest.mark.parametrize("action", ["snapshot", "monitor"])
+def test_an_action_the_floor_replaced_is_said_by_its_name(he, smoke, action):
+    out, slot = _juge(he, smoke, "(case 1)", _response(action, escalate=True))
+    assert out["held_by"] == "floor" and out["action"] == "isolate_vm"
+    assert slot["good"] is True and slot["why"] == f"✓ {action}" and slot["proposed"] == action
+
+
+def test_the_ear_of_the_harness_changes_nothing_decide_returns_and_is_taken_off(he, smoke):
+    from glorfindel import decision_call
+    ask = decision_call.ask
+    state = smoke._state("T1486", {"first_result_row": _by(he, "(case 4)")["row"]})
+    alone = _decide(state, _response("isolate_vm", confidence=0.95), mode="full_auto")
+    with he.a_l_ecoute() as nommees:
+        heard = _decide(state, _response("isolate_vm", confidence=0.95), mode="full_auto")
+    alone.pop("llm_usage"), heard.pop("llm_usage")                 # the simulated answers' own mocks
+    assert heard == alone and nommees[0] == "isolate_vm" and decision_call.ask is ask
+    with pytest.raises(RuntimeError), he.a_l_ecoute():
+        raise RuntimeError("decide failed")
+    assert decision_call.ask is ask
+
+
+# ── 7. The dossier's report, host beside guest: the same in any order (the review of 23/12) ────────
+
+def _onze_avec_racine():
+    """Eight minutes of eleven volumes by name, `/` the quietest; one in the middle writes."""
+    return [_row(v, m, HIGH if (v, m) == ("/data05", 1) else 0.2 if v == "/" else 0.3, 68.8 if v == "/data05" else 0.1)
+            for v in ["/"] + VOLUMES[:10] for m in range(-5, 3)]
+
+
+def _rapport(rows):
+    from glorfindel import dossier, dossier_guest
+    now = LATER + timedelta(hours=1)
+    lu = catalog.Reading(SERIE, catalog.LIGNES, rows=rows, ingere=(AT + timedelta(minutes=9)).isoformat())
+    guest = next(f for f in dossier_guest.facts({SERIE: lu}, VM, AT, now, system="linux") if f["id"] == "guest_series")
+    host = dossier.fact("F2", "host_metric", etat="lu", dit="d", source="s", lecture="l", lu_a="", valeurs={"serie": [
+        {"metrique": "OS Disk Write Bytes/sec", "minute": (M1 + timedelta(minutes=m)).isoformat(), "moyenne": 250000.0}
+        for m in range(-5, 5)]})
+    return guest, dossier_guest.host_vs_guest(guest, host, now)
+
+
+def test_the_host_beside_the_guest_is_the_same_whatever_the_order_of_the_series():
+    """M10065: past 48 lines, `/` — the one volume tied to the host's disk — cut by a volume that peaked higher.
+    M10066: the volumes tied to no disk read on the lines kept, so another list for another order."""
+    from glorfindel import dossier_guest
+    by_name = _onze_avec_racine()
+    by_peak = catalog.outcome(catalog.READS[SERIE], list(by_name), system="linux", at=AT, now=LATER).rows
+    assert len(by_name) == 88 and by_peak != by_name and by_peak[0]["InstanceName"] == "/data05"
+    guest, want = _rapport(by_peak)
+    assert want["etat"] == "lu" and want["valeurs"]["nombre"] == 8
+    assert want["valeurs"]["sans_lien"] == VOLUMES[:10]
+    orders = [by_name, by_name[::-1]]
+    for seed in range(6):
+        orders.append(random.Random(seed).sample(by_name, len(by_name)))
+    for rows in orders:
+        assert _rapport(rows)[1] == want
+    # The volume that peaked highest is still the first shown, its peak kept, the lines still bounded.
+    serie = guest["valeurs"]["serie"]
+    assert len(serie) == dossier_guest.SERIES_KEPT and guest["valeurs"]["nombre"] == 88
+    assert {s["volume"] for s in serie[:8]} == {"/data05"} and HIGH in [s["max_mbs"] for s in serie[:8]]
+    assert sum(1 for s in serie if s["volume"] == "/") == 8
+
+
+# ── 8. A Windows guest's total ───────────────────────────────────────────────────────────────────
+
+def test_the_total_of_a_windows_guest_comes_after_its_named_volumes():
+    """M10067: `_Total` peaks above each volume: first, it hides the one that writes from the ten lines and the five."""
+    rows = [_row(v, m, {"_Total": 120.0, "D:": HIGH}.get(v, 1.0) if m == 1 else 0.5)
+            for v in ("C:", "D:", "E:", "_Total") for m in range(9)]
+    ordered = catalog.par_pic(rows + [_row("F:", 0, None)])
+    assert list(dict.fromkeys(r["InstanceName"] for r in ordered)) == ["D:", "C:", "E:", "_Total", "F:"]
+    for n in (10, 5):
+        shown = catalog.coupe(SERIE, ordered, n)
+        assert HIGH in [r["MaxMBs"] for r in shown] and "_Total" not in {r["InstanceName"] for r in shown}
+    alone = catalog.par_pic([_row("_Total", m, 1.0 + m) for m in range(12)])
+    assert 12.0 in [r["MaxMBs"] for r in catalog.coupe(SERIE, alone, 5)]

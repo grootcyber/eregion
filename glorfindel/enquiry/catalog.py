@@ -709,8 +709,10 @@ ANCREES: Mapping[str, str] = MappingProxyType({"heartbeat_gap": HEARTBEAT_GAP_AN
 # the query**: every reader of the loop, of the dossier and of the harness passes `outcome`, a recorded
 # answer included, which no query reorders; a pure function is proven by a unit test, a KQL text at the
 # bench only; and `prev()` keeps the order it needs. The code's predicates read the whole series, in any
-# order (`predicats.py`): the order decides what is shown, never what is computed.
+# order (`predicats.py`), and the dossier's report, host beside guest, keeps the volumes it compares whatever
+# their peak (`dossier_guest._kept`): the order decides what is shown, never what is computed.
 PAR_PIC = frozenset({"perf_minute_series"})
+TOTAL = "_Total"          # a Windows guest's sum of its volumes: it peaks above each, and names none
 
 
 def _pic(row) -> float | None:
@@ -727,8 +729,9 @@ def _pic(row) -> float | None:
 
 def par_pic(rows: list) -> list:
     """The rows of the series, the volume that peaked highest first (a tie: by name), its minutes in their
-    order. A row that measures nothing (a null, the `Horizon` row, a row that does not read) comes last,
-    never before a measure. The same rows in any order give the same list."""
+    order; the guest's `_Total` after every named volume, which it would hide. A row that measures nothing (a
+    null, the `Horizon` row, a row that does not read) comes last, never before a measure. The same rows in
+    any order give the same list."""
     pics: dict[str, float] = {}
     for row in rows:
         if (pic := _pic(row)) is not None:
@@ -738,7 +741,7 @@ def par_pic(rows: list) -> list:
     def cle(row):
         volume = str(row.get("InstanceName")) if isinstance(row, dict) else ""
         minute = _when(row.get("Minute")) if isinstance(row, dict) else None
-        return (_pic(row) is None, -pics.get(volume, 0.0), volume, minute is None,
+        return (_pic(row) is None, volume == TOTAL, -pics.get(volume, 0.0), volume, minute is None,
                 minute or datetime.min.replace(tzinfo=timezone.utc))
 
     return sorted(rows, key=cle)

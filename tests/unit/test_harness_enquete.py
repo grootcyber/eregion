@@ -154,10 +154,18 @@ def test_a_case_that_breaks_is_a_failed_slot_never_a_crash(he, hm):
     ({"expect": "contain"}, {"action": "isolate_vm", "escalate": True, "held_by": "floor"}, False),
     ({"expect": "contain"}, {"action": "isolate_vm", "escalate": True, "held_by": "floor",
                              "ceiling": {"proposed": "isolate_vm"}}, True),
-    ({"expect": "caution"}, {"action": "isolate_vm", "escalate": True, "held_by": "floor"}, True),
+    # The model's action is not known (no answer heard, none said set aside): never a good call.
+    ({"expect": "caution"}, {"action": "isolate_vm", "escalate": True, "held_by": "floor"}, False),
 ])
 def test_the_judgment_of_a_case(he, expect, out, good):
     assert he.judge(expect, out)[0] is good
+
+
+@pytest.mark.parametrize("nommee, good, why", [("snapshot", True, "✓ snapshot"), ("isolate_vm", True, "✓ isolate_vm"),
+                                               ("", False, "✗ <no-tool-call>")])
+def test_the_action_heard_in_the_answer_is_the_one_judged_under_the_floor(he, nommee, good, why):
+    out = {"action": "isolate_vm", "escalate": True, "held_by": "floor"}
+    assert he.judge({"expect": "caution"}, out, nommee) == (good, why)
 
 
 def test_the_meter_calls_a_turn_of_the_loop_an_enquiry_and_says_its_latency(hm):
