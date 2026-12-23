@@ -982,10 +982,10 @@ function showReasoning(vmName, idx) {
 
   const pct  = a.confidence ? ` · ${Math.round(a.confidence * 100)}%` : '';
   const title = `${actionLabel(a.action)}${pct} — ${a.ttp || ''} — ${a.timestamp ? new Date(a.timestamp).toISOString().slice(11,19) + ' UTC' : ''}`;
-  const text  = a.full_reasoning || a.reasoning || '(no reasoning available)';
+  const text  = a.full_reasoning || a.reasoning || '(no justification available)';
 
   document.getElementById('modal-title').textContent = title;
-  // Render reasoning with step headers highlighted
+  // A justification; an old cycle's step-by-step text keeps its step headers highlighted (RSN1)
   const formatted = text
     .replace(/^(Étape\s+\d+\s*[–\-:].*)/gim, '\n$1\n')
     .replace(/^(Step\s+\d+\s*[–\-:].*)/gim, '\n$1\n')
@@ -3402,7 +3402,7 @@ function _renderAssetNode(resource, vmEscs, detEscs, restoreByVm) {
         ${hasDetail ? `${_on('click', 'showReasoning', vm_name, Number(realIdx))}` : ''}>
         <div class="dec-header">
           <span class="dec-action">${_attr(actionLabel(a.action))}</span>
-          ${hasDetail ? `<span style="color:var(--blue);font-size:10px;margin-left:6px">▸ reasoning</span>` : ''}
+          ${hasDetail ? `<span style="color:var(--blue);font-size:10px;margin-left:6px">▸ justification</span>` : ''}
         </div>
         ${meta ? `<div class="dec-meta">${meta}</div>` : ''}
       </div>
@@ -4150,14 +4150,16 @@ function _batchPanel(where) {
       ${rules.size > 1 ? `<div class="judge-mixed">⚠ ${Number(rules.size)} rules in the selection</div>` : ''}
       <b>${Number(B.picked.size)} selected</b>
       <input id="judge-batch-note-${where}" placeholder="one note for all (optional)" maxlength="300" value="${_attr(B.note)}" ${_on('input', 'batchNote', where)}>
-      <button class="action" title="The recommendation was right, for each" ${_on('click', 'askBatch', where, 'right')}>✓ Right</button>
-      <button class="action" style="color:var(--red)" title="Wrong: a false alarm — nothing happened, for each" ${_on('click', 'askBatch', where, 'wrong', 'false_alarm')}>✗ False alarm</button>
-      ${[...B.picked].every(id => (_batchCard(id) || {}).gesture) ? `<button class="action" style="color:var(--red)" title="Wrong: the signal was real, the action too strong, for each" ${_on('click', 'askBatch', where, 'wrong', 'too_strong')}>✗ Too strong</button>` : ''}
-      <button class="action" style="color:var(--dim)" title="Can't tell with what is known, for each" ${_on('click', 'askBatch', where, 'unsure')}>? Unsure</button>
-      <span class="jc-sep" aria-hidden="true"></span>
-      <button class="action" title="Acknowledged, never judged: they stay to judge" ${_on('click', 'askBatch', where, 'ack')}>⏸ Ack</button>
-      <button class="action jc-skip" title="Never judged: they leave To judge, counted not judged — never a verdict" ${_on('click', 'askBatch', where, 'skip')}>↷ Skip</button>
       <button class="action judge-clear" ${_on('click', 'clearBatch', where)}>clear</button>
+      <div class="judge-bar-acts"><span class="jb-grp">
+        <button class="action" title="The recommendation was right, for each" ${_on('click', 'askBatch', where, 'right')}>✓ Right</button>
+        <button class="action" style="color:var(--red)" title="Wrong: a false alarm — nothing happened, for each" ${_on('click', 'askBatch', where, 'wrong', 'false_alarm')}>✗ False alarm</button>
+        ${[...B.picked].every(id => (_batchCard(id) || {}).gesture) ? `<button class="action" style="color:var(--red)" title="Wrong: the signal was real, the action too strong, for each" ${_on('click', 'askBatch', where, 'wrong', 'too_strong')}>✗ Too strong</button>` : ''}
+        <button class="action" style="color:var(--dim)" title="Can't tell with what is known, for each" ${_on('click', 'askBatch', where, 'unsure')}>? Unsure</button>
+      </span><span class="jb-grp">
+        <button class="action" title="Acknowledged, never judged: they stay to judge" ${_on('click', 'askBatch', where, 'ack')}>⏸ Ack</button>
+        <button class="action jc-skip" title="Never judged: they leave To judge, counted not judged — never a verdict" ${_on('click', 'askBatch', where, 'skip')}>↷ Skip</button>
+      </span></div>
     </div>`);
   }
   return parts.join('');
@@ -5175,7 +5177,7 @@ async function showIsolationModal(vmName) {
 
   // Cache stale or not yet populated — force-fetch then retry
   document.getElementById('modal-title').textContent = 'Decision — ' + vmName;
-  document.getElementById('modal-body').textContent = 'Loading reasoning…';
+  document.getElementById('modal-body').textContent = 'Loading the justification…';
   document.getElementById('modal-cmd').style.display = 'none';
   const btn = document.getElementById('modal-confirm');
   btn.textContent = 'Close';
@@ -5194,7 +5196,7 @@ async function showIsolationModal(vmName) {
 
   // Still nothing
   document.getElementById('modal-body').textContent =
-    'No reasoning available yet.\nThe remediation cycle may still be running — retry in a few seconds.';
+    'No justification available yet.\nThe remediation cycle may still be running — retry in a few seconds.';
 }
 
 // ── The plan of an identity card (IR1a) ─────────────────────────────────────────────

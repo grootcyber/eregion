@@ -4,7 +4,8 @@
 - **The message to the model, to the byte.** On fixed signals, Linux and Windows, a failure, a
   refusal, an unattributed detection and a row no read of today calls for: the message
   `_build_user_message` writes, the KQL each query sends and the gaps for the guard of `decide` are
-  those of origin/main before ENQ2 (their sha256, measured there on the same cases).
+  those of origin/main before ENQ2 (their sha256, measured there on the same cases), but for one
+  sentence of the message, RSN1's (below).
 - **The catalogue**: the six reads of `investigate`, each with its sentence, its parameters filled by
   the code, how far back it reads (its `ago()`, from the read, never from the signal: ENQ4), its
   latency, its author and what it can say under each system (§4.1's table); every value a KQL literal,
@@ -45,6 +46,9 @@ LINUX_VM, WINDOWS_VM = _vm("vm-linux-01"), _vm("vm-win-01")
 # Each case: the detected row, the resource id, the context, what each query answers (by a text it
 # holds; None: the query failed) — then the sha256 of the message, the gaps, and the sha256 of the
 # queries sent (joined by a line `----`), measured on origin/main (26ec6587) before ENQ2.
+# RSN1 (#2185) measured the messages again: the reads are given « pour compléter le signal », no longer « pour
+# enrichir ton raisonnement ». That sentence put back, they are the messages of before ENQ2, to the byte; the
+# message without a read, the gaps and the queries did not move.
 
 CASES = {
     "linux_escalation": (
@@ -54,14 +58,14 @@ CASES = {
         {'ProcessName == "sudo"': [{"TimeGenerated": AT, "SyslogMessage":
                                     "alice : TTY=pts/0 ; PWD=/ ; USER=root ; COMMAND=/usr/bin/tar czf /tmp/x"}],
          "Disk Write Bytes/sec": [{"MaxWriteMBs": 59.4, "AvgWriteMBs": 31.2}]},
-        "e0de6e88a00bd8a934cca5f8a091411ac3551e3ca62393cf15cd5d8c993fb2e5", [],
+        "5322c05afcd47778fbb5c0b06f767d05936cd5a72a440670aa2cbc8be6807d00", [],
         "4857da1b3a6fcc2d178d9758cd9224ba74e4ca8662a681d195113f6ca8afe7cc",
     ),
     "linux_disk_write": (
         {"Computer": "vm-linux-01", "_ResourceId": LINUX_VM, "MaxWrite": 59.4, "TimeGenerated": AT.isoformat()},
         LINUX_VM, {"run_id": "watch-disk-1"},
         {"IO Write Bytes/sec": [], "Heartbeat": []},
-        "a6ae7ae227db8e0b760081d6f68fb1868b7f56ae06a0ad7de40a0edf5b178252", [],
+        "0d38ed7862b4143c47d12137da86cea296f8294361dcd9771dd17e64abd6deed", [],
         "ccf0ea749eaab77234e71b2fd625483ef3919fb45fc68476abbb4d6b3ba0d81d",
     ),
     "windows_disk_write": (
@@ -71,7 +75,7 @@ CASES = {
                                   {"InstanceName": "svchost", "MaxWriteMBs": 1.2}],
          "MicrosoftAzureRecoveryServices": [{"InstanceName": "MicrosoftAzureRecoveryServices", "MaxWriteMBs": 3.3}],
          "Heartbeat": [{"TimeGenerated": AT, "GapMin": 14}]},
-        "b6fa8551767b53a2dededbdf2cb0fcab4b9c92ffb9e00b5608186243160e7bdc", [],
+        "cb45828ec75f0b0e0254290c394fab95d3a2359970b658a5ff0eb1d00964f88a", [],
         "6c545c4fc0c75b377b5f426ff10e521816347a3952b2515d7a0308adc7d6ef78",
     ),
     "linux_brute_force": (
@@ -79,7 +83,7 @@ CASES = {
         LINUX_VM, {"run_id": "watch-ssh-1"},
         {"Accepted ": [{"TimeGenerated": AT, "SyslogMessage":
                         "Accepted password for alice from 198.51.100.7 port 41000 ssh2"}]},
-        "920bcc9d493212e27b50c1b2593312ee2b215dcd36bdcae97d0d59d7e72e439f", [],
+        "0fcc61034b7ec7d589fa8553ac3f4d3174969dddb011a5d14e924ca634bc6be8", [],
         "759594af3b3aac4833651872be61e9049c3df428637f2fd36c23417c41ee05ea",
     ),
     "a_failure_and_a_refusal": (
@@ -87,7 +91,7 @@ CASES = {
          "FailedAttempts": 31, "MaxWrite": 61.0},
         LINUX_VM, {"run_id": "watch-mix-1"},
         {"top 5 by MaxWriteMBs": None, "Heartbeat": [{"TimeGenerated": AT, "GapMin": 22}]},
-        "69f9dcfcdec2ec58ece8f889a1b348bc447d88c4d54fc703ce5462eecbb4ac8b",
+        "cea6fc947e86134fab773b7ef1460448a0f5d16bf6c25d422336014296015f0e",
         ["top_write_processes", "successful_auth_from_ip"],
         "ccf0ea749eaab77234e71b2fd625483ef3919fb45fc68476abbb4d6b3ba0d81d",
     ),
@@ -102,7 +106,7 @@ CASES = {
         {"Computer": "vm-linux-01", "SyslogMessage": "bob : TTY=pts/1 ; USER=root ; COMMAND=/bin/id"},
         f"/subscriptions/{SUB}/resourceGroups/rg-example", {"run_id": "watch-sudo-2", "attribution": "unattributed"},
         {},
-        "a12ecd5b9b50edaaa97781b451db25f3e07845f2defb422312dc496970b4ae5f",
+        "761fbe457586953b3a171f186f3d6c8bba757d3d3c5e5c3c4d349960a6d379f8",
         ["root_commands", "disk_write_after_escalation"],
         "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
     ),

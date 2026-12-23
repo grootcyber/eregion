@@ -316,9 +316,12 @@ def _bree() -> dict:
 
 
 # The message to the model and its tool (the system prompt included), and the user message alone, as
-# origin/main rendered them before DOS2 (d543ec49).
-MESSAGE_SHA256 = "7c1a6454c2ace7d8a8563d20214b3c605c6661b7a9dee6924a9be915cbd98930"
-USER_SHA256 = "edaa864d69082d35922b660c4e6dc2bc7dc3cc3b6550136b703911633bc4ab45"
+# origin/main rendered them before DOS2 (d543ec49). RSN1 (#2185) measured both again: the prompt and
+# the tool ask a short justification, and the user message gives the reads « pour compléter le signal », no longer
+# « pour enrichir ton raisonnement »; that sentence put back, it is the message of before, to the byte.
+MESSAGE_SHA256 = "61709f46d10af5dea94c19e76bcca0bf2053f1468e4ed158986a921042b7eb19"
+USER_BEFORE_RSN1_SHA256 = "edaa864d69082d35922b660c4e6dc2bc7dc3cc3b6550136b703911633bc4ab45"
+USER_SHA256 = "9874ffbe0468ae81d7028a02d8d70ee6f7b447a3b162178bcbffd03f030690b1"
 # The memory's cycle of that decision, as origin/main wrote it — the state carrying every field DOS2
 # reads, none of which may reach it.
 CYCLE = ('{"signal_id": "rule-ransomware-disk-write-0000dos2", "run_id": "watch-ransomware-disk-write-'
@@ -343,7 +346,10 @@ def test_the_message_to_the_model_is_unchanged_to_the_byte():
     blob = json.dumps({"messages": seen[0]["messages"], "tools": seen[0]["tools"]}, sort_keys=True,
                       ensure_ascii=False)
     assert hashlib.sha256(blob.encode()).hexdigest() == MESSAGE_SHA256
-    assert hashlib.sha256(agent._build_user_message(_bree(), PAST).encode()).hexdigest() == USER_SHA256
+    message = agent._build_user_message(_bree(), PAST)
+    assert hashlib.sha256(message.encode()).hexdigest() == USER_SHA256
+    before = message.replace("pour compléter le signal.", "pour enrichir ton raisonnement.")
+    assert hashlib.sha256(before.encode()).hexdigest() == USER_BEFORE_RSN1_SHA256
     assert out["decision_model"] == MODEL and not any(f in json.dumps(out["signal"]) for f in NEW_FIELDS)
 
 

@@ -1706,6 +1706,19 @@
    "doc": "docs/raisonnement.md"
   },
   {
+   "id": "g-decision-justifiee",
+   "composant": "glorfindel",
+   "poste": "g-decider",
+   "nom": "A decision comes with a short justification, two to four sentences: the facts observed and why this action; the model is never asked to write its reasoning out, a request its provider refuses; the criteria, the examples' conclusions and the gates unchanged; a cycle of before still reads, in the memory and in the console; mutants M10036-M10041, M10045 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "RSN1"
+   ],
+   "issue": 2185,
+   "doc": "docs/raisonnement.md"
+  },
+  {
    "id": "g-sonde-modele",
    "composant": "glorfindel",
    "poste": "g-decider",
@@ -7232,6 +7245,19 @@
     "SKY24"
    ],
    "issue": 2151,
+   "doc": "docs/design/console.md"
+  },
+  {
+   "id": "k-judge-bar-two-lines",
+   "composant": "console",
+   "poste": "k-juger",
+   "nom": "To judge's batch bar on two lines: 'N selected', the note and 'clear' on one, the buttons on the next, the verdicts then Ack and Skip, breaking only between them (the second group's edge the separator, cut at a line's start); the note from a 50 px base ('clear' keeps the count's line down to a bar of about 185 px); on a phone, the count and 'clear', the note, then the buttons at 44 px, Ack and Skip under the verdicts on a narrow screen; mutants M10042-M10044 and M10046 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "JUG13"
+   ],
+   "issue": 2186,
    "doc": "docs/design/console.md"
   },
   {
