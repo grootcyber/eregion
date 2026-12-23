@@ -359,6 +359,14 @@ arrivées.
 l'`EXECVE` est relu à l'arrivée du second ; son identité (`ts:` + l'événement, `:1142-1146`) ne bouge
 pas, il est donc dédupliqué comme aujourd'hui dans une même fenêtre.
 
+> **La limite (relecture d'ING2, 23/12), à trancher dans ING3.** Cette identité contient l'heure de
+> l'événement, `min(TimeGenerated)` sur ses enregistrements. Elle ne bouge pas quand l'enregistrement
+> tardif porte la même heure que les autres, ou une heure plus tardive. **Un événement d'audit dont
+> l'enregistrement tardif est daté plus tôt refait une carte** : rejoué, 5 ms suffisent. ING2 n'a pas
+> changé cette identité, mais l'horizon laisse plus de temps au cas. L'effet est une carte de trop,
+> jamais un silence. ING3, qui écrit la forme groupée, choisit : une identité sans l'heure (le numéro de
+> l'événement et la VM), ou cette limite gardée.
+
 **Ce que ça ne change pas** : ni les seuils, ni les colonnes rendues, ni les exclusions, ni la
 préparation des lignes (AUD1, ADM1, COR1), ni la façon dont le RulePoller route et plafonne.
 
@@ -418,6 +426,16 @@ la fenêtre.
 > quitté la sélection. Une `probation_query` partage la mémoire des envois : elle passe la même garde,
 > avec le même plus long `ago()`.
 >
+> **Une requête illisible est un refus, jamais une panne** : trop de parenthèses imbriquées, un nombre
+> trop long. La garde lit toute règle du plan des données au chargement ; une exception y ferait tomber
+> le chargement entier, règles livrées comprises.
+>
+> **Deux notes au chargement, sans refus** (`window_notes`). La fenêtre d'arrivée est plus courte que le
+> plus long `ago()` moins `late_s` (un `late_s` trop petit, ou absent) : une ligne agrégée reste connue
+> plus longtemps qu'elle n'est sélectionnée, et une seconde rafale ne fait pas de carte pendant ce temps.
+> La fenêtre d'arrivée est plus courte que l'intervalle de la règle : une ligne arrivée entre deux passes
+> peut n'être jamais sélectionnée.
+>
 > Ce qui n'est pas dans ces formes et qu'ING3 voudrait écrire se demande ici d'abord : une forme de
 > plus, son test et son mutant.
 
@@ -471,7 +489,9 @@ opération ; un constat d'Entra).
 - Elle est rendue par la requête tant que `a > now − N` (la borne de l'arrivée) et que son heure est
   dans `N + H` (la borne de l'heure et l'API) : au plus pendant `[a, a + N]`.
 - Elle est vue à la première passe après `a` : `d ≤ a + I` plus la durée de la requête.
-- Son identité est gardée jusqu'à `d + N + H + 300 s`, bien après `a + N`. **Elle ne revient jamais.**
+- Son identité est gardée jusqu'à `d + N + H + 300 s`, bien après `a + N`. **Elle ne revient jamais**, tant que
+  cette identité ne bouge pas : un événement d'audit dont un enregistrement tardif est daté plus tôt
+  change d'identité, et refait une carte (§3.3).
 - C'est vrai même d'une règle qui déclare `late_s` en lisant `ingestion_time()` sans la filtrer : la
   ligne reste sélectionnable `N + H`, et son identité aussi longtemps.
 
@@ -828,7 +848,7 @@ Dans l'ordre. Les mutants sont comptés ; l'Orchestre donne les plages.
 
 | Lot | Session | Contenu | Ce qu'il prouve | Mutants |
 |---|---|---|---|---|
-| **ING2** — la sélection à l'arrivée dans le RulePoller — **fait (23/12, #2195, `changes/ING2.md`)** : 10 mutants, les six ci-contre et quatre (l'attaque annoncée, la borne de l'arrivée, la variante de probation, la colonne réécrite) | Glorfindel | `late_s` validé au chargement (la base et la couche du client), ignoré et dit sur une requête qui ne filtre pas sur l'arrivée dans une forme reconnue (§3.4), ou hors de `0 < late_s <` fenêtre, ou au-delà de 6 h ; les deux expirations ; les colonnes `Ing*` retirées de la ligne avant le routage, l'identité et le signal, rangées dans une table à côté des lignes, passée à `correlation.settle`, et écrites dans `signal_timing.jsonl` (30 jours), chemin que le `conftest` redirige (HY1) ; la note du chargement pour une règle du plan des données sans `late_s` ; `kql_subset` gagne `ingestion_time()` (une colonne cachée de la ligne de test) ; la doc. **Aucune règle livrée ne change** | le message au modèle identique à l'octet ; une ligne jamais jugée deux fois, sur un faux qui livre en retard | **6** : l'identité agrégée expirée avec l'horizon (une seconde rafale tue) ; l'identité d'événement expirée à `N + 300 s` (une ligne rejugée) ; `late_s` admis sans `ingestion_time()` ; `late_s` admis sur une requête qui ne fait qu'`extend Arrived = ingestion_time()` (la garde textuelle) ; une colonne `Ing*` laissée dans la ligne ; `signal_timing.jsonl` élagué avec `dispatched` (l'après-coup du dossier ne le trouve plus) |
+| **ING2** — la sélection à l'arrivée dans le RulePoller — **fait (23/12, #2195, `changes/ING2.md`)** : 16 mutants, les six ci-contre, quatre (l'attaque annoncée, la borne de l'arrivée, la variante de probation, la colonne réécrite) et six de sa relecture (la requête illisible, la panne du journal des heures, son verrou, son ordre, les deux fenêtres) | Glorfindel | `late_s` validé au chargement (la base et la couche du client), ignoré et dit sur une requête qui ne filtre pas sur l'arrivée dans une forme reconnue (§3.4), ou hors de `0 < late_s <` fenêtre, ou au-delà de 6 h ; les deux expirations ; les colonnes `Ing*` retirées de la ligne avant le routage, l'identité et le signal, rangées dans une table à côté des lignes, passée à `correlation.settle`, et écrites dans `signal_timing.jsonl` (30 jours), chemin que le `conftest` redirige (HY1) ; la note du chargement pour une règle du plan des données sans `late_s` ; `kql_subset` gagne `ingestion_time()` (une colonne cachée de la ligne de test) ; la doc. **Aucune règle livrée ne change** | le message au modèle identique à l'octet ; une ligne jamais jugée deux fois, sur un faux qui livre en retard | **6** : l'identité agrégée expirée avec l'horizon (une seconde rafale tue) ; l'identité d'événement expirée à `N + 300 s` (une ligne rejugée) ; `late_s` admis sans `ingestion_time()` ; `late_s` admis sur une requête qui ne fait qu'`extend Arrived = ingestion_time()` (la garde textuelle) ; une colonne `Ing*` laissée dans la ligne ; `signal_timing.jsonl` élagué avec `dispatched` (l'après-coup du dossier ne le trouve plus) |
 | **ING3** — les règles du plan des données | Glorfindel | les neuf règles de `Perf`, `Syslog` et `StorageBlobLogs` (§2.1) dans la forme du §3.3, `late_s` selon Q2 ; la paire jugée à l'arrivée de son dernier échantillon ; le brute force par fenêtre glissante (Q10) ; `_LOGINS` de COR1 ancrée sur l'heure des échecs (Q9) ; les colonnes rendues inchangées (un test les compare) ; la copie sudo du banc refaite ; `kql_subset` gagne ce que lisent `ransomware-disk-write` et `ssh-brute-force` (`order by`, `prev`, `next`, `row_cumsum`, `join kind=leftouter`, `minif`, `max_of`, `between` sur des colonnes), sinon un oracle en Python ; la levée du 11/11 rejouée en données de test, aux retards du relevé | la levée du 11/11 détectée sur l'écriture de 15:56 à 16:06 seule ; dix échecs étalés sur 2 h ne tirent pas ; dix échecs en 5 min arrivés dans le désordre tirent ; la connexion livrée dans le même bloc que son brute force marque la compromission | **9** : la borne de l'arrivée retirée de `ransomware-disk-write` (le 11/11 de nouveau aveugle) ; la paire jugée à l'arrivée de son échantillon d'après, pas du dernier arrivé ; le brute force compté sur l'horizon (le filet de 2 h tire) ; le brute force compté vers l'arrière seulement (les cinq récents arrivés d'abord : jamais de carte) ; la borne de l'arrivée retirée de `t1136-001-…` (le `useradd` du démarrage, arrivé après la levée, tue) ; celle de `data-exfiltration-blob` retirée ; `_LOGINS` ancrée sur la passe (la connexion du bloc perdue) ; le filtre par ligne de COR1 retiré (une connexion d'avant le premier échec marque la compromission) ; `Step` calculé sur toute la fenêtre de 130 min sans garde (une série à 60 s avec un rattrapage passe en pas fin et rate une attaque : le test d'une série à 60 s avec un rattrapage) |
 | **ING4** — le retard vu | Glorfindel, puis Console | la requête du §8 toutes les 5 min (Q4), l'état par VM et par table, la cadence déclarée par table (`Perf` en v1), les VM en quarantaine à part, le rattrapage après une levée ; les cartes « au-delà de l'horizon » et « muette », au passage dans l'état ; le rattrapage pour LEV ; la tuile et la section des règles de la console | une VM dont `Perf` se tait sous un `Heartbeat` vivant fait une carte ; une VM en quarantaine n'en fait pas ; un `Syslog` calme n'en fait pas | **7** : une VM en quarantaine en carte ; une ligne au-delà de l'horizon sans carte ; la vue bornée à `N + H` (une ligne arrivée avec 3 h de retard ne fait pas de carte) ; la carte « au-delà de l'horizon » refaite à chaque passe ; une table à cadence muette lue « à l'heure » quand `Heartbeat` arrive ; un `Syslog` calme lu « muette » ; une requête en échec lue « à l'heure » |
 | **ING5** — la mesure | Tests, gestes de Jonathan | [`docs/banc-retard.md`](../banc-retard.md) : RH1 à RH8 et RH12 en lecture seule sur les données gardées, RH3 à RH6 d'abord ; RH9 (un geste) ; RH10 après ING3 ; les résultats reportés au §10 | RH1 à RH10, RH12 | **0** |

@@ -123,7 +123,8 @@ glorfindel/rule_probation.py    → LEV4 : la surveillance renforcée du RulePol
                                    dans le prompt
 glorfindel/arrival.py           → ING2 : `late_s`, la sélection d'une règle à l'arrivée de ses lignes — les formes de
                                    KQL reconnues (`selection_s`, refuse au doute), la validation au chargement
-                                   (`late_of`), la note des règles jugées sur `TimeGenerated` seulement (`time_only`),
+                                   (`late_of`), les fenêtres qui ne vont pas ensemble (`window_notes`), la note des
+                                   règles jugées sur `TimeGenerated` seulement (`time_only`),
                                    les colonnes `Ing*` retirées de la ligne (`split`), la durée d'une identité (`kept_s`)
 glorfindel/signal_timing.py     → ING2 : le seul à écrire `signal_timing.jsonl` ; rien de la décision ne le lit
 glorfindel/providers/azure/probation_ports.py → LEV4 : la règle des ports planifiée, par contenu (fonctions pures) —
@@ -1044,7 +1045,8 @@ infra/terraform/              → module Celebrimbor : infra de test Azure modul
   signal_timing.jsonl         → ING2 : une ligne par signal du plan des données (signal_id, at, rule, vm ; `IngFirstAt`,
                                 `IngLastAt`, `IngMaxDelayS` quand la requête les rend, sinon le `TimeGenerated` de
                                 l'événement) ; 0600, sous verrou (`signal_timing.jsonl.lock`), 30 jours ; jamais lu par ce
-                                qui va au modèle ; une écriture qui échoue ne retient aucun signal (`last_error`)
+                                qui va au modèle ; écrit une fois les signaux de la passe partis et leurs identités
+                                enregistrées, 2 s d'attente au plus ; une écriture qui échoue se dit (`last_error`)
   expected_sudo.jsonl         → ADM1 : chaque sudo d'administrateur attendu écarté par le RulePoller (at, rule,
                                 asset, account, command ≤ 300 car., logged_at ; un shell root écarté par l'origine de
                                 ses sessions SSH : via « origin », origin — COR1 ; proof « bastion » ou « flows »
