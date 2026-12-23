@@ -142,7 +142,9 @@ Les six gabarits, dans le catalogue (`glorfindel/enquiry/catalog.py:151-225`) :
 
 La fenêtre est celle de la requête : son `ago()`, compté depuis l'heure de la lecture, pas depuis
 celle du signal. Une lecture lancée tard lit donc au-delà des minutes du signal ; l'ancrage sur le
-signal vient avec ENQ4 (§4).
+signal vient avec ENQ4 (§4). `SUCCESS_AUTH` s'arrête à 3 lignes et `ROOT_COMMANDS` à 10, sans ordre avant la
+limite : la boucle lance de ces deux gabarits un texte construit par le code, la ligne la plus proche du
+signal d'abord, et dit la coupe (ORD1, #2193 ; `catalog.ANCREES`).
 
 Ce que le code tient déjà bien : chaque valeur entre comme un littéral vérifié, par la vérification
 que son paramètre déclare (`PARAMS`, `catalog.py:89-93` ; `kql.literal`, `fixed.py:86-91` et
@@ -1311,8 +1313,8 @@ payante ; ENQ5b branche en production, derrière `GLORFINDEL_ENQUIRY`.
 | Id | Comment | Fenêtre, ancrée sur T | Auteur | Latence |
 |---|---|---|---|---|
 | `perf_minute_series` | KQL : `Perf`, `Logical Disk`, `bin(1m)` par volume — échantillons, moyenne, pic, premier franchissement du seuil calculé comme la règle (`PremierPic`), pas de la série (`PasS`), dernier, heure d'ingestion ; plus l'horizon de la table pour le même compteur de la VM ; rangée par le code, le volume au plus haut pic d'abord, la minute de ce pic toujours montrée et gardée (PIC1, #2191) | T − 5 min → T + 3 min | invité, provocable | ce que la table a ingéré (EH10), sinon 45 s |
-| `vault_jobs` | ARM : la liste des jobs du coffre filtrée sur la VM, le code de DOS4 (`_dossier_backup_jobs`) | T − 30 min → T | plateforme | 300 s (DH2, non mesuré) |
-| `vault_activity` | ARM : le journal d'activité du coffre et de ses enfants (éléments protégés, politiques, paramètres), le code de DOS4 (`_activity_of`), ses lectures écartées | T − 60 min → T | plateforme | 300 s (DH1, non mesuré) |
+| `vault_jobs` | ARM : la liste des jobs du coffre filtrée sur la VM, le code de DOS4 (`_dossier_backup_jobs`) ; rangée par le code, le job le plus proche du signal d'abord, celui qui courait à T en tête (ORD1, #2193) | T − 30 min → T | plateforme | 300 s (DH2, non mesuré) |
+| `vault_activity` | ARM : le journal d'activité du coffre et de ses enfants (éléments protégés, politiques, paramètres), le code de DOS4 (`_activity_of`), ses lectures écartées ; rangée par le code, l'opération la plus proche du signal d'abord (ORD1) | T − 60 min → T | plateforme | 300 s (DH1, non mesuré) |
 
 **Le coffre par ARM, pas par `AzureActivity` (EH8).** Les lectures ARM de DOS4 conviennent : elles
 lisent sous le `Reader` d'Imladris, sans dépendre d'un paramètre de diagnostic du client qui enverrait le
