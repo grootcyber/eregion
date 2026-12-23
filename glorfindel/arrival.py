@@ -297,7 +297,8 @@ def _pipeline(tokens: list[str], named: dict[str, _Rows]) -> _Rows:
 
 
 def selection_s(query: str) -> float | None:
-    """The arrival window (seconds) the query's answer passed, or None when no known form says it does."""
+    """The arrival window (seconds) the query's answer passed, or None when no known form says it does. Never raises:
+    it reads every rule at load, and a query too deep or a number too long to read is a refusal — not no rule at all."""
     try:
         statements = [s for s in _split(_tokens(query or ""), ";") if s]
         named: dict[str, _Rows] = {}
@@ -308,7 +309,7 @@ def selection_s(query: str) -> float | None:
         if not statements or statements[-1][0] == "let":
             return None
         return _pipeline(statements[-1], named).selected
-    except _Unread:
+    except (ValueError, RecursionError):       # `_Unread` is a ValueError
         return None
 
 
@@ -319,7 +320,7 @@ def _refused(value, query: str, lookback_s: float) -> str:
     if isinstance(value, bool) or not isinstance(value, int):
         return "not a whole number of seconds"
     if not 0 < value <= LATE_MAX_S:
-        return f"{value} is not between 1 and {LATE_MAX_S}"
+        return f"not between 1 and {LATE_MAX_S} s"         # its digits left out: they may be too many to write
     if value >= lookback_s:
         return f"{value} s is not under the query's longest ago() ({lookback_s:.0f} s)"
     selected = selection_s(query)
@@ -350,13 +351,35 @@ def late_of(item: dict, notes: list[str], lookback_of, probation_query: str = ""
     return 0
 
 
+def window_notes(rules, lookback_of) -> list[str]:
+    """The rules that select on arrival over a window their other two do not match: shorter than the interval, a line
+    is missed between two passes; shorter than what an aggregated row stays known for, a second burst is hidden."""
+    notes = []
+    for r in (r for r in rules if r.enabled):
+        for query, where in ((r.query, ""), (r.probation_query, "in `probation_query`, ")):
+            selected, longest = selection_s(query), lookback_of(query)
+            if selected is None:
+                continue
+            said = f"Rule “{r.name}”: {where}the query selects on {_minutes(selected)} of arrivals"
+            if selected < r.interval_s:
+                notes.append(f"{said}, less than its interval ({_minutes(r.interval_s)}) — a line that arrives between "
+                             "two passes may never be judged")
+            if selected < longest - r.late_s:
+                fits = longest - selected
+                notes.append(f"{said}, but an aggregated row stays known for over {_minutes(longest - r.late_s)} — "
+                             "a second burst in that time makes no card "
+                             + (f"(`late_s: {fits:.0f}` matches the query)" if fits <= LATE_MAX_S else
+                                f"(its longest ago() is over the {LATE_MAX_S} s `late_s` can cover)"))
+    return notes
+
+
 def time_only(rules, lookback_of, plane_of_rule) -> list[str]:
     """The rules of the data plane judged on `TimeGenerated` alone, one line per window: what they never see."""
     by_window: dict[float, list[str]] = {}
     for r in rules:
         if r.enabled and not r.late_s and plane_of_rule(r) == "data" and selection_s(r.query) is None:
             by_window.setdefault(lookback_of(r.query), []).append(r.name)
-    return [f"Judged on TimeGenerated only (no `late_s`) — a row that arrives more than {_minutes(s)} after its time "
+    return [f"Judged on TimeGenerated only (no recognized filter on arrival) — a row that arrives more than {_minutes(s)} after its time "
             f"is never judged: {', '.join(sorted(names))}" for s, names in sorted(by_window.items())]
 
 

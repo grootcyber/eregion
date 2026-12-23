@@ -4,17 +4,19 @@
 The workspace here delivers late: each line has its own time and the time it was written, both the test's; the
 query runs as written over the lines that arrived, inside the API's window (tests/unit/kql_subset.py), and the real
 RulePoller judges, sends and remembers. No Azure, no model; every identifier is made up (repository public).
-Mutants M10077–M10086 (scripts/mutants/ING2.py).
+Mutants M10077–M10092 (scripts/mutants/ING2.py).
 """
 from __future__ import annotations
 
 import copy
+import fcntl
 import hashlib
 import json
 import logging
 import os
 import re
 import stat
+import threading
 import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -227,12 +229,75 @@ def test_late_s_is_read_and_checked_in_both_layers(tmp_path, layer):
     [note] = [n for n in cfg.notes if "late_s" in n]
     assert note.startswith("Rule “bad”: `late_s` ignored — the query does not filter on arrival")
     # What the rules judged on their own time alone never see, by window; the good one is not among them.
-    assert cfg.time_only == [
-        "Judged on TimeGenerated only (no `late_s`) — a row that arrives more than 10 min after its time is never "
-        "judged: shipped",
-        "Judged on TimeGenerated only (no `late_s`) — a row that arrives more than 130 min after its time is never "
-        "judged: bad"]
+    # Nothing there says that « bad » declares no `late_s`: it does, and the note above says why it is ignored.
+    said = "Judged on TimeGenerated only (no recognized filter on arrival) — a row that arrives more than "
+    assert cfg.time_only == [said + "10 min after its time is never judged: shipped",
+                             said + "130 min after its time is never judged: bad"]
     assert cfg.all_notes == [*cfg.notes, *cfg.time_only]
+
+
+# What the guard cannot read at all: too deep for its recursion, a number too long for Python's int().
+UNREADABLE = {
+    "parentheses": EVENTS.replace('ProcessName == "useradd"', "(" * 1000 + 'ProcessName == "useradd"' + ")" * 1000),
+    "digits": EVENTS.replace("| project ", f"| extend L = next(Computer, {'9' * 5000})\n| project "),
+    "iff": EVENTS.replace("ingestion_time() >", "iff(true, 1, " * 1000 + "ingestion_time()" + ")" * 1000 + " >"),
+}
+
+
+@pytest.mark.parametrize("over", [{}, {"late_s": LATE}, {"late_s": LATE, "query": EVENTS}], ids=["none", "late_s", "probation"])
+@pytest.mark.parametrize("shape", UNREADABLE)
+def test_a_query_the_guard_cannot_read_never_takes_the_other_rules_away(tmp_path, shape, over):
+    """The guard reads every rule of the data plane at load, those that ask nothing of it too. It refuses on what it
+    cannot read; raising there, the watch would load no rule at all, the shipped ones included."""
+    query = UNREADABLE[shape]
+    assert arrival.selection_s(query) is None
+    mine = _entry("mine", **{"query": query, **over, **({"probation_query": query} if "query" in over else {})})
+    cfg = _load(tmp_path, [_entry("shipped", late_s=LATE)], [mine])
+    assert {r.name: (r.late_s, r.enabled) for r in cfg.rules} == {"shipped": (LATE, True), "mine": (0, True)}
+    refused = [n for n in cfg.notes if n.startswith("Rule “mine”: `late_s` ignored — ")]
+    assert len(refused) == ("late_s" in over) and all("does not filter on arrival" in n for n in refused)
+
+
+def test_a_late_s_too_long_to_write_is_refused_like_another(tmp_path):
+    """YAML reads a hexadecimal number of any length; Python refuses to write its digits."""
+    (tmp_path / "base.yaml").write_text(yaml.safe_dump({"rules": [_entry("shipped"), _entry("mine", late_s=77)]})
+                                        .replace("77", "0x" + "f" * 5000))
+    cfg = dr.load_config(tmp_path / "base.yaml", client_layer=False)
+    assert {r.name: r.late_s for r in cfg.rules} == {"shipped": 0, "mine": 0}
+    assert any("`late_s` ignored — not between 1 and 21600 s" in n for n in cfg.notes)
+
+
+@pytest.mark.parametrize("over, said", [
+    ({"late_s": LATE}, []),
+    # Known 129 min while the query selects ten: a burst forty minutes after the first makes no card.
+    ({"late_s": 60}, ["on 10 min of arrivals, but an aggregated row stays known for over 129 min — a second burst in "
+                      "that time makes no card (`late_s: 7200` matches the query)"]),
+    ({}, ["on 10 min of arrivals, but an aggregated row stays known for over 130 min — a second burst in that time "
+          "makes no card (`late_s: 7200` matches the query)"]),
+    ({"query": AGGREGATE.replace("130m", "1d")}, [
+        "on 10 min of arrivals, but an aggregated row stays known for over 1440 min — a second burst in that time makes "
+        "no card (its longest ago() is over the 21600 s `late_s` can cover)"]),
+    # A line that arrived between two passes has left the window at the next one.
+    ({"query": AGGREGATE.replace("ago(10m)", "ago(1m)"), "late_s": 7740, "interval_s": 300}, [
+        "on 1 min of arrivals, less than its interval (5 min) — a line that arrives between two passes may never be "
+        "judged"]),
+    ({"query": AGGREGATE.replace("ago(10m)", "ago(1m)"), "late_s": 7740, "interval_s": 60}, []),
+], ids=["fits", "too small", "none", "too far", "between passes", "each pass"])
+@pytest.mark.parametrize("layer", ["base", "client"])
+def test_a_window_that_does_not_fit_is_said_with_the_other_notes(tmp_path, layer, over, said):
+    """`late_s` holds all the same: neither is worse than without it. The rule only stops passing for right."""
+    other, mine = _entry("other", query="Syslog | where TimeGenerated > ago(10m) | project TimeGenerated, _ResourceId"), \
+        _entry("mine", **{"query": AGGREGATE, **over})
+    cfg = _load(tmp_path, [other, mine]) if layer == "base" else _load(tmp_path, [other], [mine])
+    assert next(r for r in cfg.rules if r.name == "mine").late_s == over.get("late_s", 0)
+    assert [n for n in cfg.notes if "of arrivals" in n] == [f"Rule “mine”: the query selects {s}" for s in said]
+
+
+def test_the_windows_of_the_variant_of_a_vm_in_probation_are_checked_too():
+    rule = DetectionRule(name="r", source="azure_monitor", workspace_id="ws", query=AGGREGATE, ttp="T", resource_id="",
+                         late_s=LATE, probation_query=AGGREGATE.replace("ago(10m)", "ago(5m)"))
+    [note] = arrival.window_notes([rule], dr._query_lookback_s)
+    assert note.startswith("Rule “r”: in `probation_query`, the query selects on 5 min of arrivals, but ")
 
 
 def _shipped():
@@ -531,12 +596,49 @@ def test_a_write_that_fails_holds_no_signal_and_is_said(caplog):
     status = json.loads(dr._STATUS_FILE.read_text())["brute"]
     assert status["last_error"].startswith("signal_timing: ") and sum(map(len, status["dispatched"].values())) == 2
     assert sum("signal_timing" in r.getMessage() for r in caplog.records) == 1       # once a pass, not once a signal
+    signal_timing.path().rmdir()                                  # writable again: said no longer
+    _poll([{**ROW, "SourceIP": "198.51.100.9"}])
+    assert "last_error" not in json.loads(dr._STATUS_FILE.read_text())["brute"] and len(signal_timing.entries()) == 1
+
+
+def test_a_file_held_elsewhere_holds_neither_the_signals_nor_what_was_sent_nor_the_next_pass(monkeypatch):
+    """Another process holds the lock and never lets go: every signal leaves, their identities are on disk before the
+    hours are written, and the rule's thread gives up on the hours and goes on — said."""
+    monkeypatch.setattr(signal_timing, "WAIT_S", 0.2)
+    signal_timing.path().parent.mkdir(parents=True, exist_ok=True)
+    rows = [{**ROW, **HOURS}, {**ROW, "SourceIP": "198.51.100.8"}]
+    asked, write = [], signal_timing.record
+
+    def record(rule, noted):
+        known = json.loads(dr._STATUS_FILE.read_text())[rule]["dispatched"]
+        asked.append((len(noted), sum(map(len, known.values()))))
+        return write(rule, noted)
+    monkeypatch.setattr(signal_timing, "record", record)
+    sent: list[dict] = []
+    with signal_timing.path().with_name("signal_timing.jsonl.lock").open("a") as held:
+        fcntl.flock(held, fcntl.LOCK_EX)
+        one_pass = threading.Thread(target=lambda: sent.extend(_poll(rows)), daemon=True)
+        one_pass.start()
+        one_pass.join(20)
+        gave_up = not one_pass.is_alive()
+    assert gave_up and len(sent) == 2 and asked == [(2, 2)]
+    assert json.loads(dr._STATUS_FILE.read_text())["brute"]["last_error"].startswith("signal_timing: TimeoutError: ")
+
+
+def test_one_line_that_cannot_be_written_leaves_the_others(caplog):
+    """A delay no float can hold: its line is lost and said, the pass's other one is kept."""
+    good, bad = _poll([{**ROW, **HOURS}, {**ROW, "SourceIP": "198.51.100.8", "IngMaxDelayS": 10 ** 400}])[:2]
+    assert {e["signal_id"] for e in signal_timing.entries()} < {good["signal_id"], bad["signal_id"]}
+    assert len(signal_timing.entries()) == 1
+    assert json.loads(dr._STATUS_FILE.read_text())["brute"]["last_error"].startswith("signal_timing: OverflowError")
 
 
 def test_no_path_of_the_message_reads_the_file(tmp_path):
     """The poller writes it; nothing of Glorfindel nor of the console reads it back — the measure will (ING8)."""
     named = {str(f.relative_to(ROOT)): f.read_text() for d in ("glorfindel", "eregion_console", "eregion_core")
              for f in (ROOT / d).rglob("*.py") if "signal_timing" in f.read_text()}
+    # The measure of the rules names its fault (`last_error`), never the module nor its file.
+    assert "signal_timing." not in named.pop("glorfindel/detection_reliability.py")
     assert set(named) == {"glorfindel/signal_timing.py", "glorfindel/detection_rules.py"}
     calls = re.findall(r"signal_timing\.(\w+)", named["glorfindel/detection_rules.py"].replace("signal_timing.py", ""))
     assert set(calls) == {"record"}

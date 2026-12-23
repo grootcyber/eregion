@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import contextlib
 import functools
 import hashlib
 import json
@@ -1225,6 +1226,7 @@ def load_config(path: str | Path, glorfindel_cfg=None, client_layer: str | Path 
     loaded = {item["name"] for item in data.get("rules", []) if item.get("enabled", True)}
     disabled_base = sorted(base_on - loaded) if client_file else []
 
+    notes += arrival.window_notes(rules, _query_lookback_s)      # ING2: selects on arrival over a window that does not fit
     _log_notes(notes)
     time_only = arrival.time_only(rules, _query_lookback_s, RulePoller._plane)
     _log_time_only(time_only)
@@ -2431,7 +2433,7 @@ class RulePoller:
         verdicts, corro_n = corroboration.settle(rule.name, rule.ttp, rule.query, plan + waits.plan, window,
                                                  self._detector(rule).run_query, self._cfg,
                                                  data=self._plane(rule) == "data", windows=waits.windows)
-        unsaid: list[str] = []       # ING2: the hours that could not be written — the signals leave all the same
+        noted: list[tuple] = []      # ING2: the hours to keep beside the signals, written once all have left
         for key, tgt, send, extra in plan:
             for row, card_only in [(r, "") for r in send] + [(r, _SAME_PASS) for r in extra]:
                 sig = self._signal(rule, row, tgt, targets, now_iso)
@@ -2442,18 +2444,14 @@ class RulePoller:
                 signals.append(sig)
                 if not self._dry_run:
                     self._dispatch(sig)
-                    unsaid.append(self._note_timing(rule, sig, row, arrival.of_parts(
-                        parts.get(id(row), [row]), times, correlation.instant)))
+                    noted.append((sig, row, arrival.of_parts(parts.get(id(row), [row]), times, correlation.instant)))
         # SEC-A3c: a proof arrived in time — one second signal per entry, the whole way again.
         for row, tgt, proof in waits.emit(verdicts, targets):
             sig = corroboration.carry(self._signal(rule, row, tgt, targets, now_iso), proof)
             signals.append(sig)
             if not self._dry_run:
                 self._dispatch(sig)
-                unsaid.append(self._note_timing(rule, sig, row, {}))
-        if fault := next(filter(None, unsaid), ""):
-            logger.warning("detection rule '%s': %s — the signals were sent", rule.name, fault)
-            faults.append(fault)
+                noted.append((sig, row, {}))
         if waits.fault:              # said, and where the console reads the rules; nothing sent on it
             logger.warning("detection rule '%s': %s — nothing sent on the wait", rule.name, waits.fault)
             faults.append(waits.fault)
@@ -2546,11 +2544,20 @@ class RulePoller:
             for key, ids in sent_ids.items():
                 dispatched.setdefault(key, {}).update({i: time.time() for i in ids})
             _save_status(self._status)
+        self._note_timing(rule, noted)
         return signals
 
-    def _note_timing(self, rule: DetectionRule, sig: dict, row: dict, times: dict) -> str:
-        """ING2: a data-plane signal's hours, written beside it (glorfindel/signal_timing.py); the fault, or ''."""
-        return signal_timing.record(sig, rule.name, row, times) if self._plane(rule) == "data" else ""
+    def _note_timing(self, rule: DetectionRule, noted: list[tuple]) -> None:
+        """ING2: the hours of a pass's data-plane signals (glorfindel/signal_timing.py), last: the signals have left and
+        their identities are saved, so a file held or full costs the measure alone. Its fault is said."""
+        fault = signal_timing.record(rule.name, noted) if self._plane(rule) == "data" else ""
+        if not fault:
+            return
+        logger.warning("detection rule '%s': %s — the signals were sent", rule.name, fault)
+        with self._lock, contextlib.suppress(OSError):      # not saved: said by the log, and by the next pass that saves
+            st = self._status.setdefault(rule.name, {})
+            st["last_error"] = "; ".join(filter(None, [st.get("last_error"), fault]))[:500]
+            _save_status(self._status)
 
     def _proven(self, rule: DetectionRule) -> frozenset:
         """The routing keys this rule's query proves (SEC-A4, review R1), read once per query."""

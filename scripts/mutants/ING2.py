@@ -1,5 +1,7 @@
 """ING2 (#2195): a rule that declares `late_s` selects on arrival; an aggregated row and an event expire apart, the
-`Ing*` columns never reach what is judged, and their file outlives the pollers' memory. M10077–M10086."""
+`Ing*` columns never reach what is judged, and their file outlives the pollers' memory. M10077–M10086.
+Its review: what the guard cannot read is refused, never raised; the hours are written last, and a file held or full
+costs them alone; a window that does not fit is said. M10087–M10092."""
 ARRIVAL = "glorfindel/arrival.py"
 _T = "tests/unit/test_arrival_selection.py"
 _KEPT = "    return window_s - late_s if identity.startswith(\"row:\") else window_s\n"
@@ -30,6 +32,20 @@ MUTANTS = [
      ARRIVAL, "    if not why and probation_query:\n", "    if not why and not query:\n"),
     ("M10086", "a column read and rewritten in one step taken for the arrival it held (ING2)", ARRIVAL,
      "None if names & set(p[2:]) else _column(p[2:], rows)", "_column(p[2:], rows)"),
+    ("M10087", "a query too deep or a number too long raises out of the guard: no rule loaded at all (ING2)", ARRIVAL,
+     "    except (ValueError, RecursionError):", "    except _Unread:"),
+    ("M10088", "the hours not written, and a rule whose query ran is told blind (ING2)",
+     "glorfindel/detection_reliability.py", "|corroboration_wait|signal_timing): ", "|corroboration_wait): "),
+    ("M10089", "the file of the hours held elsewhere holds the rule's thread for good: no pass any more (ING2)",
+     "glorfindel/signal_timing.py", ", timeout=WAIT_S):", "):"),
+    ("M10090", "the hours written before what was sent is saved: a file held makes a crash send it all again (ING2)",
+     "glorfindel/detection_rules.py",
+     "            _save_status(self._status)\n        self._note_timing(rule, noted)\n",
+     "        self._note_timing(rule, noted)\n        with self._lock:\n            _save_status(self._status)\n"),
+    ("M10091", "a `late_s` too small for the query not said: a second burst makes no card, and the rule passes for "
+     "right (ING2)", ARRIVAL, "            if selected < longest - r.late_s:\n", "            if selected < 0:\n"),
+    ("M10092", "an arrival window shorter than the interval not said: a line between two passes never judged (ING2)",
+     ARRIVAL, "            if selected < r.interval_s:\n", "            if selected < 0:\n"),
 ]
 TESTS = {
     "M10077": f"{_T}::test_a_second_burst_after_the_selection_window_is_a_second_card",
@@ -43,4 +59,10 @@ TESTS = {
     "M10084": f"{_T}::test_a_late_s_out_of_bounds_is_ignored_and_said",
     "M10085": f"{_T}::test_the_variant_of_a_vm_in_probation_must_select_on_arrival_too",
     "M10086": f"{_T}::test_what_is_not_known_is_refused",
+    "M10087": f"{_T}::test_a_query_the_guard_cannot_read_never_takes_the_other_rules_away",
+    "M10088": "tests/unit/test_detection_reliability.py::test_a_failed_query_is_blind_a_failed_reading_step_is_not",
+    "M10089": f"{_T}::test_a_file_held_elsewhere_holds_neither_the_signals_nor_what_was_sent_nor_the_next_pass",
+    "M10090": f"{_T}::test_a_file_held_elsewhere_holds_neither_the_signals_nor_what_was_sent_nor_the_next_pass",
+    "M10091": f"{_T}::test_a_window_that_does_not_fit_is_said_with_the_other_notes",
+    "M10092": f"{_T}::test_a_window_that_does_not_fit_is_said_with_the_other_notes",
 }

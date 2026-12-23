@@ -4,7 +4,8 @@ One line per signal of the data plane, in `~/.glorfindel/signal_timing.jsonl` �
 model, the routing and the detection's identity read none of it. An aggregated row gives its query's `Ing*` columns
 when it returns them; a log line gives its own hour. Kept `KEEP_DAYS`, whatever the pollers' memory of what was sent.
 
-A write that fails never holds a signal: `record` returns the fault, and the poller says it.
+A write that fails never holds a signal: the poller calls `record` once a pass's signals have left and their
+identities are saved, it waits `WAIT_S` at most for a file held elsewhere, and it returns the fault, which is said.
 """
 from __future__ import annotations
 
@@ -12,7 +13,6 @@ import contextlib
 import json
 import math
 import os
-import threading
 import time
 from datetime import datetime, timezone
 
@@ -21,8 +21,8 @@ from glorfindel.correlation import instant
 
 KEEP_DAYS = 30
 PRUNE_EVERY_S = 86400.0
+WAIT_S = 2.0                           # another holds the file: the hours are lost, never the rule's next pass
 _TEXT_MAX = 300
-_LOCK = threading.RLock()
 _PRUNED: dict[str, float] = {}         # path → when this process last pruned it
 
 
@@ -33,9 +33,9 @@ def path():
 
 @contextlib.contextmanager
 def _locked():
-    """The watch's threads, then every process that writes the file."""
+    """The watch's threads, then every process that writes the file; TimeoutError past `WAIT_S` for each."""
     from glorfindel.response.locks import _file_lock
-    with _LOCK, _file_lock(path().with_name(path().name + ".lock")):
+    with _file_lock(path().with_name(path().name + ".lock"), timeout=WAIT_S):
         yield
 
 
@@ -61,17 +61,29 @@ def line_of(signal: dict, rule: str, row: dict, times: dict) -> dict:
     return out
 
 
-def record(signal: dict, rule: str, row: dict, times: dict) -> str:
-    """One line for this signal; the fault in words when it could not be written, else ''. Never raises."""
+def record(rule: str, noted: list[tuple]) -> str:
+    """One line for each (signal, its row, its hours) of a pass; the fault in words when one could not be written,
+    else ''. Never raises."""
+    lines, fault = [], ""
+    for signal, row, times in noted:
+        try:
+            lines.append(json.dumps(line_of(signal, rule, row, times), ensure_ascii=True).encode("ascii") + b"\n")
+        except Exception as exc:       # noqa: BLE001 — this line lost, said; the others are written
+            fault = fault or _fault(exc)
+    if not lines:
+        return fault
     try:
-        line = json.dumps(line_of(signal, rule, row, times), ensure_ascii=True).encode("ascii") + b"\n"
         with _locked():
             target = path()
-            _append(target, line)
+            _append(target, b"".join(lines))
             _prune(target)
-        return ""
     except Exception as exc:           # noqa: BLE001 — a measure lost, said; never a signal held
-        return f"signal_timing: {type(exc).__name__}: {exc}"
+        fault = fault or _fault(exc)
+    return fault
+
+
+def _fault(exc: Exception) -> str:
+    return f"signal_timing: {type(exc).__name__}: {exc}"
 
 
 def _append(target, line: bytes) -> None:
