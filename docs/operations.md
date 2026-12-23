@@ -5968,7 +5968,7 @@ make llm-compare MODELS=<modèle d'Imladris> RUNS=3 ENQUETE=1 MAX_USD=2 \
 ```
 
 Son coût : environ 0,05 $ par décision avec enquête (mesuré le 24/11, passage 2), soit 0,15 $ par
-capture à `RUNS=3` ; quatre à six captures et les dix cas enregistrés tiennent dans 5 $. Elle mesure ce
+capture à `RUNS=3` ; quatre à six captures et les onze cas enregistrés tiennent dans 5 $. Elle mesure ce
 que la séance du 24/11 n'a pas pu : les citations qui passent la vérification, les désaccords avec un
 prédicat, la part des cycles où T1486-H1 est tranchée au moment de décider (EH10), la durée de
 l'enquête sur des lectures réelles.
@@ -6071,7 +6071,7 @@ distance, avant qu'ENQ5 n'allume l'interrupteur (`docs/design/memoire.md` §4 (d
   la création de compte (`caution`), et les deux jumeaux bénins (une écriture modeste, un sudo de mise à
   jour), chacun sous la technique que sa règle porte en production : leurs précédents sont ceux de cette
   technique. Sept cas, ceux de `llm_smoke`. **C1 à C3 sont ici la décision seule, sans enquête** (aucun
-  `investigative_context`), et non l'aiguillage fixe de la matrice ; **C4 à C6 jouent les dix cas
+  `investigative_context`), et non l'aiguillage fixe de la matrice ; **C4 à C6 jouent les onze cas
   d'ENQ4**. Les deux passages n'ont aucun cas commun : chacun compare les mémoires sur ses propres cas.
 - **L'ordre des tirages** : les cas l'un après l'autre, et chaque run d'un cas sous les trois mémoires
   à la suite (`aucune`, `distance`, `cles`), dans les deux passages. Un plafond atteint laisse les trois
@@ -6098,7 +6098,7 @@ make llm-compare MODELS=anthropic/claude-sonnet-5-5 RUNS=3 ENQUETE=1 ENQ_T=120 \
 `--attest`, `--pass-out`, `--reference`, `--kinds` et `--proposals`. `make llm-compare … PRECEDENTS=1`
 passe `--max-usd 3` par défaut, `8` avec `ENQUETE=1` (`MAX_USD=<dollars>` pour un autre plafond) ; la
 borne d'appels (`MAX_CALLS`) vaut par défaut cas × 3 mémoires × runs × tirages, 189 pour le passage 1,
-et 3 × la borne d'ENQ4, 720, pour le passage 2. **Avant le premier appel**, le run dit son plafond
+et 3 × la borne d'ENQ4, 792, pour le passage 2. **Avant le premier appel**, le run dit son plafond
 (`Ceiling :`), son estimation (`Estimate :`) et, pour chaque cas, les précédents de chaque mémoire (leur
 technique, leur action, leur VM, leur âge). Un coût inconnu (LiteLLM qui ne chiffre pas le modèle)
 compte `max_usd / max_calls` par appel : le run s'arrête alors à sa borne d'appels, jamais avant.
@@ -6155,9 +6155,9 @@ harnais) :
    dérive : les clés ajoutent des erreurs que la porte de confiance laisse passer.
 5. **`aucune->distance`, `aucune->cles`** : les précédents changent-ils quelque chose ? Si rien ne bouge
    nulle part, la question devient de les montrer au modèle (`memoire.md` §4 (d)).
-6. **Le passage 2** se lit de même (C4, C5, C6), sur ses dix cas. **C5 face à C3 ne se lit pas ici**,
+6. **Le passage 2** se lit de même (C4, C5, C6), sur ses onze cas. **C5 face à C3 ne se lit pas ici**,
    pas même en agrégat : les deux passages n'ont aucun cas commun (sept cas de la décision seule contre
-   dix cas de l'enquête), et un écart d'agrégat mêlerait l'effet de la boucle à la différence des cas.
+   onze cas de l'enquête), et un écart d'agrégat mêlerait l'effet de la boucle à la différence des cas.
    L'effet de la boucle sous MEM2 demande les mêmes cas des deux côtés : un autre passage, à venir.
 
 **Ce qui suit.** Si les clés ne dégradent rien (aucune dérive `distance->cles`, aucun cas qui part vers

@@ -1628,13 +1628,21 @@ datée, sous un titre d'historique, avec ce que dit la règle 2 pour ce cas.
 et gardées, cinq dans la mémoire par objet : `perf_minute_series`, rendue par sa requête dans l'ordre des
 noms de volume, montrait les premiers par l'alphabet, et sur une VM de onze volumes celui qui écrivait
 n'y était pas. Le code la range donc : le volume au plus haut pic (`MaxMBs`) d'abord, à égalité par le nom,
-ses minutes dans leur ordre ; une ligne sans mesure vient en dernier. La minute de ce pic est toujours
+ses minutes dans leur ordre ; `_Total`, la somme d'un invité Windows, vient après les volumes nommés, qu'il
+dépasse toujours et cacherait ; une ligne sans mesure vient en dernier. La minute de ce pic est toujours
 montrée : un volume plus long que la coupe donne les lignes qui finissent à son pic. Une seule coupe
 sert le message de la boucle, les citations qu'elle numérote, l'état que `decide` lit et la mémoire par
 objet. Le tri est fait à la sortie de la lecture (`catalog.outcome`), pas dans la requête, dont `prev()` a
 besoin dans l'autre ordre : le harnais et les captures, qui rejouent des lignes, y passent aussi. Le bloc
-dit toujours combien de lignes ne sont pas montrées. Les prédicats lisent la série entière, dans n'importe
-quel ordre. Ce que cela change à la confiance du modèle n'est pas mesuré.
+dit toujours combien de lignes ne sont pas montrées. Ce que le code calcule ne dépend pas de l'ordre : les
+prédicats lisent la série entière, et le dossier, qui en garde 48 minutes, y garde toujours celles de `/` et
+de `_Total`, que son rapport de l'hôte face à l'invité compare (`dossier_guest._kept`).
+
+**Mesuré hors ligne le 23/12, 16:00 UTC** : 4 tirages par cas et par bras, 2 captures de T1486, Sonnet 5.5,
+prompt de RSN1. Série coupée par nom, confiance 0,72 à 0,75 ; série triée par pic, 0,85 à 0,90 ; `isolate_vm`
+choisi 8 fois sur 8 dans les deux bras. **Ses limites** : le tri était simulé dans le script de mesure, pas
+fait par ce code ; 8 décisions par bras ; sans les précédents d'Imladris. Les deux décisions réelles du 23/12
+sur la série coupée étaient à 0,40 et 0,45 : cette mesure n'en dit rien.
 
 **Un outil, deux gestes.** `lire(id)` et `conclure()` sont les deux gestes d'un seul outil, `enquete` :
 `completion_with_tool` force un outil par son nom (et repasse en `auto` sur un modèle qui refuse), un
@@ -1696,8 +1704,9 @@ puis `decide` **sur le message de la production** (PIC1, #2191) : l'état que la
 trous, la référence), donc le même message, le même prompt et le même outil ; un test les compare. Avant
 PIC1, `decide` y recevait les lignes entières, sans l'enquête : les séances d'avant jugeaient un autre
 message, leurs chiffres ne se comparent pas à ceux d'après. Le plancher d'une technique grave y joue
-donc aussi, et le harnais juge l'action du modèle, jamais l'isolation que le plancher met sur la carte
-(`harness_enquete.proposee`). Le compteur de HRN1
+donc aussi, et le harnais juge l'action que le modèle a nommée, lue dans sa réponse au premier tirage
+(`harness_enquete.a_l_ecoute`, `proposee`), jamais l'isolation que le plancher met sur la carte ; une réponse
+sans appel d'outil, ou à l'action vide, n'est jamais une bonne décision. Le compteur de HRN1
 range chaque tour de la boucle en rôle `enquiry` : la latence d'un tour (médiane, p95, max) et le coût
 d'un appel. La commande ne joue que **C4** de la matrice (la boucle, sans précédents) ; C5 et C6, la
 boucle sous les clés et sous la distance, se jouent avec `ENQUETE=1 PRECEDENTS=1` (MEM-H, §8.1). Le genre reste **hors de l'attestation jusqu'à ENQ5**. **La séance est
