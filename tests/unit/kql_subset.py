@@ -16,7 +16,8 @@ function returns — the Activity Log's `Claims`, AL2, AL1d. For the Entra sign-
 `kind=leftanti` on a let's name (`on col, …`; a right column the left already has is suffixed
 `1`, as in KQL), `between (a .. b)` (both ends included), `project Name = expr`, the
 aggregations `dcount(f)` and `make_set(f[, n])`, the functions `bin(t, span)` (a datetime
-floored to the span, from the epoch) and `strcat_array(a, sep)`. For the exfiltration rule (SLF1, SEC-I): `split(s, sep)` and an index
+floored to the span, from the epoch) and `strcat_array(a, sep)`. For a rule that selects on arrival (ING2): `ingestion_time()`, read on a
+table's own row (its `ARRIVED` key, never a column of the answer). For the exfiltration rule (SLF1, SEC-I): `split(s, sep)` and an index
 (`[0]`, `[2]`) on the array it returns (null past its end), `bag_pack(k, v, …)`, the aggregations
 `sum(f)` and `make_list(f[, n])`, and a `summarize` over what a `summarize` returned. For the bench's
 auditd copy (WL2): `array_length(a)`, and an index (`[0]`) on a `make_set_if` column. For WRT1's reader:
@@ -34,6 +35,8 @@ import json
 import re
 from datetime import datetime, timedelta, timezone
 
+# When a test's row reached Log Analytics (ING2): a datetime, hidden as `ingestion_time()`'s own value is.
+ARRIVED = "$arrived"
 _TOKEN = re.compile(r"""
     (?P<ws>\s+)
   | (?P<comment>//[^\n]*)
@@ -352,6 +355,12 @@ class _Parser:
                 except ValueError:
                     return v        # KQL: a string that is not JSON stays that string
             return parse_json
+        if name == "ingestion_time" and not args:
+            def arrived(r):                   # a row a `project` or a `summarize` made has none
+                if ARRIVED not in r:
+                    raise NotImplementedError("KQL subset: ingestion_time() on a row without its arrival")
+                return r[ARRIVED]
+            return arrived
         raise NotImplementedError(f"KQL subset: function {name}()")
 
 
@@ -372,7 +381,7 @@ def run(query: str, rows: list[dict], now: datetime | None = None) -> list[dict]
         if len(st) < 3 or st[0] != ("ident", "let") or st[1][0] != "ident" or st[2] != ("op", "="):
             raise NotImplementedError(f"KQL subset: a statement other than `let name = …`: {st[:3]}")
         lets[st[1][1]] = _pipeline(st[3:], rows, now, lets)
-    return _pipeline(cur, rows, now, lets)
+    return [{k: v for k, v in r.items() if k != ARRIVED} for r in _pipeline(cur, rows, now, lets)]
 
 
 def _pipeline(tokens, rows: list[dict], now: datetime, lets: dict[str, list[dict]]) -> list[dict]:

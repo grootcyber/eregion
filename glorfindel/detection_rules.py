@@ -29,6 +29,7 @@ from glorfindel.detectors import (  # noqa: E402  (after optional deps)
     plane_of,
 )
 from glorfindel import auditd, card_target, correlation, expected_sudo, lateral, own_channel, read_budget, rule_ceiling  # noqa: E402
+from glorfindel import arrival, signal_timing  # noqa: E402
 from glorfindel import card_rows, card_wrote, corroboration, corroboration_wait, rule_probation, rule_title  # noqa: E402
 from glorfindel import dedicated_backends as dedicated  # noqa: E402
 from eregion_core import rule_routing  # noqa: E402
@@ -208,6 +209,9 @@ class DetectionRule:
     probation_only: bool = False
     probation_query: str = ""
     probation_scope: str = ""
+    # ING2 (#2195; glorfindel/arrival.py): the delay (seconds) its lines may arrive with — its query then reads
+    # that much further back and selects on `ingestion_time()`. 0: none declared, or one ignored (said).
+    late_s: int = 0
 
 
 @dataclass
@@ -228,6 +232,14 @@ class DetectionConfig:
     # the one they were copied from — a stale copy, said loudly like an override. Set aside: the
     # shipped rule runs instead; a copy whose base rule is gone still runs, and is said.
     drifted: list[str] = field(default_factory=list)
+    # ING2: the rules of the data plane judged on `TimeGenerated` alone, one line per window — what they never
+    # see. Apart from `notes`: nothing the layers did, nothing to correct in the client's file.
+    time_only: list[str] = field(default_factory=list)
+
+    @property
+    def all_notes(self) -> list[str]:
+        """What the watch's banner and the `rules` commands print."""
+        return [*self.notes, *self.time_only]
 
     def backend(self, name: str) -> MonitoringBackend | None:
         return next((b for b in self.backends if b.name == name), None)
@@ -885,6 +897,13 @@ def _log_notes(notes: list[str]) -> None:
             logger.warning("detection rules: %s", note)
 
 
+def _log_time_only(notes: list[str]) -> None:
+    """ING2: said once like the notes, as information — a limit of the rules as shipped, not a fault."""
+    for note in [n for n in notes if n not in _NOTES_LOGGED]:
+        _NOTES_LOGGED.add(note)
+        logger.info("detection rules: %s", note)
+
+
 @dataclass
 class RuleLayers:
     """The shipped base as read, the rules once the client's layer is over it (P1), and what the
@@ -1196,6 +1215,7 @@ def load_config(path: str | Path, glorfindel_cfg=None, client_layer: str | Path 
             # DET1d: the text before CAN2's GUIDs, only for the very client entry that loaded (its query, as put in).
             query_as_written=_as_written(layers.as_written, item),
             probation_only=probation_only, probation_query=probation_query,
+            late_s=arrival.late_of(item, notes, _query_lookback_s, probation_query),
         ))
         r = rules[-1]
         if r.enabled and r.auto_apply and dedicated.is_dedicated(r.monitoring_backend_name) \
@@ -1206,7 +1226,9 @@ def load_config(path: str | Path, glorfindel_cfg=None, client_layer: str | Path 
     disabled_base = sorted(base_on - loaded) if client_file else []
 
     _log_notes(notes)
-    return DetectionConfig(backends=backends, assets=assets, rules=rules,
+    time_only = arrival.time_only(rules, _query_lookback_s, RulePoller._plane)
+    _log_time_only(time_only)
+    return DetectionConfig(backends=backends, assets=assets, rules=rules, time_only=time_only,
                            notes=notes, client_file=client_file, overrides=overrides,
                            disabled_base=disabled_base, drifted=drifted)
 
@@ -2273,6 +2295,8 @@ class RulePoller:
                 faults.append(f"auditd: {type(exc).__name__}: {exc}")
         if failed := auditd.said_failed(audit_n):     # AUD2: launches that failed, no card — one line a pass
             logger.info("detection rule '%s': %s", rule.name, failed)
+        # ING2: the query's own hours, off each row before anything reads it — kept beside, by row.
+        rows, times = arrival.split(rows)
         # A card of the control plane or of an identity is filed on what it names (AL1c): no
         # VM watched is no reason to leave it unsaid.
         routed = self._route(rule, rows, targets) if targets or self._plane(rule) != "data" else {}
@@ -2292,7 +2316,7 @@ class RulePoller:
         checked: set[int] = set()        # UND1: the rows whose logins were read, none from their address
         try:
             corr = correlation.settle(rule.ttp, routed, judged, self._detector(rule).run_query, seen,
-                                      _row_identity, window, checked=checked)   # COR1, outside the lock too
+                                      _row_identity, window, checked=checked, timing=times)   # COR1, outside the lock too
         except Exception as exc:  # the correlation: a root shell pending stays a card
             for k in [k for k, e in judged.items() if "origins" in e]:
                 del judged[k]
@@ -2305,12 +2329,14 @@ class RulePoller:
         parts: dict[int, list[dict]] = {}      # UND1: a summary's rows, as read, for its card
         with self._lock:
             dispatched = self._status.setdefault(rule.name, {}).setdefault("dispatched", {})
-            cutoff = time.time() - window
+            # ING2: an aggregated row stays known for what the rule selects, an event for what it reads.
+            now = time.time()
             for key in list(dispatched):
                 seen = dispatched[key]
                 if isinstance(seen, dict) and "id" in seen and "at" in seen:   # old shape
                     seen = {seen["id"]: seen["at"]}
-                dispatched[key] = {i: at for i, at in (seen or {}).items() if float(at) >= cutoff}
+                dispatched[key] = {i: at for i, at in (seen or {}).items()
+                                   if float(at) >= now - arrival.kept_s(i, window, rule.late_s)}
             plan = []
             # The control plane (AL1) and identities (C2): one card per operation.
             control = is_control_plane_source(rule.source) or is_identity_source(rule.source)
@@ -2405,6 +2431,7 @@ class RulePoller:
         verdicts, corro_n = corroboration.settle(rule.name, rule.ttp, rule.query, plan + waits.plan, window,
                                                  self._detector(rule).run_query, self._cfg,
                                                  data=self._plane(rule) == "data", windows=waits.windows)
+        unsaid: list[str] = []       # ING2: the hours that could not be written — the signals leave all the same
         for key, tgt, send, extra in plan:
             for row, card_only in [(r, "") for r in send] + [(r, _SAME_PASS) for r in extra]:
                 sig = self._signal(rule, row, tgt, targets, now_iso)
@@ -2415,12 +2442,18 @@ class RulePoller:
                 signals.append(sig)
                 if not self._dry_run:
                     self._dispatch(sig)
+                    unsaid.append(self._note_timing(rule, sig, row, arrival.of_parts(
+                        parts.get(id(row), [row]), times, correlation.instant)))
         # SEC-A3c: a proof arrived in time — one second signal per entry, the whole way again.
         for row, tgt, proof in waits.emit(verdicts, targets):
             sig = corroboration.carry(self._signal(rule, row, tgt, targets, now_iso), proof)
             signals.append(sig)
             if not self._dry_run:
                 self._dispatch(sig)
+                unsaid.append(self._note_timing(rule, sig, row, {}))
+        if fault := next(filter(None, unsaid), ""):
+            logger.warning("detection rule '%s': %s — the signals were sent", rule.name, fault)
+            faults.append(fault)
         if waits.fault:              # said, and where the console reads the rules; nothing sent on it
             logger.warning("detection rule '%s': %s — nothing sent on the wait", rule.name, waits.fault)
             faults.append(waits.fault)
@@ -2514,6 +2547,10 @@ class RulePoller:
                 dispatched.setdefault(key, {}).update({i: time.time() for i in ids})
             _save_status(self._status)
         return signals
+
+    def _note_timing(self, rule: DetectionRule, sig: dict, row: dict, times: dict) -> str:
+        """ING2: a data-plane signal's hours, written beside it (glorfindel/signal_timing.py); the fault, or ''."""
+        return signal_timing.record(sig, rule.name, row, times) if self._plane(rule) == "data" else ""
 
     def _proven(self, rule: DetectionRule) -> frozenset:
         """The routing keys this rule's query proves (SEC-A4, review R1), read once per query."""
