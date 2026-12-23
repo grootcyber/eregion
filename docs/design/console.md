@@ -70,7 +70,7 @@ tourne.
 | La largeur du fil dans le ciel (SKY7, #1282, 27/11) | **jusqu'à l'anneau** : le fil aussi large que ses lignes, court de To judge ; chaque ligne s'arrête à l'arc dessiné et aux étiquettes réellement là, à sa hauteur | la fin du nom (« …gondolin », l'heure sans les secondes) ; des mots courts pour l'action (« release », « block IP ») |
 | Un petit écran (SKY7, #1282, 27/11, sur un prototype dans la console) | **le cercle à droite, les trois à gauche** : là où le cercle centré laisse moins de 300 px de chaque côté, le cercle se cale à droite ; To judge en haut, le fil dessous, la légende en bas | le cercle centré, les trois dans ses coins (SKY6) |
 | Un fil long sur un petit écran (SKY7, #1282, 27/11) | **le plus de lignes vues, le cercle un peu plus petit s'il le faut** : le fil descend jusqu'à la légende ; le cercle jusqu'à 10 % plus petit, pour que 420 px (la marge de la liste comprise) restent libres à côté de sa plus grande largeur | des lignes toujours entières, le fil plus court ; le fil jusqu'à la légende, les noms coupés au milieu |
-| Le nom des VM dans le ciel (SKY7, #1282, 27/11, sur Imladris) | **le nom entier partout** : son nom Azure, celui que trouve le portail, dans les étiquettes du ciel et dans le fil, comme la bulle, To judge et la carte ; « vm- » ne se coupe plus (SKY1 le coupait, sans que ce soit décidé ni écrit). Depuis SKY25, un repli : coupé, entier au survol, seulement là où une liste ou le bord de la vue le couvriraient de ses deux côtés | court partout dans le ciel ; court sur les étiquettes seules |
+| Le nom des VM dans le ciel (SKY7, #1282, 27/11, sur Imladris) | **le nom entier partout** : son nom Azure, celui que trouve le portail, dans les étiquettes du ciel et dans le fil, comme la bulle, To judge et la carte ; « vm- » ne se coupe plus (SKY1 le coupait, sans que ce soit décidé ni écrit). Depuis SKY25, un repli : coupé, entier au survol, là où une liste ou le bord de la vue le couvrent. Une étoile seule passe d'abord de l'autre côté, coupée seulement si aucun des deux ne la tient ; une planète ou un soleil, qui ne tournent pas, se coupent à leur place | court partout dans le ciel ; court sur les étiquettes seules |
 | Les trois vues de la 360° (SKY8, #1288, 27/11, sur Imladris) | **dessinées pareil** : un seul anneau dans « none », « subscription » et « resource group », les noms des secteurs dessus ; Entra ID et le control plane à leur taille de vue groupée (1,8×, leur halo) dans les trois | « none » un peu plus large (l'orbite + 56) ; Entra ID et le control plane en étoiles en « none » |
 | La tuile dépliée (SKY10, #1290, 27/11, sur une maquette, question par question) | **lue du haut** : la priorité et le mode en menus (la priorité en lecture seule jusqu'à CFG5) ; Group, Subscription, Resource id (un clic copie) ; Backup, Compute, Detection, NSG ; le réseau résumé sur la ligne NSG, déplié en tableau NIC / NSG / IP (un clic copie une IP), qui défile au-delà de cinq cartes réseau ; un trait, puis ce qui attend | les deux pastilles et le menu MODE du bas ; la ligne d'IP et le bloc des cartes réseau ; « 3 NSGs across NICs ▸ » ; la section BACKUP en bas |
 | La carte du ciel (SKY10, #1290, 27/11) | **la tuile est la carte** : plus de « THE TILE », plus de cadre autour, la croix dans le coin de la tuile, pas de ▾ (elle ne repliait rien) | le panneau et son titre autour de la tuile |
@@ -2257,22 +2257,33 @@ fil, et son workspace se tenait à droite : la ligne traversait le ciel. Le ciel
   workspaces (`facing` les range comme se tiennent leurs tuiles) : le ciel le place une seconde fois, garde l'autre
   côté s'il tient, sinon le premier choix. Tout ce qui suit dans le cercle glisse d'autant.
 - **Le nom d'une étoile seule** passe de l'autre côté quand il en garde plus là, sans tomber sur un autre nom, un
-  satellite ou ses mots. S'il ne tient d'aucun côté, il est coupé à la place qu'il a, sa fin en « … » (`fitName`).
-  C'est un repli sur SKY7 (« le nom entier partout ») : la seule autre issue était de le laisser sous la liste. Le nom
-  d'un soleil et sa ligne de compte se coupent de même. Chacun garde son nom entier au survol (`<title>`).
-- **Les mots d'un secteur** se posent au plus près de son milieu, là où aucune lettre n'est sous une liste ni sur un
-  nom qui ne bouge pas (`ringPlace`, une lettre à la fois, dans le secteur et la moitié des écarts à côté). Aucune
-  place : son milieu, et les noms se coupent avant ses lettres. Jamais l'un sur l'autre.
+  satellite ou ses mots, ni sur la figure de Glorfindel (son disque, DETECT · PROTECT · RECOVER, la ligne de la
+  watch). Passé de l'autre côté, il est coupé avant eux comme avant une liste : la relecture l'a trouvé entier sur la
+  ligne de la watch. S'il ne tient d'aucun côté, il est coupé à la place qu'il a, sa fin en « … » (`fitName`). C'est
+  un repli sur SKY7 (« le nom entier partout ») : la seule autre issue était de le laisser sous la liste. Une planète,
+  le nom d'un soleil et sa ligne de compte ne tournent pas : ils se coupent à leur place. Chacun garde son nom entier
+  au survol (`<title>`) ; un soleil, son nom et sa ligne.
+- **Les mots d'un secteur** se posent au plus près de son milieu, là où aucune lettre n'est sous une liste, sur un
+  nom qui ne bouge pas, sur la figure de Glorfindel ni sur les mots d'un secteur déjà posé (`ringFit` : `ringPlace`
+  sur le nom entier, une lettre à la fois, dans le secteur et la moitié des écarts à côté ; sans place, une lettre de
+  moins, sa fin en « … »). Sans place même pour deux lettres, rien n'est écrit. Le nom reste entier au survol, jamais
+  sous une liste ni sur un autre. Le premier secteur posé garde son nom entier s'il a la place, même plus long que
+  son arc : ses voisins se coupent avant lui. Avant la relecture, deux secteurs voisins pouvaient se poser l'un sur
+  l'autre (3 à 6 fois en vue « none », de 24 à 40 VM).
 
 Limite, en vue « none » : le côté d'un workspace dépend de toutes ses étoiles, et déplacer le secteur fait basculer
 law-bench de l'autre côté. Sur le jeu d'exemple, les deux échangent leurs côtés à chaque passe, sans point fixe ; le
 ciel garde le premier choix, et le secteur peut rester loin de son workspace. Mesuré dans Chromium, sur le ciel réel de
 la console et un jeu proche de la capture (un groupe hors d'atteinte au nom de 43 lettres), au demi-écran vertical
-(1 700 × 1 250) et au 34" (3 400 × 1 158), par groupe et sans groupe : aucun texte sous une liste, aucun hors de la
-vue. Avant, au demi-écran, le nom passait sous le fil dans les deux vues. Tests :
+(1 700 × 1 250) et au 34" (3 400 × 1 158), par groupe et sans groupe, de 3 à 40 VM : aucun texte sous une liste,
+aucun hors de la vue, aucun mot de secteur sur un autre. Avant, au demi-écran, le nom passait sous le fil dans les
+deux vues. Restent, comme sur main, deux étoiles voisines au bas d'un anneau dense, chacune de son côté (une fois à 30
+VM et à 40 VM ; main, deux fois à 40), et une planète qui croise un satellite à un instant de sa course. Tests :
 `tests/unit/test_console_sky_reach.py` (`fitName` au bord, devant une liste, autour du disque de l'arc ; `ringPlace` ;
 `reachSides` ; `layout` et ses côtés ; le dessin mesuré, la moitié droite couverte ; le nom d'une étoile seule qui
-tourne ; `align` qui relit les listes ; `_skyKeepOff` de la page) ; mutants M10047–M10052 (`scripts/mutants/SKY25.py`).
+tourne, coupé avant la ligne de la watch ; aucun nom sur un satellite ; `ringFit` ; huit secteurs dont aucun nom
+n'est sur un autre ; `align` qui relit les listes ; `_skyKeepOff` de la page), `test_console_sky_sun.py` (le survol
+d'un soleil) ; mutants M10047–M10054 (`scripts/mutants/SKY25.py`).
 
 **Les cartes de la watch depuis le ciel, la santé d'une tuile surveillée (SKY16, #1854, 07/12).** Au banc le 07/12,
 la watch disait AADServicePrincipalSignInLogs muette (sa carte `logs_silent`) et la tuile « Entra ID — identities » du

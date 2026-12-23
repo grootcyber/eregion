@@ -583,7 +583,8 @@ const InfraSky = (() => {
   // A sector's name along its arc (infra_sky_draw.js's arcLabel: n letters at `size`, `spacing` between them, at
   // `radius`): its middle, the nearest to the sector's own where no letter is under a list or a name (keep.rects) —
   // out from it a letter at a time, as far as its letters stay within the sector and half the gaps beside it (`gap`,
-  // layout's); a name longer than them, as far as it still covers them all. No such place: its middle, as before.
+  // layout's); a name longer than them, as far as it still covers them all. No such place: its middle, as before — or
+  // `miss`, given (ringFit: the name cut then).
   // The boxes its letters take, its middle at `mid` (a square per letter, about its height): what a name keeps off.
   function ringLetters(mid, n, size, spacing, radius, below) {
     const step = (size * ADV + spacing) / radius, half = step * n / 2, lift = below ? -0.35 * size : 0.35 * size, h = 0.45 * size;
@@ -592,7 +593,7 @@ const InfraSky = (() => {
       return { x0: x - h, x1: x + h, y0: y - h, y1: y + h, disc: 0 };
     });
   }
-  function ringPlace(a0, a1, n, size, spacing, radius, below, keep, gap = 0.16) {
+  function ringPlace(a0, a1, n, size, spacing, radius, below, keep, gap = 0.16, miss) {
     const mid = (a0 + a1) / 2;
     if (!keep || !(n > 0)) return mid;
     const step = (size * ADV + spacing) / radius, half = step * n / 2, room = Math.abs((a1 - a0 + gap) / 2 - half);
@@ -602,9 +603,22 @@ const InfraSky = (() => {
       if (free(mid - d)) return mid - d;
       if (d && free(mid + d)) return mid + d;
     }
-    return mid;
+    return miss === undefined ? mid : miss;                // `miss` given: what it says when no place is free
+  }
+  // A sector's name where it goes (SKY25, review: never under a list, nor over the words of a sector already placed,
+  // which `keep` then holds): whole at ringPlace's place; no place for it whole, cut as a name is — its end an ellipsis,
+  // a letter at a time, at the first place its cut name is free; none even for two letters, not written (the drawing
+  // gives it whole on hover). keep null (no lists known): whole at its middle. { mid, text }.
+  function ringFit(a0, a1, text, size, spacing, radius, below, keep, gap = 0.16) {
+    const chars = [...String(text == null ? '' : text)], mid = (a0 + a1) / 2;
+    if (!keep || !chars.length) return { mid, text: chars.join('') };
+    for (let k = chars.length; k >= 2; k--) {
+      const at = ringPlace(a0, a1, k, size, spacing, radius, below, keep, gap, null);
+      if (at !== null) return { mid: at, text: k === chars.length ? chars.join('') : chars.slice(0, k - 1).join('') + '…' };
+    }
+    return { mid, text: '' };
   }
 
   return { G, ANG, COLOR, SAT_MAX, OMEGA, polar, scaleFor, size, placeCard, sheetRest, SHEET_RESTS, skyFit, listZoom, skyLists, bubbleAt, BUBBLE_MS, RL, arcR, lineRight, arcClip, bodies, layout, planetAt, satellites, facing, reachSides, placeSatellites, satOf, satSelf,
-           linesOf, RANK, TONE, route, intoSystem, SHIFT, laneOf, toPath, served, lit, selfOf, said, labelPlaces, touch, freePlace, ADV, fitName, ringPlace, ringLetters };
+           linesOf, RANK, TONE, route, intoSystem, SHIFT, laneOf, toPath, served, lit, selfOf, said, labelPlaces, touch, freePlace, ADV, fitName, ringPlace, ringFit, ringLetters };
 })();

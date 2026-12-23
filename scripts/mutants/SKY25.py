@@ -4,7 +4,9 @@ group out of reach under the feed, the feed over its sector's words) — eregion
 always whole, under a list or not. M10048: the feed clipped at the arc read as a full rect (a name inside the arc cut).
 M10049: the sector out of reach on the side its workspaces do not stand. M10050: the sides given to the layout ignored.
 M10051: a sector's words left at its middle, under a list. M10052: a lone star's name never turned the other way.
-Measured by tests/unit/test_console_sky_reach.py."""
+After the review of f882e92e7: M10053, a name turned the other way cut past the lists alone (over the watch's line);
+M10054, a sector's words placed past the lists alone (over its neighbour's). Measured by
+tests/unit/test_console_sky_reach.py."""
 SKY = "eregion_console/static/infra_sky.js"
 DRAW = "eregion_console/static/infra_sky_draw.js"
 _T = "tests/unit/test_console_sky_reach.py"
@@ -27,8 +29,16 @@ MUTANTS = [
      "    for (let d = 0; d <= room + 1e-9; d += step) {\n",
      "    for (let d = 0; d <= 0; d += step) {\n"),
     ("M10052", "a lone star's name never turned the other way: cut where the other side holds it whole (SKY25)", DRAW,
-     "> keeps(right)) right = !right;",
-     "> keeps(right)) right = right;"),
+     "> keeps(right)) { right = !right; by = other; }",
+     "> keeps(right)) { by = other; }"),
+    ("M10053", "a lone star's name turned the other way, cut past the lists alone: over Glorfindel's figure, a "
+     "satellite, a name that stays put (SKY25, review)", DRAW,
+     "{ right = !right; by = other; }",
+     "{ right = !right; }"),
+    ("M10054", "a sector's words placed past the lists and the names alone: over the words of the sector laid "
+     "before it (SKY25, review)", DRAW,
+     "const k = keep && { view: keep.view, rects: [...keep.rects, ...words] };",
+     "const k = keep;"),
 ]
 
-TESTS = {f"M{n}": _T for n in range(10047, 10053)}
+TESTS = {f"M{n}": _T for n in range(10047, 10055)}

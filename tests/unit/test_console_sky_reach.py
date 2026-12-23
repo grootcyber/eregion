@@ -90,7 +90,14 @@ const P = (half, rects, n = 10) => S.ringPlace(up - half, up + half, n, 10.5, 1,
 const step = (10.5 * S.ADV + 1) / 380, over = [[450, 0, 550, 200]], left = [[0, 0, 550, 200]];
 const letters = S.ringLetters(up, 4, 10, 1, 300, false), under = S.ringLetters(Math.PI / 2, 4, 10, 1, 300, true);
 const placed = P(0.5, over), right = P(0.5, left);
-emit(JSON.stringify({ top: up, step, room: (1 + 0.16) / 2 - step * 5,
+// SKY25 (review): a sector's name cut to the room its sector leaves it — 60 px free at the top, then none.
+const F = (rects, text = 'ABCDEFGHIJ') => S.ringFit(up - 0.5, up + 0.5, text, 10.5, 1, 380, false, rects && K(rects));
+const window60 = [[0, 0, 470, 200], [530, 0, 1000, 200]], cut = F(window60);
+const fits = { whole: F([]), unknown: F(null), cut, blocked: F([[0, 0, 1000, 200]]), empty: F([], ''),
+  clear: !touches(cut.mid, [...cut.text].length, K(window60)),
+  miss: [S.ringPlace(up - 0.5, up + 0.5, 10, 10.5, 1, 380, false, K([[0, 0, 1000, 200]]), 0.16, null),
+         S.ringPlace(up - 0.5, up + 0.5, 10, 10.5, 1, 380, false, K([]), 0.16, null)] };
+emit(JSON.stringify({ fits, top: up, step, room: (1 + 0.16) / 2 - step * 5,
   none: P(0.5, null), free: P(0.5, []), placed, right, blocked: P(0.5, [[0, 0, 1000, 200]]), narrow: P(0.12, over),
   clear: [touches(placed, 10, K(over)), touches(placed + step, 10, K(over)), touches(right, 10, K(left)), touches(up, 10, K(over))],
   letters: letters.map(r => [(r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2, r.x1 - r.x0]), under: under.map(r => (r.y0 + r.y1) / 2) }));
@@ -123,6 +130,15 @@ def test_a_sector_s_name_moved_off_a_list_the_nearest_place(ring):
 def test_no_place_in_the_sector_its_middle(ring):
     assert ring["blocked"] == ring["top"]
     assert ring["narrow"] == ring["top"]            # the place free lies past the sector's room: never over a neighbour
+
+
+def test_a_sector_s_name_cut_to_the_room_its_sector_leaves_it(ring):
+    f, top = ring["fits"], ring["top"]
+    assert f["whole"] == {"mid": top, "text": "ABCDEFGHIJ"} and f["unknown"] == f["whole"]   # no list known: never cut
+    assert f["cut"]["text"] == "ABCDEF…" and abs(f["cut"]["mid"] - top) < ring["step"] and f["clear"]   # 7 squares in 60 px
+    assert f["blocked"] == {"mid": top, "text": ""}                     # no room at all: nothing drawn, never under a list
+    assert f["empty"] == {"mid": top, "text": ""}
+    assert f["miss"] == [None, top]                                     # no place: `miss`, given; a place: itself
 
 
 # ── A sector out of reach beside the tenant's, on its workspaces' side ────────────────────────────────────────────
@@ -179,12 +195,12 @@ El.prototype.getBoundingClientRect = function () {
   SKY_SRC
   const fresh = () => { DRAW_SRC
     return InfraSkyDraw; };
-  const T = (key, name) => ({ key, name: name || key, own: '', sub: 's', tenant: false, out: false, law: 'nb-law', nsg: 'nsg:web', vault: 'nb-rsv',
+  const T = (key, name, sub = 's') => ({ key, name: name || key, own: '', sub, tenant: false, out: false, law: 'nb-law', nsg: 'nsg:web', vault: 'nb-rsv',
                               s: { d: 'watched', p: 'ready', a: false, r: 'protected', w: [] } });
   const backends = { d: [{ id: 'nb-law', name: 'law', sub: '' }], p: [{ id: 'nsg:web', name: 'nsg-web', sub: '' }], r: [{ id: 'nb-rsv', name: 'rsv', sub: '' }] };
-  const sectors = { s: { label: 'bench-subscription · Glorfindel acts here' } };
-  let lists = null;
-  const model = tiles => ({ mode: 'none', tiles, lanes: null, sectors, watch: 0, reduced: true, heartOf: () => null, backends,
+  const one = { s: { label: 'bench-subscription · Glorfindel acts here' } };
+  let lists = null, sectors = one, watch = {};
+  const model = tiles => ({ mode: 'none', tiles, lanes: null, sectors, watch: 0, ...watch, reduced: true, heartOf: () => null, backends,
                             ...(lists === undefined ? {} : { keepOff: () => lists || [] }) });
   // Drawn, then read back: each star — where it is, its name as written, its box, its anchor, its title; each of the
   // sector's letters (its foot, before it turns).
@@ -199,7 +215,16 @@ El.prototype.getBoundingClientRect = function () {
       });
       const ring = svg.all().find(e => e.attrs.class === 'sky-sectors');           // the sectors' names (Glorfindel's own: not moved)
       const letters = ring.all().filter(e => e.tagName === 'text' && e.attrs.transform).map(e => [+e.attrs.x, +e.attrs.y]);
-      return { stars, letters };
+      // Each sector's name (SKY25 review): its letters as drawn, its feet; its title, the name whole.
+      const words = ring.children.filter(e => e.tagName === 'g').map(g => {
+        const t = g.children.filter(x => x.tagName === 'text');
+        return { text: t.map(x => x.textContent).join(''), at: t.map(x => [+x.attrs.x, +x.attrs.y]),
+                 title: (g.children.find(x => x.tagName === 'title') || {}).textContent };
+      });
+      // Glorfindel's figure: its disc, its satellites' rings.
+      const rings = svg.all().filter(e => e.dataset.ring).map(e => [+e.attrs.cx, +e.attrs.cy, +e.attrs.r]);
+      const w = svg.all().find(e => e.dataset.w);
+      return { stars, letters, words, rings, watch: w.textContent && w.getBoundingClientRect() };
     };
     D.mount(slot, model(tiles));
     return { D, slot, look };
@@ -219,6 +244,15 @@ El.prototype.getBoundingClientRect = function () {
   const band = (x0, x1) => ({ left: x0, top: lone.y - 10, right: x1, bottom: lone.y + 10, arc: false });
   lists = [band(0, lone.x - 17 - 30)]; s = sky(eight); out.turned = s.look(); s.slot.remove();
   lists = [band(0, lone.x - 17 - 30), band(lone.x + 17 + 12, 1000)]; s = sky(eight); out.squeezed = s.look(); out.lone = lone.key; s.slot.remove();
+  // Turned toward Glorfindel's figure, a name longer than its room there: cut before the watch's line, never over it.
+  const upper = out.none.stars.filter(t => t.y < 460).reduce((a, b) => (b.x < a.x ? b : a));
+  const row = (x0, x1) => ({ left: x0, top: upper.y - 10, right: x1, bottom: upper.y + 10, arc: false });
+  watch = { watch: 3, watchSaid: 'Glorfindel restarted, 3 rules stale since 08:12' };
+  lists = [row(0, upper.x - 17 - 30)]; s = sky(eight.map(t => (t.key === upper.key ? T(t.key, 'LONG' + '-and-a-longer-tail') : t)));
+  out.figure = s.look(); out.upper = upper.key; s.slot.remove(); watch = {};
+  // Eight sectors of one star each, their names longer than their arcs: none over its neighbour's, cut rather.
+  sectors = Object.fromEntries(eight.map((t, i) => ['s' + i, { label: `bench-subscription-${i} · Glorfindel acts here, its workspaces` }]));
+  lists = []; s = sky(eight.map((t, i) => T(t.key, t.key, 's' + i))); out.sectors = s.look(); s.slot.remove(); sectors = one;
   // The lists moved after the draw (the page places them, then aligns the drawing): read again there.
   lists = []; s = sky(eight); out.before = s.look();
   lists = [{ left: 500, top: 0, right: 1000, bottom: 920, arc: false }]; s.D.align('xMidYMid', 0); out.aligned = s.look(); s.slot.remove();
@@ -270,6 +304,35 @@ def test_a_long_name_at_the_edge_cut_or_turned_whole(drawn):
     assert star["title"] == LONG
     assert star["box"]["right"] <= 1000 and star["box"]["left"] >= 0
     assert star["text"] == LONG and star["an"] == "end"                  # more of it at its left: turned, whole
+
+
+def _over(a, b):
+    return a["left"] < b["right"] and b["left"] < a["right"] and a["top"] < b["bottom"] and b["top"] < a["bottom"]
+
+
+def test_a_name_turned_toward_glorfindel_s_figure_cut_before_it(drawn):
+    # Review of f882e92e7: the side was chosen past the names and the figure, the name cut past the lists alone.
+    star = next(s for s in drawn["figure"]["stars"] if s["key"] == drawn["upper"])
+    assert star["an"] == "start" and star["title"] == LONG + "-and-a-longer-tail"   # turned: more of it at its right
+    assert star["text"].endswith("…") and len(star["text"]) > 5                     # cut there, more than at its left
+    assert drawn["figure"]["watch"] and not _over(star["box"], drawn["figure"]["watch"])   # never over the watch's line
+
+
+def test_no_star_s_name_over_a_satellite_s_ring(drawn):
+    for scene in ("none", "half", "turned", "squeezed", "long", "figure"):
+        rings = [{"left": x - r - 4, "right": x + r + 4, "top": y - r - 4, "bottom": y + r + 4} for x, y, r in drawn[scene]["rings"]]
+        assert len(rings) == 3
+        assert [s["key"] for s in drawn[scene]["stars"] if s["text"] and any(_over(s["box"], r) for r in rings)] == []
+
+
+def test_two_sectors_names_never_one_over_the_other_cut_rather(drawn):
+    words = drawn["sectors"]["words"]
+    assert sorted(w["title"] for w in words) == [f"bench-subscription-{i} · Glorfindel acts here, its workspaces" for i in range(8)]
+    assert any(w["text"].endswith("…") for w in words) and all(len(w["text"]) >= 2 for w in words)   # cut, whole on hover
+    for i, a in enumerate(words):                                       # a square each letter (InfraSky.ringLetters)
+        for b in words[i + 1:]:
+            assert min(max(abs(p[0] - q[0]), abs(p[1] - q[1])) for p in a["at"] for q in b["at"]) >= 9
+    assert drawn["half"]["words"][0]["title"] == "bench-subscription · Glorfindel acts here"
 
 
 def test_the_lists_moved_after_the_draw_read_again(drawn):

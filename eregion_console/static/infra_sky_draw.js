@@ -173,7 +173,7 @@ const InfraSkyDraw = (() => {
       const [x1, y1] = S.polar(s.a0, r), [x2, y2] = S.polar(s.a1, r);
       el('path', { d: `M${x1},${y1} A${r},${r} 0 ${big} 1 ${x2},${y2}`, fill: 'none', stroke: col, 'stroke-width': 1.2, opacity: 0.6, 'stroke-dasharray': info.out ? '5 5' : 'none' }, L.sectors);
       const below = Math.sin((s.a0 + s.a1) / 2) > 0, rt = r + (below ? 20 : 9);   // SKY8: their names follow the arc
-      L.ring.push({ s, rt, below, col, text: String(info.label || '').toUpperCase(), mid: NaN, g: null });
+      L.ring.push({ s, rt, below, col, whole: String(info.label || ''), text: String(info.label || '').toUpperCase(), mid: NaN, shown: null, g: null });
     });
     el('circle', { cx: G.cx, cy: G.cy, r: RO, fill: 'none', stroke: C('border'), 'stroke-dasharray': '2 7', opacity: 0.5 }, L.sectors);
     // Then Glorfindel's ring in three arcs, their names along them.
@@ -244,9 +244,10 @@ const InfraSkyDraw = (() => {
       const glow = el('circle', { cx: x, cy: y, r: b.rs * 2.5 }, g);
       const heart = el('circle', { cx: x, cy: y, r: b.rs, 'fill-opacity': b.out ? 0.35 : 1, 'data-core': 1 }, g);
       const whole = String(b.label || '').replace(/ · .*$/, ''), name = label(x, y + b.pr + 20, '', b.out ? C('dim') : C('text'), 10.5, 700, 'middle', g);
-      el('title', {}, g).textContent = whole;                                   // SKY25: whole on hover, cut or not
+      const tip = el('title', {}, g);                                           // SKY25: whole on hover, cut or not —
+      tip.textContent = whole;                                                  // its line under it, at each paint
       FULL.set(name, whole);
-      L.sun[b.id] = { g, glow, heart, name, sub: label(x, y + b.pr + 32, '', C('dim'), 9, 600, 'middle', g) };
+      L.sun[b.id] = { g, glow, heart, name, tip, sub: label(x, y + b.pr + 32, '', C('dim'), 9, 600, 'middle', g) };
     }
     // The tiles: a star, a planet, a lone body — a group each, moved by its transform; the group that is its sun, the
     // NSG that is its satellite (SKY13), none.
@@ -298,6 +299,8 @@ const InfraSkyDraw = (() => {
       if (self && S.said([self]).length) words.push('the group: ' + S.said([self]).join(' · '));
       const sub = `${b.planets.length} resource${b.planets.length > 1 ? 's' : ''}${words.map(w => ' · ' + w).join('')}${b.out ? ' · out of reach' : ''}`;
       fit(sun.name); fit(sun.sub, sub);                                        // SKY25: cut where a list covers them
+      const tip = `${FULL.get(sun.name) || ''}\n${sub}`;                        // both whole on hover (review)
+      if (sun.tip.textContent !== tip) sun.tip.textContent = tip;
       sun.g.style.opacity = !f || (f.s ? f.s === id : f.a ? bodyOf.get(f.a) === b : [...b.planets, b.self].some(k => on && on.has(k))) ? '1' : '0.3';
     }
     svg.querySelectorAll('[data-b]').forEach(g => {
@@ -386,25 +389,28 @@ const InfraSkyDraw = (() => {
       const lab = g.querySelector('[data-label]'), whole = String(t.name || t.key);
       let right = planet ? x >= b.pos[0] - 1 : x >= G.cx - 5;
       // SKY25: its name cut where a list or a sector's words cover it — read where the drawing puts it (its group scaled
-      // by sc: 10 drawn); a star that stays put turns it the other way when it keeps more of it there.
+      // by sc: 10 drawn); a star that stays put turns it the other way when it keeps more of it there — cut there as it
+      // was counted (review: past the names, the satellites, Glorfindel's figure, never over them).
       const keeps = r => [...S.fitName(whole, x + (r ? 17 : -17) * sc, y + 4 * sc, 10, r ? 'start' : 'end', KEEPN)].length;
+      let by = KEEPN;
       if (!planet && KEEPN && keeps(right) < [...whole].length) {
         const other = { view: KEEPN.view, rects: [...KEEPN.rects, ...names(lab)] };
-        if ([...S.fitName(whole, x + (right ? -17 : 17) * sc, y + 4 * sc, 10, right ? 'end' : 'start', other)].length > keeps(right)) right = !right;
+        if ([...S.fitName(whole, x + (right ? -17 : 17) * sc, y + 4 * sc, 10, right ? 'end' : 'start', other)].length > keeps(right)) { right = !right; by = other; }
       }
       lab.setAttribute('x', right ? 17 : -17); lab.setAttribute('text-anchor', right ? 'start' : 'end');
       lab.setAttribute('font-size', (10 / sc).toFixed(2)); lab.setAttribute('stroke-width', (3.5 / sc).toFixed(2));
-      fit(lab, whole, x + (right ? 17 : -17) * sc, y + 4 * sc, 10, right ? 'start' : 'end');
+      fit(lab, whole, x + (right ? 17 : -17) * sc, y + 4 * sc, 10, right ? 'start' : 'end', by);
       lab.setAttribute('opacity', planet ? Math.max(gr, S.RANK(t.s) ? 1 : 0).toFixed(2) : '1');
     }
   }
   // SKY25 (#2189): a text the lists may cover, cut to the room it has (InfraSky.fitName) — its whole words kept
-  // (FULL: `full` given, or as kept), read at its place in the drawing (given, else its own x, y, size and anchor).
-  function fit(e, full, x, y, size, anchor) {
+  // (FULL: `full` given, or as kept), read at its place in the drawing (given, else its own x, y, size and anchor);
+  // what it keeps off, KEEPN unless given.
+  function fit(e, full, x, y, size, anchor, keep = KEEPN) {
     if (!e) return;
     if (full === undefined) full = FULL.get(e) || ''; else FULL.set(e, String(full));
     const at = n => Number(e.getAttribute(n));
-    const s = S.fitName(full, x ?? at('x'), y ?? at('y'), size ?? at('font-size'), anchor ?? e.getAttribute('text-anchor'), KEEPN);
+    const s = S.fitName(full, x ?? at('x'), y ?? at('y'), size ?? at('font-size'), anchor ?? e.getAttribute('text-anchor'), keep);
     if (e.textContent !== s) e.textContent = s;
   }
   // SKY25: the lists in the drawing's units — their rects on the screen (the page's keepOff), the svg's matrix undone;
@@ -419,15 +425,18 @@ const InfraSkyDraw = (() => {
              view: { x0: X(b.left), x1: X(b.right), y0: Y(b.top), y1: Y(b.bottom) } };
   }
   // SKY25: each sector's name where no list covers it, nor a name that stays put (a sun's, a lone star's: a planet's
-  // moves; each as the lists alone leave it) — InfraSky.ringPlace; drawn again only when its place changes. Where its
-  // sector leaves its words no such place, the name is cut before them (KEEPN): never one over the other.
+  // moves; each as the lists alone leave it), nor Glorfindel's figure (its disc, DETECT · PROTECT · RECOVER, the line of
+  // the watch), nor the words of a sector already laid — InfraSky.ringFit; drawn again only when its place or its text
+  // changes. Where its sector leaves its words no such place, they are cut (« … », whole in its title): never one over
+  // the other, never under a list. A star's name turned the other way keeps off the same (review of f882e92e7).
   function names(but) {
-    const box = (e, x, y, size, anchor) => {
-      const w = [...S.fitName(FULL.get(e) || '', x, y, size, anchor, KEEP)].length * S.ADV * size;
+    const span = (n, x, y, size, anchor) => {
+      const w = n * S.ADV * size;
       if (!w) return null;
       const x0 = anchor === 'end' ? x - w : anchor === 'middle' ? x - w / 2 : x;
       return { x0: x0 - 2, x1: x0 + w + 2, y0: y - 0.8 * size, y1: y + 0.3 * size, disc: 0 };
     };
+    const box = (e, x, y, size, anchor) => span([...S.fitName(FULL.get(e) || '', x, y, size, anchor, KEEP)].length, x, y, size, anchor);
     const at = (e, n) => Number(e.getAttribute(n));
     const out = [];
     for (const sun of Object.values(L.sun || {})) for (const e of [sun.name, sun.sub]) out.push(box(e, at(e, 'x'), at(e, 'y'), at(e, 'font-size'), 'middle'));
@@ -443,23 +452,31 @@ const InfraSkyDraw = (() => {
     for (const [id, places] of Object.entries(L.bplaces || {})) {
       const s = sats[id], p = places[0], r = s ? s.r + 4 : 0;
       if (s) out.push({ x0: s.at[0] - r, x1: s.at[0] + r, y0: s.at[1] - r, y1: s.at[1] + r, disc: 0 });
-      for (const [e, x, y, size] of [[L.bname[id], p.nx, p.ny, 11], [L.bsub[id], p.sx, p.sy, 9]]) {
-        const w = [...(e && e.textContent || '')].length * S.ADV * size;
-        if (!w) continue;
-        const x0 = p.an === 'end' ? x - w : p.an === 'middle' ? x - w / 2 : x;
-        out.push({ x0: x0 - 2, x1: x0 + w + 2, y0: y - 0.8 * size, y1: y + 0.3 * size, disc: 0 });
-      }
+      for (const [e, x, y, size] of [[L.bname[id], p.nx, p.ny, 11], [L.bsub[id], p.sx, p.sy, 9]]) out.push(span([...(e && e.textContent || '')].length, x, y, size, p.an));
     }
+    // Glorfindel's figure: its disc and its arcs, in bands of 8 units; its modules' names on their arcs; the watch's line.
+    const R = G.RG + 4;
+    for (let y = G.cy - R; y < G.cy + R; y += 8) {
+      const d = y <= G.cy && G.cy <= y + 8 ? 0 : Math.min(Math.abs(y - G.cy), Math.abs(y + 8 - G.cy)), w = Math.sqrt(Math.max(0, R * R - d * d));
+      out.push({ x0: G.cx - w, x1: G.cx + w, y0: y, y1: y + 8, disc: 0 });
+    }
+    for (const [m, name] of MODS) {
+      const below = Math.sin(S.ANG[m]) > 0;
+      out.push(...S.ringLetters(S.ANG[m], [...name].length, 11, 3, below ? G.RG + 22 : G.RG + 12, below));
+    }
+    if (L.watch) out.push(span([...L.watch.textContent].length, G.cx, at(L.watch, 'y'), 10.5, 'middle'));
     return out.filter(Boolean);
   }
   function rings() {
     const keep = KEEP && { view: KEEP.view, rects: [...KEEP.rects, ...names()] }, words = [];
     for (const o of L.ring || []) {
-      const n = [...o.text].length, mid = S.ringPlace(o.s.a0, o.s.a1, n, 10.5, 1, o.rt, o.below, keep);
-      words.push(...S.ringLetters(mid, n, 10.5, 1, o.rt, o.below));
-      if (o.g && Math.abs(mid - o.mid) < 1e-6) continue;
+      const k = keep && { view: keep.view, rects: [...keep.rects, ...words] };
+      const { mid, text } = S.ringFit(o.s.a0, o.s.a1, o.text, 10.5, 1, o.rt, o.below, k);
+      words.push(...S.ringLetters(mid, [...text].length, 10.5, 1, o.rt, o.below));
+      if (o.g && Math.abs(mid - o.mid) < 1e-6 && text === o.shown) continue;
       if (o.g) o.g.remove();
-      o.g = arcLabel(o.text, o.rt, mid, o.below, 10.5, 1, o.col, L.sectors); o.mid = mid;
+      o.g = arcLabel(text, o.rt, mid, o.below, 10.5, 1, o.col, L.sectors); o.mid = mid; o.shown = text;
+      el('title', {}, o.g).textContent = o.whole;
     }
     const kn = KEEP && { view: KEEP.view, rects: [...KEEP.rects, ...words] };
     if (JSON.stringify(kn) === JSON.stringify(KEEPN)) return;
