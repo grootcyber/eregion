@@ -39,6 +39,7 @@ tourne.
 | Juger plusieurs cartes, la confirmation (JUG3, #980, 20/11, sur une maquette) | **A, un récapitulatif avant d'écrire** : le nombre de cartes par règle, la note ; rien n'est écrit avant « Judge N … » | B, seulement à partir de 3 cartes ; C, aucune : on applique tout de suite |
 | Un groupe « ×N » qui mêle des règles (JUG3, #980, 20/11, sur une maquette) | **A, sa fenêtre rangée par règle**, « select this rule » et « select all » ; une sélection de plusieurs règles le dit (« ⚠ N rules in the selection ») | B, une seule règle à la fois ; C, aucune différence |
 | Juger plusieurs cartes sur un téléphone (JUG3, #980, 20/11, sur une maquette) | **A, comme sur l'écran, au doigt** : une case de 20 px dans une zone de 44 × 44 px, la barre au pied de la liste, sa note en 16 px, ses verdicts à 44 px | B, une par une sur un téléphone |
+| La barre de « N selected » (JUG13, #2186, 23/12, Jonathan sur deux captures) | **deux lignes** : le compte, la note et « clear », puis les boutons, les verdicts et Ack et Skip, qui ne passent à la ligne qu'entre eux | la note et les boutons sur une même ligne qui se replie (avant) |
 | Une carte qui échoue au milieu d'un lot (JUG3, #980, 20/11, sur une maquette) | **A, continuer, puis dire carte par carte** : jugée et acquittée, jugée mais pas acquittée, pas jugée (restée cochée) | B, s'arrêter à la première erreur ; écartée d'emblée : « tout ou rien » (une route qui juge un lot d'un coup côté serveur, une carte jugée ailleurs ferait échouer les autres) |
 | La carte du disjoncteur du modèle, invisible (MBV1, #1175, 25/11, sur une maquette) | **A, sur le nœud GLORFINDEL** : une bande rouge qui ouvre les cartes de la watch, chacune avec sa raison entière, ses étapes et son Ack ; au téléphone, dans l'onglet Infra | B, une bande au-dessus de la carte de l'infra (elle doublerait celle de TOPO1b) ; C, une tuile « the watch » parmi les VM |
 | La carte du disjoncteur dans l'en-tête (MBV1, #1175, 25/11, sur une maquette) | **A, une pastille « ⚡ model breaker ×N »** près de « watch », sur toutes les pages, tant qu'une carte est ouverte ; un clic mène à ses cartes | B, la page Glorfindel seulement |
@@ -978,6 +979,29 @@ règles ; le reste sur deux autres), à 1440 × 900 et à 390 × 844 avec le tou
 
 Tests : `tests/unit/test_console_judge_batch.py` ; mutants M6734–M6748, M6765–M6767 et M6780–M6787
 (`scripts/mutants/JUG3.py`).
+
+**La barre sur deux lignes** (JUG13, #2186, 23/12). Jonathan, sur deux captures de TO JUDGE : « pas fan de
+l'agencement des boutons, j'aurai préféré 1 ligne selected + note et 1 ligne avec les boutons ». La note et les
+verdicts se partageaient une ligne qui se repliait où elle pouvait : à 440 px, « Right » et « False alarm » à côté
+de la note, le reste dessous ; à 380 px, trois lignes mêlées. Désormais :
+- **la première ligne** : « N selected », la note sur toute la place que laissent le compte et « clear », qui
+  vide la sélection et va avec son compte. La note part d'une base de 50 px : « clear » reste sur la ligne du
+  compte tant que la barre fait au moins 185 px environ. Sous 185 px de barre, « clear » passe seul en bout de la
+  ligne suivante (avec une base de 140 px, c'était déjà le cas sous 275 px environ) ;
+- **la seconde** : les boutons, en deux groupes, les verdicts (Right, False alarm, Too strong, Unsure) puis Ack et
+  Skip. La ligne ne se coupe qu'entre les deux groupes. Le bord gauche du second groupe sert de séparateur, et il
+  est coupé quand le groupe commence une ligne (un `clip-path` à gauche seulement, qui garde l'anneau de focus des
+  boutons). Hors du téléphone, un groupe qui ne tient pas sur sa ligne replie ses propres boutons ;
+- **au téléphone** : le compte et « clear » en tête, la note en dessous, puis les boutons, toujours à 44 px. Ack et
+  Skip passent sous les verdicts sur un écran étroit (jusqu'à 560 px environ), à côté d'eux au-delà (600 px et
+  plus). Les boutons s'y partagent la ligne : à la plupart des largeurs, « ✗ False alarm » et « ✗ Too strong »
+  tiennent sur deux lignes de texte dans leur bouton.
+
+Mesuré dans Chromium sans tête, avec la barre de la page (`_batchPanel`) : dans le ciel à 440 et 576 px, puis
+dans la fenêtre d'une VM à 520 et 700 px, une seule ligne de boutons ; à 380 px, les verdicts puis Ack et Skip,
+sans séparateur en début de ligne ; à 300 px, Unsure seul sur sa ligne, aucun texte coupé ; des barres de 180 à
+440 px pour « clear » ; au téléphone, de 360 à 759 px. Tests : `tests/unit/test_console_judge_batch.py` ; mutants
+M10042–M10044 et M10046 (`scripts/mutants/JUG13.py`).
 
 ### Les cartes répétées de To judge (JUG7, #1817, 07/12)
 

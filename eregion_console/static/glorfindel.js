@@ -4141,14 +4141,16 @@ function _batchPanel(where) {
       ${rules.size > 1 ? `<div class="judge-mixed">⚠ ${Number(rules.size)} rules in the selection</div>` : ''}
       <b>${Number(B.picked.size)} selected</b>
       <input id="judge-batch-note-${where}" placeholder="one note for all (optional)" maxlength="300" value="${_attr(B.note)}" ${_on('input', 'batchNote', where)}>
-      <button class="action" title="The recommendation was right, for each" ${_on('click', 'askBatch', where, 'right')}>✓ Right</button>
-      <button class="action" style="color:var(--red)" title="Wrong: a false alarm — nothing happened, for each" ${_on('click', 'askBatch', where, 'wrong', 'false_alarm')}>✗ False alarm</button>
-      ${[...B.picked].every(id => (_batchCard(id) || {}).gesture) ? `<button class="action" style="color:var(--red)" title="Wrong: the signal was real, the action too strong, for each" ${_on('click', 'askBatch', where, 'wrong', 'too_strong')}>✗ Too strong</button>` : ''}
-      <button class="action" style="color:var(--dim)" title="Can't tell with what is known, for each" ${_on('click', 'askBatch', where, 'unsure')}>? Unsure</button>
-      <span class="jc-sep" aria-hidden="true"></span>
-      <button class="action" title="Acknowledged, never judged: they stay to judge" ${_on('click', 'askBatch', where, 'ack')}>⏸ Ack</button>
-      <button class="action jc-skip" title="Never judged: they leave To judge, counted not judged — never a verdict" ${_on('click', 'askBatch', where, 'skip')}>↷ Skip</button>
       <button class="action judge-clear" ${_on('click', 'clearBatch', where)}>clear</button>
+      <div class="judge-bar-acts"><span class="jb-grp">
+        <button class="action" title="The recommendation was right, for each" ${_on('click', 'askBatch', where, 'right')}>✓ Right</button>
+        <button class="action" style="color:var(--red)" title="Wrong: a false alarm — nothing happened, for each" ${_on('click', 'askBatch', where, 'wrong', 'false_alarm')}>✗ False alarm</button>
+        ${[...B.picked].every(id => (_batchCard(id) || {}).gesture) ? `<button class="action" style="color:var(--red)" title="Wrong: the signal was real, the action too strong, for each" ${_on('click', 'askBatch', where, 'wrong', 'too_strong')}>✗ Too strong</button>` : ''}
+        <button class="action" style="color:var(--dim)" title="Can't tell with what is known, for each" ${_on('click', 'askBatch', where, 'unsure')}>? Unsure</button>
+      </span><span class="jb-grp">
+        <button class="action" title="Acknowledged, never judged: they stay to judge" ${_on('click', 'askBatch', where, 'ack')}>⏸ Ack</button>
+        <button class="action jc-skip" title="Never judged: they leave To judge, counted not judged — never a verdict" ${_on('click', 'askBatch', where, 'skip')}>↷ Skip</button>
+      </span></div>
     </div>`);
   }
   return parts.join('');
