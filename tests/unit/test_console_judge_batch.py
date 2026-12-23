@@ -452,7 +452,8 @@ def test_a_gesture_done_with_the_watchs_note_is_a_warning_never_a_check_mark_alo
 # JUG13 (#2186): the bar on two lines — the count, the note and « clear » on one, the buttons on the next, never
 # mixed (Jonathan, 23/12: « 1 ligne selected + note et 1 ligne avec les boutons »). Drawn by the page's own
 # _batchPanel; measured in a headless Chromium at 300, 380, 440 and 576 px in the sky, 520 and 700 px in a VM's
-# window, 390 px on a phone (the PR says how) — no browser in the suite: what holds it, read here.
+# window, bars of 180 to 440 px, 360 to 759 px on a phone (the PR says how) — no browser in the suite: what holds it,
+# read here.
 _BAR = r"""
 const _on = () => '', _attr = s => String(s);
 const cards = { a: { id: 'a', rule_name: 'r', gesture: true }, b: { id: 'b', rule_name: 'r', gesture: true } };
@@ -495,6 +496,17 @@ def test_the_buttons_take_a_line_of_their_own_and_break_only_between_their_group
         r"clip-path: inset\((-?\d+)px (-?\d+)px (-?\d+)px (-?\d+)px\);", acts).groups())
     assert margin < left < 0 and min(top, right, bottom) < 0, acts     # the edge cut, a button's focus ring kept
     assert "flex-wrap: wrap;" in grp              # a group that cannot hold its line wraps its own buttons
+
+
+def test_outside_a_phone_the_note_takes_what_is_left_and_clear_ends_the_line():
+    base = STYLE.split("  @media (max-width: 759px) {\n", 1)[0]
+    note = re.search(r"\n  \.judge-bar input \{([^}]*)\}", base).group(1)
+    grow, basis = re.search(r"flex: (\d+) \d+ (\d+)px;", note).groups()
+    # The note grows over what the count and « clear » leave, from a small base: « clear » keeps the count's line
+    # down to a bar of about 185 px (measured; with 140 px, it fell alone on a line under about 275 px).
+    assert int(grow) >= 1 and int(basis) <= 60 and "min-width: 0;" in note, note
+    clear = re.search(r"\n  \.judge-bar \.judge-clear \{([^}]*)\}", base).group(1)
+    assert "margin-left: auto;" in clear, clear   # at the line's end, also where it falls alone on the next
 
 
 def test_on_a_phone_the_count_and_clear_then_the_note_then_the_buttons():

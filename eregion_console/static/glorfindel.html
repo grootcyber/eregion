@@ -194,13 +194,15 @@
     align-items: center; padding: 6px 8px; border-radius: 4px; font-size: 10px; }
   .judge-bar { background: color-mix(in srgb, var(--blue) 14%, var(--bg1)); border: 1px solid var(--blue); }
   .judge-bar b { color: var(--blue); }
-  .judge-bar input { flex: 1 1 140px; min-width: 0; font-size: 10px; padding: 2px 6px; border-radius: 3px;
+  .judge-bar input { flex: 1 1 50px; min-width: 0; font-size: 10px; padding: 2px 6px; border-radius: 3px;
     background: var(--bg2); border: 1px solid var(--border); color: var(--text); }
   .judge-bar button { font-size: 9px; padding: 2px 6px; }
   .judge-bar .judge-clear { margin-left: auto; color: var(--dim); }
   /* JUG13 (Jonathan, 23/12): the count, the note and « clear » on a line, the buttons on the next, never mixed —
      the verdicts, then Ack and Skip, wrapping only between the two; the group's left edge is the separator, cut
-     where a group starts a line (clip-path: only the left, a button's focus ring kept). */
+     where a group starts a line (clip-path: only the left, a button's focus ring kept). The note grows over what
+     the count and « clear » leave, from a base of 50 px: « clear » keeps the count's line down to a bar of about
+     185 px (with 140 px, it fell alone on a line under about 275 px); below, it ends the next line, alone. */
   .judge-bar-acts { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 4px 12px; clip-path: inset(-4px -4px -4px -3px); }
   .jb-grp { display: flex; flex-wrap: wrap; gap: 4px; margin-left: -7px; padding-left: 6px; border-left: 1px solid var(--border); }
   .judge-mixed { flex-basis: 100%; color: var(--yellow); }

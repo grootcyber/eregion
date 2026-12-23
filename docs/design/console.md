@@ -984,20 +984,24 @@ Tests : `tests/unit/test_console_judge_batch.py` ; mutants M6734–M6748, M6765�
 l'agencement des boutons, j'aurai préféré 1 ligne selected + note et 1 ligne avec les boutons ». La note et les
 verdicts se partageaient une ligne qui se repliait où elle pouvait : à 440 px, « Right » et « False alarm » à côté
 de la note, le reste dessous ; à 380 px, trois lignes mêlées. Désormais :
-- **la première ligne** : « N selected », la note sur toute la place qui reste, puis « clear », qui vide la
-  sélection et va avec son compte ;
+- **la première ligne** : « N selected », la note sur toute la place que laissent le compte et « clear », qui
+  vide la sélection et va avec son compte. La note part d'une base de 50 px : « clear » reste sur la ligne du
+  compte tant que la barre fait au moins 185 px environ. Sous 185 px de barre, « clear » passe seul en bout de la
+  ligne suivante (avec une base de 140 px, c'était déjà le cas sous 275 px environ) ;
 - **la seconde** : les boutons, en deux groupes, les verdicts (Right, False alarm, Too strong, Unsure) puis Ack et
   Skip. La ligne ne se coupe qu'entre les deux groupes. Le bord gauche du second groupe sert de séparateur, et il
   est coupé quand le groupe commence une ligne (un `clip-path` à gauche seulement, qui garde l'anneau de focus des
-  boutons). Un groupe qui ne tient pas sur sa ligne replie ses propres boutons, jamais leur texte ;
-- **au téléphone** : le compte et « clear » en tête, la note en dessous, puis les verdicts et, sous eux, Ack et
-  Skip, toujours à 44 px.
+  boutons). Hors du téléphone, un groupe qui ne tient pas sur sa ligne replie ses propres boutons ;
+- **au téléphone** : le compte et « clear » en tête, la note en dessous, puis les boutons, toujours à 44 px. Ack et
+  Skip passent sous les verdicts sur un écran étroit (jusqu'à 560 px environ), à côté d'eux au-delà (600 px et
+  plus). Les boutons s'y partagent la ligne : à la plupart des largeurs, « ✗ False alarm » et « ✗ Too strong »
+  tiennent sur deux lignes de texte dans leur bouton.
 
 Mesuré dans Chromium sans tête, avec la barre de la page (`_batchPanel`) : dans le ciel à 440 et 576 px, puis
 dans la fenêtre d'une VM à 520 et 700 px, une seule ligne de boutons ; à 380 px, les verdicts puis Ack et Skip,
-sans séparateur en début de ligne ; à 300 px, Unsure seul sur sa ligne, aucun texte coupé ; au téléphone à
-390 px, comme ci-dessus. Tests : `tests/unit/test_console_judge_batch.py` ; mutants M10042–M10044
-(`scripts/mutants/JUG13.py`).
+sans séparateur en début de ligne ; à 300 px, Unsure seul sur sa ligne, aucun texte coupé ; des barres de 180 à
+440 px pour « clear » ; au téléphone, de 360 à 759 px. Tests : `tests/unit/test_console_judge_batch.py` ; mutants
+M10042–M10044 et M10046 (`scripts/mutants/JUG13.py`).
 
 ### Les cartes répétées de To judge (JUG7, #1817, 07/12)
 
