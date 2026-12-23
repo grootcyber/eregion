@@ -139,7 +139,9 @@ def _scene(draw: str) -> dict:
 
 
 def test_the_scene_touches_the_watch_s_words_as_drawn():
-    drawn = _scene(DRAW.replace("paint(); place(); keepClear();", "paint(); place();"))
+    mounted = "paint(); place(); rings(); keepClear();"       # the mount's draw (SKY25: rings, the sectors' names)
+    assert mounted in DRAW                                      # a replace that finds nothing would test nothing
+    drawn = _scene(DRAW.replace(mounted, "paint(); place(); rings();"))
     assert drawn["watch"] == "⚠ the watch: " + _SAID
     assert drawn["on_watch"] == ["nb-law0: workspace-0", "nb-law0: 3 watched", "nb-law5: 3 watched"]
 

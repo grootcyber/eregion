@@ -67,7 +67,8 @@ const root = new El('div');
     const suns = svg.all().filter(e => e.dataset.s).map(g => {
       const c = g.children, core = c.find(x => x.dataset.core), texts = c.filter(x => x.tagName === 'text');
       return { id: g.dataset.s, core: core ? core.attrs.fill : '', ring: c.some(x => x.attrs['stroke-width'] === '2.4'),
-               sub: texts.length ? texts[texts.length - 1].textContent : '', pos: [Number(c[0].attrs.cx), Number(c[0].attrs.cy)] };
+               sub: texts.length ? texts[texts.length - 1].textContent : '', pos: [Number(c[0].attrs.cx), Number(c[0].attrs.cy)],
+               tip: (c.find(x => x.tagName === 'title') || {}).textContent };
     });
     const stars = svg.all().filter(e => e.dataset.a).map(g => g.dataset.a);
     const lone = svg.all().filter(e => e.dataset.a === GRP_KEY).map(g => g.style.transform)[0] || '';
@@ -166,6 +167,8 @@ def test_the_sun_says_its_vms_in_words_and_the_group_s_own_card(ran):
     assert ran["rg_card3"]["suns"][0]["sub"] == "3 resources · 1 blocked · 1 with a card · the group: 1 with a card"
     assert ran["rg_quiet"]["suns"][0]["sub"] == "2 resources · 1 blocked"
     assert ran["rg_none"]["suns"][0]["sub"] == "2 resources · 1 blocked"
+    # SKY25 (review): on hover, its name and its line, both whole — cut where a list covers them.
+    assert all(x["suns"][0]["tip"] == "s / rg\n" + x["suns"][0]["sub"] for x in (ran["rg"], ran["rg_card3"], ran["rg_quiet"]))
 
 
 def test_the_group_s_line_goes_to_its_sun(ran):

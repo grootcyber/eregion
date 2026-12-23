@@ -70,7 +70,7 @@ tourne.
 | La largeur du fil dans le ciel (SKY7, #1282, 27/11) | **jusqu'à l'anneau** : le fil aussi large que ses lignes, court de To judge ; chaque ligne s'arrête à l'arc dessiné et aux étiquettes réellement là, à sa hauteur | la fin du nom (« …gondolin », l'heure sans les secondes) ; des mots courts pour l'action (« release », « block IP ») |
 | Un petit écran (SKY7, #1282, 27/11, sur un prototype dans la console) | **le cercle à droite, les trois à gauche** : là où le cercle centré laisse moins de 300 px de chaque côté, le cercle se cale à droite ; To judge en haut, le fil dessous, la légende en bas | le cercle centré, les trois dans ses coins (SKY6) |
 | Un fil long sur un petit écran (SKY7, #1282, 27/11) | **le plus de lignes vues, le cercle un peu plus petit s'il le faut** : le fil descend jusqu'à la légende ; le cercle jusqu'à 10 % plus petit, pour que 420 px (la marge de la liste comprise) restent libres à côté de sa plus grande largeur | des lignes toujours entières, le fil plus court ; le fil jusqu'à la légende, les noms coupés au milieu |
-| Le nom des VM dans le ciel (SKY7, #1282, 27/11, sur Imladris) | **le nom entier partout** : son nom Azure, celui que trouve le portail, dans les étiquettes du ciel et dans le fil, comme la bulle, To judge et la carte ; « vm- » ne se coupe plus (SKY1 le coupait, sans que ce soit décidé ni écrit) | court partout dans le ciel ; court sur les étiquettes seules |
+| Le nom des VM dans le ciel (SKY7, #1282, 27/11, sur Imladris) | **le nom entier partout** : son nom Azure, celui que trouve le portail, dans les étiquettes du ciel et dans le fil, comme la bulle, To judge et la carte ; « vm- » ne se coupe plus (SKY1 le coupait, sans que ce soit décidé ni écrit). Depuis SKY25, un repli : coupé, entier au survol, là où une liste ou le bord de la vue le couvrent. Une étoile seule passe d'abord de l'autre côté, coupée seulement si aucun des deux ne la tient ; une planète ou un soleil, qui ne tournent pas, se coupent à leur place | court partout dans le ciel ; court sur les étiquettes seules |
 | Les trois vues de la 360° (SKY8, #1288, 27/11, sur Imladris) | **dessinées pareil** : un seul anneau dans « none », « subscription » et « resource group », les noms des secteurs dessus ; Entra ID et le control plane à leur taille de vue groupée (1,8×, leur halo) dans les trois | « none » un peu plus large (l'orbite + 56) ; Entra ID et le control plane en étoiles en « none » |
 | La tuile dépliée (SKY10, #1290, 27/11, sur une maquette, question par question) | **lue du haut** : la priorité et le mode en menus (la priorité en lecture seule jusqu'à CFG5) ; Group, Subscription, Resource id (un clic copie) ; Backup, Compute, Detection, NSG ; le réseau résumé sur la ligne NSG, déplié en tableau NIC / NSG / IP (un clic copie une IP), qui défile au-delà de cinq cartes réseau ; un trait, puis ce qui attend | les deux pastilles et le menu MODE du bas ; la ligne d'IP et le bloc des cartes réseau ; « 3 NSGs across NICs ▸ » ; la section BACKUP en bas |
 | La carte du ciel (SKY10, #1290, 27/11) | **la tuile est la carte** : plus de « THE TILE », plus de cadre autour, la croix dans le coin de la tuile, pas de ▾ (elle ne repliait rien) | le panneau et son titre autour de la tuile |
@@ -92,6 +92,7 @@ tourne.
 | Le texte des listes sur un grand écran (SKY15, #1846, 07/12, sur un 34" puis sur maquette) | **un facteur, ×1,5 au plus, qui suit la fenêtre** : dans la disposition « sides », le texte des quatre listes (To judge, le fil, GUARDRAILS, la légende) grandit avec la place à côté du cercle — 1 sous 440 px, puis la place ÷ 440, au plus ×1,5 ; leurs colonnes suivent le texte (440 px de leur texte, 660 px à ×1,5). La fenêtre du navigateur décide, jamais l'écran | ×1,25 ou ×1,75 ; des colonnes plus larges au texte inchangé (avant : texte de 11 px, 667 px vides entre To judge et le cercle sur un 34") ; le Ctrl + du navigateur (il rapetisse aussi le cercle et grossit l'en-tête) |
 | Le texte des listes face aux noms du cercle (SKY22, #2016, 16/12, sur une capture du 34") | **jamais plus grand que le cercle** : le facteur des listes (SKY15) ne dépasse plus l'échelle du cercle (la hauteur de la boîte ÷ 920). ×1,26 sur le 34" au lieu de ×1,5, colonnes à 554 px ; rien ne change en FHD (« to judge et live feed écrits trop gros […] ça fait tache comparé aux noms dans la constellation ») | ×1,5 gardé ; un facteur plus petit, fixe |
 | Un satellite qui ne sert rien (SKY22, #2016, 16/12, sur une capture) | **du côté que les lignes des autres laissent libre** : chaque tuile servie par un satellite du module compte du côté de l'arc où elle se tient. S'il y en a plus du côté du bout, il se range en tête, sinon au bout, comme avant ; les autres gardent leur ordre (« ça passe au-dessus de l'autre nœud ») | toujours au bout (SKY20) |
+| Le ciel sous les listes (SKY25, #2189, 23/12, sur une capture d'Imladris en demi-écran) | **rien du ciel sous une liste** : le secteur hors d'atteinte juste après le tenant, du côté des workspaces qui le surveillent ; ses mots là où aucune liste ne passe ; le nom d'une étoile seule de l'autre côté quand il n'a pas la place du sien, coupé seulement s'il ne tient d'aucun côté, entier au survol (« le nom à rallonge […] qui passe sous live feed et live feed qui passe sur […] SEEN, OUT OF REACH ») | le nom sous la liste, entier (SKY7) ; le secteur au bout, comme avant |
 | La source d'une carte du plan de contrôle (JUG8, #1977, 11/12, sur maquette) | **la ligne Who, carte repliée** : sous la tête, trois lignes courtes — Who (qui, d'où, quand), What (le statut lu, la cible), Does (rien de pris, rien de proposé) — et DETECT ONLY dans la tête ; la phrase de l'Activity Log passe en « Line », carte dépliée | Who seulement dépliée (il fallait ouvrir chaque carte pour juger) ; les trois lignes et la phrase grise gardée dessous (une carte plus haute dans To judge) |
 | « C'est toi » sur une carte (JUG8 et WHO1, #1977, 11/12, sur maquette) | **par l'object id** : la watch compare l'oid de la ligne d'Azure à celui de l'opérateur (WHO1, `known`), jamais le nom ; la carte dit « operator account » en bleu, jamais en vert : un fait, pas un verdict | le nom seul, sans comparaison |
 | Une adresse nouvelle (JUG8, #1977, 11/12, sur maquette) | **dans JUG8** : « new address » en ambre quand l'adresse ne paraît sur aucune carte de cet appelant des 30 jours d'avant ; le contrepoids du badge (un jeton volé ressemble à son propriétaire) | dans un lot suivant (le badge seul en attendant) |
@@ -2240,6 +2241,55 @@ large, hors du ciel plein, 1. Avant, ouverte au même 34", elle gardait son fact
 Fermée, puis au 34", aucun zoom. Aucune erreur JS. Tests : `tests/unit/test_console_sky_labels.py` (la fenêtre au fil
 des tailles ; le gestionnaire de resize lui-même, hors du ciel plein et dedans, les listes avant details) ; mutants M7949–M7952 et
 M7956 (`scripts/mutants/SKY23.py`).
+
+**Rien du ciel sous une liste (SKY25, #2189, 23/12).** Jonathan, sur Imladris en demi-écran vertical : « le nom à
+rallonge […] bien long et droit qui passe sous live feed et live feed qui passe sur […] SEEN, OUT OF REACH ». Le groupe
+d'un exercice, hors d'atteinte, avait un nom de 43 lettres. Son secteur venait au bout du cercle, à gauche, sous le
+fil, et son workspace se tenait à droite : la ligne traversait le ciel. Le ciel ne savait pas où étaient les listes.
+- **La page dit au ciel où sont ses listes** (`keepOff` du modèle : `_skyKeepOff`, les rects du fil, de To judge, de la
+  légende et de GUARDRAILS visibles). Le ciel les ramène dans ses unités (la matrice du svg défaite, `keepNow`), avec
+  le bord de sa propre boîte. Le fil couché le long de l'arc (SKY13) n'est coupé qu'au-dehors du disque de l'arc :
+  dedans, le ciel se voit. Il les relit à chaque `align` (la page place ses listes, puis aligne le dessin), avant que
+  le fil ne lise les noms.
+- **Le secteur hors d'atteinte, du côté de ses workspaces.** Il n'a que des lignes de DETECT. Chacune de ses tuiles
+  compte le côté de son workspace sur l'arc de DETECT (`reachSides`). Plus à droite : il vient juste après le tenant ;
+  sinon au bout, juste avant lui, comme avant (`layout`, son paramètre `sides`). Déplacé, il peut faire tourner les
+  workspaces (`facing` les range comme se tiennent leurs tuiles) : le ciel le place une seconde fois, garde l'autre
+  côté s'il tient, sinon le premier choix. Tout ce qui suit dans le cercle glisse d'autant.
+- **Le nom d'une étoile seule** passe de l'autre côté quand il en garde plus là, sans tomber sur un autre nom, un
+  satellite ou ses mots, ni sur la figure de Glorfindel (son disque, DETECT · PROTECT · RECOVER, la ligne de la
+  watch). Passé de l'autre côté, il est coupé avant eux comme avant une liste : la relecture l'a trouvé entier sur la
+  ligne de la watch. S'il ne tient d'aucun côté, il est coupé à la place qu'il a, sa fin en « … » (`fitName`). C'est
+  un repli sur SKY7 (« le nom entier partout ») : la seule autre issue était de le laisser sous la liste. Une planète,
+  le nom d'un soleil et sa ligne de compte ne tournent pas : ils se coupent à leur place. Chacun garde son nom entier
+  au survol (`<title>`) ; un soleil, son nom et sa ligne.
+- **Les mots d'un secteur** se posent au plus près de son milieu, là où aucune lettre n'est sous une liste, sur un
+  nom qui ne bouge pas, sur la figure de Glorfindel ni sur les mots d'un secteur déjà posé (`ringFit` : `ringPlace`
+  sur le nom entier, une lettre à la fois, dans le secteur et la moitié des écarts à côté ; sans place, une lettre de
+  moins, sa fin en « … »). Sans place même pour deux lettres, rien n'est écrit. Le nom reste entier au survol de ses
+  lettres et de son arc : un trait que l'œil ne voit pas, de 14 unités, porte son `<title>`. La seconde relecture a
+  trouvé un secteur sans lettres, dont le nom n'était alors nulle part. Rien n'est jamais sous une liste ni sur un
+  autre. Le premier secteur posé garde son nom entier s'il a la place, même plus long que son arc : ses voisins se
+  coupent avant lui. La coupe prend la fin, comme partout dans le ciel : sur un secteur hors d'atteinte, « seen, out
+  of reach » part avant le nom de l'abonnement. L'arc gris en pointillés dit encore « hors d'atteinte », et le survol
+  dit tout. Avant la relecture, deux secteurs voisins pouvaient se poser l'un sur
+  l'autre (3 à 6 fois en vue « none », de 24 à 40 VM).
+
+Limite, en vue « none » : le côté d'un workspace dépend de toutes ses étoiles, et déplacer le secteur fait basculer
+law-bench de l'autre côté. Sur le jeu d'exemple, les deux échangent leurs côtés à chaque passe, sans point fixe ; le
+ciel garde le premier choix, et le secteur peut rester loin de son workspace. Mesuré dans Chromium, sur le ciel réel de
+la console et un jeu proche de la capture (un groupe hors d'atteinte au nom de 43 lettres), au demi-écran vertical
+(1 700 × 1 250) et au 34" (3 400 × 1 158), par groupe et sans groupe, de 3 à 40 VM : aucun texte sous une liste,
+aucun hors de la vue, aucun mot de secteur sur un autre. Avant, au demi-écran, le nom passait sous le fil dans les
+deux vues. Restent, comme sur main, deux étoiles voisines au bas d'un anneau dense, chacune de son côté : sur notre
+jeu, une fois à 30 VM et une fois à 40 VM, et sur main, deux fois à 40. Le modèle synthétique de la relecture en
+trouve aussi une à 30 VM, sur main comme sur la branche. Reste aussi une planète qui croise un satellite à un
+instant de sa course. Tests :
+`tests/unit/test_console_sky_reach.py` (`fitName` au bord, devant une liste, autour du disque de l'arc ; `ringPlace` ;
+`reachSides` ; `layout` et ses côtés ; le dessin mesuré, la moitié droite couverte ; le nom d'une étoile seule qui
+tourne, coupé avant la ligne de la watch ; aucun nom sur un satellite ; `ringFit` ; huit secteurs dont aucun nom
+n'est sur un autre ; un secteur sans lettres, son nom sur son arc ; `align` qui relit les listes ; `_skyKeepOff` de
+la page), `test_console_sky_sun.py` (le survol d'un soleil) ; mutants M10047–M10055 (`scripts/mutants/SKY25.py`).
 
 **Les cartes de la watch depuis le ciel, la santé d'une tuile surveillée (SKY16, #1854, 07/12).** Au banc le 07/12,
 la watch disait AADServicePrincipalSignInLogs muette (sa carte `logs_silent`) et la tuile « Entra ID — identities » du
