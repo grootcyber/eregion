@@ -314,7 +314,7 @@ def outcome(read: Read, rows: list | None, *, refused: str = "", system: str = "
         return Reading(read.id, ECHEC, why="la lecture n'a pas abouti (espace de travail injoignable, refus, quota)")
     seen = ingere.isoformat() if ingere is not None else ""
     if rows:
-        return Reading(read.id, LIGNES, rows=rows, ingere=seen)
+        return Reading(read.id, LIGNES, rows=par_pic(rows) if read.id in PAR_PIC else rows, ingere=seen)
     if why := says(read, system):
         return Reading(read.id, SANS_OBJET, why=why)
     if at is not None and (ingere is not None or read.id in INGESTION_DITE):
@@ -701,3 +701,60 @@ battements
 | limit 1
 """
 ANCREES: Mapping[str, str] = MappingProxyType({"heartbeat_gap": HEARTBEAT_GAP_ANCREE})
+
+
+# ── The order of a series read minute by minute, and what a cut of it keeps (PIC1, #2191) ─────────────
+# The query orders by volume name (`prev()` needs it), and the model reads ten rows, the memory per object
+# keeps five: with six volumes or more, the volume that writes was cut by its name. **Ordered here, not in
+# the query**: every reader of the loop, of the dossier and of the harness passes `outcome`, a recorded
+# answer included, which no query reorders; a pure function is proven by a unit test, a KQL text at the
+# bench only; and `prev()` keeps the order it needs. The code's predicates read the whole series, in any
+# order (`predicats.py`): the order decides what is shown, never what is computed.
+PAR_PIC = frozenset({"perf_minute_series"})
+
+
+def _pic(row) -> float | None:
+    """The peak of a row (`MaxMBs`), or None: no row, no number, nothing finite — nothing measured."""
+    value = row.get("MaxMBs") if isinstance(row, dict) else None
+    if value is None or isinstance(value, bool):
+        return None
+    try:
+        pic = float(value)
+    except (TypeError, ValueError, OverflowError):
+        return None
+    return pic if abs(pic) < float("inf") else None          # neither NaN nor an infinity
+
+
+def par_pic(rows: list) -> list:
+    """The rows of the series, the volume that peaked highest first (a tie: by name), its minutes in their
+    order. A row that measures nothing (a null, the `Horizon` row, a row that does not read) comes last,
+    never before a measure. The same rows in any order give the same list."""
+    pics: dict[str, float] = {}
+    for row in rows:
+        if (pic := _pic(row)) is not None:
+            volume = str(row.get("InstanceName"))
+            pics[volume] = max(pic, pics.get(volume, pic))
+
+    def cle(row):
+        volume = str(row.get("InstanceName")) if isinstance(row, dict) else ""
+        minute = _when(row.get("Minute")) if isinstance(row, dict) else None
+        return (_pic(row) is None, -pics.get(volume, 0.0), volume, minute is None,
+                minute or datetime.min.replace(tzinfo=timezone.utc))
+
+    return sorted(rows, key=cle)
+
+
+def coupe(read_id: str, rows, n: int):
+    """The `n` rows of a read that are shown or kept — the one cut of the loop's message, of the citations it
+    numbers, of the state and of the memory per object, so a number always names the row shown. The first `n`;
+    for a series ordered by peak, always with the minute of the peak of its first volume: a volume longer than
+    `n` minutes gives the `n` that end at its peak, in their order."""
+    if read_id not in PAR_PIC or len(rows) <= n:
+        return rows[:n]
+    pics = [_pic(row) for row in rows]
+    if pics[0] is None:
+        return rows[:n]
+    premier = rows[0].get("InstanceName")
+    siennes = [i for i, row in enumerate(rows) if pics[i] is not None and row.get("InstanceName") == premier]
+    haut = max(siennes, key=lambda i: (pics[i], -i))
+    return rows[:n] if haut < n else rows[haut - n + 1:haut + 1]

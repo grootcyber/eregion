@@ -410,7 +410,7 @@ def _preuves(raw, lectures: Mapping[str, catalog.Reading], siennes) -> tuple[lis
         elif lu is None:
             ko.append(f"{str(rid)[:60]} : aucune lecture faite aujourd'hui sous cet identifiant")
         elif lu.etat == catalog.LIGNES:
-            shown = lu.rows[:message.LIGNES_MONTREES]
+            shown = catalog.coupe(rid, lu.rows, message.LIGNES_MONTREES)
             if isinstance(n, int) and not isinstance(n, bool) and 1 <= n <= len(shown):
                 ok.append(Preuve(rid, n, message.ligne(shown[n - 1])))
             else:

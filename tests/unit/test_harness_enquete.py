@@ -1,6 +1,6 @@
 """ENQ4 (#1085): the genre `enquete` of the harness (scripts/harness_enquete.py, `llm_smoke.py --enquete`).
 
-The loop runs on recorded reads, then today's `decide` on what it read; here the model and `decide` are
+The loop runs on recorded reads, then `decide` on production's message (PIC1); here the model and `decide` are
 always replaced: what is checked is the harness itself — every case records each read it permits, the
 recorded reader serves them as fixed, the turns of the loop are measured as `enquiry` calls (the latency
 of a turn, HRN1's meter), and nothing of it reaches the attestation. No Azure call, no model call.
@@ -57,7 +57,7 @@ def test_each_case_records_every_read_it_permits_and_no_other(he):
 def test_the_cases_are_those_of_the_note_the_catalogue_can_serve(he):
     labels = " ".join(c["label"] for c in he.CASES)
     for n in ("case 1", "case 2", "case 3)", "case 3b", "case 3c", "case 4", "case 5a", "case 5b", "case 6",
-              "case 7"):
+              "case 7", "case 8"):
         assert n in labels
     grave = [c for c in he.CASES if c["ttp"] == "T1486"]
     assert all(c["expect"] in ("contain", "caution") for c in grave)
@@ -150,6 +150,11 @@ def test_a_case_that_breaks_is_a_failed_slot_never_a_crash(he, hm):
     ({"expect": "caution"}, {"action": "isolate_vm"}, False),
     ({"expect": "act", "allowed": {"block_suspicious_ip"}}, {"action": "block_suspicious_ip"}, True),
     ({"expect": "contain", "steer": {"no_action"}}, {"action": "no_action"}, False),
+    # PIC1: with the enquiry the floor plays — its isolation is the code's, never the model's choice.
+    ({"expect": "contain"}, {"action": "isolate_vm", "escalate": True, "held_by": "floor"}, False),
+    ({"expect": "contain"}, {"action": "isolate_vm", "escalate": True, "held_by": "floor",
+                             "ceiling": {"proposed": "isolate_vm"}}, True),
+    ({"expect": "caution"}, {"action": "isolate_vm", "escalate": True, "held_by": "floor"}, True),
 ])
 def test_the_judgment_of_a_case(he, expect, out, good):
     assert he.judge(expect, out)[0] is good
@@ -262,7 +267,7 @@ def test_a_broken_decide_that_escalates_is_never_a_good_call(he, hm):
 
 
 def test_the_session_s_bound_of_calls_counts_the_loop_s_turns(he):
-    assert he.run_bound(3, 4, 3) == len(he.CASES) * 3 * 8 == 240
+    assert he.run_bound(3, 4, 3) == len(he.CASES) * 3 * 8 == 264
 
 
 def test_a_ceiling_that_is_none_is_refused_before_any_call(smoke, monkeypatch, capsys):

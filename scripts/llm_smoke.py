@@ -933,7 +933,7 @@ def _ceiling(args) -> tuple[tuple | None, str]:
 
 
 def _main_enquete(args, models: list[str], runs: int, kinds) -> int:
-    """`--enquete` (ENQ4): the loop of the enquiry on recorded reads, then today's decide on what it read
+    """`--enquete` (ENQ4): the loop of the enquiry on recorded reads, then decide on production's message
     (scripts/harness_enquete.py) — never an attestation: the CD of Imladris judges the decision's cases.
     Under HRN2's ceiling (--max-usd, --max-calls): checked before each call, a turn of the loop as a call
     of decide; a run stopped at it exits 3."""
