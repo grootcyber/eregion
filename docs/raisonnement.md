@@ -227,12 +227,13 @@ du modèle de Glorfindel (`eregion_console/api.py:1088-1090`).
 
 Deux messages (`agent.py:1917-1934`) :
 
-- **Le prompt système**, `_SYSTEM_PROMPT` (`agent.py:172-242`) : la frontière d'autonomie, la façon de
-  raisonner (ce qui est arrivé, ce que fait l'action, l'action minimale), les types d'événements, l'usage
+- **Le prompt système**, `_SYSTEM_PROMPT` (`agent.py:172-242`) : la frontière d'autonomie, les critères
+  de décision (ce qui est arrivé, ce que fait l'action, l'action minimale), les types d'événements, l'usage
   des cycles passés, puis les exemples. Il est mis en cache chez le fournisseur
   (`cache_control`, `agent.py:1924`).
-- **Les exemples**, à la fin du prompt : six chaînes de raisonnement (`glorfindel/few_shot_examples.yaml:6-60`), mises en
-  forme au chargement (`_load_few_shot_examples`, `agent.py:30-63`).
+- **Les exemples**, à la fin du prompt : six décisions validées (`glorfindel/few_shot_examples.yaml`), mises en
+  forme au chargement (`_load_few_shot_examples`, `agent.py:30-63`). Chacune donne ses faits (`facts`), des
+  énoncés, puis sa conclusion ; jamais une suite de questions et de réponses à imiter (RSN1, §2.2).
 - **Le message**, `_build_user_message` (`agent.py:3456-3562`), en Markdown :
   - le signal entier, en JSON ;
   - l'indicateur principal normalisé ;
@@ -244,7 +245,8 @@ Deux messages (`agent.py:1917-1934`) :
   - **l'état actuel de la VM**, lu dans les fichiers d'état, « source de vérité » (`agent.py:3526`, `:3532`) ;
   - les cycles passés, chacun avec sa source, `[RÉEL]` ou `[EXERCICE]` (`agent.py:3453`,
     `agent.py:3551-3557`), donnés comme historique, jamais comme état. Chacun porte son `outcome` entier
-    (`memory._cycle_to_text`) et, pour une escalade, **la raison de sa carte** : `escalate_to_human` la
+    (`memory._cycle_to_text`), les 200 premiers caractères de la justification d'alors, annoncés
+    « justification: » (RSN1, §2.2) et, pour une escalade, **la raison de sa carte** : `escalate_to_human` la
     recopie dans `outcome.reason`. Les raisons qu'écrivent les gardes de `decide` sur le plan des données
     reviennent donc au modèle, au cycle suivant ; un cycle du plan de contrôle ou d'une identité n'entre
     jamais dans la mémoire (ENG1e, #1336 ; `tests/unit/test_cycle_line.py`,
@@ -280,10 +282,39 @@ d'identité, et les champs de la ligne du cycle (§7.4).
 
 ### 2.2 Ce qu'elle rend
 
-Un appel de l'outil `security_decision` (`agent.py:104-170`), huit champs requis : `reasoning`,
+Un appel de l'outil `security_decision` (`agent.py:104-170`), huit champs requis : `justification`,
 `confidence`, `action`, `reversible`, `explanation`, `escalate`, `escalation_reason`,
 `suggested_steps`. La liste des actions qu'il annonce vient du code (`AUTONOMOUS_ACTIONS`,
 `MODEL_GATED_ACTIONS`). Une action hors de ces listes est permise : elle part toujours en carte.
+
+**Une justification, jamais le raisonnement du modèle (RSN1, #2185).** Le constat, le 23/12 : une sonde de 34
+appels sur `claude-sonnet-5-5` en a eu 13 refusés, tous de la catégorie `reasoning_extraction`. Le fournisseur
+donne cette raison à une demande qui fait écrire au modèle son raisonnement, par exemple dans un champ d'outil. Or
+l'outil exigeait un champ `reasoning`, « Step-by-step reasoning », et le prompt montrait des « reasoning chains » à
+imiter. C'est la cause très probable ; **elle reste à mesurer**, par la sonde du harnais. La décision de Jonathan, le
+même jour : corriger la demande.
+
+- **Ce qui est demandé** : `justification`, deux à quatre phrases, les faits observés dans le signal et pourquoi cette
+  action convient. `explanation` reste la phrase que lit l'opérateur sur la carte. L'ordre des champs, les sept autres
+  et ce qui est requis ne changent pas.
+- **Le prompt** : « How to reason » est devenu « Decision criteria » ; les critères sont les mêmes, mot pour mot. Les
+  exemples énoncent leurs faits au lieu de se poser des questions ; leurs conclusions et leurs confiances n'ont pas
+  bougé. Les cycles passés ne servent plus à calibrer que la confiance, et plus « reasoning patterns ».
+- **La clé interne reste `reasoning`** : l'état, la mémoire, la ligne de debug, l'API de la console. Un modèle qui
+  répond encore `reasoning` est lu ; si les deux sont là, `justification` l'emporte (`_parse_decision`).
+- **La mémoire n'est pas migrée.** La ligne d'un cycle, celle que lisent aussi les embeddings, garde son libellé
+  « reasoning: ». Seul `_build_user_message` le dit « justification: » au modèle, pour un cycle d'avant comme pour un
+  neuf. Le texte d'un ancien cycle reste ce qu'il était : le début d'un raisonnement pas à pas, 200 caractères.
+- **Le message** annonce les lectures d'après la détection « pour compléter le signal », et plus « pour enrichir ton
+  raisonnement » ; rien de ce que le code y écrit ne parle plus d'un raisonnement.
+- **La console** montre une courte justification entière ; d'un ancien texte par étapes, la conclusion, comme avant
+  (`eregion_console/reasoning_text.py`).
+- **Ce que disent les tests** (`tests/unit/test_decision_justification.py`, mutants M10036–M10041, M10045) : aucun nom ni
+  texte de l'outil, ni le prompt rendu, ni le message (hors le texte d'un ancien cycle) ne demande ou ne
+  montre un raisonnement ; les critères de sûreté sont tous là. Ce que le modèle en fait, seuls le disent la sonde, le run de bout en bout (§2.4) et le harnais, de la main de Jonathan.
+- **Les autres demandes au modèle** ne changent pas. Une seule s'en approche : `analysis`, dans l'outil qui propose
+  une règle (`RULE_PROPOSAL_TOOL`, `glorfindel/detection_authoring.py`), demande pourquoi la détection a manqué.
+  L'enquête, le tri, le rapport de campagne et le planificateur d'Annatar demandent un résumé ou une raison courte.
 
 ### 2.3 Ce que le code vérifie derrière
 
@@ -432,7 +463,8 @@ flowchart TB
   - **Un humain, sans repli**, quand le modèle n'est pas dans la table (un modèle local, un autre choix de
     l'opérateur), quand la catégorie du refus est connue et n'est ni `cyber` ni `frontier_llm`, quand la garde du
     budget refuse, ou quand le repli échoue, refuse, est coupé ou répond sans l'outil. Une catégorie absente laisse
-    faire le repli : LiteLLM 1.100.4 ne la transmet pas, 1.114.2 la porte.
+    faire le repli : LiteLLM 1.100.4 ne la transmet pas, 1.114.2 la porte. `reasoning_extraction` n'a donc pas de
+    repli dès que la catégorie est dite : le fournisseur n'en recommande aucun, le remède est la demande (RSN1, §2.2).
   - **Par la garde du budget, au prix du repli** (PRT2, §2.5) : l'appel refusé a été payé et compté, le repli est
     demandé à la garde puis compté à son propre prix. Le plafond par minute le compte comme une reprise.
   - **Les mêmes gardes, jamais plus lâches.** Ce que dit le repli passe par toute la table des gardes, l'accord des
@@ -504,9 +536,12 @@ flowchart TB
   ferait.
 - **La dispense d'IR1a** : un changement de la source du prompt ou du schéma de l'outil, dont le rendu
   reste identique à l'octet, se passe du run. Le test le fige par deux empreintes sha256
-  (`tests/unit/test_identity_plan.py:153-163`). Elle ne vaut ni pour le message ni pour les exemples.
+  (`tests/unit/test_identity_plan.py`, `PROMPT_SHA256` et `TOOL_SHA256`). Elle ne vaut ni pour le message ni pour
+  les exemples. **RSN1 (#2185) n'en relève pas** : il change le prompt, les exemples, l'outil et, dans le message, le
+  libellé des cycles passés et l'annonce des lectures. Ses empreintes sont neuves, et le run de bout en bout
+  est dû avant sa fusion.
 - **Ce que figent aussi les tests** : le message et le cycle de la mémoire, inchangés à l'octet par la
-  ligne du cycle de DOS2 (`tests/unit/test_cycle_line.py:334`, `:350`) ; le prompt d'avant la puce de
+  ligne du cycle de DOS2 (`tests/unit/test_cycle_line.py:337`, `:356`) ; le prompt d'avant la puce de
   la clé de routage, pour le harnais des propositions (`tests/unit/test_detection_authoring.py:175`).
 - **Les trois autres outils, figés eux aussi** (SEC-N, #1994) : celui de la proposition de règle
   (`RULE_PROPOSAL_TOOL`, `tests/unit/test_rule_proposal_tool_frozen.py`), ceux du tri et du rapport de
@@ -522,7 +557,7 @@ flowchart TB
   en anglais — la décision du plan de contrôle et celle d'une identité, les cartes écrites à côté de la
   décision (l'action autonome à juger, les planchers, le plafond, la détection non contenue), les étapes,
   un cycle interrompu. Ceux qui lui reviennent restent tels qu'écrits : la raison d'une escalade du plan
-  des données (par `outcome.reason`, ci-dessus), le raisonnement de `_detection_blocked` (le
+  des données (par `outcome.reason`, ci-dessus), la justification de `_detection_blocked` (le
   `reasoning` du cycle), les erreurs qu'une action pose dans `outcome.error`. Leur traduction change ce
   que lit le modèle : elle attend son lot, avec un run de bout en bout, de la main de Jonathan. La
   marque de la compromission en est : ENG1b l'avait passée en anglais sans run, ENG1e rend au modèle la

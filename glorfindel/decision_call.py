@@ -25,7 +25,8 @@ refusal is never asked again to the same model: the same call is made **once** t
 at the same thresholds or tighter (`glorfindel/decision_refusal.py`). No fallback — a human decides — when the model
 is not in the table, when the refusal's category is known and is not one of `FALLBACK_CATEGORIES`, when the guard
 refuses the fallback's price, when the fallback fails, refuses, is cut, or answers without the tool. Never a third
-model. **At most `MAX_CALLS` calls a draw**: `MAX_ASKS` to the model, one to its fallback.
+model. A refusal of category `reasoning_extraction` is the request's fault, not the signal's: no fallback, the request
+is corrected (RSN1, #2185: a short justification asked, never the model's reasoning). **At most `MAX_CALLS` calls a draw**: `MAX_ASKS` to the model, one to its fallback.
 
 What it says (`said`, the state's `decision_asks`, on the cycle's debug line by `glorfindel/cycle_line.py`):
 one entry per draw that got an answer — `asks`, the calls made; `finish_reasons`, one per answer;

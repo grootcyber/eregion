@@ -430,8 +430,9 @@ def test_an_unreadable_config_holds_every_action(monkeypatch):
 # ── What the model is sent: the same to the byte ─────────────────────────────────────────────────────
 
 # The sha256 of what decide sends the model (its first call and the two draws) on this fixed state, measured
-# on origin/main before POL1 (e7020319): the table reorders no word of it.
-SENT_SHA256 = "b5bc7aea025d0214dd7272e225e0e20a2c0755bceae9c8256582feaa41379605"
+# on origin/main before POL1 (e7020319): the table reorders no word of it. Measured again by RSN1 (#2185), whose
+# prompt and tool ask a short justification; the message is the same.
+SENT_SHA256 = "028da2985a8328328a25edd03c7c18116e6d032429cfaf0946c765608fc00b00"
 
 
 def test_what_the_model_is_sent_is_the_same_to_the_byte(monkeypatch):

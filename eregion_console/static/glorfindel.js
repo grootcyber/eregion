@@ -982,10 +982,10 @@ function showReasoning(vmName, idx) {
 
   const pct  = a.confidence ? ` · ${Math.round(a.confidence * 100)}%` : '';
   const title = `${actionLabel(a.action)}${pct} — ${a.ttp || ''} — ${a.timestamp ? new Date(a.timestamp).toISOString().slice(11,19) + ' UTC' : ''}`;
-  const text  = a.full_reasoning || a.reasoning || '(no reasoning available)';
+  const text  = a.full_reasoning || a.reasoning || '(no justification available)';
 
   document.getElementById('modal-title').textContent = title;
-  // Render reasoning with step headers highlighted
+  // A justification; an old cycle's step-by-step text keeps its step headers highlighted (RSN1)
   const formatted = text
     .replace(/^(Étape\s+\d+\s*[–\-:].*)/gim, '\n$1\n')
     .replace(/^(Step\s+\d+\s*[–\-:].*)/gim, '\n$1\n')
@@ -3393,7 +3393,7 @@ function _renderAssetNode(resource, vmEscs, detEscs, restoreByVm) {
         ${hasDetail ? `${_on('click', 'showReasoning', vm_name, Number(realIdx))}` : ''}>
         <div class="dec-header">
           <span class="dec-action">${_attr(actionLabel(a.action))}</span>
-          ${hasDetail ? `<span style="color:var(--blue);font-size:10px;margin-left:6px">▸ reasoning</span>` : ''}
+          ${hasDetail ? `<span style="color:var(--blue);font-size:10px;margin-left:6px">▸ justification</span>` : ''}
         </div>
         ${meta ? `<div class="dec-meta">${meta}</div>` : ''}
       </div>
@@ -5168,7 +5168,7 @@ async function showIsolationModal(vmName) {
 
   // Cache stale or not yet populated — force-fetch then retry
   document.getElementById('modal-title').textContent = 'Decision — ' + vmName;
-  document.getElementById('modal-body').textContent = 'Loading reasoning…';
+  document.getElementById('modal-body').textContent = 'Loading the justification…';
   document.getElementById('modal-cmd').style.display = 'none';
   const btn = document.getElementById('modal-confirm');
   btn.textContent = 'Close';
@@ -5187,7 +5187,7 @@ async function showIsolationModal(vmName) {
 
   // Still nothing
   document.getElementById('modal-body').textContent =
-    'No reasoning available yet.\nThe remediation cycle may still be running — retry in a few seconds.';
+    'No justification available yet.\nThe remediation cycle may still be running — retry in a few seconds.';
 }
 
 // ── The plan of an identity card (IR1a) ─────────────────────────────────────────────
