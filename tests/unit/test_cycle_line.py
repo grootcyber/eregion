@@ -316,8 +316,9 @@ def _bree() -> dict:
 
 
 # The message to the model and its tool (the system prompt included), and the user message alone, as
-# origin/main rendered them before DOS2 (d543ec49).
-MESSAGE_SHA256 = "7c1a6454c2ace7d8a8563d20214b3c605c6661b7a9dee6924a9be915cbd98930"
+# origin/main rendered them before DOS2 (d543ec49). RSN1 (#2185) measured the first one again: its prompt and its
+# tool ask a short justification; the user message is the same.
+MESSAGE_SHA256 = "5edf14ae95e24ac2c57d708f0c93ea2ed1ec4f6baf6fdaf52b644e94c440d7b7"
 USER_SHA256 = "edaa864d69082d35922b660c4e6dc2bc7dc3cc3b6550136b703911633bc4ab45"
 # The memory's cycle of that decision, as origin/main wrote it — the state carrying every field DOS2
 # reads, none of which may reach it.

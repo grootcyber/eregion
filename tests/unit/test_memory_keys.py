@@ -97,7 +97,10 @@ FROZEN = [
 ]
 # Measured on origin/main (ae373809) before MEM2, the same memory, the same signal: the message
 # `_build_user_message` writes with the precedents `load_context` gives.
-FROZEN_SHA256 = "216c71d3da470356dd9f3c6516c35fd189c941361730692148a36186a4dd6f7d"
+BEFORE_RSN1_SHA256 = "216c71d3da470356dd9f3c6516c35fd189c941361730692148a36186a4dd6f7d"
+# The same message since RSN1 (#2185): a past cycle's text is announced « justification: » — the one word that
+# changed, below.
+FROZEN_SHA256 = "b74fd8c9c680c56740d69d77e924683aa767c2c6d2ecd45ced702486e3a632be"
 FROZEN_ORDER = ["a-near-old", "d-same-ttp-new", "e-other"]
 
 
@@ -129,6 +132,8 @@ def test_off_the_message_to_the_model_is_todays_to_the_byte(tmp_path, monkeypatc
     order, message = _message(tmp_path, mem)
     assert order == FROZEN_ORDER
     assert hashlib.sha256(message.encode()).hexdigest() == FROZEN_SHA256
+    before = message.replace(" | justification: ", " | reasoning: ")
+    assert hashlib.sha256(before.encode()).hexdigest() == BEFORE_RSN1_SHA256
 
 
 def test_on_the_model_is_given_the_precedents_by_the_keys(tmp_path, monkeypatch):

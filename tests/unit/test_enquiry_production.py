@@ -46,9 +46,10 @@ RULE = "ransomware-disk-write"
 M1 = AT.replace(second=0) - timedelta(minutes=1)
 
 # ── origin/main, measured (78a37099): what `fixed` keeps to the byte ─────────────────────────────────
-PROMPT_SHA256 = "36b767e85ac8ac327e2b630055787536f70d37c2d631421f7734c8ec1d24fb86"
-TOOL_SHA256 = "ab777dd14385c56f971dc96c39c47d32649c23fc6e8802bb03ba9e2078c39150"
-FEW_SHOT_SHA256 = "58c6c68b7d6f5eab1e669b9953ed7527afd5ada3320de839e7605379f8b56443"
+# The prompt, the tool and the examples measured again by RSN1 (#2185): the decision's own edit, for both modes.
+PROMPT_SHA256 = "c9be86887050363256f6513374b5e2dc1ce001ee2cb579b3caddc58d19ad2997"
+TOOL_SHA256 = "2e22f3beef49c480dcc62b50f8af510fefaef7323eaee9d80ace74cca7a82ad9"
+FEW_SHOT_SHA256 = "0e172d96d8aecc096df5b027c54d9245dd3ce4746d923299cc53a319e478c6d4"
 
 
 def _sha(text: str) -> str:
