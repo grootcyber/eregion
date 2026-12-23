@@ -257,9 +257,11 @@ class _Boucle:
                     catalog.Reading(rid, catalog.ECHEC, why=rows.why)
                 continue
             ingere = rows.ingere if isinstance(rows, catalog.Lu) else None       # how far its source ingested
+            coupee = isinstance(rows, catalog.Lu) and rows.coupee                # ORD1: its query had more rows
             rows = rows.rows if isinstance(rows, catalog.Lu) else rows
             out[rid] = catalog.outcome(read, rows if isinstance(rows, list) or rows is None else None,
-                                       system=self.systeme, at=self.at, now=self.maintenant(), ingere=ingere)
+                                       system=self.systeme, at=self.at, now=self.maintenant(), ingere=ingere,
+                                       coupee=coupee)
         return [out[r.id] for r in reads]
 
     def _garder(self, lu: catalog.Reading) -> None:
@@ -461,8 +463,8 @@ def enqueter(*, detection: dict, vm: str, regle: str, technique: str, systeme: s
     vault `coffre` the configuration's (ENQ5a; "" when none is known: a read of the vault is refused).
 
     `lecteur(read, valeurs)` runs one read of the catalogue with the values the code checked: its rows,
-    `catalog.Lu` (its rows and how far its source ingested), or None when it failed (the harness's
-    recorded or captured reads; `lecteur.Lecteur`, anchored on `at`). `modele(prompt, message, outil,
+    `catalog.Lu` (its rows, how far its source ingested, whether its query was cut), or None when it failed
+    (the harness's recorded or captured reads; `lecteur.Lecteur`, anchored on `at`). `modele(prompt, message, outil,
     timeout)` is one turn of the model: the tool's arguments, or None. Neither is ever called past T.
     `appris`: what the base learned, its snapshot for this cycle (ENQ6b, `appris_modele.lire`), None for the seed."""
     b = _Boucle(detection=detection, vm=vm, regle=regle, technique=technique, systeme=systeme, fiche=fiche,

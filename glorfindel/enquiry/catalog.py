@@ -39,6 +39,7 @@ bench first), each in its own lot.
 """
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from types import MappingProxyType
@@ -121,7 +122,8 @@ class Read:
 
 @dataclass(frozen=True)
 class Reading:
-    """A read's outcome: its state, its rows (only when `lignes`), and why when it said nothing."""
+    """A read's outcome: its state, its rows (only when `lignes`), and why when it said nothing — or, on
+    rows, that its query stopped at its limit (ORD1: `COUPE_DITE`)."""
     id: str
     etat: str
     rows: list = field(default_factory=list)
@@ -300,21 +302,26 @@ def signal_at(signal: dict) -> datetime | None:
 
 
 def outcome(read: Read, rows: list | None, *, refused: str = "", system: str = "",
-            at: datetime | None = None, now: datetime | None = None, ingere: datetime | None = None) -> Reading:
+            at: datetime | None = None, now: datetime | None = None, ingere: datetime | None = None,
+            coupee: bool = False) -> Reading:
     """The state of `read` once asked: `refused` (why the code did not run it), else its rows — None
     when it failed. Rows are rows, whatever the system; an empty answer is `sans_objet` where its source
     cannot say anything, `en_attente` while its latency has not passed since the end of its window (or
     when the signal's hour is unknown), `vide` only then. ENQ5a (EH10): `ingere`, what the source had
     ingested for the VM (the read tells it: `ingestion_time()`, the last sample in the table), replaces the
     declared latency — `en_attente` until it reaches the end of the window, `vide` only once it has. A read
-    that tells its ingestion (`INGESTION_DITE`) and did not, or said nothing ingested, is never `vide`."""
+    that tells its ingestion (`INGESTION_DITE`) and did not, or said nothing ingested, is never `vide`. ORD1:
+    the rows of `PAR_PROXIMITE` come nearest the signal first; `coupee`, its query had more rows than its limit."""
     if refused:
         return Reading(read.id, REFUSEE, why=refused)
     if rows is None:
         return Reading(read.id, ECHEC, why="la lecture n'a pas abouti (espace de travail injoignable, refus, quota)")
     seen = ingere.isoformat() if ingere is not None else ""
     if rows:
-        return Reading(read.id, LIGNES, rows=par_pic(rows) if read.id in PAR_PIC else rows, ingere=seen)
+        if read.id in PAR_PROXIMITE and at is not None:
+            rows = par_proximite(read.id, rows, at)
+        return Reading(read.id, LIGNES, why=COUPE_DITE if coupee else "",
+                       rows=par_pic(rows) if read.id in PAR_PIC else rows, ingere=seen)
     if why := says(read, system):
         return Reading(read.id, SANS_OBJET, why=why)
     if at is not None and (ingere is not None or read.id in INGESTION_DITE):
@@ -449,10 +456,12 @@ class Lu:
     """What a reader that can tell how far its source has ingested returns: the rows, and that instant.
     `dit` tells « the source said » from « no horizon said »: a `Horizon` row there, but null, is « nothing
     ingested » (`dit` True, `ingere` None). `outcome` reads it in place of the declared latency (EH10);
-    for a read of `INGESTION_DITE`, neither ever reads `vide`."""
+    for a read of `INGESTION_DITE`, neither ever reads `vide`. `coupee` (ORD1): the query had more rows than
+    its limit, the rows are the nearest of the signal."""
     rows: list
     ingere: datetime | None = None
     dit: bool = False
+    coupee: bool = False
 
 
 # The reads that tell how far their source ingested: an empty answer is `vide` only on that word.
@@ -700,7 +709,27 @@ battements
 | order by TimeGenerated desc
 | limit 1
 """
-ANCREES: Mapping[str, str] = MappingProxyType({"heartbeat_gap": HEARTBEAT_GAP_ANCREE})
+
+# ORD1 (#2193): `successful_auth_from_ip` and `root_commands` end on a `limit` with no order before it: past it, Log
+# Analytics returns the rows it likes, and nothing says so. `investigate`'s text is held to the byte (ENQ2); the
+# loop's is **built from it**, its filters never written twice: the window anchored, the rows nearest the signal
+# first ({signal}, T), and one row more than the limit — the reader takes it out and says the cut (`Lu.coupee`).
+LIMITES: Mapping[str, int] = MappingProxyType({"successful_auth_from_ip": 3, "root_commands": 10})
+
+
+def _au_plus_pres(read_id: str) -> str:
+    query, n = READS[read_id].query, LIMITES[read_id]
+    fin = f"| project TimeGenerated, SyslogMessage\n| limit {n}\n"
+    tete, fait = re.subn(r"TimeGenerated > ago\(\w+\)", "TimeGenerated between ({debut} .. {fin})", query)
+    if fait != 1 or not tete.endswith(fin):
+        raise ValueError(f"{read_id} : sa requête ne finit pas sur sa limite de {n} lignes")
+    return (tete.removesuffix(fin) + "| extend Ecart = abs(TimeGenerated - {signal})\n"
+            "| order by Ecart asc, TimeGenerated asc, SyslogMessage asc\n"
+            f"| project TimeGenerated, SyslogMessage\n| limit {n + 1}\n")
+
+
+ANCREES: Mapping[str, str] = MappingProxyType({"heartbeat_gap": HEARTBEAT_GAP_ANCREE,
+                                               **{i: _au_plus_pres(i) for i in LIMITES}})
 
 
 # ── The order of a series read minute by minute, and what a cut of it keeps (PIC1, #2191) ─────────────
@@ -761,3 +790,40 @@ def coupe(read_id: str, rows, n: int):
     siennes = [i for i, row in enumerate(rows) if pics[i] is not None and row.get("InstanceName") == premier]
     haut = max(siennes, key=lambda i: (pics[i], -i))
     return rows[:n] if haut < n else rows[haut - n + 1:haut + 1]
+
+
+# ── The order of the reads that list events: the nearest the signal first (ORD1, #2193) ───────────────────
+# Four reads list events, and `coupe` keeps their first rows: the vault's log and its jobs came the oldest first,
+# the two Syslog reads in no order. Ordered here for the reason PIC1 gives, and not in the provider, whose same
+# functions serve the signal's record. **« Near » is a distance to T**, the signal's hour, before or after it alike
+# (`root_commands` reads to five minutes past T: a command 30 s after comes before one 40 s before). A row that is
+# an instant is at |its hour − T|; a job is an interval, at zero when T falls in it, else at its nearest end; a job
+# without an end is still running, so it runs to T. Without T (`investigate`, which gives none), the order is kept.
+PAR_PROXIMITE: Mapping[str, tuple[str, str]] = MappingProxyType({   # read → its hour's column, its end's ("": an instant)
+    "vault_activity": ("at", ""), "vault_jobs": ("start", "end"),
+    "root_commands": ("TimeGenerated", ""), "successful_auth_from_ip": ("TimeGenerated", "")})
+COUPE_DITE = "la requête s'arrête à sa limite : d'autres lignes existent, pas plus proches du signal, non lues"
+
+
+def par_proximite(read_id: str, rows: list, at: datetime) -> list:
+    """The rows of a read of `PAR_PROXIMITE`, the nearest `at` first. A tie: the hour (a job: its start) nearest
+    `at`, then the earliest, then the row's own text — the same rows in any order give the same list. A row
+    without a readable hour comes last: it is shown when there is room, never before one that has its hour."""
+    debut, fin = PAR_PROXIMITE[read_id]
+    at = _when(at)
+    rien = timedelta(0)
+
+    def cle(row):
+        champs = row if isinstance(row, dict) else {}
+        texte = sorted((str(k), str(v)) for k, v in champs.items()) or [("", str(row))]
+        t = _when(champs.get(debut))
+        if t is None:
+            return (True, rien, rien, at, texte)
+        loin = abs(t - at)
+        ecart = loin
+        if fin and t <= at:
+            termine = _when(champs.get(fin))
+            ecart = max(at - termine, rien) if termine is not None else rien
+        return (False, ecart, loin, t, texte)
+
+    return sorted(rows, key=cle)

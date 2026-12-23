@@ -232,7 +232,7 @@ def au_moment(entry, now: datetime):
     if horizon is None or horizon > now or len(kept) < len(rows):
         derniers = [d for r in kept if (d := _quand(r.get("Dernier"))) is not None]
         horizon = min(max(derniers), now) if derniers else None
-    return catalog.Lu(kept, horizon, dit=True)
+    return catalog.Lu(kept, horizon, dit=True, coupee=entry.get("coupee") is True)
 
 
 class Enregistre:

@@ -15,10 +15,10 @@ widened by a minute each side and by what the horizon reads past its end — nev
 the last hours, which reads nothing of an episode captured a day later.
 
 **What it returns**, as the loop reads it: the rows; `catalog.Lu` for `perf_minute_series` (its rows, and
-`Horizon`: how far the table has ingested this VM's samples, EH10); None when the read failed (the query
-raised, the adapter said `echec` or `refusee`). A read of ARM (`kind="arm"`) goes to the provider's
-adapter (`connector.enquiry_reads`: the vault's reads of DOS4, the same code), with the vault the code
-gave — never a value of the model's.
+`Horizon`: how far the table has ingested this VM's samples, EH10) and for a query cut at its limit
+(ORD1); None when the read failed (the query raised, the adapter said `echec` or `refusee`). A read of ARM
+(`kind="arm"`) goes to the provider's adapter (`connector.enquiry_reads`: the vault's reads of DOS4, the
+same code), with the vault the code gave — never a value of the model's.
 
 **The budgets of DOS4** (`glorfindel/read_budget.py`) are the watch's, so ENQ5b's (`compter`, the watch's
 enquiry, `production.py`): each KQL query of this reader is noted on `LOG_ANALYTICS` (the detection's path —
@@ -29,7 +29,9 @@ capture count nothing: they are not the watch.
 
 **`heartbeat_gap`, corrected for the loop** (ENQ5b, §9.7): the loop runs its anchored text
 (`catalog.ANCREES`), which writes its window and the end its table has delivered — never the text
-`investigate` runs in ``fixed``, which stays origin/main's, to the byte.
+`investigate` runs in ``fixed``, which stays origin/main's, to the byte. **`root_commands` and
+`successful_auth_from_ip`** the same way (ORD1, #2193): the loop's text orders the rows by their distance to T
+before its `limit`, and asks one row more than it; that row is taken out here, and the cut said (`Lu.coupee`).
 """
 from __future__ import annotations
 
@@ -73,6 +75,8 @@ def texte(read: catalog.Read, valeurs: dict, at: datetime, now: datetime | None 
     query = catalog.ANCREES.get(read.id) or read.query     # ENQ5b: the loop's own text, when the read has one
     if "{debut}" in query or "{fin}" in query:
         marks = {"latence": f"{int(read.latency_s)}s"} if "{latence}" in query else {}
+        if "{signal}" in query:                        # ORD1: T itself, its fraction kept — the rows are ordered on it
+            marks["signal"] = f"datetime({at.astimezone(timezone.utc).strftime('%Y-%m-%dT%H:%M:%S.%fZ')})"
         return query.format(**lits, debut=_datetime(debut), fin=_datetime(fin), **marks)
     found = _AGO.findall(read.query)
     if len(found) != 1:
@@ -138,6 +142,9 @@ class Lecteur:
             return None
         if not isinstance(rows, list):
             return None
+        n = catalog.LIMITES.get(read.id)
+        if n is not None and len(rows) > n:           # ORD1: the row past the limit, the farthest: never shown, said
+            return catalog.Lu(rows[:n], coupee=True)
         return serie(rows) if read.id == SERIE else rows
 
     def _arm(self, read: catalog.Read, valeurs: dict):

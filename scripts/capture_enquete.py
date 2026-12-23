@@ -152,10 +152,10 @@ def _plain(value):
 
 def _entree(lu):
     """A read's answer as the harness plays it: its rows; `{"lignes", "ingere_jusqu_a"}` when it says how
-    far its source ingested; None when it failed."""
+    far its source ingested, and `coupee` when its query was cut at its limit (ORD1); None when it failed."""
     if isinstance(lu, catalog.Lu):
         return {"lignes": _plain(lu.rows), "ingere_jusqu_a": lu.ingere.isoformat() if lu.ingere else None,
-                "ingestion_dite": lu.dit}
+                "ingestion_dite": lu.dit, **({"coupee": True} if lu.coupee else {})}
     return None if lu is None else _plain(lu)
 
 
