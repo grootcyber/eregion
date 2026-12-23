@@ -1337,6 +1337,16 @@ briques:
     issue: 2185
     doc: docs/raisonnement.md
 
+  - id: g-enquete-pic-montre
+    composant: glorfindel
+    poste: g-enqueter
+    nom: "The minute-by-minute disk series shows first the volume that peaked highest, the minute of its peak always among the ten rows the model reads and the five the memory keeps, where a virtual machine of many volumes showed the first ones by name; one cut for the enquiry's message, its citations, the decision and the memory; the code's own verdicts read the whole series in any order; the harness plays the decision on production's own message, with a case of eleven volumes"
+    etat: main
+    release: "0.7"
+    lots: [PIC1]
+    issue: 2191
+    doc: docs/raisonnement.md
+
   - id: g-sonde-modele
     composant: glorfindel
     poste: g-decider

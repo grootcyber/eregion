@@ -442,7 +442,9 @@ glorfindel/
                           table), vault_jobs et vault_activity (ARM, le code des lectures du coffre de DOS4,
                           providers/azure/dossier_reads.py, enquiry_reads) ; Reading.servie (non servie) et
                           Reading.ingere (ce que la source a ingéré) ; lecteur.py, le lecteur de la boucle (la
-                          fenêtre ancrée sur l'heure du signal par le code, jamais ago()) ; predicats.py, les
+                          fenêtre ancrée sur l'heure du signal par le code, jamais ago()) ; PIC1 (#2191) :
+                          catalog.par_pic range la série par pic, catalog.coupe est la seule coupe des lignes
+                          montrées et gardées ; production.etat_de, l'état que decide lit, au harnais aussi ; predicats.py, les
                           prédicats de T1486-H1 et H2. Au harnais et à la capture seulement
                           (scripts/capture_enquete.py, make enquete-capture : en lecture seule, hors du dépôt)
   incidents.py          → IncidentRegistry (TTL, persist ; threads et processus : flock, réécrit entier — SEC13)

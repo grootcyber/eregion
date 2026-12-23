@@ -5886,11 +5886,11 @@ le plafond du run (`--max-usd`, HRN2) le compte au prix d'un appel inconnu. Si l
 
 `ENQUETE=1` mesure la boucle de l'enquête (`glorfindel/enquiry/loop.py`) au lieu de la décision : le
 modèle choisit ses lectures (`lire(id)`) puis conclut, sur des **lectures enregistrées**
-(`scripts/harness_enquete.py`, des lignes figées, aucun appel au cloud) ; puis `decide` d'aujourd'hui
-juge sur ce que la boucle a lu avec succès, ou d'office (jamais une lecture non servie, ni une lecture
-demandée par le modèle qui a échoué, que son message dirait « aucun résultat » ; une lecture d'office en
-échec y reste un trou, G2), son message inchangé. La boucle ne tourne nulle part ailleurs : ni la watch, ni le graphe
-ne l'importent ([`raisonnement.md`](raisonnement.md) §10.2).
+(`scripts/harness_enquete.py`, des lignes figées, aucun appel au cloud) ; puis `decide` juge sur **le
+message de la production** (PIC1, #2191) : l'état que la watch construit après sa boucle
+(`production.etat_de`), les dix lignes montrées comprises. Un passage d'avant PIC1 donnait à `decide` les
+lignes entières, sans l'enquête : ses chiffres ne se comparent pas à ceux d'un passage d'après
+([`raisonnement.md`](raisonnement.md) §10.2).
 
 **Ce que la commande joue de la matrice** (`design/enquete-raisonnee.md` §9.1) : **C4 seulement**, la
 boucle, la fiche et la mémoire par objet, sans précédents. C5 et C6, la boucle sous la mémoire par clés
@@ -5923,9 +5923,9 @@ N et T. `JSON_OUT` garde chaque enquête (ses lectures et leur état, ses demand
 chaque appel. Jamais d'attestation : `--attest`, `--pass-out`, `--reference`, `--kinds` et
 `--proposals` sont refusés avant tout appel.
 
-**Son coût, en ordre de grandeur** (estimé, pas mesuré : c'est ce que la séance dira). Dix cas × 3 runs
-= 30 enquêtes par passage. Une enquête fait jusqu'à N + 1 tours (N lectures, puis `conclure`), soit au
-plus 150 tours, puis 30 décisions de 1 à 3 appels. Un tour lit environ 3 000 jetons (le prompt de
+**Son coût, en ordre de grandeur** (estimé, pas mesuré : c'est ce que la séance dira). Onze cas × 3 runs
+= 33 enquêtes par passage. Une enquête fait jusqu'à N + 1 tours (N lectures, puis `conclure`), soit au
+plus 165 tours, puis 33 décisions de 1 à 3 appels. Un tour lit environ 3 000 jetons (le prompt de
 l'enquête, l'outil, la fiche, les lectures) et en rend 100 à 600 : de l'ordre de 1 centime. Au tarif de
 `claude-sonnet-5-5` ci-dessus, **environ 1 à 2,5 $ par passage**, en 15 à 25 minutes ; le second
 passage, à `ENQ_T=120`, autant, un peu plus long. Joint au genre des précédents de MEM-H (Q7), le coût
@@ -5934,7 +5934,7 @@ s'additionne.
 **La séance est plafonnée**, comme la sonde (HRN2, ci-dessous) : `make llm-compare … ENQUETE=1` passe
 `--max-usd 3` par défaut (`MAX_USD=<dollars>` pour un autre plafond), au-dessus de l'estimation d'un
 passage (1 à 2,5 $). La borne d'appels (`MAX_CALLS`, `--max-calls`) vaut par défaut cas × runs × (N + 1
-tours + les tirages de la décision), 240 pour un passage complet à N = 4. Le plafond est vérifié avant
+tours + les tirages de la décision), 264 pour un passage complet à N = 4. Le plafond est vérifié avant
 chaque appel, un tour de la boucle comme un appel de `decide` ; un coût inconnu compte comme un
 dépassement possible. Atteint, la séance s'arrête au cas en cours, écrit `--json` avec son `budget`, et
 sort en code 3. Le run que le plafond a coupé n'est jamais compté réussi, pas plus qu'une décision en
@@ -6113,8 +6113,8 @@ ci-dessous) :
 | Passage | Décisions | Appels (au plus) | Coût estimé (au plus) | Durée |
 |---|---|---|---|---|
 | 1. `PRECEDENTS=1` | 7 cas × 3 mémoires × 3 runs = 63 | environ 147 (189) | **environ 1,35 $** (1,72 $) | 15 à 20 min |
-| 2. `ENQUETE=1 PRECEDENTS=1` | 10 cas × 3 mémoires × 3 runs = 90 enquêtes | jusqu'à 720 | **3 à 7,5 $** (trois fois ENQ4) | 45 à 75 min |
-| 3. `ENQUETE=1 ENQ_T=120` | 30 enquêtes | jusqu'à 240 | 1 à 2,5 $ | 15 à 25 min |
+| 2. `ENQUETE=1 PRECEDENTS=1` | 11 cas × 3 mémoires × 3 runs = 99 enquêtes | jusqu'à 792 | **3 à 7,5 $** (trois fois ENQ4) | 45 à 75 min |
+| 3. `ENQUETE=1 ENQ_T=120` | 33 enquêtes | jusqu'à 264 | 1 à 2,5 $ | 15 à 25 min |
 
 Les précédents ajoutent environ 250 jetons par appel (trois cycles), moins de 5 % de ce qu'un appel lit.
 La séance entière : **environ 5,5 à 11 $**, plafonnée à 3 + 8 + 3 = 14 $.
