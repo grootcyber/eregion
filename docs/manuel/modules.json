@@ -1706,6 +1706,19 @@
    "doc": "docs/raisonnement.md"
   },
   {
+   "id": "g-decision-justifiee",
+   "composant": "glorfindel",
+   "poste": "g-decider",
+   "nom": "A decision comes with a short justification, two to four sentences: the facts observed and why this action; the model is never asked to write its reasoning out, a request its provider refuses; the criteria, the examples' conclusions and the gates unchanged; a cycle of before still reads, in the memory and in the console; mutants M10036-M10041 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "RSN1"
+   ],
+   "issue": 2185,
+   "doc": "docs/raisonnement.md"
+  },
+  {
    "id": "g-sonde-modele",
    "composant": "glorfindel",
    "poste": "g-decider",
