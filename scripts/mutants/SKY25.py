@@ -5,7 +5,8 @@ always whole, under a list or not. M10048: the feed clipped at the arc read as a
 M10049: the sector out of reach on the side its workspaces do not stand. M10050: the sides given to the layout ignored.
 M10051: a sector's words left at its middle, under a list. M10052: a lone star's name never turned the other way.
 After the review of f882e92e7: M10053, a name turned the other way cut past the lists alone (over the watch's line);
-M10054, a sector's words placed past the lists alone (over its neighbour's). Measured by
+M10054, a sector's words placed past the lists alone (over its neighbour's). After the second review (d0ddf3169):
+M10055, a sector with no room for its letters, its name nowhere on hover (no title on its arc). Measured by
 tests/unit/test_console_sky_reach.py."""
 SKY = "eregion_console/static/infra_sky.js"
 DRAW = "eregion_console/static/infra_sky_draw.js"
@@ -39,6 +40,10 @@ MUTANTS = [
      "before it (SKY25, review)", DRAW,
      "const k = keep && { view: keep.view, rects: [...keep.rects, ...words] };",
      "const k = keep;"),
+    ("M10055", "a sector with no room even for two letters: its name whole nowhere, no title on its arc (SKY25, "
+     "second review)", DRAW,
+     "      el('title', {}, hit).textContent = String(info.label || '');\n",
+     "\n"),
 ]
 
-TESTS = {f"M{n}": _T for n in range(10047, 10055)}
+TESTS = {f"M{n}": _T for n in range(10047, 10056)}

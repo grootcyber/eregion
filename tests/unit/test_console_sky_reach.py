@@ -221,10 +221,13 @@ El.prototype.getBoundingClientRect = function () {
         return { text: t.map(x => x.textContent).join(''), at: t.map(x => [+x.attrs.x, +x.attrs.y]),
                  title: (g.children.find(x => x.tagName === 'title') || {}).textContent };
       });
+      // Each sector's arc for the pointer (SKY25, second review): its stroke, its width, its title — in the sectors' order.
+      const arcs = ring.children.filter(e => e.tagName === 'path' && e.attrs.class === 'sky-arc').map(e => ({
+        stroke: e.attrs.stroke, width: +e.attrs['stroke-width'], title: (e.children.find(x => x.tagName === 'title') || {}).textContent }));
       // Glorfindel's figure: its disc, its satellites' rings.
       const rings = svg.all().filter(e => e.dataset.ring).map(e => [+e.attrs.cx, +e.attrs.cy, +e.attrs.r]);
       const w = svg.all().find(e => e.dataset.w);
-      return { stars, letters, words, rings, watch: w.textContent && w.getBoundingClientRect() };
+      return { stars, letters, words, arcs, rings, watch: w.textContent && w.getBoundingClientRect() };
     };
     D.mount(slot, model(tiles));
     return { D, slot, look };
@@ -252,7 +255,10 @@ El.prototype.getBoundingClientRect = function () {
   out.figure = s.look(); out.upper = upper.key; s.slot.remove(); watch = {};
   // Eight sectors of one star each, their names longer than their arcs: none over its neighbour's, cut rather.
   sectors = Object.fromEntries(eight.map((t, i) => ['s' + i, { label: `bench-subscription-${i} · Glorfindel acts here, its workspaces` }]));
-  lists = []; s = sky(eight.map((t, i) => T(t.key, t.key, 's' + i))); out.sectors = s.look(); s.slot.remove(); sectors = one;
+  lists = []; s = sky(eight.map((t, i) => T(t.key, t.key, 's' + i))); out.sectors = s.look(); s.slot.remove();
+  // The same, the top half under a list: a sector with no room even for two letters — its name on its arc.
+  lists = [{ left: 0, top: 0, right: 1000, bottom: 460, arc: false }]; s = sky(eight.map((t, i) => T(t.key, t.key, 's' + i)));
+  out.roomless = s.look(); s.slot.remove(); sectors = one;
   // The lists moved after the draw (the page places them, then aligns the drawing): read again there.
   lists = []; s = sky(eight); out.before = s.look();
   lists = [{ left: 500, top: 0, right: 1000, bottom: 920, arc: false }]; s.D.align('xMidYMid', 0); out.aligned = s.look(); s.slot.remove();
@@ -323,6 +329,18 @@ def test_no_star_s_name_over_a_satellite_s_ring(drawn):
         rings = [{"left": x - r - 4, "right": x + r + 4, "top": y - r - 4, "bottom": y + r + 4} for x, y, r in drawn[scene]["rings"]]
         assert len(rings) == 3
         assert [s["key"] for s in drawn[scene]["stars"] if s["text"] and any(_over(s["box"], r) for r in rings)] == []
+
+
+def test_a_sector_with_no_letters_its_name_on_its_arc(drawn):
+    scene = drawn["roomless"]
+    words, arcs = scene["words"], scene["arcs"]
+    assert len(arcs) == len(words) == 8
+    assert any(w["text"] == "" for w in words)                           # a sector with no room: no letter drawn
+    for i, (w, a) in enumerate(zip(words, arcs)):
+        whole = "bench-subscription-%d · Glorfindel acts here, its workspaces" % i
+        assert a["title"] == whole                                         # its name whole on hover, on its arc
+        assert a["stroke"] == "transparent" and a["width"] >= 10           # unseen, wide enough for the pointer
+        assert w["title"] == whole
 
 
 def test_two_sectors_names_never_one_over_the_other_cut_rather(drawn):

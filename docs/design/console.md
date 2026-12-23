@@ -2266,9 +2266,13 @@ fil, et son workspace se tenait à droite : la ligne traversait le ciel. Le ciel
 - **Les mots d'un secteur** se posent au plus près de son milieu, là où aucune lettre n'est sous une liste, sur un
   nom qui ne bouge pas, sur la figure de Glorfindel ni sur les mots d'un secteur déjà posé (`ringFit` : `ringPlace`
   sur le nom entier, une lettre à la fois, dans le secteur et la moitié des écarts à côté ; sans place, une lettre de
-  moins, sa fin en « … »). Sans place même pour deux lettres, rien n'est écrit. Le nom reste entier au survol, jamais
-  sous une liste ni sur un autre. Le premier secteur posé garde son nom entier s'il a la place, même plus long que
-  son arc : ses voisins se coupent avant lui. Avant la relecture, deux secteurs voisins pouvaient se poser l'un sur
+  moins, sa fin en « … »). Sans place même pour deux lettres, rien n'est écrit. Le nom reste entier au survol de ses
+  lettres et de son arc : un trait que l'œil ne voit pas, de 14 unités, porte son `<title>`. La seconde relecture a
+  trouvé un secteur sans lettres, dont le nom n'était alors nulle part. Rien n'est jamais sous une liste ni sur un
+  autre. Le premier secteur posé garde son nom entier s'il a la place, même plus long que son arc : ses voisins se
+  coupent avant lui. La coupe prend la fin, comme partout dans le ciel : sur un secteur hors d'atteinte, « seen, out
+  of reach » part avant le nom de l'abonnement. L'arc gris en pointillés dit encore « hors d'atteinte », et le survol
+  dit tout. Avant la relecture, deux secteurs voisins pouvaient se poser l'un sur
   l'autre (3 à 6 fois en vue « none », de 24 à 40 VM).
 
 Limite, en vue « none » : le côté d'un workspace dépend de toutes ses étoiles, et déplacer le secteur fait basculer
@@ -2277,13 +2281,15 @@ ciel garde le premier choix, et le secteur peut rester loin de son workspace. Me
 la console et un jeu proche de la capture (un groupe hors d'atteinte au nom de 43 lettres), au demi-écran vertical
 (1 700 × 1 250) et au 34" (3 400 × 1 158), par groupe et sans groupe, de 3 à 40 VM : aucun texte sous une liste,
 aucun hors de la vue, aucun mot de secteur sur un autre. Avant, au demi-écran, le nom passait sous le fil dans les
-deux vues. Restent, comme sur main, deux étoiles voisines au bas d'un anneau dense, chacune de son côté (une fois à 30
-VM et à 40 VM ; main, deux fois à 40), et une planète qui croise un satellite à un instant de sa course. Tests :
+deux vues. Restent, comme sur main, deux étoiles voisines au bas d'un anneau dense, chacune de son côté : sur notre
+jeu, une fois à 30 VM et une fois à 40 VM, et sur main, deux fois à 40. Le modèle synthétique de la relecture en
+trouve aussi une à 30 VM, sur main comme sur la branche. Reste aussi une planète qui croise un satellite à un
+instant de sa course. Tests :
 `tests/unit/test_console_sky_reach.py` (`fitName` au bord, devant une liste, autour du disque de l'arc ; `ringPlace` ;
 `reachSides` ; `layout` et ses côtés ; le dessin mesuré, la moitié droite couverte ; le nom d'une étoile seule qui
 tourne, coupé avant la ligne de la watch ; aucun nom sur un satellite ; `ringFit` ; huit secteurs dont aucun nom
-n'est sur un autre ; `align` qui relit les listes ; `_skyKeepOff` de la page), `test_console_sky_sun.py` (le survol
-d'un soleil) ; mutants M10047–M10054 (`scripts/mutants/SKY25.py`).
+n'est sur un autre ; un secteur sans lettres, son nom sur son arc ; `align` qui relit les listes ; `_skyKeepOff` de
+la page), `test_console_sky_sun.py` (le survol d'un soleil) ; mutants M10047–M10055 (`scripts/mutants/SKY25.py`).
 
 **Les cartes de la watch depuis le ciel, la santé d'une tuile surveillée (SKY16, #1854, 07/12).** Au banc le 07/12,
 la watch disait AADServicePrincipalSignInLogs muette (sa carte `logs_silent`) et la tuile « Entra ID — identities » du

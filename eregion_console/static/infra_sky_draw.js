@@ -171,7 +171,12 @@ const InfraSkyDraw = (() => {
       const info = (M.sectors || {})[s.key] || { label: s.key };
       const r = S.arcR(), big = s.a1 - s.a0 > Math.PI ? 1 : 0, col = info.out ? C('dim') : C('blue');
       const [x1, y1] = S.polar(s.a0, r), [x2, y2] = S.polar(s.a1, r);
-      el('path', { d: `M${x1},${y1} A${r},${r} 0 ${big} 1 ${x2},${y2}`, fill: 'none', stroke: col, 'stroke-width': 1.2, opacity: 0.6, 'stroke-dasharray': info.out ? '5 5' : 'none' }, L.sectors);
+      const arc = `M${x1},${y1} A${r},${r} 0 ${big} 1 ${x2},${y2}`;
+      el('path', { d: arc, fill: 'none', stroke: col, 'stroke-width': 1.2, opacity: 0.6, 'stroke-dasharray': info.out ? '5 5' : 'none' }, L.sectors);
+      // SKY25 (second review): the name whole on hover on its arc too — its letters cut, or none where its sector has no
+      // room; a stroke the eye does not see, wide enough for the pointer.
+      const hit = el('path', { d: arc, fill: 'none', stroke: 'transparent', 'stroke-width': 14, class: 'sky-arc' }, L.sectors);
+      el('title', {}, hit).textContent = String(info.label || '');
       const below = Math.sin((s.a0 + s.a1) / 2) > 0, rt = r + (below ? 20 : 9);   // SKY8: their names follow the arc
       L.ring.push({ s, rt, below, col, whole: String(info.label || ''), text: String(info.label || '').toUpperCase(), mid: NaN, shown: null, g: null });
     });
