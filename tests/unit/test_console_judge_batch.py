@@ -447,3 +447,57 @@ def test_a_gesture_done_with_the_watchs_note_is_a_warning_never_a_check_mark_alo
         assert "if (d.receipt_note) return { state: 'noted', why: String(d.receipt_note) };" in _fn(name), name
     assert "l.state === 'noted'" in _fn("_batchPanel")
 
+
+
+# JUG13 (#2186): the bar on two lines — the count, the note and « clear » on one, the buttons on the next, never
+# mixed (Jonathan, 23/12: « 1 ligne selected + note et 1 ligne avec les boutons »). Drawn by the page's own
+# _batchPanel; measured in a headless Chromium at 300, 380, 440 and 576 px in the sky, 520 and 700 px in a VM's
+# window, 390 px on a phone (the PR says how) — no browser in the suite: what holds it, read here.
+_BAR = r"""
+const _on = () => '', _attr = s => String(s);
+const cards = { a: { id: 'a', rule_name: 'r', gesture: true }, b: { id: 'b', rule_name: 'r', gesture: true } };
+const _batchCard = id => cards[id], _batchRule = c => c.rule_name;
+const _batch = { list: { picked: new Set(['a', 'b']), note: '', running: null, ask: null, result: null } };
+PANEL
+emit(_batchPanel('list'));
+"""
+
+
+def _bar() -> str:
+    return js_engine.run(_BAR.replace("PANEL", _fn("_batchPanel") + "\n}\n"))
+
+
+def test_the_bar_says_the_count_the_note_and_clear_then_its_buttons():
+    bar = _bar()
+    at = [bar.index(s) for s in ("<b>2 selected</b>", "<input id=\"judge-batch-note-list\"", ">clear</button>",
+                                 "<div class=\"judge-bar-acts\">", "✓ Right", "✗ False alarm", "✗ Too strong",
+                                 "? Unsure", "</span><span class=\"jb-grp\">", "⏸ Ack", "↷ Skip", "</span></div>")]
+    assert at == sorted(at), at
+    # Two groups, the verdicts then Ack and Skip: the line of the buttons breaks only between them.
+    assert bar.count("<span class=\"jb-grp\">") == 2
+    acts = bar.split("<div class=\"judge-bar-acts\">", 1)[1]
+    assert "<input" not in acts and "clear" not in acts and "selected" not in acts
+    assert "jc-sep" not in bar                    # the second group's edge is the separator
+
+
+def test_the_buttons_take_a_line_of_their_own_and_break_only_between_their_groups():
+    base = STYLE.split("  @media (max-width: 759px) {\n", 1)[0]
+    acts = re.search(r"\n  \.judge-bar-acts \{([^}]*)\}", base).group(1)
+    assert "flex-basis: 100%;" in acts and "flex-wrap: wrap;" in acts
+    grp = re.search(r"\n  \.jb-grp \{([^}]*)\}", base).group(1)
+    # A group's left edge, its separator: cut where the group starts a line (the clip, at the left only, inside its
+    # negative margin), the first button at the line's start (margin + border + padding = 0).
+    margin = int(re.search(r"margin-left: (-\d+)px;", grp).group(1))
+    border = int(re.search(r"border-left: (\d+)px solid", grp).group(1))
+    pad = int(re.search(r"padding-left: (\d+)px;", grp).group(1))
+    assert margin + border + pad == 0, grp
+    top, right, bottom, left = (int(v) for v in re.search(
+        r"clip-path: inset\((-?\d+)px (-?\d+)px (-?\d+)px (-?\d+)px\);", acts).groups())
+    assert margin < left < 0 and min(top, right, bottom) < 0, acts     # the edge cut, a button's focus ring kept
+    assert "flex-wrap: wrap;" in grp              # a group that cannot hold its line wraps its own buttons
+
+
+def test_on_a_phone_the_count_and_clear_then_the_note_then_the_buttons():
+    assert ("    .judge-bar input { order: 1; } .judge-bar-acts { order: 2; } .jb-grp { flex: 1 1 auto; }"
+            in PHONE)
+    assert "    .judge-bar .judge-clear { flex: none; }" in PHONE

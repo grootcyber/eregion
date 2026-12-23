@@ -5620,6 +5620,16 @@ briques:
     issue: 2151
     doc: docs/design/console.md
 
+  - id: k-judge-bar-two-lines
+    composant: console
+    poste: k-juger
+    nom: "To judge's batch bar on two lines: 'N selected', the note and 'clear' on one, the buttons on the next, the verdicts then Ack and Skip, breaking only between them (the second group's edge the separator, cut at a line's start); on a phone, the count and 'clear', the note, then the verdicts and Ack and Skip at 44 px; mutants M10042-M10044 caught"
+    etat: main
+    release: "0.7"
+    lots: [JUG13]
+    issue: 2186
+    doc: docs/design/console.md
+
   - id: k-sky-judge-focus-ring
     composant: console
     poste: k-voir
