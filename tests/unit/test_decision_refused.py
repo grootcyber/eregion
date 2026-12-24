@@ -46,18 +46,32 @@ def _anthropic(stop: str, *content: dict, category: str | None = None):
     from litellm.llms.anthropic.chat.transformation import AnthropicConfig
     body = {"id": "msg_1", "type": "message", "role": "assistant", "model": "claude", "content": list(content),
             "stop_reason": stop, "stop_sequence": None, "usage": {"input_tokens": 100, "output_tokens": 10}}
-    answer = AnthropicConfig().transform_response(
+    if category is not None:        # LiteLLM 1.114.2 carries it to the message (1.100.4 dropped it)
+        body["stop_details"] = {"type": "refusal", "category": category, "explanation": "said"}
+    return AnthropicConfig().transform_response(
         model="claude", raw_response=httpx.Response(200, json=body), model_response=litellm.ModelResponse(),
         logging_obj=MagicMock(), request_data={}, messages=[], optional_params={}, litellm_params={}, encoding=None,
         api_key="x", json_mode=False)
-    if category is not None:        # as LiteLLM 1.114.2 carries it; the version pinned here drops it
-        answer.choices[0].message.provider_specific_fields = {
-            "stop_reason": stop, "stop_details": {"type": "refusal", "category": category, "explanation": "said"}}
-    return answer
 
 
 def _tool_use(arguments: dict) -> dict:
     return {"type": "tool_use", "id": "toolu_1", "name": "security_decision", "input": arguments}
+
+
+@pytest.mark.parametrize("stop, category, refused, cut", [
+    ("refusal", "cyber", True, False),
+    ("refusal", None, True, False),
+    ("max_tokens", None, False, True),
+    ("model_context_window_exceeded", None, False, True),
+    ("pause_turn", None, False, True),
+    ("tool_use", None, False, False)])
+def test_what_the_pinned_litellm_makes_of_each_stop_reason(stop, category, refused, cut):
+    """DEP7: the locked LiteLLM's own reading of the provider's stop reasons, a tool call in each answer — a raise that
+    renames one fails here, not in service."""
+    answer = _anthropic(stop, _tool_use(_arguments()), category=category)
+    assert decision_call.has_tool_call(answer)
+    assert (decision_call.refused(answer), decision_call.cut(answer)) == (refused, cut)
+    assert decision_call.refusal_category(answer) == (category or "")
 
 
 def _decision(action="isolate_vm", confidence=0.95, stop="tool_use"):
@@ -487,7 +501,7 @@ def test_the_harness_says_the_refusals_apart_and_which_model_decided(smoke, monk
     n = res["slots"]
     assert res["integration"] == n - 1
     assert (f"Refusals   : 2/{n} draws refused by the model; 1 decided by the fallback model, 1 left without a "
-            "decision.") in out
+            "decision (no category → decided ×1, no category → refused ×1).") in out
     assert f"Asked again: 0/{n} runs needed a call asked again" in out
     taken, lost, ours = _slots(res)[:3]
     assert taken["decided_by"] == [OTHER] and taken["models"] == [[FIRST, OTHER]] and taken["asks"] == [2]
@@ -500,6 +514,22 @@ def test_the_harness_says_the_refusals_apart_and_which_model_decided(smoke, monk
     lock.write_text("litellm==1\n")
     att = json.dumps(smoke.harness_pass([res], 1, lock))
     assert f'"decided_by": ["{OTHER}"]' in att and "recommended" not in att
+
+
+def test_the_harness_says_the_category_that_kept_the_fallback_from_being_asked(smoke, monkeypatch, tmp_path, capsys):
+    """DEP7, the third H3 of 22/12: 40 draws lost without the attestation saying why. The category is written, in the
+    output and in the attestation; the provider's explanation never is."""
+    provider = Provider(first=[_refusal(category="general_harms"), _refusal(category="cyber"), _decision("no_action", 0.9)],
+                        other=[_decision("no_action", 0.9)])
+    res = _harness(smoke, monkeypatch, provider)
+    out = capsys.readouterr().out
+    assert "1 left without a decision (cyber → decided ×1, general_harms → category ×1)." in out
+    assert [s["refusals"] for s in _slots(res)[:3]] == [
+        [{"category": "general_harms", "fallback": "category"}], [{"category": "cyber", "fallback": "decided"}], [None]]
+    lock = tmp_path / "lock.txt"
+    lock.write_text("litellm==1\n")
+    att = json.dumps(smoke.harness_pass([res], 1, lock))
+    assert '"refusals": [{"category": "general_harms", "fallback": "category"}]' in att and '"said"' not in att
 
 
 def _slots(res):

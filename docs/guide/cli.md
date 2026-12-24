@@ -89,6 +89,7 @@ ANTHROPIC_API_KEY=...               # required for default Anthropic provider
 # GLORFINDEL_LLM_MODEL=openai/gpt-4o               # OpenAI
 # GLORFINDEL_LLM_MODEL=azure/gpt-4o                # Azure OpenAI (+ AZURE_API_KEY, AZURE_API_BASE)
 # GLORFINDEL_LLM_MODEL=mistral/mistral-large-latest # Mistral cloud (EU) (+ MISTRAL_API_KEY)
+# GLORFINDEL_LLM_MODEL=gemini/gemini-4-neon        # Google AI Studio (+ GEMINI_API_KEY)
 # GLORFINDEL_LLM_MODEL=ollama/command-r7b          # local / air-gapped — must be tool-capable
 # GLORFINDEL_LLM_BASE_URL=http://localhost:11434    # self-hosted / Ollama endpoint
 

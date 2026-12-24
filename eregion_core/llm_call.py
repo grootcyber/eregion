@@ -70,8 +70,11 @@ def set_guard(guard):
 
 
 def _refuses_forced_choice(exc: Exception) -> bool:
+    """A forced choice refused: the provider's « tool_choice … not supported », or LiteLLM 1.114.2's own check,
+    before any request — « claude-sonnet-5-5 does not support forced tool use (tool_choice='required' or a named
+    tool) … » (DEP7: read by its words, not by the name of its class)."""
     msg = str(exc).lower()
-    return "tool_choice" in msg and ("not supported" in msg or "unsupported" in msg)
+    return "tool_choice" in msg and any(w in msg for w in ("not supported", "unsupported", "does not support"))
 
 
 def _refuses_temperature(exc: Exception) -> bool:

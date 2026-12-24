@@ -32,6 +32,9 @@ export ANTHROPIC_API_KEY=sk-ant-...
 # export GLORFINDEL_LLM_MODEL=mistral/mistral-large-latest
 # export MISTRAL_API_KEY=...
 #
+# Google Gemini (AI Studio) — un candidat du harnais (make llm-compare MODELS=candidates)
+# export GEMINI_API_KEY=...
+#
 # Tout endpoint OpenAI-compatible (vLLM, LM Studio, Mistral self-hosted...)
 # export GLORFINDEL_LLM_MODEL=openai/mistral-7b
 # export GLORFINDEL_LLM_BASE_URL=http://my-server:8000
