@@ -9,7 +9,8 @@ of its own, **the sheet** (each hypothesis, its state, the code's verdict on thi
 enquiry** (each read with one of seven states, « sans objet » with its reason, a read not served said so),
 then the incident, **the VM's present state** (the state files: the one source of its state, 740659a),
 then **the last enquiry on this object** (§5.5: dated, under a title of history, after the VM's state,
-never in place of a read of today), then the precedents (MEM2's or the distance's), unchanged. Built on
+never in place of a read of today), then the precedents (MEM2's or the distance's), unchanged — neither
+of the two on a grave technique (PCG1, #2201: `production.enqueter`, `load_context`). Built on
 `_build_user_message()` itself: in ``fixed`` its text is never touched.
 
 **The tool** (§6.2, `outil`): `security_decision` with one field more, `hypotheses`, optional — a model

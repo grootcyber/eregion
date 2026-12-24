@@ -1028,7 +1028,7 @@ def _main_enquete(args, models: list[str], runs: int, kinds) -> int:
         meter = hm.Meter(budget=plafond)
         with meter.installed():
             r = he.run(model, runs, meter=meter, budget=budget, read_delay=args.read_delay, cases=cases,
-                       now_s=args.capture_now_s, appris=args.learned,
+                       now_s=args.capture_now_s, appris=args.learned, off_production=args.off_production,
                        decide=lambda s, m=model: decide(s, model=m, autonomy_override="non_disruptive"),
                        etat=lambda ttp, raw: _state(ttp, raw))
         r["measure"] = hm.measure(meter.calls)
@@ -1227,8 +1227,9 @@ def main() -> int:
                          "the harness, one per case (make llm-compare PRECEDENTS=1); with --enquete, the "
                          "enquiry's loop under the three. Needs --max-usd. No attestation.")
     ap.add_argument("--off-production", action="store_true",
-                    help="with --precedents (PCG1): on a grave technique, the memories give the past cases the "
-                         "production no longer shows the model — a trial, never what the watch sends.")
+                    help="with --precedents or --enquete (PCG1): on a grave technique, the past cases of the "
+                         "memories, and the last enquiry on the object, that the production no longer shows the "
+                         "model — a trial, never what the watch sends.")
     ap.add_argument("--max-usd", type=float, default=None,
                     help="HRN2: stop the pass once its measured cost reaches this ceiling, in dollars — an "
                          "unknown cost counted as a possible overrun; exits 3, no pass written. DEP7: the "
@@ -1242,8 +1243,8 @@ def main() -> int:
     args = ap.parse_args()
     if args.learned and args.precedents:
         ap.error("--learned cannot be used with --precedents")
-    if args.off_production and not args.precedents:
-        ap.error("--off-production goes with --precedents only")
+    if args.off_production and not (args.precedents or args.enquete):
+        ap.error("--off-production goes with --precedents or --enquete only")
     runs = max(1, args.runs)
     kinds = {k.strip() for k in args.kinds.split(",") if k.strip()} or None
     models, why = _models(args)

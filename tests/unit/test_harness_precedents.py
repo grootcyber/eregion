@@ -356,12 +356,12 @@ def test_nothing_runs_without_the_ceiling(smoke, monkeypatch, capsys):
         assert "never without its ceiling" in capsys.readouterr().out
 
 
-def test_off_production_goes_with_the_precedents_only(smoke, monkeypatch, capsys):
+def test_off_production_goes_with_the_precedents_or_the_enquiry_only(smoke, monkeypatch, capsys):
     monkeypatch.setattr(smoke, "_load_meter", lambda *a: pytest.fail("loaded: a call could follow"))
     monkeypatch.setattr(sys, "argv", ["llm_smoke.py", "--off-production", "--models", "m/a", "--max-usd", "3"])
     with pytest.raises(SystemExit) as stop:
         smoke.main()
-    assert stop.value.code == 2 and "--precedents only" in capsys.readouterr().err
+    assert stop.value.code == 2 and "--precedents or --enquete only" in capsys.readouterr().err
 
 
 @pytest.mark.parametrize("extra", [["--attest", "x.json"], ["--kinds", "act"], ["--pass-out", "p.json"],
@@ -492,6 +492,22 @@ def test_the_enquiry_runs_under_the_three_memories(hp, hm, smoke, monkeypatch, o
     assert [s["past_cycles"] for s in alone] == [seen[0]["past_cycles"], seen[3]["past_cycles"]] == [[], []]
 
 
+@pytest.mark.parametrize("off", [False, True])
+def test_the_last_enquiry_follows_the_arm_of_its_memory(hp, hm, smoke, off):
+    """M10131: case 1 records a last enquiry on the ransomware's rule. As in production, no memory shows it (PCG1);
+    off production, `distance` and `cles` do, `aucune` stays the production's — said before any call."""
+    he = _load("harness_enquete")
+    seen, lines = [], []
+    hp.run_enquete("m/fake", 1, he=he, meter=hm.Meter(), distribution=smoke._distribution, say=lines.append,
+                   decide=_fake_decide(seen), etat=lambda ttp, raw: smoke._state(ttp, raw), modele=_Fake(),
+                   read_delay=0, cases=[he.CASES[0], he.CASES[8]], off_production=off)
+    assert [bool(s["enquete"]["reference"]) for s in seen] == [False, off, off, False, False, False]
+    told = [line for line in lines if line.startswith("      last enquiry")]
+    assert told == ["      last enquiry — OFF PRODUCTION: the last enquiry, never shown on a grave technique "
+                    "(distance, cles)" if off else
+                    "      last enquiry — grave technique: the last enquiry not shown, as in production"]
+
+
 def test_the_bounds_of_the_genre(hp):
     assert hp.run_bound(len(hp.CASES), 3, 3) == 9 * 3 * 3 * 3 == 243
     lines = hp.ceiling_lines(243, 3.0, 243)
@@ -520,5 +536,7 @@ def test_make_llm_compare_precedents_runs_the_genre_with_its_ceiling():
     assert "--off-production" not in dry("PRECEDENTS=1") + dry("PRECEDENTS=1", "ENQUETE=1")       # PCG1
     assert "--precedents --off-production --models m/a --runs 3 --max-usd 3" in dry("PRECEDENTS=1", "OFF_PRODUCTION=1")
     assert "--enquete --precedents --off-production --models m/a" in dry("PRECEDENTS=1", "ENQUETE=1", "OFF_PRODUCTION=1")
+    assert "--enquete --off-production --models m/a" in dry("ENQUETE=1", "OFF_PRODUCTION=1")
+    assert "--off-production" not in dry("ENQUETE=1")
     assert "--attest refused" in dry("PRECEDENTS=1", "ATTEST=1")
     assert "harness_attest" not in dry("PRECEDENTS=1", "ATTEST=1")

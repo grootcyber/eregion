@@ -286,9 +286,8 @@ def load_context(
     never an exercise's cycle, nor one of unknown source — and of a bounded age (SEC17):
     never one stored longer ago than the memory's bound, nor one with no date.
 
-    A grave technique (`GRAVE_TTPS`, its sub-techniques) is given none, and the memory is not
-    asked (PCG1, the maintainer, 24/12): judged on its signals and its VM's state alone, no past
-    case raises nor lowers its confidence. Its cycle is stored as any other."""
+    A grave technique (`GRAVE_TTPS`, its sub-techniques) and every release after a restore, whose
+    signal names no technique, are given none, the memory not asked (PCG1, the maintainer, 24/12)."""
     from dataclasses import asdict
 
     signal = state["signal"]
@@ -302,7 +301,8 @@ def load_context(
             return {**state, "past_cycles": [], "incident": None}
         inc = incidents.get_or_create(resource_id=signal.get("resource_id", ""), ttp=signal.get("ttp", ""))
         return {**state, "past_cycles": [], "incident": asdict(inc)}
-    past = [] if grave_technique(signal) else memory.retrieve_similar(signal, n=3)      # PCG1; SEC4a: real ones
+    past = ([] if grave_technique(signal) or signal.get("event") == "recovery_complete"     # PCG1
+            else memory.retrieve_similar(signal, n=3))                                      # SEC4a: real ones
     inc = incidents.get_or_create(resource_id=signal.get("resource_id", ""), ttp=signal.get("ttp", ""))
     return {**state, "past_cycles": past, "incident": asdict(inc)}
 

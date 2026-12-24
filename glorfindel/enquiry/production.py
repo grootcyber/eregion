@@ -12,7 +12,9 @@ knows — never on what the line says of itself.
 - **the sheet** is the seed's (`knowledge.charger`), by the rule, else the technique; a refused sheet
   keeps the base enquiry (ENQ2's routing), and is said;
 - **the last enquiry on this object** (the same VM, the same rule) is the watch's memory per object
-  (`memoire.py`, §5.5), its human verdict read on its card;
+  (`memoire.py`, §5.5), its human verdict read on its card — **not read on a grave technique** (PCG1, #2201,
+  the maintainer, 24/12: `grave_technique`, its sub-techniques): the model is shown no past decision there,
+  neither here nor in `decide`; the enquiry is kept on its object all the same (`memoire.retenir`);
 - **the reader** (`lecteur.Lecteur`, `compter`): each KQL query noted on the `LOG_ANALYTICS` budget, never
   refused nor delayed — the detection's path, as `investigate`'s —, each read of the vault taken on the
   `ARM` budget before it runs; refused, `refusee`, a gap when the read is obligatory;
@@ -32,6 +34,7 @@ import contextvars
 import json
 from datetime import datetime, timezone
 
+from glorfindel.decision_queue import grave_technique
 from glorfindel.enquiry import catalog, interrupteur, knowledge, loop, message
 from glorfindel.enquiry import lecteur as lecteur_
 from glorfindel.enquiry import memoire
@@ -223,7 +226,7 @@ def enqueter(state: dict, workspace_id: str, *, model: str, connector=None, lect
                                             compter=True),
         modele=modele or tour_du_modele(model, appels),
         budget=loop.Budget(n=interrupteur.n(), t=interrupteur.t()),
-        reference=memoire.lire(vm, regle, now=now()) if vm and regle else None,
+        reference=memoire.lire(vm, regle, now=now()) if vm and regle and not grave_technique(signal) else None,
         appris=appris, **({"horloge": horloge} if horloge is not None else {}))
     if modele is not None and hasattr(modele, "appels"):
         appels.n, appels.refusee = modele.appels, getattr(modele, "refusee", "")

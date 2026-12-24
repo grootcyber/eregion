@@ -18,7 +18,8 @@ case's memory never reaches another's (a test, M7032). The two memories are the 
 no past case, whatever the memory — the three memories then give the same message, and what moves between
 them is the draw's. `--off-production` (`OFF_PRODUCTION=1`) keeps the former arm as a trial: on those
 cases alone, `distance` and `cles` give what the memory would have given, a message **the production no longer sends**;
-`aucune` is the production's. It is the measure of what the rule costs and buys: the benign twins of a
+`aucune` is the production's. With `--enquete`, the last enquiry on the object follows the same arm: shown by
+the watch on no grave technique, it is there under `distance` and `cles` alone, off production. It is the measure of what the rule costs and buys: the benign twins of a
 grave technique (`caution`) isolated wrongly, how often and at which confidence (`grave_benign`).
 
 **What the model sees changes by the precedents only**: decide's state is the harness's (`_state` of
@@ -562,7 +563,8 @@ def run_enquete(model: str, runs: int, *, he, meter, distribution, say=print, op
     cases outside, each run of a case under the three memories one after another — a ceiling reached leaves
     them drawn alike, never the last memory undrawn. The precedents built here before any call; decide's
     signal `signal_of(case)` (`etat_for`). `kw`: harness_enquete.run's own (decide, etat, budget, read_delay,
-    modele, cases)."""
+    modele, cases). `off_production`: on a grave technique, `distance` and `cles` give the last enquiry on the
+    object too, as before PCG1; `aucune` stays the production's."""
     cases = kw.pop("cases", None) or he.CASES
     etat = kw.pop("etat")
     budget = kw.get("budget") or he.loop.Budget()
@@ -572,11 +574,14 @@ def run_enquete(model: str, runs: int, *, he, meter, distribution, say=print, op
     for c in cases:
         for line in precedent_lines(c, table[c["label"]], off_production):
             say(line)
+        if said_last := he.hors_production(c, off_production):
+            say(f"      last enquiry{said_last}{' (distance, cles)' if off_production else ''}")
     say("-" * 72)
 
     def draw(c: dict, m: str) -> list[dict]:
         one = he.run(model, 1, meter=meter, say=lambda *_: None, genre=f"enquete/{m}", cases=[c],
-                     etat=etat_for(c, etat), passe=lambda _c: table[c["label"]][m]["precedents"], **kw)
+                     etat=etat_for(c, etat), passe=lambda _c: table[c["label"]][m]["precedents"],
+                     off_production=off_production and m != NONE, **kw)
         return one["cases"][0]["slots"] if one["cases"] else []
 
     slots = drawn_in_order(cases, runs, meter, draw, say)

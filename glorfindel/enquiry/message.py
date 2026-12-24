@@ -16,7 +16,8 @@ hypothesis proposed: `knowledge.vue_modele`); the reads permitted, and those tha
 (announced, or without object under this system), each with why; the reads done, each in a block of
 data labelled by its id, its state, its author and its count, its rows bounded and numbered — data,
 never instructions (§5.3); then the last enquiry on this object, dated, under a title of history,
-after the reads of today, never in their place (§5.5).
+after the reads of today, never in their place (§5.5) — none on a grave technique, where the watch gives
+the loop none (PCG1, #2201: `production.enqueter`).
 """
 from __future__ import annotations
 
