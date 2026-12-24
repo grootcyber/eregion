@@ -27,13 +27,15 @@ class UnblockAwayMixin:
     def _unplaced_blocks(self, vm_name: str, ip: str, nics: list[dict], seen: set, guard: dict, mates: list,
                          deleted: list, recorded: dict | None = None) -> list[str]:
         """NICs with no NSG of their own whose NSG nothing records — taken off by someone, no
-        entry placing them: their block lies out of their views' sight, and `not_found` was
-        said while it stood on the NSG they carried (the CI's macOS run, I4B). Their names
+        entry placing them, or one written again since the state was lost, naming the last NSG only (N1224b,
+        #2198: `unblocked` said, the pair left on the NSG their subnet had before): their block lies out of
+        their views' sight, and `not_found` was said while it stood on the NSG they carried (the CI's macOS
+        run, I4B). Their names
         carry their hash, no other NIC's: looked for on every NSG of the subscription, as a
         deleted VM's are (I7S, I5R), each asked about first (_held_by_turned). `seen`: what
         the views already took off or kept. A listing that fails is said. The failures. Under an earlier version's
-        name (SEC-H): never proven here — no entry places these NICs —, left and said (`older_left`, `recorded` for
-        its words); `not_found` was said while it stood on the subnet's NSG the bare NIC had left, the earlier
+        name (SEC-H): never proven here — no entry places these NICs there —, left and said (`older_left`,
+        `recorded` for its words); `not_found` was said while it stood on the subnet's NSG the bare NIC had left, the earlier
         version cut off before its entry was written (INV9, #1777)."""
         prefix = self._block_rule_prefix(ip)
         owner = {n.lower(): t0["nic_id"] for t0 in nics
@@ -45,7 +47,7 @@ class UnblockAwayMixin:
         try:
             nsgs = list(self._network.network_security_groups.list_all())
         except Exception as exc:
-            return [f'{", ".join(t0["nic_short"] for t0 in nics)} : sans NSG connu, son blocage non cherché sur les '
+            return [f'{", ".join(t0["nic_short"] for t0 in nics)} : sans NSG à elle, son blocage non cherché sur les '
                     f"NSG de l'abonnement (liste illisible : {_first_line(exc)[:_ERR_MAX]}), déblocage non vérifié"]
         failed: list[str] = []
         for nsg in nsgs:

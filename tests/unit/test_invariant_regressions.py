@@ -12219,6 +12219,40 @@ def test_b4c_i7_a_bare_cards_grouped_pair_is_found_on_an_nsg_taken_off_its_subne
     _replay(monkeypatch, _b4c_i7_net(), *_B4C_I7, machine=GroupedIsolationMachine)
 
 
+# N1224b (#2198): the I7 of the Mutants run of 24/12 (seed 387142832), shrunk by hand from the 29 steps Hypothesis
+# printed (greedy, every invariant after each step). web of rg-app2, one card with no NSG of its own, blocked through
+# its subnet's NSG; the customer puts another NSG in its place; the state lost, blocked again: the entry names the last
+# NSG alone. The card placed by its entry, the search on every NSG was not made: `unblocked`, the pair on nsg-subnet.
+def _n1224b_net() -> dict:
+    def card(*rules, policy=True):
+        return {"own": None, "rules": [_night_rule(*r) for r in rules], "policy": policy}
+    lateral = [_night_rule("allow-lateral-out", 100), _night_rule("deny-lateral-in", 130)]
+    return {"subnet_nsg": [_night_rule("deny-lateral-in", 130)], "edge_nsg": None,
+            "tier_rules": [_night_rule("allow-https", 100), *lateral],
+            "nics": {"web-nic": card(("allow-https", 100)), "db-nic-0": card(("allow-https", 100)),
+                     "db-nic-1": card(("allow-ssh", 100), policy=False), "api-nic": card(("allow-lateral-out", 100))},
+            "windows": None, "config": {"quarantine": True, "forensic": [], "rg": "", "readable": True},
+            "legacy": None, "data_subnet": list(lateral), "data_primary": False, "data_shared": True,
+            "tag_allow": ("AzureCloud", "Inbound", 105)}
+
+
+_N1224B_I7 = (
+    ("blocked_again_after_an_acknowledged_drift", WEB2, WEB2, None, 22, WEB1, True, WEB2, 22, "non_disruptive"),
+    ("customer_changes_subnet_nsg", "/subscriptions/s/resourcegroups/rg-net/providers/microsoft.network/"
+     "virtualnetworks/vnet-hub/subnets/app", "replaced"),
+    ("kept_at_the_lift", WEB2, WEB2, ("subnet.get", "always-429"), "release",
+     (_NSG.format(rg="rg-net", name="nsg-subnet-b"), "glorfindel-iso-web-web-nic-02f385c8928d26d4248239ce6a9ddf29-out"),
+     _nic("rg-app2", "web-nic"), 0, 4, "rg-app1", "web", True),
+    ("race", WEB2, ("isolate", "release"), 1339),
+)
+
+
+def test_n1224b_i7_a_bare_card_its_entry_places_is_looked_for_on_every_nsg(monkeypatch):
+    """N1224b, I7 (#2198, seed 387142832). Red on `origin/main` 9edf94c57 and on v0.8.12: « I7: block rules left on
+    nsg-subnet ». Red under M10104 (unblock.py)."""
+    _night_25_11(monkeypatch, _n1224b_net(), _N1224B_I7)
+
+
 # INV12 (#2007): the two I3 of the mutant tranches' unmutated machine (the runs of 14/12, seed 773729937, and of 15/12,
 # seed 637057342), each shrunk by hand from the sequence Hypothesis printed (ddmin, every invariant after each step).
 _INV12_NSG = "/subscriptions/s/resourcegroups/{rg}/providers/microsoft.network/networksecuritygroups/{n}"

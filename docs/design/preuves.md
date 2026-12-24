@@ -7508,6 +7508,22 @@ cherchée par son empreinte), **M5851** (la troisième façon d'être scellée r
 (le pire monde rendu tel quel), **M5853** (ce que l'oracle élargi doit encore attraper : une
 vérification qui prouve une carte devant laquelle une autorisation par tag passe).
 
+**N1224b (24/12, #2198) : le blocage d'une carte nue que l'entrée place, resté sur l'ancien NSG de son subnet (I7).**
+Le run des mutants du 24/12 (graine 387142832, 1 000 exemples, sur 9edf94c57) : « I7: block rules of
+…/rg-app2/…/web left after unblock ». Rejoué par la graine, puis réduit à la main de 29 à 4 pas (tous les
+invariants après chaque pas). web, une carte sans NSG à elle, bloquée par nsg-subnet ; le client met nsg-subnet-b
+à la place ; l'état perdu sous un 429, bloquée de nouveau : l'entrée ne nomme que nsg-subnet-b. Le déblocage
+retirait cette paire, disait `unblocked`, et laissait celle de nsg-subnet. L'oracle est juste : une carte nue se
+cherche par son empreinte sur tous les NSG de l'abonnement, il l'attend du déblocage comme du reset (`_loose`).
+Le défaut est ancien : f2b4333ba (I4B, 30/10) a réservé la recherche aux cartes qu'aucune entrée ne place ; la
+séquence est rouge sur v0.8.12 aussi. **Correctif** (`providers/azure/unblock.py`, `_sweep_block`) : une carte nue
+est cherchée là, placée ou non (`docs/azure.md`). **La preuve** : hors de la machine, six tests dans
+`test_unblock_unplaced_older.py` et deux dans `test_grouped_lift.py` (la paire groupée) ; la séquence figée
+(`test_n1224b_i7_a_bare_card_its_entry_places_is_looked_for_on_every_nsg`), rouge sans le correctif ; le rejeu de la
+graine, vert avec. Mutants (`scripts/mutants/N1224b.py`) : **M10103** et **M10104** (la recherche de nouveau réservée,
+jugée hors de la machine puis par la séquence), **M10105** (toute carte cherchée, la liste lue pour rien), **M10106**
+(une paire retenue dite deux fois).
+
 **INV15 (18/12, #2083) : une carte contournée à côté d'une carte non couverte (L1).** Le run profond de
 `main` du 18/12 (run 50268408294, tranche 1, graine 557504092) : « L1: the isolation of …/Db--01 is bypassed
 by a customer allow (db-nic-0 …); the reassertion doesn't say so », à la fin de
