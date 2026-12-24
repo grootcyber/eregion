@@ -1734,7 +1734,9 @@ lecteur la retire (`Lu.coupee`) et la lecture porte `COUPE_DITE` : d'autres lign
 signal, non lues. La phrase est sous les lignes, dans le message de la boucle et dans celui de `decide`. L'état
 reste `lignes` ; aucun verdict, aucun trou, aucune garde n'en dépend. **Le mode `fixed` ne change pas** :
 `investigate` garde ses requêtes, son ordre et son message à l'octet (ENQ2) ; il ne range pas ces lignes et ne
-dit pas la coupe. **Limite** : l'évaluateur KQL de la suite a joué le nouveau texte, Log Analytics pas encore.
+dit pas la coupe. Un vrai Log Analytics a accepté les deux textes le 23/12, en lecture seule : onze lignes dans
+l'ordre pour `root_commands`, aucune pour `successful_auth_from_ip`, dont l'ordre reste joué par l'évaluateur KQL
+de la suite seul.
 
 **Un outil, deux gestes.** `lire(id)` et `conclure()` sont les deux gestes d'un seul outil, `enquete` :
 `completion_with_tool` force un outil par son nom (et repasse en `auto` sur un modèle qui refuse), un
