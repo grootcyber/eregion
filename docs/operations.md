@@ -5909,6 +5909,12 @@ message de la production** (PIC1, #2191) : l'état que la watch construit après
 lignes entières, sans l'enquête : ses chiffres ne se comparent pas à ceux d'un passage d'après
 ([`raisonnement.md`](raisonnement.md) §10.2).
 
+**La dernière enquête sur l'objet, comme en production** (PCG1, #2201) : un cas d'une technique grave qui en porte
+une ne la montre plus, ni à la boucle ni à `decide`, et sa ligne le dit (« the last enquiry not shown, as in
+production »). `OFF_PRODUCTION=1` la remet, une épreuve hors production, dite sur la même ligne et dans le JSON
+(`last_enquiry` par cas, `off_production` pour la séance). Les chiffres d'avant PCG1 de ces cas la montraient : ils
+se comparent au bras hors production.
+
 **Ce que la commande joue de la matrice** (`design/enquete-raisonnee.md` §9.1) : **C4 seulement**, la
 boucle, la fiche et la mémoire par objet, sans précédents. C5 et C6, la boucle sous la mémoire par clés
 puis par distance, se jouent avec `ENQUETE=1 PRECEDENTS=1` (MEM-H, ci-dessous : la séance complète).
@@ -6071,7 +6077,9 @@ distance, avant qu'ENQ5 n'allume l'interrupteur (`docs/design/memoire.md` §4 (d
 - **Il montre ce que la production montre** (PCG1, #2201) : sur une technique grave (ici T1486 et T1041), aucun
   cas passé, quelle que soit la mémoire. Les trois mémoires y envoient le même message : un écart est celui du
   tirage. `OFF_PRODUCTION=1` remet là les précédents d'avant, et la ligne du cas le dit (`OFF PRODUCTION`) :
-  une épreuve, sur un message que la watch n'envoie plus. La colonne `aucune` reste celle de la production.
+  une épreuve, sur un message que la watch n'envoie plus. La colonne `aucune` reste celle de la production. Avec
+  `ENQUETE=1`, la dernière enquête sur l'objet suit la même règle : jamais montrée sur une technique grave, sauf
+  sous `distance` et `cles` avec `OFF_PRODUCTION=1`.
 - **Les précédents sont construits par le harnais** (`scripts/harness_precedents.py`), jamais lus dans
   une mémoire réelle (ni celle d'Imladris, ni celle du poste) : pour chaque cas, une histoire écrite dans
   le script — la VM du cas et trois autres, la technique du cas et trois autres, des décisions qui ont

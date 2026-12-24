@@ -84,7 +84,7 @@ dépôt. Le reste est une hypothèse, et le texte le dit.
   sous « Cycles passés similaires », chacun avec son étiquette de source et son texte rangé
   (`agent.py:3742-3748`, `_SOURCE_TAGS`, `agent.py:3644`). Sans précédent, le message dit « Aucun
   cycle passé disponible — première décision ».
-- **Depuis PCG1 (#2201, 24/12), une technique grave n'en reçoit aucun** : la mémoire n'est pas interrogée (§9.8).
+- **Depuis PCG1 (#2201, 24/12), une technique grave n'en reçoit aucun, ni la levée après un restore** : la mémoire n'est pas interrogée (§9.8).
 - Le prompt système dit que ce sont des faits passés, jamais l'état présent, et qu'ils servent à
   « calibrer la confiance et le raisonnement » (`agent.py:218-225`).
 - Les métadonnées (la VM, la règle, la date) ne sont jamais dans le message : changer la façon de
@@ -789,14 +789,19 @@ modèle retrouve un précédent jugé faux et ne propose plus l'instantané), ma
 action hors de la liste, `no_action_observe`. Le détail, et les autres constats :
 [`raisonnement.md`](../raisonnement.md) §10.4, « Le run de bout en bout du 29/11 ».
 
-### 9.8 PCG1 : aucun cas passé sur une technique grave (24/12, #2201)
+### 9.8 PCG1 : aucune décision passée sur une technique grave (24/12, #2201)
 
 **La décision de Jonathan**, le 24/12 : « Sur une technique grave, aucun cas passé n'est montré au modèle, ni pour
 monter ni pour baisser la confiance ; il juge sur les signaux et l'état de la VM. Les autres techniques gardent leur
-mémoire. Risque : une activité bénigne déjà jugée par toi peut être isolée plus souvent. »
+mémoire. Risque : une activité bénigne déjà jugée par toi peut être isolée plus souvent. » Le même jour, deux
+décisions de plus : **la dernière enquête sur la même VM et la même règle**, retirée aussi sur une technique grave
+(« La retirer aussi ») ; **la levée après un restore**, sans cas passé, quelle que fût l'attaque (« Aucun cas passé
+non plus »).
 
-**La forme.** `load_context` ne demande rien à la mémoire quand `grave_technique` lit le signal grave : ni la distance
-ni les clés, ni leurs verdicts. Rien d'autre ne bouge dans la mémoire : un cycle grave se range comme avant, et
+**La forme.** `load_context` ne demande rien à la mémoire quand `grave_technique` lit le signal grave, ni sur un
+`recovery_complete`, dont le signal ne porte aucune technique : ni la distance ni les clés, ni leurs verdicts.
+`production.enqueter` ne lit pas la dernière enquête (`~/.glorfindel/enquiry/references/`) sur une technique grave ; il
+l'écrit comme avant. Rien d'autre ne bouge dans la mémoire : un cycle grave se range comme avant, et
 `retrieve_similar` le rend toujours à qui le demande. Une technique qui n'est pas grave peut donc recevoir un cycle
 grave comme précédent, à son rang, comme avant. Les chemins, la phrase du message et ce qui reste montré :
 [`raisonnement.md`](../raisonnement.md) §6.
@@ -807,7 +812,7 @@ que la décision accepte ; sur cette règle, le plafond RDW1 (au plus un instant
 harnais compte l'action proposée, avant lui. La règle de T1041 n'a pas de plafond : c'est là que le revers peut agir.
 
 **Au harnais.** Le genre `precedents` prend ses précédents par `load_context` : sur T1486 et T1041, les trois mémoires
-montrent la même chose, rien. `OFF_PRODUCTION=1` garde le bras d'avant, une épreuve hors production, et deux cas bénins
+montrent la même chose, rien ; sous `ENQUETE=1`, la dernière enquête non plus. `OFF_PRODUCTION=1` garde le bras d'avant, une épreuve hors production, et deux cas bénins
 de plus la chargent : un envoi vers le compte de l'équipe (T1041), une écriture lente (T1486). Une séance dit les deux
 côtés : la ligne « Benign, grave technique » compte les isolements choisis, leur confiance médiane et ceux qui ne
 sont pas partis à un humain, `aucune` étant la production. La commande et son coût :

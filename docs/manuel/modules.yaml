@@ -3264,7 +3264,7 @@ briques:
   - id: g-memoire-grave
     composant: glorfindel
     poste: g-memoire
-    nom: "On a grave technique the model is given no past case, neither to raise its confidence nor to lower it: it judges on the signals and the state of the machine, on every path where a model decides, the release after a restore and the model asked after a refusal included; the other techniques keep their memory, to the byte, and every cycle is stored as before; the harness plays what production shows, the former arm kept as a trial, with benign cases that say what the rule costs; mutants M10113-M10122 caught"
+    nom: "On a grave technique the model is shown no past decision, neither a past case nor the last enquiry on the same machine and rule: it judges on the signals and the state of the machine, on every path where a model investigates or decides, the model asked after a refusal included; the release after a restore is given no past case either, whatever the attack was; the other techniques keep their memory, to the byte, and every cycle and enquiry is stored as before; the harness plays what production shows, the former arm kept as a trial, with benign cases that say what the rule costs; mutants M10113-M10132 caught"
     etat: main
     release: "0.7"
     lots: [PCG1]

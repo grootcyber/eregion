@@ -77,8 +77,8 @@
          "lines": ["read(id): the code reads,", "read-only, the VM the", "registry names", "one of seven states", "4 reads, 30 s, conclude", "never a query, a VM", "nor a value from it"],
          "lots": ["ENQ4", "ENQ5b"], "switch": "GLORFINDEL_ENQUIRY"},
         {"id": "i-memory", "col": 3, "row": "u", "kind": "code", "title": "Per-object memory",
-         "lines": ["the last enquiry on this", "VM and rule: what it read,", "the human verdict"],
-         "lots": ["ENQ5b"]},
+         "lines": ["the last enquiry on this", "VM and rule: what it read,", "the human verdict; never", "read on a grave technique"],
+         "lots": ["ENQ5b", "PCG1"]},
         {"id": "i-evidence", "col": 3, "row": "m", "kind": "code", "title": "The evidence, frozen",
          "lines": ["one enquiry per decision", "each read in its state:", "not applicable is never", "said empty; on the card"],
          "lots": ["ENQ5b"]}

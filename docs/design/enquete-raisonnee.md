@@ -916,6 +916,9 @@ Décidée le 23/11 avec la Q1 : une enquête, mais qui sait ce que la précéden
   une technique grave** (`GRAVE_TTPS`) : là, la garde du §7.3 tient de toute façon. Un rançongiciel à
   l'heure de la sauvegarde (le cas 3 du §9.2) ressemble à l'habitude : c'est là que « comme
   d'habitude » tromperait.
+- **Depuis le 24/12 (PCG1, #2201, décision de Jonathan), sur une technique grave le modèle ne la voit plus**, ni
+  quand il enquête ni quand il décide : elle s'écrit comme avant, la watch ne la lit pas. La règle 2 y reste la
+  seconde barrière. Les autres techniques la gardent, telle qu'écrite ici.
 - **Un seul chemin pour ce qui a trompé** (Q9, tranchée le 23/11) : un verdict humain sur une VM
   atteint le modèle une fois, par cette mémoire, pour cette VM et cette règle. Les précédents de
   `decide` restent de l'historique (la règle `past_cycles`), sans verdict par hypothèse (§6.1). La base
