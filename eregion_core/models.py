@@ -61,6 +61,7 @@ PROVIDER_ENV = {
     "openai": ("OPENAI_API_KEY",),
     "azure": ("AZURE_API_KEY", "AZURE_API_BASE"),
     "mistral": ("MISTRAL_API_KEY",),
+    "gemini": ("GEMINI_API_KEY",),      # DEP7 (#2171): Google AI Studio, LiteLLM's gemini/<model>
     "ollama": (),
     "ollama_chat": (),
 }

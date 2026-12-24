@@ -1368,6 +1368,16 @@ briques:
     issue: 1079
     doc: infra/glorfindel-host/README.md
 
+  - id: g-harnais-candidats
+    composant: glorfindel
+    poste: g-decider
+    nom: "The harness never without a ceiling: each model under its own (3 $ by default), the pass under its total, a model stopped said and the next one played, the total reached no model more; the candidates named once (the reference, then twelve), a model whose key is missing skipped and said, never in an attestation; what LiteLLM 1.114.2 knows of each, its price and the parameters it refuses, measured offline and written; mutants M10001-M10003 caught"
+    etat: main
+    release: "0.7"
+    lots: [DEP7]
+    issue: 2171
+    doc: docs/raisonnement.md
+
   - id: g-gardes
     composant: glorfindel
     poste: g-garder
@@ -7352,6 +7362,16 @@ briques:
     lots: [INV12]
     issue: 2007
     doc: docs/design/preuves.md
+  - id: g-deblocage-carte-nue-tous-les-nsg
+    composant: glorfindel
+    poste: g-agir
+    nom: "The unblock looks for a bare NIC's block on every NSG of the subscription, whether its entry places the NIC or not: the state lost between two blocks and the subnet given another NSG meanwhile, the pair on the first NSG goes too, or is kept and said, never `unblocked` over it; an unreadable listing said, the entry kept; the I7 of the Mutants run of 24/12 shrunk and frozen, red on v0.8.12 too; mutants M10103-M10106 caught"
+    etat: main
+    release: "0.7"
+    lots: [N1224b]
+    issue: 2198
+    doc: docs/azure.md
+
   - id: g-reset-original-inconnu-empreinte
     composant: glorfindel
     poste: g-verifier
@@ -7417,6 +7437,16 @@ briques:
     version: "0.8.0"
     lots: [DEP5]
     issue: 1750
+    doc: docs/operations.md
+
+  - id: s-litellm-1114
+    composant: socle
+    poste: s-signer
+    nom: "LiteLLM 1.100.4 to 1.114.2 alone in the three locks that carry it, its public advisory fixed (make audit with no litellm advisory); Gemini among the providers, its key passed by every reader of a model's key; the default model unchanged; the image's lock changes, so Imladris's CD waits for the harness's attestation, replayed and signed on this lock by Jonathan; mutant M10000 caught"
+    etat: main
+    release: "0.7"
+    lots: [DEP7]
+    issue: 2171
     doc: docs/operations.md
 
   - id: s-revue

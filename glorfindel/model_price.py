@@ -28,17 +28,29 @@ Annatar's planner it reads in its journal keep the price of the unknown configur
 source — LiteLLM's online map or its shipped map, as LiteLLM says it loaded (`get_model_cost_map_source_info`,
 read in this process: no request of ours, no call to the model) —, and how the breaker counts it. A price per
 token comes from `litellm.cost_per_token`, which reads the map loaded, never the network.
+
+**The map's refresh** (DEP7, #2171): from LiteLLM 1.114.2 its import installs its shipped map, then a thread of its
+own (`REFRESH_THREAD`) fetches the online map and puts it in its place, about a second later (1.100.4 loaded it
+during the import). The line waits for that thread, `REFRESH_WAIT_S` at most, before it reads the price and its
+source: the price said is the one the breaker will count. Still loading past that wait: `loading`, said so — the
+shipped map's price, until the online one replaces it. The two differ (docs/raisonnement.md, §7.5): on 22/12 the
+shipped map of 1.114.2 prices anthropic/claude-sonnet-5-5 2 $ / 10 $ per million tokens — counted at that price,
+no longer as an unknown.
 """
 from __future__ import annotations
 
 import math
 import os
+import threading
+import time
 
 from eregion_core import models
 
 LOCAL_CALLS_ENV = "GLORFINDEL_MODEL_LOCAL_CALLS_PER_DAY"
 LOCAL_CALLS_MAX = 10**9          # MBC3 r1: beyond, off — a whole number past a float's range would fail the start
-ONLINE, SHIPPED, UNREAD = "online", "shipped", "unread"
+ONLINE, SHIPPED, LOADING, UNREAD = "online", "shipped", "loading", "unread"
+REFRESH_THREAD = "litellm-model-cost-map-refresh"     # DEP7: LiteLLM 1.114.2's thread that loads its online map
+REFRESH_WAIT_S = 5.0                                  # the most the start waits for it
 _SOURCES = {"remote": ONLINE, "local": SHIPPED}
 _MILLION = 1_000_000
 
@@ -68,15 +80,30 @@ def base_url(environ=None) -> str:
     return str((os.environ if environ is None else environ).get(models.BASE_URL) or "")
 
 
-def map_source() -> str:
-    """Where LiteLLM's map of prices came from, as LiteLLM recorded it at its import: `online`, `shipped` (forced by
-    LITELLM_LOCAL_MODEL_COST_MAP, or its fallback when the online map did not load), `unread` (a LiteLLM that does
-    not say). Read in this process: no request."""
+def _refreshed(wait_s: float) -> bool:
+    """True once no thread of LiteLLM refreshes its map (`REFRESH_THREAD`), each waited for within `wait_s` in all —
+    never longer; False when one still runs past it."""
+    deadline = time.monotonic() + max(0.0, wait_s)
+    for thread in threading.enumerate():
+        if thread.name == REFRESH_THREAD:
+            thread.join(max(0.0, deadline - time.monotonic()))
+            if thread.is_alive():
+                return False
+    return True
+
+
+def map_source(wait_s: float | None = None) -> str:
+    """Where LiteLLM's map of prices came from, as LiteLLM recorded it: `online`, `shipped` (forced by
+    LITELLM_LOCAL_MODEL_COST_MAP, or its fallback when the online map did not load), `loading` (the shipped map, its
+    online map still loading after the wait), `unread` (a LiteLLM that does not say). Its refresh waited for first,
+    `wait_s` at most (`REFRESH_WAIT_S` by default, DEP7). Read in this process: no request of ours."""
     try:
         from litellm.litellm_core_utils.get_model_cost_map import get_model_cost_map_source_info
-        return _SOURCES.get(str(get_model_cost_map_source_info().get("source")), UNREAD)
+        settled = _refreshed(REFRESH_WAIT_S if wait_s is None else wait_s)
+        source = _SOURCES.get(str(get_model_cost_map_source_info().get("source")), UNREAD)
     except Exception:
         return UNREAD
+    return LOADING if source == SHIPPED and not settled else source
 
 
 def rates(litellm, model: str) -> tuple[float, float] | None:
@@ -92,6 +119,8 @@ def rates(litellm, model: str) -> tuple[float, float] | None:
 
 
 def _map(source: str) -> str:
+    if source == LOADING:
+        return "LiteLLM's shipped map, its online map still loading"
     return f"LiteLLM's {source} map" if source in (ONLINE, SHIPPED) else "LiteLLM's map (its source unread)"
 
 
