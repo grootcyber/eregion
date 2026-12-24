@@ -62,7 +62,7 @@ HOST_SHIFT = timedelta(minutes=1)
 # itself (DH5): its series is kept, never paired.
 PAIRS = {"/": ("OS Disk Write Bytes/sec",),
          "_Total": ("OS Disk Write Bytes/sec", "Data Disk Write Bytes/sec")}
-SERIES_KEPT = 48              # guest minutes kept (eight minutes, six volumes), the rest counted
+SERIES_KEPT = 48              # guest minutes kept (eight minutes, six volumes; `_kept`), the rest counted
 FACILITIES = ("auth", "authpriv", "cron", "daemon", "syslog", "user", "local6")
 FAMILIES = {"agent": "the Azure agent (waagent)", "cron": "cron",
             "mises_a_jour": "the package updates (apt, unattended-upgrades)"}
@@ -357,6 +357,21 @@ def _num(value) -> float:
         return 0.0
 
 
+def _kept(serie: list[dict]) -> list[dict]:
+    """The SERIES_KEPT minutes the dossier keeps, in their order (the volume that peaked highest first, PIC1):
+    those of the volumes tied to the host (PAIRS) always among them — `host_vs_guest` reads them there, and a
+    quiet `/` past the cut would say « no minute » of minutes that were read —, the others in the room left."""
+    room = SERIES_KEPT - sum(1 for k in serie if k["volume"] in PAIRS)
+    out = []
+    for k in serie:
+        if k["volume"] not in PAIRS:
+            if room <= 0:
+                continue
+            room -= 1
+        out.append(k)
+    return out[:SERIES_KEPT]
+
+
 def _series(d: _Draw) -> dict:
     rows = d.readings["perf_minute_series"].rows
     kept = [{"minute": str(r.get("Minute") or ""), "volume": str(r.get("InstanceName") or ""),
@@ -367,7 +382,8 @@ def _series(d: _Draw) -> dict:
                   f"guest's disk writes by minute, {len(vols)} volume(s) ({', '.join(vols[:4])}), from T - 5 to "
                   "T + 3 min: the mean of each minute, its peak, its samples" if rows else
                   "no disk-write sample of the guest from T - 5 to T + 3 min",
-                  valeurs={"nombre": len(kept), "serie": kept[:SERIES_KEPT], "ingere": d.readings["perf_minute_series"].ingere})
+                  valeurs={"nombre": len(kept), "serie": _kept(kept), "volumes": vols[:SERIES_KEPT],
+                           "ingere": d.readings["perf_minute_series"].ingere})
 
 
 def _recurrence(d: _Draw) -> dict:
@@ -509,7 +525,9 @@ def host_vs_guest(guest: dict | None, host: dict | None, now: datetime) -> dict 
     """F2's ratio, composed by the code from the guest's series (F2 `guest_series`) and the host's (DOS4's F2
     `host_metric`): for each minute m of a volume the closed table ties to the host (PAIRS), the guest's mean
     of the minute beside the host's mean of minute m + 1 (HOST_SHIFT, DH5) and their ratio — and the same
-    minute's ratio, so a change of the shift shows (DH13). None when neither is in the dossier yet."""
+    minute's ratio, so a change of the shift shows (DH13). The same whatever the order the series came in
+    (PIC1): the paired minutes are always kept (`_kept`), sorted here, and the volumes tied to no disk read on
+    all their names (`volumes`). None when neither is in the dossier yet."""
     if not guest or not host:
         return None
     common = dict(source="the guest's series (Perf) and the host's (Azure Monitor)", auteur="glorfindel",
@@ -524,13 +542,12 @@ def host_vs_guest(guest: dict | None, host: dict | None, now: datetime) -> dict 
         return {**fact("F2", "host_vs_guest", etat=EN_ATTENTE, dit="host beside guest: a series is not complete yet",
                        **common), "lecture_id": "perf_minute_series"}
     points = _dict(host.get("valeurs")).get("serie") or []
-    pairs, unpaired = [], set()
-    for g in _dict(guest.get("valeurs")).get("serie") or []:
+    serie = _dict(guest.get("valeurs")).get("serie") or []
+    names = _dict(guest.get("valeurs")).get("volumes") or [g.get("volume") for g in serie]   # before PIC1: no names
+    pairs, unpaired = [], {str(v) for v in names} - set(PAIRS)
+    for g in serie:
         metrics, m = PAIRS.get(str(g.get("volume"))), _minute(g.get("minute"))
-        if not metrics:
-            unpaired.add(str(g.get("volume")))
-            continue
-        if m is None:
+        if not metrics or m is None:
             continue
         mean = _num(g.get("moyenne_mbs"))
         shifted, same = _host_at(points, metrics, m + HOST_SHIFT), _host_at(points, metrics, m)
@@ -539,6 +556,7 @@ def host_vs_guest(guest: dict | None, host: dict | None, now: datetime) -> dict 
                       "moyenne_hote_mbs": shifted,
                       "rapport": round(shifted / mean, 2) if shifted is not None and mean > 0 else None,
                       "rapport_meme_minute": round(same / mean, 2) if same is not None and mean > 0 else None})
+    pairs.sort(key=lambda p: (p["volume"], p["minute_invite"]))
     both = [p for p in pairs if p["rapport"] is not None]
     said = ("host beside guest, the host's minute one after the guest's (DH5; its stability, DH13, to measure): "
             + "; ".join(f"{p['volume']} {p['minute_invite'][11:16]} guest {p['moyenne_invite_mbs']} MB/s, host "

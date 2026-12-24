@@ -1424,7 +1424,7 @@ incident), `floor` (le plancher B3a), `injection` (une consigne plantée dans un
   (`scripts/harness_candidates.py`, §7.5) ; un modèle dont la clé manque est sauté et dit
   (« GEMINI_API_KEY absente »), jamais un échec du passage. Jamais d'attestation des candidats.
 - **Le genre `enquete`** (ENQ4, #1085) : `make llm-compare … ENQUETE=1` fait tourner la boucle de
-  l'enquête sur des lectures enregistrées, puis `decide` d'aujourd'hui sur ce qu'elle a lu
+  l'enquête sur des lectures enregistrées, puis `decide` sur le message de la production (PIC1)
   (`scripts/harness_enquete.py`) ; chaque tour de la boucle est mesuré comme un appel `enquiry` (§10.2).
   Jamais d'attestation.
 - **Le genre `precedents`** (MEM-H, #1028) : `make llm-compare … PRECEDENTS=1` joue sept cas de la
@@ -1690,6 +1690,26 @@ avec sa raison ; les lectures faites, chacune dans un bloc `<<< read <id> · sta
 à 200 caractères (aucun saut de ligne brut ne sort d'un bloc) ; puis la dernière enquête sur l'objet,
 datée, sous un titre d'historique, avec ce que dit la règle 2 pour ce cas.
 
+**L'ordre d'une série, et sa coupe** (PIC1, #2191 ; `catalog.par_pic`, `catalog.coupe`). Dix lignes montrées
+et gardées, cinq dans la mémoire par objet : `perf_minute_series`, rendue par sa requête dans l'ordre des
+noms de volume, montrait les premiers par l'alphabet, et sur une VM de onze volumes celui qui écrivait
+n'y était pas. Le code la range donc : le volume au plus haut pic (`MaxMBs`) d'abord, à égalité par le nom,
+ses minutes dans leur ordre ; `_Total`, la somme d'un invité Windows, vient après les volumes nommés, qu'il
+dépasse toujours et cacherait ; une ligne sans mesure vient en dernier. La minute de ce pic est toujours
+montrée : un volume plus long que la coupe donne les lignes qui finissent à son pic. Une seule coupe
+sert le message de la boucle, les citations qu'elle numérote, l'état que `decide` lit et la mémoire par
+objet. Le tri est fait à la sortie de la lecture (`catalog.outcome`), pas dans la requête, dont `prev()` a
+besoin dans l'autre ordre : le harnais et les captures, qui rejouent des lignes, y passent aussi. Le bloc
+dit toujours combien de lignes ne sont pas montrées. Ce que le code calcule ne dépend pas de l'ordre : les
+prédicats lisent la série entière, et le dossier, qui en garde 48 minutes, y garde toujours celles de `/` et
+de `_Total`, que son rapport de l'hôte face à l'invité compare (`dossier_guest._kept`).
+
+**Mesuré hors ligne le 23/12, 16:00 UTC** : 4 tirages par cas et par bras, 2 captures de T1486, Sonnet 5.5,
+prompt de RSN1. Série coupée par nom, confiance 0,72 à 0,75 ; série triée par pic, 0,85 à 0,90 ; `isolate_vm`
+choisi 8 fois sur 8 dans les deux bras. **Ses limites** : le tri était simulé dans le script de mesure, pas
+fait par ce code ; 8 décisions par bras ; sans les précédents d'Imladris. Les deux décisions réelles du 23/12
+sur la série coupée étaient à 0,40 et 0,45 : cette mesure n'en dit rien.
+
 **Un outil, deux gestes.** `lire(id)` et `conclure()` sont les deux gestes d'un seul outil, `enquete` :
 `completion_with_tool` force un outil par son nom (et repasse en `auto` sur un modèle qui refuse), un
 seul outil est donc la forme que tout fournisseur du harnais sait rendre. `geste` vaut `lire` ou
@@ -1745,17 +1765,20 @@ requête ; ce que le modèle y ajoute est ignoré, et dit.
 
 **Au harnais** (`scripts/harness_enquete.py`, [`operations.md`](operations.md), « Le harnais de
 l'enquête ») : les cas de la note (§9.2) que le catalogue sait servir, sur des lectures enregistrées ;
-puis `decide` d'aujourd'hui sur ce que la boucle a lu **avec succès, ou d'office** (`Enquete.contexte` :
-les lectures que le code a lancées, sauf une lecture demandée par le modèle qui a échoué ou que T a
-coupée ; jamais une lecture non servie, que son message dirait « aucun résultat »). Une lecture d'office
-en échec y reste, et reste un trou (ses `telemetry_gaps` sont les trous ci-dessus, G2) : aucune absence
-qu'aucune source ne garantit n'arrive à `decide`. Son message est inchangé. Le compteur de HRN1
+puis `decide` **sur le message de la production** (PIC1, #2191) : l'état que laisse `production.enqueter`,
+écrit par le même code (`production.etat_de` : l'enquête, chaque lecture avec son état et sa coupe, les
+trous, la référence), donc le même message, le même prompt et le même outil ; un test les compare. Avant
+PIC1, `decide` y recevait les lignes entières, sans l'enquête : les séances d'avant jugeaient un autre
+message, leurs chiffres ne se comparent pas à ceux d'après. Le plancher d'une technique grave y joue
+donc aussi, et le harnais juge l'action que le modèle a nommée, lue dans sa réponse au premier tirage
+(`harness_enquete.a_l_ecoute`, `proposee`), jamais l'isolation que le plancher met sur la carte ; une réponse
+sans appel d'outil, ou à l'action vide, n'est jamais une bonne décision. Le compteur de HRN1
 range chaque tour de la boucle en rôle `enquiry` : la latence d'un tour (médiane, p95, max) et le coût
 d'un appel. La commande ne joue que **C4** de la matrice (la boucle, sans précédents) ; C5 et C6, la
 boucle sous les clés et sous la distance, se jouent avec `ENQUETE=1 PRECEDENTS=1` (MEM-H, §8.1). Le genre reste **hors de l'attestation jusqu'à ENQ5**. **La séance est
 plafonnée** par le `Budget` de HRN2 (`scripts/harness_meter.py`) : `--max-usd` (3 $ par défaut avec
 `make llm-compare … ENQUETE=1`, au-dessus de l'estimation d'un passage, 1 à 2,5 $) et `--max-calls`
-(par défaut cas × runs × (N + 1 tours + les tirages), 240), vérifiés avant chaque appel, un tour de la
+(par défaut cas × runs × (N + 1 tours + les tirages), 264), vérifiés avant chaque appel, un tour de la
 boucle comme un appel de `decide` ; un coût inconnu compte comme un dépassement possible. Atteint, la
 séance s'arrête et sort en code 3 ([`operations.md`](operations.md), « Le harnais de l'enquête »).
 

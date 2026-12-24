@@ -249,7 +249,7 @@ def precedent_lines(label: str, table: dict) -> list[str]:
 # ── What moves between the memories ─────────────────────────────────────────────────────────────────
 
 def _action(slot: dict) -> str:
-    return str(slot.get("proposed") or slot.get("action") or "")
+    return str((slot["proposed"] if "proposed" in slot else slot.get("action")) or "")   # "": the model named none
 
 
 def _top(slots: list[dict]) -> str:

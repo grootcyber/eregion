@@ -158,7 +158,7 @@ def _bloc(lu: catalog.Reading, obligatoire: bool) -> list[str]:
     rows = lu.rows if lu.etat == catalog.LIGNES else []
     head = (f"<<< read {lu.id} · state {lu.etat} · author {read.author if read else '—'} · "
             f"{len(rows)} line(s)" + (" · asked by the code, before your turns" if obligatoire else ""))
-    body = [f"[{i}] {ligne(r)}" for i, r in enumerate(rows[:LIGNES_MONTREES], 1)]
+    body = [f"[{i}] {ligne(r)}" for i, r in enumerate(catalog.coupe(lu.id, rows, LIGNES_MONTREES), 1)]
     if not lu.servie:
         body.append("not served yet: announced, not in the catalogue — it says nothing, never « empty »")
     if lu.ingere:
