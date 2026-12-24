@@ -4,7 +4,7 @@
 The workspace here delivers late: each line has its own time and the time it was written, both the test's; the
 query runs as written over the lines that arrived, inside the API's window (tests/unit/kql_subset.py), and the real
 RulePoller judges, sends and remembers. No Azure, no model; every identifier is made up (repository public).
-Mutants M10077–M10092 (scripts/mutants/ING2.py).
+Mutants M10077–M10092, M10133 (scripts/mutants/ING2.py).
 """
 from __future__ import annotations
 

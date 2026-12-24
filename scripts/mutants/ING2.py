@@ -1,7 +1,7 @@
 """ING2 (#2195): a rule that declares `late_s` selects on arrival; an aggregated row and an event expire apart, the
 `Ing*` columns never reach what is judged, and their file outlives the pollers' memory. M10077–M10086.
 Its review: what the guard cannot read is refused, never raised; the hours are written last, and a file held or full
-costs them alone; a window that does not fit is said. M10087–M10092."""
+costs them alone; a window that does not fit is said, a burst of a rule of measures only. M10087–M10092, M10133."""
 ARRIVAL = "glorfindel/arrival.py"
 _T = "tests/unit/test_arrival_selection.py"
 _KEPT = "    return window_s - late_s if identity.startswith(\"row:\") else window_s\n"
@@ -47,6 +47,9 @@ MUTANTS = [
      "            if selected < 0:\n"),
     ("M10092", "an arrival window equal to the interval not said: a line between two passes never judged (ING2)",
      ARRIVAL, "            if selected <= r.interval_s:\n", "            if selected < r.interval_s:\n"),
+    ("M10133", "a second burst said of a rule of events, which has none: a note that is false (ING2)", ARRIVAL,
+     "            if selected < longest - r.late_s and _aggregated(query):\n",
+     "            if selected < longest - r.late_s:\n"),
 ]
 TESTS = {
     "M10077": f"{_T}::test_a_second_burst_after_the_selection_window_is_a_second_card",
@@ -66,4 +69,6 @@ TESTS = {
     "M10090": f"{_T}::test_a_file_held_elsewhere_holds_neither_the_signals_nor_what_was_sent_nor_the_next_pass",
     "M10091": f"{_T}::test_a_window_that_does_not_fit_is_said_with_the_other_notes",
     "M10092": f"{_T}::test_a_window_that_does_not_fit_is_said_with_the_other_notes",
+    "M10133": f"{_T}::test_a_second_burst_is_said_of_a_rule_of_measures_only "
+              f"{_T}::test_a_window_that_does_not_fit_is_said_with_the_other_notes",
 }

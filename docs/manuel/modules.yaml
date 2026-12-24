@@ -373,7 +373,7 @@ briques:
   - id: g-ligne-en-retard
     composant: glorfindel
     poste: g-detecter
-    nom: "A detection rule can judge a line that arrives late: it declares the delay it accepts and selects on arrival, an event is judged once and a second burst is a second card; the check at load refuses what does not filter on arrival, and says it; no shipped rule changes yet, nor the message to the model; mutants M10077-M10092 caught"
+    nom: "A detection rule can judge a line that arrives late: it declares the delay it accepts and selects on arrival, an event is judged once and a second burst is a second card; the check at load refuses what does not filter on arrival, and says it; no shipped rule changes yet, nor the message to the model; mutants M10077-M10092, M10133 caught"
     etat: main
     release: "0.7"
     lots: [ING2]
