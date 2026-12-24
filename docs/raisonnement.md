@@ -1710,6 +1710,34 @@ choisi 8 fois sur 8 dans les deux bras. **Ses limites** : le tri était simulé 
 fait par ce code ; 8 décisions par bras ; sans les précédents d'Imladris. Les deux décisions réelles du 23/12
 sur la série coupée étaient à 0,40 et 0,45 : cette mesure n'en dit rien.
 
+**L'ordre des événements : le plus proche du signal d'abord** (ORD1, #2193 ; `catalog.par_proximite`). Quatre
+lectures rendent des événements, pas une série. Le journal et les jobs du coffre venaient du plus ancien au
+plus récent, et les deux lectures de `Syslog` sans ordre : au-delà de dix lignes, l'événement du signal
+pouvait ne pas être montré. Le code les range à la sortie de la lecture, au même endroit que la série :
+
+| Lecture | Ce que « proche du signal » mesure (T, l'heure du signal) |
+|---|---|
+| `vault_activity` | la distance de T à l'heure de l'opération (`at`) |
+| `vault_jobs` | la distance de T à l'intervalle du job, de `start` à `end` : nulle si T est dedans ; un job sans fin court encore, donc jusqu'à T au moins |
+| `root_commands` | la distance de T à l'heure de la commande, **avant ou après T** : la fenêtre va jusqu'à T + 5 min, une commande 30 s après T vient avant une autre 40 s avant |
+| `successful_auth_from_ip` | la distance de T à l'heure de la connexion |
+
+À égalité : l'heure (le début d'un job) la plus proche de T, puis la plus ancienne, puis le texte de la ligne ;
+les mêmes lignes, dans n'importe quel ordre, donnent la même liste. Une ligne sans heure lisible vient en
+dernier. Ni les prédicats ni les états ne dépendent de cet ordre.
+
+**Une requête coupée le dit.** `root_commands` s'arrête à dix lignes et `successful_auth_from_ip` à trois : leurs
+requêtes finissaient sur `limit` sans ordre avant lui, Log Analytics rendait alors les lignes de son choix, et
+rien ne le disait. Le texte que la boucle lance (`catalog.ANCREES`), construit par le code à partir de celui
+d'`investigate`, met la distance à T avant la limite et demande une ligne de plus. Quand elle revient, le
+lecteur la retire (`Lu.coupee`) et la lecture porte `COUPE_DITE` : d'autres lignes existent, pas plus proches du
+signal, non lues. La phrase est sous les lignes, dans le message de la boucle et dans celui de `decide`. L'état
+reste `lignes` ; aucun verdict, aucun trou, aucune garde n'en dépend. **Le mode `fixed` ne change pas** :
+`investigate` garde ses requêtes, son ordre et son message à l'octet (ENQ2) ; il ne range pas ces lignes et ne
+dit pas la coupe. Un vrai Log Analytics a accepté les deux textes le 23/12, en lecture seule : onze lignes dans
+l'ordre pour `root_commands`, aucune pour `successful_auth_from_ip`, dont l'ordre reste joué par l'évaluateur KQL
+de la suite seul.
+
 **Un outil, deux gestes.** `lire(id)` et `conclure()` sont les deux gestes d'un seul outil, `enquete` :
 `completion_with_tool` force un outil par son nom (et repasse en `auto` sur un modèle qui refuse), un
 seul outil est donc la forme que tout fournisseur du harnais sait rendre. `geste` vaut `lire` ou

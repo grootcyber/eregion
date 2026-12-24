@@ -1732,6 +1732,19 @@
    "doc": "docs/raisonnement.md"
   },
   {
+   "id": "g-enquete-proche-signal",
+   "composant": "glorfindel",
+   "poste": "g-enqueter",
+   "nom": "The vault's operations and jobs, the root commands and the accepted logins come to the model nearest the signal first, before or after it alike, a job by its interval; past ten rows the oldest leave, where they used to hide the event of the signal; the two queries that stop at a limit are ordered before it and say when they were cut; the code's own verdicts are the same in any order; mutants M10070-M10076 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "ORD1"
+   ],
+   "issue": 2193,
+   "doc": "docs/raisonnement.md"
+  },
+  {
    "id": "g-sonde-modele",
    "composant": "glorfindel",
    "poste": "g-decider",
