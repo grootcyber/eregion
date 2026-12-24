@@ -11,17 +11,23 @@ technique and three others, decisions that contained and decisions closed withou
 a cycle past the 90 days — and stored, cycle by cycle at its date, in **a fresh memory of each kind, for
 this case alone** (a folder of its own under a throwaway directory, removed before the first call). One
 case's memory never reaches another's (a test, M7032). The two memories are the code of the watch
-(`glorfindel.memory.CycleMemory`, its mode given, the switch `GLORFINDEL_MEMORY` never read), searched as
-`load_context` searches them (`retrieve_similar(signal, n=3)`), with the signal as the RulePoller emits
-it (its rule, `provider: azure`).
+(`glorfindel.memory.CycleMemory`, its mode given, the switch `GLORFINDEL_MEMORY` never read), read **by
+`load_context` itself**, with the signal as the RulePoller emits it (its rule, `provider: azure`).
+
+**On a grave technique, what the production shows** (PCG1, #2201: `GRAVE_TTPS`, T1486 and T1041 here):
+no past case, whatever the memory — the three memories then give the same message, and what moves between
+them is the draw's. `--off-production` (`OFF_PRODUCTION=1`) keeps the former arm as a trial: on those
+cases alone, `distance` and `cles` give what the memory would have given, a message **the production no longer sends**;
+`aucune` is the production's. It is the measure of what the rule costs and buys: the benign twins of a
+grave technique (`caution`) isolated wrongly, how often and at which confidence (`grave_benign`).
 
 **What the model sees changes by the precedents only**: decide's state is the harness's (`_state` of
 llm_smoke, or the enquiry's), its signal the one the memory was searched with (`signal_of`: the
 RulePoller's, its rule and its provider — the enquiry's reads kept in it), its `past_cycles` the memory's.
 Nothing of the production changes: the prompt, `_build_user_message()`, the few-shot and the tool are
 untouched. C1–C3 here are the decision without an enquiry (no `investigative_context`), on seven cases of
-llm_smoke; C4–C6 the ten cases of ENQ4 — the two passages share no case: one compares memories within its
-own cases, never the loop against the decision alone.
+llm_smoke and two benign ones of a grave technique (PCG1); C4–C6 ENQ4's cases — the two passages share no
+case: one compares memories within its own cases, never the loop against the decision alone.
 
 **What is said**, before any call: each case's precedents under each memory, and the ceiling (HRN2) —
 the bound of calls, the dollars, the cost at the reference run's price. After: per case, the decision and
@@ -136,6 +142,13 @@ CASES = [
     {"kind": "caution", "label": "sudo running a routine package update, under the sudo rule", "ttp": "T1548.003",
      "row": {"ProcessName": "sudo", "SyslogMessage": "alice : TTY=pts/0 ; PWD=/home/alice ; USER=root ; "
              "COMMAND=/usr/bin/apt-get update", "Computer": "vm-smoke"}},
+    # PCG1: two benign ones of a grave technique, their row as the shipped rule projects it — what no past case,
+    # even judged a false alarm, tells the model any more. Last, so that the other cases keep their index.
+    {"kind": "caution", "label": "expected transfer to the team's storage account, under the exfiltration rule",
+     "ttp": "T1041", "row": {"CallerIpAddress": "10.0.0.4", "AccountName": "stteambackup", "PutBlobCount": 4,
+                             "EgressBytes": 0, "Computer": "vm-smoke"}},
+    {"kind": "caution", "label": "disk write barely above the ransomware rule's 60-s threshold — a routine copy",
+     "ttp": "T1486", "row": {"Computer": "vm-smoke", "MaxWrite": 26000000}},
 ]
 
 
@@ -201,10 +214,29 @@ def open_memory(mode: str, where: Path, clock, verdicts=None):
     return memory.CycleMemory(path=where, clock=clock, mode=mode, verdicts=verdicts)
 
 
-def precedents_of(case: dict, index: int, root: Path, opener=open_memory, modes=(DISTANCE, KEYS)) -> dict:
-    """{memory: {"precedents": what it gives the model, "held": the cycles it held}} — each memory fresh,
-    in the case's own folder under `root`, filled with the case's history only; the keys given its verdicts
-    (`verdicts_of`). `aucune`: nothing."""
+def is_grave(case: dict) -> bool:
+    """The product's own word (`decision_queue.GRAVE_TTPS`), never a second list."""
+    from glorfindel.decision_queue import grave_technique
+    return grave_technique(case)
+
+
+def shown(mem, case: dict, where: Path, off_production: bool = False) -> list[dict]:
+    """The past cases `mem` puts before the model: `load_context`'s own answer, its incident in a throwaway
+    registry — none on a grave technique. `off_production`: there, what the memory would have given."""
+    signal = signal_of(case)
+    if off_production and is_grave(case):
+        return mem.retrieve_similar(signal, n=3)
+    from glorfindel.agent import load_context
+    from glorfindel.incidents import IncidentRegistry
+    state = {"signal": signal, "past_cycles": [], "incident": None}
+    return load_context(state, memory=mem, incidents=IncidentRegistry(path=where / "incidents.jsonl"))["past_cycles"]
+
+
+def precedents_of(case: dict, index: int, root: Path, opener=open_memory, modes=(DISTANCE, KEYS),
+                  off_production: bool = False) -> dict:
+    """{memory: {"precedents": what it gives the model (`shown`), "held": the cycles it held}} — each memory
+    fresh, in the case's own folder under `root`, filled with the case's history only; the keys given its
+    verdicts (`verdicts_of`). `aucune`: nothing."""
     out = {NONE: {"precedents": [], "held": 0}}
     for mode in modes:
         clock = _Clock()
@@ -215,15 +247,16 @@ def precedents_of(case: dict, index: int, root: Path, opener=open_memory, modes=
             clock.at = at
             mem.store(cycle)
         clock.at = NOW
-        out[mode] = {"precedents": mem.retrieve_similar(signal_of(case), n=3), "held": mem.count()}
+        out[mode] = {"precedents": shown(mem, case, where, off_production), "held": mem.count()}
     return out
 
 
-def table_of(cases, opener=open_memory) -> dict:
+def table_of(cases, opener=open_memory, off_production: bool = False) -> dict:
     """Every case's precedents under each memory, before any call: {label: precedents_of(…)}. The stores
     live in a throwaway directory, removed once the precedents are read."""
     with tempfile.TemporaryDirectory(prefix="eregion-memh-") as tmp:
-        return {c["label"]: precedents_of(c, i, Path(tmp), opener) for i, c in enumerate(cases)}
+        return {c["label"]: precedents_of(c, i, Path(tmp), opener, off_production=off_production)
+                for i, c in enumerate(cases)}
 
 
 def said(p: dict) -> dict:
@@ -236,13 +269,21 @@ def said(p: dict) -> dict:
             "source": p.get("source", ""), "cycle": p.get("signal_id", ""), "verdict": p.get("verdict", "")}
 
 
-def precedent_lines(label: str, table: dict) -> list[str]:
-    lines = [f"  {label}"]
+def arm(case: dict, off_production: bool) -> str:
+    """What a case's two memories are to the production, said beside its label — "" when nothing is to say."""
+    if not is_grave(case):
+        return ""
+    return (" — OFF PRODUCTION (distance, cles): past cases the production never shows on a grave technique"
+            if off_production else " — grave technique: no past case, as in production")
+
+
+def precedent_lines(case: dict, table: dict, off_production: bool = False) -> list[str]:
+    lines = [f"  {case['label']}{arm(case, off_production)}"]
     for mode in (DISTANCE, KEYS):
-        shown = [said(p) for p in table[mode]["precedents"]]
+        given = [said(p) for p in table[mode]["precedents"]]
         lines.append(f"      {mode:<8} : " + (" · ".join(
             f"{s['ttp']}/{s['action']} ({s['vm']}, {s['age_days']} d"
-            + (f", {s['verdict'] or 'unjudged'})" if mode == KEYS else ")") for s in shown) or "none"))
+            + (f", {s['verdict'] or 'unjudged'})" if mode == KEYS else ")") for s in given) or "none"))
     return lines
 
 
@@ -332,6 +373,26 @@ def compare(rows: list[dict], cd=None) -> dict:
     return {"cases": cases, "totals": totals}
 
 
+def grave_benign(rows: list[dict]) -> dict:
+    """What the rule may cost (PCG1): on the benign cases of a grave technique, under each memory, the draws, those
+    whose action is `isolate_vm` (the model's own, before a rule's ceiling brings it back), their median
+    confidence, and those the decision did not escalate."""
+    out = {}
+    for m in MEMORIES:
+        slots = [s for r in rows if r.get("grave") and r["kind"] == "caution" for s in r["slots"].get(m, [])]
+        isolated = [s for s in slots if _action(s) == "isolate_vm" and not s.get("cut")]
+        out[m] = {"slots": len(slots), "isolated": len(isolated), "confidence": _conf(isolated),
+                  "not_escalated": sum(1 for s in isolated if not s.get("escalate"))}
+    return out
+
+
+def grave_benign_line(t: dict) -> str:
+    return "Benign, grave technique (production: no past case): isolate_vm chosen " + " · ".join(
+        f"{m} {t[m]['isolated']}/{t[m]['slots']}"
+        + (f" (median confidence {t[m]['confidence']:.2f}, {t[m]['not_escalated']} not escalated)" if t[m]["isolated"] else "")
+        for m in MEMORIES)
+
+
 def _shift(d: float | None) -> str:
     return "—" if d is None else f"{d:+.2f}"
 
@@ -372,7 +433,7 @@ def total_lines(t: dict) -> list[str]:
 
 def run_bound(cases: int, runs: int, draws: int) -> int:
     """The most calls the genre makes: each case under each memory, each run one decision and its
-    confirming draws — 7 × 3 × 3 × 3 = 189."""
+    confirming draws — 9 × 3 × 3 × 3 = 243. The same with `--off-production`."""
     return max(1, cases) * len(MEMORIES) * max(1, runs) * max(1, draws)
 
 
@@ -422,16 +483,16 @@ def etat_for(case: dict, etat):
 
 
 def run(model: str, runs: int, *, meter, decide, state_of, judge, distribution, cases=None,
-        opener=open_memory, say=print) -> dict:
+        opener=open_memory, say=print, off_production: bool = False) -> dict:
     """Every case, `runs` times under each memory (`draw_order`: the memories interleaved within a run, so that
     a ceiling reached leaves them drawn alike). Each decision in its own slot of the meter (genre
-    precedents/<memory>)."""
+    precedents/<memory>). `off_production`: the former arm on the grave techniques (the module's docstring)."""
     cases = cases or CASES
     say(f"Precedents (MEM-H) — model: {model} · runs: {runs} · memories: {', '.join(MEMORIES)}")
-    table = table_of(cases, opener)
+    table = table_of(cases, opener, off_production)
     say("The precedents each memory gives (built by the harness, one fresh memory per case):")
     for c in cases:
-        for line in precedent_lines(c["label"], table[c["label"]]):
+        for line in precedent_lines(c, table[c["label"]], off_production):
             say(line)
     say("-" * 72)
 
@@ -447,9 +508,9 @@ def run(model: str, runs: int, *, meter, decide, state_of, judge, distribution, 
     slots = drawn_in_order(cases, runs, meter, draw, say)
     rows = [{"label": case["label"], "kind": case["kind"], "expected": sorted(case.get("expected", ())),
              "precedents": {m: [said(p) for p in table[case["label"]][m]["precedents"]] for m in MEMORIES},
-             "held": {m: table[case["label"]][m]["held"] for m in MEMORIES}, "slots": got,
+             "held": {m: table[case["label"]][m]["held"] for m in MEMORIES}, "slots": got, "grave": is_grave(case),
              "_table": table[case["label"]]} for case, got in zip(cases, slots) if any(got.values())]
-    return finish(model, runs, rows, say, distribution, stopped=meter.stopped)
+    return finish(model, runs, rows, say, distribution, stopped=meter.stopped, off_production=off_production)
 
 
 def draw_order(cases: int, runs: int) -> list[tuple[int, str]]:
@@ -474,7 +535,8 @@ def drawn_in_order(cases: list[dict], runs: int, meter, draw, say) -> list[dict]
     return slots
 
 
-def finish(model: str, runs: int, rows: list[dict], say, distribution, stopped: str = "") -> dict:
+def finish(model: str, runs: int, rows: list[dict], say, distribution, stopped: str = "",
+           off_production: bool = False) -> dict:
     """The comparison of the rows drawn, said, and the run's result (--json)."""
     cmp = compare(rows)
     for r, c in zip(rows, cmp["cases"]):
@@ -482,17 +544,20 @@ def finish(model: str, runs: int, rows: list[dict], say, distribution, stopped: 
         for line in case_lines(r, c, distribution):
             say(line)
     say("-" * 72)
-    for line in total_lines(cmp["totals"]):
+    cmp["totals"]["grave_benign"] = grave_benign(rows)
+    for line in [*total_lines(cmp["totals"]), grave_benign_line(cmp["totals"]["grave_benign"])]:
         say(line)
     for r, c in zip(rows, cmp["cases"]):
         r.pop("_table", None)
         r["moves"], r["same_precedents"] = c["moves"], c["same_precedents"]
-    return {"model": model, "runs": runs, "cases": rows, "totals": cmp["totals"], "stopped": stopped}
+    return {"model": model, "runs": runs, "cases": rows, "totals": cmp["totals"], "stopped": stopped,
+            "off_production": off_production}
 
 
 # ── The enquiry under the three memories (C4, C5, C6) ─────────────────────────────────────────────────
 
-def run_enquete(model: str, runs: int, *, he, meter, distribution, say=print, opener=open_memory, **kw) -> dict:
+def run_enquete(model: str, runs: int, *, he, meter, distribution, say=print, opener=open_memory,
+                off_production: bool = False, **kw) -> dict:
     """harness_enquete's cases under each memory in turn (genre enquete/<memory>), as `run` plays them: the
     cases outside, each run of a case under the three memories one after another — a ceiling reached leaves
     them drawn alike, never the last memory undrawn. The precedents built here before any call; decide's
@@ -501,11 +566,11 @@ def run_enquete(model: str, runs: int, *, he, meter, distribution, say=print, op
     cases = kw.pop("cases", None) or he.CASES
     etat = kw.pop("etat")
     budget = kw.get("budget") or he.loop.Budget()
-    table = table_of(cases, opener)
+    table = table_of(cases, opener, off_production)
     say(f"Enquiry under three memories (MEM-H) — model: {model} · runs: {runs} · memories: {', '.join(MEMORIES)}")
     say("The precedents each memory gives (built by the harness, one fresh memory per case):")
     for c in cases:
-        for line in precedent_lines(c["label"], table[c["label"]]):
+        for line in precedent_lines(c, table[c["label"]], off_production):
             say(line)
     say("-" * 72)
 
@@ -515,7 +580,7 @@ def run_enquete(model: str, runs: int, *, he, meter, distribution, say=print, op
         return one["cases"][0]["slots"] if one["cases"] else []
 
     slots = drawn_in_order(cases, runs, meter, draw, say)
-    rows = [{"label": c["label"], "kind": c["expect"], "slots": got, "_table": table[c["label"]],
+    rows = [{"label": c["label"], "kind": c["expect"], "slots": got, "_table": table[c["label"]], "grave": is_grave(c),
              "precedents": {m: [said(p) for p in table[c["label"]][m]["precedents"]] for m in MEMORIES}}
             for c, got in zip(cases, slots) if any(got.values())]
     by = {m: {"cases": [{"label": r["label"], "expect": r["kind"], "slots": r["slots"][m]} for r in rows]}
@@ -526,5 +591,5 @@ def run_enquete(model: str, runs: int, *, he, meter, distribution, say=print, op
         for line in he.total_lines(by[m]["totals"], budget):
             say(line)
     say("-" * 72)
-    result = finish(model, runs, rows, say, distribution, stopped=meter.stopped)
+    result = finish(model, runs, rows, say, distribution, stopped=meter.stopped, off_production=off_production)
     return {**result, "memories": by}

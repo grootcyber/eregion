@@ -293,9 +293,11 @@ def test_an_exercise_is_given_no_exercise_cycle_nor_one_of_unknown_source(tmp_pa
     mem.store(_cycle("", "before sources existed", signal_id="s-l"))
     mem.store(_cycle("real", "a real one", signal_id="s-r"))
     incidents = IncidentRegistry(path=tmp_path / "incidents.jsonl")
-    real = agent.load_context(_state(_detection()), memory=mem, incidents=incidents)
+    # Not a grave technique: those are given no past cycle (PCG1, tests/unit/test_grave_no_precedent.py).
+    signal = _detection(ttp="T1110.001")
+    real = agent.load_context(_state(signal), memory=mem, incidents=incidents)
     monkeypatch.setattr(agent, "_cycle_source", lambda s: ("exercise", "run-1"))
-    drill = agent.load_context(_state(_detection()), memory=mem, incidents=incidents)
+    drill = agent.load_context(_state(signal), memory=mem, incidents=incidents)
     assert [c["source"] for c in real["past_cycles"]] == ["real"]
     assert [c["source"] for c in drill["past_cycles"]] == ["real"]
 
