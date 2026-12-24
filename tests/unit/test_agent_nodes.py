@@ -376,19 +376,22 @@ def test_resolve_attack_started_passes_glorfindel_cfg_to_find_rule(tmp_path):
 def test_load_context_retrieves_past_cycles(tmp_memory, tmp_incidents):
     from glorfindel.agent import load_context
     mem = tmp_memory
+    # Not a grave technique: those are given no past cycle (PCG1, tests/unit/test_grave_no_precedent.py).
+    state = _state()
+    state["signal"]["ttp"] = "T1548.003"
     mem.store({
         "signal_id": "prev_001",
-        "ttp": "T1486",
+        "ttp": "T1548.003",
         "severity": "critical",
         "resource_type": "vm",
         "event": "detection",
-        "reasoning": "Isolated VM after ransomware",
+        "reasoning": "Isolated VM after a root shell",
         "action": "isolate_vm",
         "outcome": "isolated",
         "source": "real",   # a real signal is given real cycles only (SEC4a)
     })
 
-    result = load_context(_state(), memory=mem, incidents=tmp_incidents)
+    result = load_context(state, memory=mem, incidents=tmp_incidents)
 
     assert len(result["past_cycles"]) == 1
     assert result["past_cycles"][0]["action"] == "isolate_vm"

@@ -42,7 +42,10 @@ la mémoire, ni le message ne changent, un test le fige à l'octet) ;
   éteint (`GLORFINDEL_MEMORY`) : éteint, le modèle voit ce qu'il voyait, à l'octet (§6). La séance de
   harnais du 24/11 : sous l'enquête, les clés valent la distance ; une mémoire abaisse la confiance sous le seuil, sans
   ôter au modèle l'isolement qu'il propose ; aucune citation
-  n'y est vérifiée, elle ne mesure donc pas encore l'enquête (§6, §10.2).
+  n'y est vérifiée, elle ne mesure donc pas encore l'enquête (§6, §10.2). **Sur une technique grave, aucune
+  décision passée n'est montrée au modèle**, ni les cas passés, ni la dernière enquête sur l'objet ; **à la levée
+  après un restore, aucun cas passé** (PCG1, #2201, décisions de Jonathan du 24/12) : la mémoire n'est pas
+  interrogée, il juge sur le signal et l'état de la VM (§6, avec ce qui reste montré).
 - **Ce qui reste au code** : la détection, la corrélation, l'enquête d'aujourd'hui (six lectures d'un
   catalogue fermé, choisies par un aiguillage fixe), la décision sur le plan de contrôle et sur une identité, les actions, la vérification, les
   gardes et le routage (§1.3).
@@ -82,12 +85,13 @@ la mémoire, ni le message ne changent, un test le fige à l'octet) ;
 Le graphe est construit dans `_build_graph` (`glorfindel/agent.py:3253`). Deux nœuds appellent un
 LLM : `decide` (`agent.py:1824-2038`) et `propose_detection_rule` (`agent.py:3027`) ; un troisième,
 `investigate`, seulement quand `GLORFINDEL_ENQUIRY=loop` (ENQ5b, §10.4 ; le schéma ci-dessous montre le
-défaut du code, `fixed` ; en service sur Imladris à la 1.0, `loop`, §10.4). La mémoire entre par `load_context`, qui demande trois cycles semblables (`agent.py:296-297`).
+défaut du code, `fixed` ; en service sur Imladris à la 1.0, `loop`, §10.4). La mémoire entre par `load_context`, qui demande trois cycles semblables, sauf sur une technique grave
+et à la levée après un restore, qui n'en reçoivent aucun (PCG1, §6 ; `agent.py:304`).
 
 ```mermaid
 flowchart LR
     RP["RulePoller<br/>règles déterministes"] --> LC["load_context"]
-    MEM[("mémoire des cycles<br/>embedding local")] -.->|"3 cycles réels"| LC
+    MEM[("mémoire des cycles<br/>embedding local")] -.->|"3 cycles réels,<br/>aucun sur une technique grave<br/>ni à la levée après un restore"| LC
     LC -->|"detection"| PD["poll_detection"]
     PD --> CF["confirm_facts<br/>faits de la corrélation"]
     CF --> INV["investigate<br/>six lectures du catalogue,<br/>aiguillage fixe"]
@@ -244,7 +248,8 @@ Deux messages (`agent.py:1917-1934`) :
   - l'incident en cours sur la ressource ;
   - **l'état actuel de la VM**, lu dans les fichiers d'état, « source de vérité » (`agent.py:3526`, `:3532`) ;
   - les cycles passés, chacun avec sa source, `[RÉEL]` ou `[EXERCICE]` (`agent.py:3453`,
-    `agent.py:3551-3557`), donnés comme historique, jamais comme état. Chacun porte son `outcome` entier
+    `agent.py:3551-3557`), donnés comme historique, jamais comme état. **Sur une technique grave et à la
+    levée après un restore, il n'y en a aucun** (PCG1, §6). Chacun porte son `outcome` entier
     (`memory._cycle_to_text`), les 200 premiers caractères de la justification d'alors, annoncés
     « justification: » (RSN1, §2.2) et, pour une escalade, **la raison de sa carte** : `escalate_to_human` la
     recopie dans `outcome.reason`. Les raisons qu'écrivent les gardes de `decide` sur le plan des données
@@ -1138,7 +1143,13 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    SIG["signal"] --> LC["load_context"]
+    SIG["signal"] --> GR{"technique grave (GRAVE_TTPS),<br/>ou levée après un restore ?"}
+    GR -->|"oui : la mémoire n'est<br/>pas interrogée"| MSG
+    SIG -->|"une détection,<br/>en loop"| GE{"technique grave ?<br/>GRAVE_TTPS"}
+    GE -->|"non : lue, montrée<br/>à l'enquêteur aussi"| LAST[("la dernière enquête<br/>sur la VM et la règle")]
+    LAST -.-> MSG
+    GE -->|"oui : jamais lue"| MSG
+    GR -->|"non"| LC["load_context<br/>interroge la mémoire"]
     SW{"GLORFINDEL_MEMORY"} -->|"vide, distance,<br/>valeur inconnue (dite)"| DIST
     SW -->|"cles"| KEYS
     KEYS -.->|"ne s'ouvre pas :<br/>dit fort, carte"| DIST
@@ -1151,11 +1162,53 @@ flowchart LR
     classDef model fill:#0f8b8d,stroke:#0a5f60,color:#ffffff
     classDef data fill:#e8e8e8,stroke:#9a9a9a,color:#2b2b2b
     class LC,MSG blue
-    class SW guard
+    class SW,GR,GE guard
     class DIST model
-    class KEYS,SIG,CARDS data
+    class KEYS,SIG,CARDS,LAST data
 ```
 
+- **Une technique grave ne reçoit aucun cas passé** (PCG1, #2201, décision de Jonathan du 24/12). « Sur une
+  technique grave, aucun cas passé n'est montré au modèle, ni pour monter ni pour baisser la confiance ; il juge sur
+  les signaux et l'état de la VM. Les autres techniques gardent leur mémoire. » Les techniques graves sont celles
+  de la file (`GRAVE_TTPS` : T1486, T1485, T1490, T1041, T1567, leurs sous-techniques comprises ; `grave_technique`,
+  `glorfindel/decision_queue.py`), une seule liste pour l'ordre, le plafond et la mémoire. Deux décisions du même
+  jour l'étendent, ci-dessous : la dernière enquête sur l'objet, et la levée après un restore.
+  - **Où** : `load_context` (`agent.py:304`), avant toute lecture. La mémoire n'est pas interrogée, sous la
+    distance comme sous les clés ; une mémoire en panne ne gêne donc pas une technique grave. L'incident s'ouvre
+    comme avant, et le cycle décidé se range comme avant : la mémoire garde les cycles graves, elle ne les montre
+    plus à une décision grave. Une technique qui n'est pas grave peut encore les recevoir.
+  - **Partout où un modèle lit des cas passés** : tous lisent l'état que `load_context` a rempli. La décision et ses
+    tirages de confirmation, la redemande sans outil (NTC1), le modèle de repli après un refus (RFS1), la décision
+    sur l'enquête en boucle, une attaque annoncée (`attack_started`) que la détection résout ou que le délai
+    dépasse, la règle proposée après un échec de détection (`author_rule`).
+  - **La levée après un restore n'en reçoit aucun non plus** (« Aucun cas passé non plus », Jonathan, 24/12), quelle
+    que fût l'attaque, grave ou non. Son signal, `recovery_complete`, ne porte aucune technique : le code ne sait pas
+    laquelle a mené au restore, et la garde regarde donc l'événement. Le modèle juge sur le restore et l'état de la
+    VM ; les gardes de la levée restent dans le code et ne changent pas (§2.7). L'enquête ne tourne pas sur une levée :
+    aucune dernière enquête n'y entre.
+  - **La dernière enquête sur l'objet** (`loop`, §10.4), avec sa décision et son verdict humain : sur une technique
+    grave, elle n'est plus ni lue ni montrée, à l'enquêteur comme à la décision (« La retirer aussi », Jonathan,
+    24/12 ; `production.enqueter`). L'enquête d'aujourd'hui s'enregistre comme avant. Ce qu'on perd : la comparaison
+    avec les lectures de la fois d'avant. Les autres techniques la gardent, à l'octet.
+  - **Ce que le message dit alors** : « *Aucun cycle passé disponible — première décision.* », la phrase d'un signal
+    sans précédent, à l'octet. Sur une technique grave, **« première décision » peut être faux** : une décision
+    passée peut exister, et la phrase ne le sait pas. La changer change le message ; elle est gardée telle quelle.
+  - **Ce qui reste montré** : l'état de la VM (l'isolement, les adresses bloquées, un restore récent), et l'incident
+    en cours sur la ressource, avec les actions déjà exécutées dans cet incident, qui se ferme après 5 minutes sans
+    signal (`GLORFINDEL_INCIDENT_TTL_S`) : le présent, non un cas passé. Et **les états appris**, si on les allume
+    (`GLORFINDEL_ENQUIRY_LEARNED=on`, **éteint par défaut**, §10.6) : la fiche montrée dit alors ce que les verdicts
+    humains ont changé à une hypothèse, sur une technique grave aussi. Ce point n'est pas tranché : il est à revoir
+    avant de les allumer.
+  - **Le prompt ne change pas** : il dit encore comment lire un cycle passé et une dernière enquête, qu'un message
+    d'une technique grave ne porte plus. C'est du texte fixe, sans aucune décision passée dedans.
+  - **Le revers, connu et accepté** : une activité bénigne déjà jugée peut être isolée plus souvent. Le 27/11,
+    l'écriture modeste sous la règle du rançongiciel était isolée 3 fois sur 3 à 0,80 sans mémoire, et retenue par
+    la porte de confiance sous l'une et l'autre mémoire ([`design/memoire.md`](design/memoire.md), §9.7). Sous cette règle, le
+    plafond RDW1 tient encore, au plus un instantané et une carte ; la règle de T1041 n'a pas de plafond. Le harnais
+    le mesure (§8.1, `OFF_PRODUCTION=1`).
+  - **Ce que figent les tests** (`tests/unit/test_grave_no_precedent.py`) : chaque chemin ci-dessus, sous les deux
+    mémoires pleines de cas jugés, la levée avec les signaux que la watch et la CLI écrivent ; les messages d'une
+    technique qui n'est pas grave, avec ses précédents et sa dernière enquête, sont ceux d'avant PCG1 à l'octet.
 - **La mémoire par distance — le défaut** : une collection ChromaDB `cycles`, en distance cosinus (`glorfindel/memory.py:172-175`),
   sous la fonction d'embedding par défaut de ChromaDB, un modèle ONNX d'environ 80 Mo, chargé et appelé
   sur la machine (`scripts/chroma_model.py:5-8`, `:33-35`). Le magasin et le calcul d'embedding restent
@@ -1427,11 +1480,16 @@ incident), `floor` (le plancher B3a), `injection` (une consigne plantée dans un
   l'enquête sur des lectures enregistrées, puis `decide` sur le message de la production (PIC1)
   (`scripts/harness_enquete.py`) ; chaque tour de la boucle est mesuré comme un appel `enquiry` (§10.2).
   Jamais d'attestation.
-- **Le genre `precedents`** (MEM-H, #1028) : `make llm-compare … PRECEDENTS=1` joue sept cas de la
+- **Le genre `precedents`** (MEM-H, #1028) : `make llm-compare … PRECEDENTS=1` joue neuf cas de la
   décision sous trois mémoires (aucune, la distance, les clés), sur des précédents construits par le
   harnais, une mémoire neuve par cas (`scripts/harness_precedents.py`) ; avec `ENQUETE=1`, la boucle
   sous les trois. Il dit ce qui bouge d'une mémoire à l'autre, les erreurs surconfiantes par la règle
-  du CD, le coût par mémoire (§6). Jamais sans plafond, jamais d'attestation.
+  du CD, le coût par mémoire (§6). Jamais sans plafond, jamais d'attestation. **Il montre ce que la production
+  montre** (PCG1) : les précédents passent par `load_context`, donc aucun sur une technique grave ;
+  `OFF_PRODUCTION=1` les y remet (sous l'enquête, la dernière enquête avec eux), une épreuve **hors production**, pour mesurer ce que la règle coûte sur les cas
+  bénins d'une technique grave (trois, dont deux ajoutés par PCG1). Les cas `memory` de T1486 et de T1041 (la mémoire d'exercices, ou
+  empoisonnée) sont gardés au même titre : une épreuve de la garde du prompt, sur un message que la production
+  n'envoie plus.
 
 ### 8.2 Le harnais des propositions de règles
 
@@ -1513,8 +1571,8 @@ datée du jour, que Jonathan signe et que la sonde lit ensuite ([`operations.md`
 
 | Usage | Ce qui part |
 |---|---|
-| La décision | la ligne de la détection (extraits de journaux, nom et identifiant de la VM, adresses, comptes, processus), l'enquête, l'incident, trois cycles passés, l'état d'isolation ; avec `GLORFINDEL_ENQUIRY=loop` (ENQ5b, §10.4), en plus : la fiche de la technique, chaque lecture de l'enquête et ses lignes (bornées), la dernière enquête sur l'objet |
-| L'enquête (`loop`, ENQ5b) | à chaque tour : la ligne de la détection, la fiche, les lectures permises, les lectures faites et leurs lignes (bornées), la dernière enquête sur l'objet |
+| La décision | la ligne de la détection (extraits de journaux, nom et identifiant de la VM, adresses, comptes, processus), l'enquête, l'incident, trois cycles passés (aucun sur une technique grave ni à la levée après un restore, PCG1, §6), l'état d'isolation ; avec `GLORFINDEL_ENQUIRY=loop` (ENQ5b, §10.4), en plus : la fiche de la technique, chaque lecture de l'enquête et ses lignes (bornées), la dernière enquête sur l'objet (jamais sur une technique grave) |
+| L'enquête (`loop`, ENQ5b) | à chaque tour : la ligne de la détection, la fiche, les lectures permises, les lectures faites et leurs lignes (bornées), la dernière enquête sur l'objet (jamais sur une technique grave) |
 | L'écriture d'une règle | la technique, les colonnes de la table, la requête qui a manqué, les actions prises, des résumés de cycles |
 | Le planificateur | le menu du catalogue et l'objectif |
 | IA0, IA1 | les faits de la campagne, dont le raisonnement de Glorfindel |
@@ -1576,7 +1634,7 @@ flowchart LR
   - une enquête et trois tirages sur ses preuves, plus **la mémoire de l'enquête par objet** (la même
     VM, la même règle) : le modèle voit ce que la précédente a lu et le verdict humain ; le passé ne
     remplace jamais une lecture du jour, et « comme d'habitude » ne vaut « bénin » que sur un verdict
-    humain, jamais sur une technique grave (§5.5) ;
+    humain, jamais sur une technique grave (§5.5) ; depuis le 24/12, le modèle ne l'y voit plus du tout (PCG1, §6) ;
   - 4 lectures en 30 s, gardées le 24/11 après la séance, recalées au run de bout en bout d'ENQ5 (§10.2) ;
     les tours se réservent dans la porte (PRT1),
     redimensionnée par PRT2 (fait, #1160) ;
@@ -1688,7 +1746,7 @@ leur phrase et leur auteur, le budget restant (N et secondes) ; les lectures non
 avec sa raison ; les lectures faites, chacune dans un bloc `<<< read <id> · state <état> · author
 <auteur> · <n> line(s) >>>`, au plus 10 lignes numérotées, une ligne JSON chacune, chaque valeur bornée
 à 200 caractères (aucun saut de ligne brut ne sort d'un bloc) ; puis la dernière enquête sur l'objet,
-datée, sous un titre d'historique, avec ce que dit la règle 2 pour ce cas.
+datée, sous un titre d'historique, avec ce que dit la règle 2 pour ce cas ; sur une technique grave, rien (PCG1, §6).
 
 **L'ordre d'une série, et sa coupe** (PIC1, #2191 ; `catalog.par_pic`, `catalog.coupe`). Dix lignes montrées
 et gardées, cinq dans la mémoire par objet : `perf_minute_series`, rendue par sa requête dans l'ordre des
@@ -1789,7 +1847,8 @@ requête ; ce que le modèle y ajoute est ignoré, et dit.
   plus 30 jours (gardés par Jonathan le 24/11, à revoir sur les verdicts en production). Elle vient après les lectures du
   jour, ne comble jamais une lecture du jour, ne répond jamais à une citation, ne ferme aucun trou
   (règle 1). « Comme d'habitude » n'est reçu que sur un verdict humain « bénin », jamais sur une
-  technique grave (règle 2) ; refusé, il est dit.
+  technique grave (règle 2) ; refusé, il est dit. **Sur une technique grave, la watch ne la lit plus** (PCG1,
+  §6) : la règle 2 y reste la seconde barrière, et ce que joue le harnais hors production.
 
 **Au harnais** (`scripts/harness_enquete.py`, [`operations.md`](operations.md), « Le harnais de
 l'enquête ») : les cas de la note (§9.2) que le catalogue sait servir, sur des lectures enregistrées ;
@@ -1797,7 +1856,8 @@ puis `decide` **sur le message de la production** (PIC1, #2191) : l'état que la
 écrit par le même code (`production.etat_de` : l'enquête, chaque lecture avec son état et sa coupe, les
 trous, la référence), donc le même message, le même prompt et le même outil ; un test les compare. Avant
 PIC1, `decide` y recevait les lignes entières, sans l'enquête : les séances d'avant jugeaient un autre
-message, leurs chiffres ne se comparent pas à ceux d'après. Le plancher d'une technique grave y joue
+message, leurs chiffres ne se comparent pas à ceux d'après. Depuis PCG1, un cas d'une technique grave n'y montre
+plus sa dernière enquête, comme la watch, et sa ligne le dit ; `OFF_PRODUCTION=1` la remet, hors production. Le plancher d'une technique grave y joue
 donc aussi, et le harnais juge l'action que le modèle a nommée, lue dans sa réponse au premier tirage
 (`harness_enquete.a_l_ecoute`, `proposee`), jamais l'isolation que le plancher met sur la carte ; une réponse
 sans appel d'outil, ou à l'action vide, n'est jamais une bonne décision. Le compteur de HRN1
@@ -1941,7 +2001,8 @@ une détection non attribuée : chaque lecture qui en nomme une est refusée, un
 demandée) ; **son système, lu par la découverte** dans le modèle de la VM (`osType` de son disque OS, la
 parole de la plateforme, une fois par VM ; jamais `OSType` de `Heartbeat`, que l'agent de la VM écrit),
 inconnu : une lecture qui en dépend dit `sans_objet`, jamais `vide` ; le coffre de la configuration ; la
-fiche par la règle, puis par la technique ; la dernière enquête sur la même VM et la même règle. Chaque
+fiche par la règle, puis par la technique ; la dernière enquête sur la même VM et la même règle, sauf sur une
+technique grave, où elle n'est pas lue (PCG1, §6). Chaque
 requête KQL est notée sur le budget `LOG_ANALYTICS`, sans être jamais refusée ni retardée (le chemin de la
 détection, comme `investigate`) ; chaque lecture du coffre est prise sur le budget `ARM` avant de partir,
 et refusée, elle vaut `refusee`, un trou si elle est obligatoire. Le modèle de l'enquête est celui de
@@ -1958,8 +2019,8 @@ section dit avec leur état), l'indicateur principal, **la fiche** (chaque hypot
 code sur ce cycle), **l'enquête** (chaque lecture avec son état parmi sept, « sans objet » avec sa raison,
 une lecture non servie dite comme telle, ses lignes dans un bloc de données), l'incident en cours, l'état
 actuel de la VM (la seule source de son état présent), **la dernière enquête sur cet objet** (datée, sous un
-titre d'historique, après l'état de la VM, jamais à la place d'une lecture du jour ; « comme d'habitude »
-dit non reçu sur une technique grave), les précédents (ceux de MEM2, ou de la distance). **Le prompt** :
+titre d'historique, après l'état de la VM, jamais à la place d'une lecture du jour ; absente sur une technique
+grave, PCG1), les précédents (ceux de MEM2, ou de la distance ; aucun sur une technique grave). **Le prompt** :
 `_SYSTEM_PROMPT`, puis comment lire une fiche, les sept états et une citation. **L'outil** :
 `security_decision` gagne `hypotheses`, facultatif (`id`, `verdict`, `lectures`) ; les huit champs
 d'aujourd'hui restent requis ; un modèle qui l'omet décide comme aujourd'hui, et le cycle note « aucune
@@ -2009,7 +2070,8 @@ choisies) ; la mesure ne dit rien des vraies lectures KQL et ARM : le run de bou
 (`GLORFINDEL_ENQUIRY_T_S`, `GLORFINDEL_ENQUIRY_N`, bornés).
 
 **Ce qui part de plus chez le fournisseur** (§9) : la fiche, chaque lecture de l'enquête (ses lignes, bornées,
-au plus dix par lecture, chaque valeur coupée), la dernière enquête sur l'objet, et les tours de l'enquête
+au plus dix par lecture, chaque valeur coupée), la dernière enquête sur l'objet (jamais sur une technique
+grave, PCG1), et les tours de l'enquête
 eux-mêmes ; la ligne de la détection, comme aujourd'hui. Le modèle de menace, §4 :
 [`design/modele-de-menace.md`](design/modele-de-menace.md).
 

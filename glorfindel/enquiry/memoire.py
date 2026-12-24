@@ -18,6 +18,8 @@ the next enquiry comes — the human verdict. The form is ENQ4's (`reference.py`
   nothing left a threat (`malveillant`). Judged wrong after a response (a false alarm, or a response out of
   proportion: MEM2b's words) and `unsure` give no verdict: « as usual » is never received on them.
 
+On a grave technique the enquiry is written here and never read again (PCG1, #2201: `production.enqueter`).
+
 Rule 1 and rule 2 (§5.5) are the loop's: the reference never fills a read of today, and « as usual » is
 received only on a human verdict « benign », never on a grave technique.
 """

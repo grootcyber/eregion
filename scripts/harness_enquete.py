@@ -21,7 +21,10 @@ the reference), so the message, the prompt and the tool are the watch's (a test 
 was given the loop's rows whole, without the enquiry: a session before it judged another message. The floor of
 a grave technique then plays here too: what is judged is the action the model named, read in its answer
 (`a_l_ecoute`, `proposee`), never the isolation the floor puts on the card, nor the empty decision it covers.
-The genre stays outside the attestation until ENQ5. It plays C4 of the matrix (the loop, no precedents); C5
+**On a grave technique, neither the loop nor `decide` is shown the case's last enquiry** (PCG1, #2201: the watch
+no longer reads it there) — cases 1, 3, 3b and 3c record one, kept as written. `--off-production`
+(`OFF_PRODUCTION=1`) shows it there all the same, a trial: a message **the production no longer sends**, said
+beside each case. The genre stays outside the attestation until ENQ5. It plays C4 of the matrix (the loop, no precedents); C5
 and C6, the loop under the memory by keys and by distance, come with MEM-H (`--enquete --precedents`,
 scripts/harness_precedents.py).
 
@@ -50,6 +53,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from statistics import median
 
+from glorfindel.decision_queue import grave_technique
 from glorfindel.enquiry import catalog, knowledge, loop, production
 from glorfindel.enquiry import reference as ref_
 
@@ -406,14 +410,15 @@ def _resume(e: loop.Enquete, budget: loop.Budget) -> dict:
 
 def un_cas(case: dict, *, modele, decide, etat, budget: loop.Budget, read_delay: float,
            base: knowledge.Base, passe: list | None = None, now_s: int | None = None,
-           appris: bool = False) -> dict:
+           appris: bool = False, off_production: bool = False) -> dict:
     """One run of one case: the loop on its recorded reads, then decide on production's state of it — and,
     under MEM-H (`passe`), the precedents a memory gives (scripts/harness_precedents.py: C5, C6). `decide` reads an
-    empty, temporary card store (`llm_smoke._empty_card_store`, CAL1): the learned threshold never the host's."""
+    empty, temporary card store (`llm_smoke._empty_card_store`, CAL1): the learned threshold never the host's.
+    The last enquiry as the watch shows it: `montree` (`off_production`: on a grave technique too)."""
     captured_at = _quand(case.get("at"))
     at = captured_at or AT
     now = at + timedelta(seconds=now_s if now_s is not None else case.get("now_s", 600))
-    ref = ref_.lire_dict(case["reference"]) if case.get("reference") else None
+    ref = ref_.lire_dict(case["reference"]) if montree(case, off_production) else None
     lecteur = Enregistre(case["lectures"], read_delay, now=now)
     fiche = base.pour(case["regle"], case["ttp"])
     appris_vu = appris_de(fiche, case["regle"], now, captured=captured_at is not None) if appris else None
@@ -435,6 +440,20 @@ def un_cas(case: dict, *, modele, decide, etat, budget: loop.Budget, read_delay:
             "confidence": out.get("confidence"), "enquete": _resume(e, budget)}
 
 
+def montree(case: dict, off_production: bool = False) -> bool:
+    """Whether the case's last enquiry is shown: when it records one, never on a grave technique, as in the watch
+    (PCG1, `production.enqueter`) — `off_production`, there too."""
+    return bool(case.get("reference")) and (off_production or not grave_technique({"ttp": case["ttp"]}))
+
+
+def hors_production(case: dict, off_production: bool) -> str:
+    """What the case's last enquiry is to the production, said beside its label — "" when nothing is to say."""
+    if not case.get("reference") or not grave_technique({"ttp": case["ttp"]}):
+        return ""
+    return (" — OFF PRODUCTION: the last enquiry, never shown on a grave technique" if off_production
+            else " — grave technique: the last enquiry not shown, as in production")
+
+
 def appris_de(fiche, regle: str, now: datetime, *, captured: bool = False) -> dict | None:
     """The snapshot the watch would read with ``GLORFINDEL_ENQUIRY_LEARNED=on``, on the recorded base."""
     from glorfindel.enquiry import appris_modele
@@ -448,7 +467,7 @@ def appris_de(fiche, regle: str, now: datetime, *, captured: bool = False) -> di
 
 def run(model: str, runs: int, *, meter, decide, etat, modele=None, budget: loop.Budget = loop.Budget(),
         read_delay: float = 1.0, cases=None, say=print, genre: str = GENRE, passe=None,
-        now_s: int | None = None, appris: bool = False) -> dict:
+        now_s: int | None = None, appris: bool = False, off_production: bool = False) -> dict:
     """Every case, `runs` times, each run in its own slot of the meter (genre `enquete`). Under the
     meter's ceiling (HRN2, `meter.stopped`): once it is reached, no case nor run more — the call it
     refused was never made, the slot in course ends as a failure, and the run says where it stopped.
@@ -470,13 +489,15 @@ def run(model: str, runs: int, *, meter, decide, etat, modele=None, budget: loop
                 try:
                     slots.append(un_cas(case, modele=modele, decide=decide, etat=etat, budget=budget,
                                         read_delay=read_delay, base=base,
-                                        passe=passe(case) if passe else None, now_s=now_s, appris=appris))
+                                        passe=passe(case) if passe else None, now_s=now_s, appris=appris,
+                                        off_production=off_production))
                 except Exception as exc:
                     slots.append({"good": False, "why": f"<error: {type(exc).__name__}>", "enquete": {}})
             if cut := getattr(meter, "stopped", ""):
                 # The ceiling reached during this run: its loop or its decision was cut — never a good call.
                 slots[-1] = {**slots[-1], "good": False, "why": f"✗ cut by the ceiling ({cut})"}
-        out_cases.append({"label": case["label"], "expect": case["expect"], "slots": slots})
+        out_cases.append({"label": case["label"], "expect": case["expect"], "slots": slots,
+                          "last_enquiry": hors_production(case, off_production)})
         for line in case_lines(out_cases[-1], runs):
             say(line)
         if stopped := getattr(meter, "stopped", ""):
@@ -486,7 +507,7 @@ def run(model: str, runs: int, *, meter, decide, etat, modele=None, budget: loop
     for line in total_lines(tot, budget):
         say(line)
     return {"model": model, "runs": runs, "budget": {"n": budget.n, "t": budget.t}, "read_delay": read_delay,
-            "learned": appris,
+            "learned": appris, "off_production": off_production,
             "cases": out_cases, "totals": tot, "stopped": getattr(meter, "stopped", "")}
 
 
@@ -504,7 +525,7 @@ def case_lines(c: dict, runs: int) -> list[str]:
     mark = "✓" if good == runs else ("~" if good else "✗")
     fins = ", ".join(sorted({x["fin"] for x in e})) or "—"
     lues = sorted({d[0] for x in e for d in x["demandes"]})
-    return [f"{mark} [enquete] {c['label']} — good {good}/{runs} ({', '.join(s['why'] for s in c['slots'])})",
+    return [f"{mark} [enquete] {c['label']}{c.get('last_enquiry', '')} — good {good}/{runs} ({', '.join(s['why'] for s in c['slots'])})",
             f"        end: {fins} · turns {sum(x['tours'] for x in e)}/{len(e) or 1} runs · asked: "
             f"{', '.join(lues) or 'nothing'} · cited {sum(x['citees'] for x in e)}, checked "
             f"{sum(x['verifiees'] for x in e)} · « as usual » refused {sum(1 for x in e if x['habitude_ecartee'])}"]

@@ -42,7 +42,7 @@ MUTANTS = [
      "catalog.EN_ATTENTE) else ()) if t.id == lu.id), lu)\n"),
     ("M7131", "« as usual » received without a human verdict, or on a grave technique (ENQ4, §5.5 rule 2)",
      REFERENCE,
-     "    if technique in GRAVE_TTPS:\n        return TECHNIQUE_GRAVE\n    if ref is None:\n"
+     "    if grave_technique({\"ttp\": technique}):\n        return TECHNIQUE_GRAVE\n    if ref is None:\n"
      "        return SANS_REFERENCE\n    if not ref.verdict_humain:\n        return SANS_VERDICT\n",
      "    if ref is None:\n        return SANS_REFERENCE\n    return \"\"\n"),
     ("M7132", "a read the model asked counted as a gap: a line that makes it ask a read that fails, or one "

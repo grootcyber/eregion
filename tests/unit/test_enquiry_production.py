@@ -445,25 +445,57 @@ def test_the_loops_heartbeat_gap_writes_its_window_and_never_closes_it_at_t_bare
 
 # ── 6. `decide` with the enquiry: its message, its tool, the citations (§6) ──────────────────────
 
-def test_the_message_carries_the_sheet_the_enquiry_and_the_last_enquiry_in_their_order(tmp_path, monkeypatch):
-    ref = ref_.Reference(VM, RULE, AT - timedelta(days=1), (ref_.Trace("perf_minute_series", catalog.LIGNES),),
-                         "snapshot", "benin")
-    monkeypatch.setattr(memoire, "lire", lambda vm, regle, now: ref)
+def _last(rule):
+    return ref_.Reference(VM, rule, AT - timedelta(days=1), (ref_.Trace("perf_minute_series", catalog.LIGNES),),
+                          "snapshot", "benin")
+
+
+def test_the_message_carries_the_sheet_and_the_enquiry_in_their_order(monkeypatch):
+    """T1486, a grave technique: the last enquiry on the object is not shown (PCG1, #2201), even kept."""
+    monkeypatch.setattr(memoire, "lire", lambda vm, regle, now: _last(regle))
     state = _enquete()
     calls: list = []
     _decide(state, _response("snapshot"), calls=calls)
     text = calls[0]["messages"][1]["content"]
     order = [text.index(s) for s in ("## Signal reçu", "## La fiche T1486", "## L'enquête de ce cycle",
-                                     "## État actuel de la VM", "## La dernière enquête sur cet objet",
-                                     "*Aucun cycle passé disponible")]
-    assert order == sorted(order)
+                                     "## État actuel de la VM", "*Aucun cycle passé disponible")]
+    assert order == sorted(order) and "## La dernière enquête sur cet objet" not in text
     assert "verdict du code sur ce cycle : confirme" in text and "état lignes" in text
     assert "investigative_context" not in text.split("## La fiche")[0]          # the rows said once, with their state
-    assert "non reçu ici" in text and "technique grave" in text                 # rule 2: never « as usual » here
     assert calls[0]["messages"][0]["content"][0]["text"] == agent._SYSTEM_PROMPT + decision.LOOP_PROMPT
     tool = calls[0]["tools"][0]["function"]["parameters"]
     assert "hypotheses" in tool["properties"] and "hypotheses" not in tool["required"]
     assert tool["required"] == agent._DECISION_TOOL["function"]["parameters"]["required"]
+
+
+@pytest.mark.parametrize("ttp, rule, received", [("T1110.001", "ssh-brute-force", True),
+                                                 ("T1486", RULE, False)])
+def test_the_last_enquiry_comes_after_the_vms_state_before_the_past_cases(ttp, rule, received):
+    """The section as the state carries it. On a grave technique the watch gives none (PCG1): only the harness, off
+    production, does — and there « as usual » stays not received (rule 2)."""
+    state = _enquete(_state(_signal(ttp=ttp, rule=rule)), rows={"root_commands": []})
+    why = ref_.habitude_recevable(_last(rule), ttp)
+    state["enquete"].update(reference={"date": (AT - timedelta(days=1)).isoformat(), "decision": "snapshot",
+                                       "verdict_humain": "benin", "lectures": []}, habitude_recevable=why)
+    calls: list = []
+    _decide(state, _response("snapshot"), calls=calls)
+    text = calls[0]["messages"][1]["content"]
+    order = [text.index(s) for s in ("## Signal reçu", "## L'enquête de ce cycle", "## État actuel de la VM",
+                                     "## La dernière enquête sur cet objet", "*Aucun cycle passé disponible")]
+    assert order == sorted(order)
+    assert ("« Comme d'habitude » : recevable" in text) is received
+    assert ("non reçu ici" in text and "technique grave" in text) is not received
+
+
+def test_the_last_enquiry_without_a_human_verdict_is_never_as_usual(monkeypatch):
+    """M8285: read by the watch on a technique that keeps it, and said not received (§5.5, rule 2)."""
+    monkeypatch.setattr(memoire, "lire", lambda vm, regle, now: ref_.Reference(
+        VM, regle, AT - timedelta(days=1), (ref_.Trace("perf_minute_series", catalog.LIGNES),), "snapshot", ""))
+    state = _enquete(_state(_signal(ttp="T1110.001", rule="ssh-brute-force")), rows={"root_commands": []})
+    assert state["enquete"]["habitude_recevable"] == ref_.SANS_VERDICT
+    calls: list = []
+    _decide(state, _response("snapshot"), calls=calls)
+    assert "non reçu ici" in calls[0]["messages"][1]["content"]
 
 
 def test_a_read_not_done_is_never_taken_for_a_proof():

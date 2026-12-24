@@ -135,6 +135,31 @@ def test_a_run_judges_the_decision_on_what_the_loop_read_and_says_the_loop(he, h
     json.dumps(r, default=str)                              # --json writes it
 
 
+@pytest.mark.parametrize("off", [False, True])
+def test_the_last_enquiry_is_played_as_the_watch_shows_it(he, hm, off):
+    """M10130: cases 1 and 3 (T1486) record a last enquiry judged « benign »: the watch no longer shows it on a grave
+    technique (PCG1), so neither the loop nor `decide` gets it — but off production, said beside the case."""
+    texts, states, lines = [], [], []
+
+    class Turns(_Fake):
+        def __call__(self, prompt, texte, outil, timeout):
+            texts.append(texte)
+            return super().__call__(prompt, texte, outil, timeout)
+    spared = {**he.CASES[6], "label": "a technique that is not grave", "ttp": "T1110.001",
+              "reference": {**he._BENIGN_REF, "regle": he.CASES[6]["regle"]}}
+    cases = [he.CASES[0], he.CASES[2], spared]
+    r = he.run("m/fake", 1, meter=hm.Meter(), decide=lambda s: states.append(s) or {"action": "snapshot"},
+               etat=lambda t, raw: {"signal": {"ttp": t, "raw_signal": raw}}, modele=Turns(), read_delay=0,
+               cases=cases, say=lines.append, **({"off_production": True} if off else {}))
+    assert r["off_production"] is off and [bool(s["enquete"]["reference"]) for s in states] == [off, off, True]
+    last = "## The last enquiry on this object"
+    assert sum(last in t for t in texts) == len(texts) if off else 0 < sum(last in t for t in texts) < len(texts)
+    said = [line for line in lines if "[enquete]" in line]
+    word = "OFF PRODUCTION: the last enquiry" if off else "the last enquiry not shown, as in production"
+    assert [word in line for line in said] == [True, True, False]
+    assert not [line for line in said[2:] if "last enquiry" in line]
+
+
 def test_a_case_that_breaks_is_a_failed_slot_never_a_crash(he, hm):
     def boom(state):
         raise RuntimeError("provider down")
@@ -227,6 +252,28 @@ def _litellm_response(args: dict):
     return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(tool_calls=[call]))],
                            usage=SimpleNamespace(prompt_tokens=3000, completion_tokens=200,
                                                  cache_read_input_tokens=None))
+
+
+@pytest.mark.parametrize("extra, off", [([], False), (["--off-production"], True)])
+def test_the_command_plays_the_last_enquiry_off_production_only_when_asked(smoke, monkeypatch, tmp_path, extra, off):
+    """M10132: `--enquete --off-production` accepted, and without effect."""
+    import litellm
+    seen = []
+
+    def completion(**kw):
+        name = kw["tools"][0]["function"]["name"]
+        if name == "enquete":
+            seen.append("## The last enquiry on this object" in str(kw["messages"][1]["content"]))
+            return _litellm_response({"geste": "conclure"})
+        return _litellm_response({"reasoning": "r", "confidence": 0.6, "action": "snapshot", "reversible": True,
+                                  "explanation": "e", "escalate": True, "escalation_reason": "x", "suggested_steps": []})
+    monkeypatch.setattr(litellm, "completion", completion)
+    out = tmp_path / "e.json"
+    monkeypatch.setattr(sys, "argv", ["llm_smoke.py", "--enquete", "--models", "anthropic/claude-test", "--runs", "1",
+                                      "--read-delay", "0", "--json", str(out), *extra])
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test")
+    assert smoke.main() == 0
+    assert any(seen) is off and json.loads(out.read_text(encoding="utf-8"))["models"][0]["off_production"] is off
 
 
 def test_the_enquiry_session_stops_at_its_ceiling(smoke, monkeypatch, tmp_path, capsys):

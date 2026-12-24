@@ -24,6 +24,7 @@ from glorfindel.actions import (
     _first_line,
 )
 from glorfindel.config import load_glorfindel_config
+from glorfindel.decision_queue import grave_technique   # PCG1: the one list of the grave techniques
 from glorfindel.detection_authoring import author_rule
 from glorfindel.enquiry import interrupteur      # ENQ5b: GLORFINDEL_ENQUIRY — nothing of the loop in `fixed`
 from glorfindel.incidents import IncidentRegistry
@@ -283,7 +284,10 @@ def load_context(
 
     The past cycles are real ones only, for every signal, an exercise's too (SEC4a, V-12):
     never an exercise's cycle, nor one of unknown source — and of a bounded age (SEC17):
-    never one stored longer ago than the memory's bound, nor one with no date."""
+    never one stored longer ago than the memory's bound, nor one with no date.
+
+    A grave technique (`GRAVE_TTPS`, its sub-techniques) and every release after a restore, whose
+    signal names no technique, are given none, the memory not asked (PCG1, the maintainer, 24/12)."""
     from dataclasses import asdict
 
     signal = state["signal"]
@@ -295,15 +299,11 @@ def load_context(
     if _is_control_plane(signal):
         if (signal.get("context") or {}).get("attribution") != "asset":
             return {**state, "past_cycles": [], "incident": None}
-        inc = incidents.get_or_create(resource_id=signal.get("resource_id", ""),
-                                      ttp=signal.get("ttp", ""))
+        inc = incidents.get_or_create(resource_id=signal.get("resource_id", ""), ttp=signal.get("ttp", ""))
         return {**state, "past_cycles": [], "incident": asdict(inc)}
-    # SEC4a (V-12): real cycles only, for every signal (memory.retrieve_similar).
-    past = memory.retrieve_similar(state["signal"], n=3)
-    inc = incidents.get_or_create(
-        resource_id=signal.get("resource_id", ""),
-        ttp=signal.get("ttp", ""),
-    )
+    past = ([] if grave_technique(signal) or signal.get("event") == "recovery_complete"     # PCG1
+            else memory.retrieve_similar(signal, n=3))                                      # SEC4a: real ones
+    inc = incidents.get_or_create(resource_id=signal.get("resource_id", ""), ttp=signal.get("ttp", ""))
     return {**state, "past_cycles": past, "incident": asdict(inc)}
 
 

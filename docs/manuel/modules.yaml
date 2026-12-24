@@ -3261,6 +3261,16 @@ briques:
     issue: 1161
     doc: docs/design/memoire.md
 
+  - id: g-memoire-grave
+    composant: glorfindel
+    poste: g-memoire
+    nom: "On a grave technique the model is shown no past decision, neither a past case nor the last enquiry on the same machine and rule: it judges on the signals and the state of the machine, on every path where a model investigates or decides, the model asked after a refusal included; the release after a restore is given no past case either, whatever the attack was; the other techniques keep their memory, to the byte, and every cycle and enquiry is stored as before; the harness plays what production shows, the former arm kept as a trial, with benign cases that say what the rule costs; mutants M10113-M10132 caught"
+    etat: main
+    release: "0.7"
+    lots: [PCG1]
+    issue: 2201
+    doc: docs/raisonnement.md
+
   - id: g-ancienne-isolation-dite
     composant: glorfindel
     poste: g-verifier

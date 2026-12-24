@@ -396,7 +396,7 @@ flowchart LR
     SW{"GLORFINDEL_ENQUIRY :<br/>fixed, loop ;<br/>autre : la watch ne démarre pas"} -->|"loop"| PROD
     REG[("la VM du registre ;<br/>son système, lu par la découverte<br/>dans son modèle (osType)")] --> PROD["production.py :<br/>la boucle dans la watch"]
     CFG[("le coffre<br/>de la configuration")] --> PROD
-    MEMO[("la mémoire par objet :<br/>enquiry/references/,<br/>écrite par la watch")] --> PROD
+    MEMO[("la mémoire par objet :<br/>enquiry/references/,<br/>écrite par la watch, non lue<br/>sur une technique grave")] --> PROD
     PROD -->|"KQL : noté sur LOG_ANALYTICS ;<br/>coffre : pris sur ARM d'abord"| LEC["les lectures,<br/>un état parmi sept"]
     LEC --> GAPS{"les trous : ce que le code a lancé,<br/>en échec, refusé, ou obligatoire en attente"}
     LEC --> MSG["decide : la fiche, l'enquête,<br/>la dernière enquête sur l'objet ;<br/>le champ hypotheses"]
@@ -497,8 +497,8 @@ flowchart LR
     PL --> SY --> DT --> DE --> GA --> AC
     GA -->|"retenue"| HU
     DT -->|"détection manquée"| AU --> HU
-    ME -.->|"précédents"| DE
-    MK -.->|"précédents, si GLORFINDEL_MEMORY=cles"| DE
+    ME -.->|"précédents,<br/>aucun sur une technique grave"| DE
+    MK -.->|"les mêmes, si GLORFINDEL_MEMORY=cles"| DE
     CV -.->|"le verdict de chaque précédent"| MK
     MK -.->|"ne s'ouvre pas : repli dit fort"| ME
     AC --> RE --> VE --> HU
@@ -523,7 +523,10 @@ l'octet ; allumé (`cles`), une table SQLite que seule la watch monte (`~/.eregi
 par la règle, la VM, la technique, puis la date. Une valeur inconnue garde la première, et le dit.
 Allumée, chaque précédent dit le verdict humain de sa carte, ou « non jugé », et un précédent jugé passe
 d'abord à clés égales ; la mémoire par clés qui ne s'ouvre pas laisse la distance à sa place, dite à la
-bannière et par une carte (MEM2b, [`design/memoire.md`](design/memoire.md) §9.5).
+bannière et par une carte (MEM2b, [`design/memoire.md`](design/memoire.md) §9.5). **Sur une technique
+grave, et à la levée après un restore, aucune des deux n'est interrogée** ; sur une technique grave, la dernière
+enquête sur l'objet n'est pas lue non plus : le modèle juge sur le signal et l'état de la VM (PCG1, #2201 ;
+[`raisonnement.md`](raisonnement.md) §6).
 
 Ce que chaque modèle lit et rend, ce que le code vérifie derrière lui, les modèles par défaut, les
 tirages, le harnais et ce qui part chez le fournisseur : [`raisonnement.md`](raisonnement.md).

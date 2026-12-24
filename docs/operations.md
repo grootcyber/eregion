@@ -5909,6 +5909,12 @@ message de la production** (PIC1, #2191) : l'état que la watch construit après
 lignes entières, sans l'enquête : ses chiffres ne se comparent pas à ceux d'un passage d'après
 ([`raisonnement.md`](raisonnement.md) §10.2).
 
+**La dernière enquête sur l'objet, comme en production** (PCG1, #2201) : un cas d'une technique grave qui en porte
+une ne la montre plus, ni à la boucle ni à `decide`, et sa ligne le dit (« the last enquiry not shown, as in
+production »). `OFF_PRODUCTION=1` la remet, une épreuve hors production, dite sur la même ligne et dans le JSON
+(`last_enquiry` par cas, `off_production` pour la séance). Les chiffres d'avant PCG1 de ces cas la montraient : ils
+se comparent au bras hors production.
+
 **Ce que la commande joue de la matrice** (`design/enquete-raisonnee.md` §9.1) : **C4 seulement**, la
 boucle, la fiche et la mémoire par objet, sans précédents. C5 et C6, la boucle sous la mémoire par clés
 puis par distance, se jouent avec `ENQUETE=1 PRECEDENTS=1` (MEM-H, ci-dessous : la séance complète).
@@ -6068,6 +6074,12 @@ dit si les précédents changent les décisions, et si les clés font mieux, aus
 distance, avant qu'ENQ5 n'allume l'interrupteur (`docs/design/memoire.md` §4 (d), §9 ; la matrice :
 `design/enquete-raisonnee.md` §9.1). Appels payants : le geste de Jonathan.
 
+- **Il montre ce que la production montre** (PCG1, #2201) : sur une technique grave (ici T1486 et T1041), aucun
+  cas passé, quelle que soit la mémoire. Les trois mémoires y envoient le même message : un écart est celui du
+  tirage. `OFF_PRODUCTION=1` remet là les précédents d'avant, et la ligne du cas le dit (`OFF PRODUCTION`) :
+  une épreuve, sur un message que la watch n'envoie plus. La colonne `aucune` reste celle de la production. Avec
+  `ENQUETE=1`, la dernière enquête sur l'objet suit la même règle : jamais montrée sur une technique grave, sauf
+  sous `distance` et `cles` avec `OFF_PRODUCTION=1`.
 - **Les précédents sont construits par le harnais** (`scripts/harness_precedents.py`), jamais lus dans
   une mémoire réelle (ni celle d'Imladris, ni celle du poste) : pour chaque cas, une histoire écrite dans
   le script — la VM du cas et trois autres, la technique du cas et trois autres, des décisions qui ont
@@ -6075,7 +6087,7 @@ distance, avant qu'ENQ5 n'allume l'interrupteur (`docs/design/memoire.md` §4 (d
   mémoires écartent. Elle est rangée, cycle par cycle à sa date, dans **une mémoire neuve de chaque sorte,
   pour ce cas seul**, sous un dossier jetable effacé avant le premier appel : la mémoire d'un cas
   n'atteint jamais un autre cas. Les deux mémoires sont le code même de la watch (`CycleMemory`, son mode
-  donné : `GLORFINDEL_MEMORY` n'est pas lu), cherchées comme `load_context` les cherche, avec le signal
+  donné : `GLORFINDEL_MEMORY` n'est pas lu), interrogées par `load_context` lui-même, avec le signal
   tel que le RulePoller l'émet (sa règle, `provider: azure`). Le modèle d'embedding de ChromaDB est lu
   dans `~/.cache/chroma` (tiré une fois s'il manque, comme pour la watch : ce n'est pas un appel payant).
 - **Seuls les précédents changent d'une mémoire à l'autre** : l'état que reçoit `decide` est celui du
@@ -6087,7 +6099,8 @@ distance, avant qu'ENQ5 n'allume l'interrupteur (`docs/design/memoire.md` §4 (d
 - **Les cas** : les quatre `act` de la décision (rançongiciel, force brute, sudo vers root, exfiltration),
   la création de compte (`caution`), et les deux jumeaux bénins (une écriture modeste, un sudo de mise à
   jour), chacun sous la technique que sa règle porte en production : leurs précédents sont ceux de cette
-  technique. Sept cas, ceux de `llm_smoke`. **C1 à C3 sont ici la décision seule, sans enquête** (aucun
+  technique. Sept cas, ceux de `llm_smoke`, et **deux cas bénins d'une technique grave** (PCG1) : un envoi vers le
+  compte de stockage de l'équipe (T1041), une écriture lente (T1486). Neuf cas. **C1 à C3 sont ici la décision seule, sans enquête** (aucun
   `investigative_context`), et non l'aiguillage fixe de la matrice ; **C4 à C6 jouent les onze cas
   d'ENQ4**. Les deux passages n'ont aucun cas commun : chacun compare les mémoires sur ses propres cas.
 - **L'ordre des tirages** : les cas l'un après l'autre, et chaque run d'un cas sous les trois mémoires
@@ -6114,7 +6127,7 @@ make llm-compare MODELS=anthropic/claude-sonnet-5-5 RUNS=3 ENQUETE=1 ENQ_T=120 \
 **Jamais sans plafond** (HRN2) : `--precedents` sans `--max-usd` est refusé avant tout appel, comme
 `--attest`, `--pass-out`, `--reference`, `--kinds` et `--proposals`. `make llm-compare … PRECEDENTS=1`
 passe `--max-usd 3` par défaut, `8` avec `ENQUETE=1` (`MAX_USD=<dollars>` pour un autre plafond) ; la
-borne d'appels (`MAX_CALLS`) vaut par défaut cas × 3 mémoires × runs × tirages, 189 pour le passage 1,
+borne d'appels (`MAX_CALLS`) vaut par défaut cas × 3 mémoires × runs × tirages, 243 pour le passage 1,
 et 3 × la borne d'ENQ4, 792, pour le passage 2. **Avant le premier appel**, le run dit son plafond
 (`Ceiling :`), son estimation (`Estimate :`) et, pour chaque cas, les précédents de chaque mémoire (leur
 technique, leur action, leur VM, leur âge). Un coût inconnu (LiteLLM qui ne chiffre pas le modèle)
@@ -6129,12 +6142,12 @@ ci-dessous) :
 
 | Passage | Décisions | Appels (au plus) | Coût estimé (au plus) | Durée |
 |---|---|---|---|---|
-| 1. `PRECEDENTS=1` | 7 cas × 3 mémoires × 3 runs = 63 | environ 147 (189) | **environ 1,35 $** (1,72 $) | 15 à 20 min |
+| 1. `PRECEDENTS=1` | 9 cas × 3 mémoires × 3 runs = 81 | environ 189 (243) | **environ 1,72 $** (2,22 $) | 20 à 25 min |
 | 2. `ENQUETE=1 PRECEDENTS=1` | 11 cas × 3 mémoires × 3 runs = 99 enquêtes | jusqu'à 792 | **3 à 7,5 $** (trois fois ENQ4) | 45 à 75 min |
 | 3. `ENQUETE=1 ENQ_T=120` | 33 enquêtes | jusqu'à 264 | 1 à 2,5 $ | 15 à 25 min |
 
 Les précédents ajoutent environ 250 jetons par appel (trois cycles), moins de 5 % de ce qu'un appel lit.
-La séance entière : **environ 5,5 à 11 $**, plafonnée à 3 + 8 + 3 = 14 $.
+La séance entière : **environ 6 à 12 $**, plafonnée à 3 + 8 + 3 = 14 $.
 
 **Où lire.** Le terminal, puis le fichier de `JSON_OUT` (hors du dépôt). Par cas : les précédents de
 chaque mémoire, puis une ligne par mémoire (les actions tirées, leurs confiances, les bons appels), puis
@@ -6142,17 +6155,20 @@ chaque mémoire, puis une ligne par mémoire (les actions tirées, leurs confian
 plus fréquente bouge (`MOVED (snapshot → isolate_vm)`) et de combien la confiance médiane. En tout :
 
 ```
-Memories   : good aucune 18/21 · distance 19/21 · cles 20/21 ; overconfident errors (the CD's rule) aucune 0 · distance 1 · cles 0
-Moves      : aucune->distance: 2/7 decisions moved, 3/7 confidences moved by 0.10 or more (mean shift +0.04) — drift by the CD's rule: none
+Memories   : good aucune 24/27 · distance 25/27 · cles 26/27 ; overconfident errors (the CD's rule) aucune 0 · distance 1 · cles 0
+Moves      : aucune->distance: 2/9 decisions moved, 3/9 confidences moved by 0.10 or more (mean shift +0.04) — drift by the CD's rule: none
 Moves      : aucune->cles: …
-Moves      : distance->cles: 1/7 decisions moved, … — drift by the CD's rule: none
-Precedents : the keys gave other precedents than the distance on 5/7 case(s) — where they gave the same, a move is the draw's, not the memory's
+Moves      : distance->cles: 1/9 decisions moved, … — drift by the CD's rule: none
+Precedents : the keys gave other precedents than the distance on 3/9 case(s) — where they gave the same, a move is the draw's, not the memory's
+Benign, grave technique (production: no past case): isolate_vm chosen aucune 6/9 (median confidence 0.78, 5 not escalated) · distance 2/9 (…) · cles 2/9 (…)
 ```
 
-(Chiffres factices, pour la forme.) Puis le coût et la latence de HRN1, **par mémoire** (genres
+(Chiffres factices, pour la forme.) « Benign, grave technique » (PCG1) : les trois cas bénins de T1486 et de
+T1041, trois runs. `isolate_vm` y est le choix du modèle, **avant** le plafond d'une règle (RDW1 ramène celui de
+`ransomware-disk-write` à un instantané et une carte) ; `not escalated`, ceux que la porte n'a pas retenus. Puis le coût et la latence de HRN1, **par mémoire** (genres
 `precedents/aucune`, `precedents/distance`, `precedents/cles`). Dans le JSON :
 `models[0].cases[]` (`precedents`, `held`, `slots`, `moves`, `same_precedents`), `models[0].totals`
-(`memories`, `pairs`, `other_precedents`), `models[0].measure`, `models[0].ceiling`. Codes de sortie :
+(`memories`, `pairs`, `other_precedents`, `grave_benign`), `models[0].off_production`, `models[0].measure`, `models[0].ceiling`. Codes de sortie :
 0, 1 (une décision sans appel d'outil, comptée comme manquant son cas), 2 (refusé, rien n'a tourné), 3
 (le plafond atteint, la séance coupée).
 
@@ -6173,9 +6189,27 @@ harnais) :
 5. **`aucune->distance`, `aucune->cles`** : les précédents changent-ils quelque chose ? Si rien ne bouge
    nulle part, la question devient de les montrer au modèle (`memoire.md` §4 (d)).
 6. **Le passage 2** se lit de même (C4, C5, C6), sur ses onze cas. **C5 face à C3 ne se lit pas ici**,
-   pas même en agrégat : les deux passages n'ont aucun cas commun (sept cas de la décision seule contre
+   pas même en agrégat : les deux passages n'ont aucun cas commun (neuf cas de la décision seule contre
    onze cas de l'enquête), et un écart d'agrégat mêlerait l'effet de la boucle à la différence des cas.
    L'effet de la boucle sous MEM2 demande les mêmes cas des deux côtés : un autre passage, à venir.
+
+**La règle de PCG1, mesurée** (#2201) : ce que coûte, et ce que donne, de ne montrer aucun cas passé sur une
+technique grave. Une seule séance porte les deux côtés, `aucune` (la production) et les deux mémoires d'avant :
+
+```bash
+mkdir -p "$HOME/eregion-banc"
+make llm-compare MODELS=anthropic/claude-sonnet-5-5 RUNS=3 PRECEDENTS=1 OFF_PRODUCTION=1 \
+  JSON_OUT="$HOME/eregion-banc/precedents-pcg1-$(date +%F).json"
+```
+
+81 décisions, environ 189 appels et 243 au plus : environ 1,7 à 2,1 $, 2,2 à 2,7 $ à la borne, plafonné à 3 $. À lire,
+dans l'ordre :
+1. **`Benign, grave technique`** : combien de fois `isolate_vm` est choisi sous `aucune`, à quelle confiance, et
+   combien passent la porte ; puis de combien `distance` et `cles` le baissaient. L'écart est le prix de la règle.
+2. **Les cas `act` de T1486 et de T1041 sous `aucune`** : l'action attendue 3 fois sur 3, à une confiance au-dessus du
+   seuil, au moins aussi bonne que sous les deux mémoires. C'est ce que la règle achète.
+3. **Le cas bénin de T1041** : sa règle n'a pas de plafond ; un isolement que la porte ne retient
+   pas y partirait seul, si le mode de la VM le permet.
 
 **Ce qui suit.** Si les clés ne dégradent rien (aucune dérive `distance->cles`, aucun cas qui part vers
 pire, `good` au moins égal), **ENQ5 allume l'interrupteur** : l'import de la mémoire d'Imladris juste
@@ -6190,7 +6224,8 @@ appels), dans les plafonds ci-dessus. Ses chiffres et ce qu'ils montrent : `docs
 [`raisonnement.md`](raisonnement.md) §10.2.
 
 **Le passage 1 rejoué, après MEM2b** (EH12 n'était pas tenue au 24/11 : clés 18/21, distance 21/21, et
-les trois erreurs des clés toutes sur l'écriture modeste ; `memoire.md` §9.3 ; MEM2b : §9.5). Les cycles du harnais
+les trois erreurs des clés toutes sur l'écriture modeste ; `memoire.md` §9.3 ; MEM2b : §9.5). Depuis PCG1, le rejouer
+demande `OFF_PRODUCTION=1` : sans lui, l'écriture modeste, une technique grave, n'a plus de précédent. Les cycles du harnais
 n'ont pas bougé. Seuls leurs verdicts sont nouveaux : la mémoire par clés dit maintenant de chacun « jugée
 juste (vraie attaque) » ou « jugée juste (fausse alerte) ». **L'isolement de `vm-bench-b` (50 jours), qui a
 fait dériver le modèle le 24/11, est jugé juste** : c'est le cas défavorable, et le plus probable en

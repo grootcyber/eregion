@@ -17,8 +17,9 @@ never the VM's present state.
 **Rule 2: the asymmetry.** « Different from usual, so dig » applies alone: it tightens (a read more, a
 card). « As usual, so benign » (`habitude_recevable`) holds only on a **human verdict** — never on a
 decision of the model, nor a cycle without a verdict — and **never on a grave technique**
-(`GRAVE_TTPS`): there the guard of §7.3 holds anyway, and a ransomware at the backup's hour looks like
-the habit (case 3 of §9.2).
+(`GRAVE_TTPS`, its sub-techniques): there the guard of §7.3 holds anyway, and a ransomware at the backup's
+hour looks like the habit (case 3 of §9.2). Since PCG1 (#2201) the watch reads no reference there at all
+(`production.enqueter`): this refusal is the second line, and what the harness plays off production.
 """
 from __future__ import annotations
 
@@ -26,7 +27,7 @@ import json
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
-from glorfindel.decision_queue import GRAVE_TTPS
+from glorfindel.decision_queue import grave_technique
 from glorfindel.enquiry import catalog
 
 AGE_MAX = timedelta(days=30)          # past it, the reference is no longer shown (§5.5; to measure)
@@ -100,7 +101,7 @@ def montrable(ref: Reference | None, *, vm: str, regle: str, now: datetime) -> R
 def habitude_recevable(ref: Reference | None, technique: str) -> str:
     """"" when « as usual, so benign » may be received from `ref` on `technique` — else why not (rule 2):
     a human verdict « benign » only, and never on a grave technique. The guard of §7.3 never reads it."""
-    if technique in GRAVE_TTPS:
+    if grave_technique({"ttp": technique}):
         return TECHNIQUE_GRAVE
     if ref is None:
         return SANS_REFERENCE
