@@ -12219,6 +12219,40 @@ def test_b4c_i7_a_bare_cards_grouped_pair_is_found_on_an_nsg_taken_off_its_subne
     _replay(monkeypatch, _b4c_i7_net(), *_B4C_I7, machine=GroupedIsolationMachine)
 
 
+# N1224b (#2198): the I7 of the Mutants run of 24/12 (seed 387142832), shrunk by hand from the 29 steps Hypothesis
+# printed (greedy, every invariant after each step). web of rg-app2, one card with no NSG of its own, blocked through
+# its subnet's NSG; the customer puts another NSG in its place; the state lost, blocked again: the entry names the last
+# NSG alone. The card placed by its entry, the search on every NSG was not made: `unblocked`, the pair on nsg-subnet.
+def _n1224b_net() -> dict:
+    def card(*rules, policy=True):
+        return {"own": None, "rules": [_night_rule(*r) for r in rules], "policy": policy}
+    lateral = [_night_rule("allow-lateral-out", 100), _night_rule("deny-lateral-in", 130)]
+    return {"subnet_nsg": [_night_rule("deny-lateral-in", 130)], "edge_nsg": None,
+            "tier_rules": [_night_rule("allow-https", 100), *lateral],
+            "nics": {"web-nic": card(("allow-https", 100)), "db-nic-0": card(("allow-https", 100)),
+                     "db-nic-1": card(("allow-ssh", 100), policy=False), "api-nic": card(("allow-lateral-out", 100))},
+            "windows": None, "config": {"quarantine": True, "forensic": [], "rg": "", "readable": True},
+            "legacy": None, "data_subnet": list(lateral), "data_primary": False, "data_shared": True,
+            "tag_allow": ("AzureCloud", "Inbound", 105)}
+
+
+_N1224B_I7 = (
+    ("blocked_again_after_an_acknowledged_drift", WEB2, WEB2, None, 22, WEB1, True, WEB2, 22, "non_disruptive"),
+    ("customer_changes_subnet_nsg", "/subscriptions/s/resourcegroups/rg-net/providers/microsoft.network/"
+     "virtualnetworks/vnet-hub/subnets/app", "replaced"),
+    ("kept_at_the_lift", WEB2, WEB2, ("subnet.get", "always-429"), "release",
+     (_NSG.format(rg="rg-net", name="nsg-subnet-b"), "glorfindel-iso-web-web-nic-02f385c8928d26d4248239ce6a9ddf29-out"),
+     _nic("rg-app2", "web-nic"), 0, 4, "rg-app1", "web", True),
+    ("race", WEB2, ("isolate", "release"), 1339),
+)
+
+
+def test_n1224b_i7_a_bare_card_its_entry_places_is_looked_for_on_every_nsg(monkeypatch):
+    """N1224b, I7 (#2198, seed 387142832). Red on `origin/main` 9edf94c57 and on v0.8.12: « I7: block rules left on
+    nsg-subnet ». Red under M10104 (unblock.py)."""
+    _night_25_11(monkeypatch, _n1224b_net(), _N1224B_I7)
+
+
 # INV12 (#2007): the two I3 of the mutant tranches' unmutated machine (the runs of 14/12, seed 773729937, and of 15/12,
 # seed 637057342), each shrunk by hand from the sequence Hypothesis printed (ddmin, every invariant after each step).
 _INV12_NSG = "/subscriptions/s/resourcegroups/{rg}/providers/microsoft.network/networksecuritygroups/{n}"
@@ -13060,3 +13094,80 @@ def test_inv18_a_pair_left_on_our_quarantine_no_state_names_goes_with_the_releas
     quarantine NSG of westeurope. The targeted tests outside the machine: test_release_regional_quarantine.py."""
     steps = _INV18_RUN if found == "run" else tuple(_INV18_RUN[i] for i in (7, 9, 12))
     _night_25_11(monkeypatch, _inv18_net(), steps)
+
+
+# N1224a (#2197), I3: the Mutants run of 24/12 (seed 464251803 at 1000, unmutated code). web of rg-app2, no NSG of its
+# own, isolated in our quarantine NSG of its group; the configuration names rg-sec; that quarantine NSG loses its tag
+# `managed-by` a moment and the reassertion isolates web again: our quarantine NSG, read without its tag, was taken for
+# the NSG the NIC carried, and written as its original over « none ». The tag back, the release put web back on it,
+# its sweep on it again, and said `released`: still cut off, the state cleared. Now a quarantine the state records for
+# this NIC is never its original, nor one an earlier version wrote there. The product's; the oracle unchanged.
+_N1224A_Q1 = _NSG.format(rg="rg-app1", name="nsg-glorfindel-quarantine-westeurope")
+_N1224A_Q2 = _NSG.format(rg="rg-app2", name="nsg-glorfindel-quarantine-westeurope")
+_N1224A_QE = _NSG.format(rg="rg-edge", name="nsg-glorfindel-quarantine-northeurope")
+_N1224A_API_NSG = _NSG.format(rg="rg-edge", name="nsg-api-nic")
+_N1224A_BATCH = "/subscriptions/s/resourceGroups/rg-app1/providers/Microsoft.Compute/virtualMachines/batch"
+
+
+def _n1224a_net() -> dict:
+    return {"subnet_nsg": None, "edge_nsg": None,
+            "tier_rules": [_night_rule("allow-https", 100), _night_rule("deny-lateral-in", 130)],
+            "nics": {"web-nic": {"own": None, "rules": [], "policy": False},
+                     "db-nic-0": {"own": None, "rules": [_night_rule("allow-lateral-out", 100)], "policy": True},
+                     "db-nic-1": {"own": "tier", "rules": [_night_rule("allow-https", 110)], "policy": True},
+                     "api-nic": {"own": "dedicated", "rules": [_night_rule("allow-https", 110)], "policy": False}},
+            "windows": "Db--01",
+            "config": {"rg": "", "readable": True, "quarantine": True, "forensic": ["192.31.196.7"]},
+            "legacy": ("api-nic", True),
+            "data_subnet": [_night_rule("allow-https", 100), _night_rule("allow-lateral-out", 120)],
+            "data_primary": False, "data_shared": True, "tag_allow": None}
+
+
+_N1224A_RUN = (
+    ("isolate", DB, DB, (2, "after-429")),
+    ("a_deny_made_a_group", WEB1, WEB1.lower(), ("nic.get", "always-429"), "isolate",
+     (_N1224A_Q1, "glorfindel-quarantine-deny-imds"), "destination",
+     "/subscriptions/s/resourceGroups/rg-net/providers/Microsoft.Network/applicationSecurityGroups/asg-nobody", "non_disruptive"),
+    ("customer_changes_ip", _nic("rg-app2", "web-nic"), 0, 4),
+    ("isolate", WEB2, WEB2, None),
+    ("address_reused", DB, DB, (12, "after-429"), False, None, True, "rg-app2", "web", False),
+    ("terraform_apply", _NSG.format(rg="rg-net", name="nsg-tier")),
+    ("customer_edits_rule", _NSG.format(rg="rg-net", name="nsg-data"), "allow-lateral-out",
+     ("destination_port_range", "*")),
+    ("block_after_a_login_seen", WEB2, WEB2.lower(), ("nsg.get", "always-429"), "mapped", True, None),
+    ("isolate_two", WEB2, WEB2, None, WEB1, WEB1, None, False),
+    ("quarantine_altered_then_reasserted", API, API.lower(), (7, "after-429"), False, True, _N1224A_Q2, _H, "no"),
+    ("bare_with_an_unknown_original", API, API, ("nic.get", "always-429"), _nic("rg-edge", "api-nic"),
+     "release twice"),
+    ("isolate", WEB2, WEB2, ("vm.get", "always-429")),
+    ("customer_changes_subnet_nsg",
+     "/subscriptions/s/resourcegroups/rg-net/providers/microsoft.network/virtualnetworks/vnet-hub/subnets/data",
+     "off"),
+    ("reassert", _H, None),
+    ("reset_from_azure", API, API, ("nsg.get", "always-429")),
+    ("run_commands_end", True),
+    ("joins_an_old_isolation", _N1224A_API_NSG, "rg-app1", "batch", "Linux", False, True, _N1224A_BATCH.lower()),
+    ("another_subscription", WEB2, "release"),
+    ("reassert_by_vm", "non_disruptive", "non_disruptive", "busy", "non_disruptive", _H, ("nic.get", "always-429")),
+    ("promoted_beside_a_turned_block", WEB1, WEB1.lower(), ("nic.get", "always-429"), None),
+    ("config_changes", {"readable": True, "forensic": ["10.9.0.0/16"], "quarantine": False, "rg": "rg-sec"}, True),
+    ("an_old_isolations_vm_isolated_again",),
+    ("joins_an_old_isolation", _N1224A_API_NSG, "rg-app1", "batch"),
+    ("quarantine_altered_then_reasserted", API, API, (7, "before-crash"), False, False, "protocol",
+     (_N1224A_QE, "glorfindel-quarantine-deny-in"), _H, "untagged", _N1224A_Q2, 2, "non_disruptive", "non_disruptive"),
+    ("guest_agent_held", False),
+    ("guest_agent_held", False),
+    ("blocked_again_after_an_acknowledged_drift", WEB1, WEB1, ("nic.get", "always-429"), 22, WEB2, True, WEB1.lower(), 22,
+     _H),
+    ("graph_card_before_a_disappearance", _N1224A_BATCH, _N1224A_BATCH, ("rule.list", "always-429"), True, _H),
+)
+
+
+@pytest.mark.parametrize("found", ["run", "shrunk"])
+def test_n1224a_our_quarantine_without_its_tag_is_never_taken_for_the_original(monkeypatch, found):
+    """N1224a (#2197), I3 at the teardown's release: the sequence as Hypothesis printed it (« run », its `recover`
+    left out: it draws nothing, and the failure is the same without it), and shrunk by hand to its six steps. Red on
+    `origin/main` 9edf94c57: « I3: release said released, …/rg-app2/…/web is not back to its design », web-nic on our
+    quarantine NSG of rg-app2. The targeted tests outside the machine: test_quarantine_never_an_original.py."""
+    steps = _N1224A_RUN if found == "run" else tuple(_N1224A_RUN[i] for i in (8, 9, 16, 20, 22, 23))
+    _night_25_11(monkeypatch, _n1224a_net(), steps)

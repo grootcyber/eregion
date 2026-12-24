@@ -20,8 +20,8 @@ last detection of the address, or their NSG's cap of guard — and hands them he
   original NSG of a NIC in quarantine, the rules of any NSG the block lies on — one of them unreadable, the
   lift is held, every rule kept (the unblock deletes the entry's rules by name before it reads the rest);
 - then the connector's own unblock (`unblock_ip`: the rules its entry names, its sweep of the NICs' NSGs —
-  of the subscription's when a NIC isn't placed or the VM is gone, read there only: a partial lift then,
-  said and tried again —, the guards of I4B kept). For the cap, a unit (the blocks sharing a pair) stops at
+  of the subscription's when a NIC has no NSG of its own (N1224b) or isn't placed, or the VM is gone, read
+  there only: a partial lift then, said and tried again —, the guards of I4B kept). For the cap, a unit (the blocks sharing a pair) stops at
   its first member not lifted: the rest `kept`, said (review r1, 5).
 
 **Said, whatever comes after**: each lift or failure traced at once in ~/.glorfindel/internet_lifts.jsonl

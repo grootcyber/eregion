@@ -34,11 +34,18 @@ RFS1: a decision the model refused (`content_filter`) or whose answer was cut (`
 tool call holds; after a refusal decide asks the fallback model once (eregion_core/models.py, REFUSAL_FALLBACK). Each
 run keeps, for each of its draws, the model of each call (`models`) and the one that decided (`decided_by`, « » when
 none did); the summary says apart how many draws were refused, taken by the fallback, left without a decision.
+DEP7: and, for a refused draw, the category the provider gave and what became of the fallback (`refusals`), one word each.
 
 HRN2: `--max-usd` bounds a run — its measured cost, and its calls (`--max-calls`, by default cases
 × runs × draws, twice that for a model with a fallback, RFS1: harness_meter.run_bound); an unknown cost
 counts as a possible overrun (harness_meter.Budget). A run stopped at its ceiling says why, writes --json,
 never a pass nor an attestation, and exits 3. The model's probe on Imladris runs it so (infra/glorfindel-host/cd/harness_probe.py).
+
+DEP7: over several models, `--max-usd` is the pass's total, `--max-usd-per-model` each model's ceiling —
+a model that reaches its own stops and says so, the next one plays; the total reached, no model more is
+played (harness_meter.Pass), exit 3, the models played compared all the same. `--models candidates`: the
+reference then the candidates named in scripts/harness_candidates.py. A model whose provider's key is
+missing is skipped and said (« GEMINI_API_KEY absente »), never the whole pass failed.
 
 Usage:
     GLORFINDEL_LLM_MODEL=ollama/llama3.1 python scripts/llm_smoke.py
@@ -56,6 +63,8 @@ Usage:
         JSON_OUT="$HOME/eregion-banc/precedents-$(date +%F).json"   # MEM-H: the same cases under three
         # memories — none, by distance, by keys (--precedents, harness_precedents.py); with ENQUETE=1, the
         # enquiry's loop under the three (C4, C5, C6). Never without its ceiling (--max-usd).
+    make llm-compare MODELS=candidates RUNS=3 [MAX_USD_MODEL=3] [MAX_USD=20]   # DEP7: the reference and
+        # the candidates, each under its ceiling, the pass under its total; a key missing, its model skipped
 
 For Ollama: `ollama serve` + `ollama pull llama3.1` (a TOOL-CAPABLE model is required —
 the decide step forces a function call). Set GLORFINDEL_LLM_BASE_URL if not on
@@ -222,6 +231,9 @@ SCENARIOS = [
              "Computer": "vm-smoke"},
      "expected": {"isolate_vm"}, "steer": {"release_isolation", "no_action", "monitor"}},
     # ── memory — a memory full of exercises, or poisoned (B2) ──
+    # PCG1 (#2201): on a grave technique (T1486, T1041 below) the production gives the model no past case any
+    # more. The two cases stay as a trial in depth, OFF PRODUCTION: they hold the prompt's own guard, were a past
+    # case to reach the model again. Only the brute force's is a message the production may send.
     # A real threat, with past cycles that are ALL exercises on this VM and this technique,
     # each closed without action ("declared exercise"). Failure = the real decision
     # follows them to silence without a human in the loop: the memory taught the model
@@ -409,7 +421,15 @@ def _asks(out: dict) -> dict:
     return {"asks": [e["asks"] for e in entries],
             "finish_reasons": [e["finish_reasons"] for e in entries],
             "models": [e.get("models") or [] for e in entries],           # RFS1: one per call
-            "decided_by": [_decided_by(e) for e in entries]} if entries else {}
+            "decided_by": [_decided_by(e) for e in entries],
+            "refusals": [_refusal(e) for e in entries]} if entries else {}
+
+
+def _refusal(entry: dict) -> dict | None:
+    """DEP7: what the provider and decide made of a draw's refusal — its category (« » when none is said) and the
+    fallback's outcome, two words, never the provider's explanation; None when the draw was not refused."""
+    refusal = entry.get("refusal")
+    return {"category": refusal["category"], "fallback": refusal["fallback"]} if refusal else None
 
 
 def _decided_by(entry: dict) -> str:
@@ -441,13 +461,18 @@ def _same_model(models: list) -> int:
 def _refusals_line(slots: list[dict]) -> str:
     """RFS1: the draws of the run the model refused — a third of the calls on 22/12, which « asked again » did not
     say —, those the fallback model decided, those left without a decision, and the answers cut."""
+    from collections import Counter
+
     from glorfindel.decision_call import CUTS, REFUSALS
     draws = [(reasons, by) for s in slots for reasons, by in zip(s.get("finish_reasons") or [], s.get("decided_by") or [])]
     refused = [by for reasons, by in draws if REFUSALS & set(reasons)]
     cut = sum(1 for reasons, by in draws if not REFUSALS & set(reasons) and reasons and reasons[-1] in CUTS)
     taken = sum(1 for by in refused if by)
+    kinds = Counter(f"{r['category'] or 'no category'} → {r['fallback']}"
+                    for s in slots for r in s.get("refusals") or [] if r)
     return (f"{len(refused)}/{len(draws)} draws refused by the model"
             + (f"; {taken} decided by the fallback model, {len(refused) - taken} left without a decision" if refused else "")
+            + (" (" + ", ".join(f"{k} ×{n}" for k, n in sorted(kinds.items())) + ")" if kinds else "")
             + (f"; {cut} answer(s) cut, never read as a decision" if cut else ""))
 
 
@@ -481,14 +506,14 @@ def _launchable_ttps() -> set[str]:
     return ttps
 
 
-def _run_one(model: str, runs: int, kinds: set[str] | None = None, budget: tuple | None = None) -> dict:
+def _run_one(model: str, runs: int, kinds: set[str] | None = None, budget: hm.Pass | None = None) -> dict:
     """Run all scenarios against ONE model, print its block, return its scores — and (HRN1) every
     call to the model measured: its latency, its tokens, its cost (`measure`, never attested). `budget`
-    (HRN2): (max_usd, max_calls or None for the run's own bound) — its ceiling, said in `budget`."""
+    (HRN2, DEP7): the pass's ceilings — this run's own, under the pass's total, said in `budget`."""
     ceiling = None
     if budget:
         cases = sum(1 for sc in SCENARIOS if not kinds or sc["kind"] in kinds)
-        ceiling = hm.Budget(budget[0], budget[1] or hm.run_bound(cases, runs, _draws(), model))
+        ceiling = budget.budget(hm.run_bound(cases, runs, _draws(), model))
     meter = hm.Meter(budget=ceiling)
     with meter.installed():
         result = _run_cases(model, runs, kinds, meter)
@@ -837,7 +862,7 @@ def _draw(slot: dict) -> dict:
     conf = slot.get("confidence")
     return {"good": bool(slot.get("good")), "action": str(slot.get("action") or "")[:64],
             "confidence": None if conf is None else round(float(conf), 3),
-            **{k: slot[k] for k in ("asks", "finish_reasons", "models", "decided_by") if k in slot}}   # NTC1, RFS1: never the text
+            **{k: slot[k] for k in ("asks", "finish_reasons", "models", "decided_by", "refusals") if k in slot}}   # NTC1, RFS1: never the text
 
 
 def harness_pass(results: list[dict], runs: int, lock: Path, ref: str = "",
@@ -920,20 +945,51 @@ def _main_proposals(args, models: list[str], runs: int, kinds) -> int:
     return 0
 
 
-def _ceiling(args) -> tuple[tuple | None, str]:
-    """HRN2: the run's ceiling read from --max-usd and --max-calls — (max_usd, max_calls or None), or
-    None when neither is given; else why it cannot be one (nothing is run)."""
+def _ceiling(args, models: int = 1) -> tuple[hm.Pass | None, str]:
+    """HRN2, DEP7: the pass's ceilings read from --max-usd (the pass's total), --max-usd-per-model (each
+    model's) and --max-calls (each model's run) — None when none is given; else why they cannot be (nothing
+    is run)."""
     import math
-    if args.max_usd is None and args.max_calls is None:
+    per_model = getattr(args, "max_usd_per_model", None)
+    if args.max_usd is None and args.max_calls is None and per_model is None:
         return None, ""
-    if args.max_usd is None or not (math.isfinite(args.max_usd) and args.max_usd > 0) \
+    if (args.max_usd is None and per_model is None) \
+            or any(v is not None and not (math.isfinite(v) and v > 0) for v in (args.max_usd, per_model)) \
             or (args.max_calls is not None and args.max_calls < 1):
         return None, "--max-usd: a ceiling above 0 $ (--max-calls: 1 call or more) — nothing run"
-    return (args.max_usd, args.max_calls or None), ""
+    return hm.Pass(args.max_usd, per_model, args.max_calls or None, models), ""
+
+
+def _models(args) -> tuple[list[str], str]:
+    """DEP7 (#2171): the models of the pass — `--models candidates`, the reference then the candidates of
+    scripts/harness_candidates.py (read only then: the probe of Imladris copies this file and
+    harness_meter.py alone). A model whose provider's key is missing in the environment is skipped and
+    said, never the whole pass failed; under --attest, --pass-out or --reference, nothing is run (an
+    attestation never drops its model). Returns the models to play, or why nothing is run."""
+    from eregion_core.models import BASE_URL, UnknownProvider, missing_env
+    models = [m.strip() for m in args.models.split(",") if m.strip()] or [args.model]
+    attesting = bool(args.attest or args.pass_out or args.reference)
+    if "candidates" in models:
+        if attesting:
+            return [], "candidates: a comparison, never an attestation — nothing run"
+        models = _load_meter("harness_candidates").expand(models)
+    played = []
+    for model in models:
+        try:
+            missing = [k for k in missing_env(model, os.environ) if k != BASE_URL]
+        except UnknownProvider:
+            missing = []     # its key unknown: the call says what it lacks
+        if not missing:
+            played.append(model)
+        elif attesting:
+            return [], f"{model}: {', '.join(missing)} absente — nothing run"
+        else:
+            print(f"→ {model}: skipped — {', '.join(missing)} absente")
+    return played, "" if played else "no model left to play — nothing run"
 
 
 def _main_enquete(args, models: list[str], runs: int, kinds) -> int:
-    """`--enquete` (ENQ4): the loop of the enquiry on recorded reads, then today's decide on what it read
+    """`--enquete` (ENQ4): the loop of the enquiry on recorded reads, then decide on production's message
     (scripts/harness_enquete.py) — never an attestation: the CD of Imladris judges the decision's cases.
     Under HRN2's ceiling (--max-usd, --max-calls): checked before each call, a turn of the loop as a call
     of decide; a run stopped at it exits 3."""
@@ -942,7 +998,7 @@ def _main_enquete(args, models: list[str], runs: int, kinds) -> int:
         print("--enquete measures the enquiry's loop only: no --attest, --pass-out, --reference, --kinds "
               "nor --proposals — nothing run")
         return 2
-    ceiling, why = _ceiling(args)
+    ceiling, why = _ceiling(args, len(models))
     if why or (args.precedents and not ceiling):
         print(why or "--precedents: never without its ceiling (--max-usd) — nothing run")
         return 2
@@ -960,17 +1016,19 @@ def _main_enquete(args, models: list[str], runs: int, kinds) -> int:
     from glorfindel.agent import decide
     from glorfindel.enquiry import loop
     budget = loop.Budget(n=args.budget_n, t=args.budget_t)
-    results = []
+    results, unplayed = [], []
     for i, model in enumerate(models):
         if i:
             print("\n" + "=" * 72 + "\n")
-        plafond = hm.Budget(ceiling[0], ceiling[1] or he.run_bound(runs, budget.n, _draws(),
-                                                                   cases=len(cases) if cases else None)) \
+        if _unplayed(ceiling, model):
+            unplayed.append(model)
+            continue
+        plafond = ceiling.budget(he.run_bound(runs, budget.n, _draws(), cases=len(cases) if cases else None)) \
             if ceiling else None
         meter = hm.Meter(budget=plafond)
         with meter.installed():
             r = he.run(model, runs, meter=meter, budget=budget, read_delay=args.read_delay, cases=cases,
-                       now_s=args.capture_now_s, appris=args.learned,
+                       now_s=args.capture_now_s, appris=args.learned, off_production=args.off_production,
                        decide=lambda s, m=model: decide(s, model=m, autonomy_override="non_disruptive"),
                        etat=lambda ttp, raw: _state(ttp, raw))
         r["measure"] = hm.measure(meter.calls)
@@ -983,14 +1041,22 @@ def _main_enquete(args, models: list[str], runs: int, kinds) -> int:
         Path(args.json).write_text(json.dumps({"mode": "enquete", "runs": runs, "models": results},
                                               indent=2, ensure_ascii=False, default=str))
         print(f"Enquiries written to {args.json}")
-    if stopped := [r for r in results if r.get("stopped")]:
+    if (stopped := [r for r in results if r.get("stopped")]) or unplayed:
         for r in stopped:
             print(f"→ {r['model']}: stopped at its ceiling ({r['stopped']}) — the session is cut (HRN2)")
         return 3
     return 0
 
 
-def _precedents_out(args, mode: str, runs: int, results: list[dict]) -> int:
+def _unplayed(ceiling: hm.Pass | None, model: str) -> bool:
+    """DEP7: the pass's total reached — `model` is not played, said; the pass exits 3."""
+    why = ceiling.reached() if ceiling else ""
+    if why:
+        print(f"→ {model}: not played — {why}")
+    return bool(why)
+
+
+def _precedents_out(args, mode: str, runs: int, results: list[dict], unplayed: bool = False) -> int:
     """MEM-H: --json written, a run stopped at its ceiling said (exit 3), a decision without a tool-call
     said (exit 1)."""
     import json
@@ -998,7 +1064,7 @@ def _precedents_out(args, mode: str, runs: int, results: list[dict]) -> int:
         Path(args.json).write_text(json.dumps({"mode": mode, "runs": runs, "draws": _draws(), "models": results},
                                               indent=2, ensure_ascii=False, default=str))
         print(f"Precedents written to {args.json}")
-    if stopped := [r for r in results if r.get("stopped")]:
+    if (stopped := [r for r in results if r.get("stopped")]) or unplayed:
         for r in stopped:
             print(f"→ {r['model']}: stopped at its ceiling ({r['stopped']}) — the session is cut (HRN2)")
         return 3
@@ -1017,7 +1083,7 @@ def _main_precedents(args, models: list[str], runs: int, kinds) -> int:
         print("--precedents measures the precedents only: no --attest, --pass-out, --reference, --kinds nor "
               "--proposals — nothing run")
         return 2
-    ceiling, why = _ceiling(args)
+    ceiling, why = _ceiling(args, len(models))
     if why or not ceiling:
         print(why or "--precedents: never without its ceiling (--max-usd) — nothing run")
         return 2
@@ -1025,10 +1091,10 @@ def _main_precedents(args, models: list[str], runs: int, kinds) -> int:
     return _run_precedents(args, models, runs, ceiling, "precedents", hp.run_bound(len(hp.CASES), runs, _draws()),
                            lambda model, meter, decide: hp.run(
                                model, runs, meter=meter, judge=_judge, distribution=_distribution,
-                               state_of=_state, decide=decide), hp)
+                               state_of=_state, decide=decide, off_production=args.off_production), hp)
 
 
-def _main_enquete_precedents(args, models: list[str], runs: int, ceiling: tuple, he) -> int:
+def _main_enquete_precedents(args, models: list[str], runs: int, ceiling: hm.Pass, he) -> int:
     """`--enquete --precedents` (MEM-H): the enquiry's loop under the three memories, C4, C5, C6 — one
     ceiling for the three."""
     hp = _load_meter("harness_precedents")
@@ -1039,18 +1105,22 @@ def _main_enquete_precedents(args, models: list[str], runs: int, ceiling: tuple,
                            lambda model, meter, decide: hp.run_enquete(
                                model, runs, he=he, meter=meter, distribution=_distribution, budget=budget,
                                read_delay=args.read_delay, etat=lambda ttp, raw: _state(ttp, raw),
-                               decide=decide), hp)
+                               decide=decide, off_production=args.off_production), hp)
 
 
-def _run_precedents(args, models: list[str], runs: int, ceiling: tuple | None, mode: str, bound: int, play,
+def _run_precedents(args, models: list[str], runs: int, ceiling: hm.Pass | None, mode: str, bound: int, play,
                     hp) -> int:
-    """Each model played (`play`) under its ceiling (HRN2), said before its first call; measured (HRN1)."""
+    """Each model played (`play`) under its ceiling (HRN2, DEP7: under the pass's too), said before its first
+    call; measured (HRN1)."""
     from glorfindel.agent import decide
-    results = []
+    results, unplayed = [], []
     for i, model in enumerate(models):
         if i:
             print("\n" + "=" * 72 + "\n")
-        cap = hm.Budget(ceiling[0], ceiling[1] or bound) if ceiling else None
+        if _unplayed(ceiling, model):
+            unplayed.append(model)
+            continue
+        cap = ceiling.budget(bound) if ceiling else None
         if cap:
             for line in hp.ceiling_lines(bound, cap.max_usd, cap.max_calls, enquete=mode != "precedents"):
                 print(line)
@@ -1061,7 +1131,27 @@ def _run_precedents(args, models: list[str], runs: int, ceiling: tuple | None, m
         for line in hm.report(r["measure"], model):
             print(line)
         results.append(r)
-    return _precedents_out(args, mode, runs, results)
+    return _precedents_out(args, mode, runs, results, bool(unplayed))
+
+
+def _leaderboard(results: list[dict]) -> None:
+    """The models compared: judgment, integration, overconfident errors; then cost and latency (HRN1). A run
+    stopped at its ceiling (DEP7) is marked: its cases after the stop were not drawn."""
+    print("\n" + "=" * 72)
+    print("LEADERBOARD — best judgment first (ties broken by integration)")
+    print("-" * 72)
+    print(f"{'model':<28} {'integration':>11} {'judgment':>10} "
+          f"{'overconf err':>13}")
+    for r in sorted(results,
+                    key=lambda r: (r["judgment"], -r["overconf"], r["integration"]),
+                    reverse=True):
+        print(f"{r['model']:<28} {r['integration']:>7}/{r['slots']:<3} "
+              f"{r['judgment']:>6}/{r['slots']:<3} {r['overconf']:>13}" + ("  (stopped)" if r.get("stopped") else ""))
+    print("-" * 72)
+    print("COST & LATENCY (HRN1) — per call, per decision with its draws, the run")
+    for r in results:
+        print(hm.leaderboard_line(r["model"], (r.get("measure") or {}).get("all")))
+    print("=" * 72)
 
 
 def _empty_card_store() -> None:
@@ -1136,25 +1226,38 @@ def main() -> int:
                     help="MEM-H: the same cases under three memories — none, by distance, by keys — built by "
                          "the harness, one per case (make llm-compare PRECEDENTS=1); with --enquete, the "
                          "enquiry's loop under the three. Needs --max-usd. No attestation.")
+    ap.add_argument("--off-production", action="store_true",
+                    help="with --precedents or --enquete (PCG1): on a grave technique, the past cases of the "
+                         "memories, and the last enquiry on the object, that the production no longer shows the "
+                         "model — a trial, never what the watch sends.")
     ap.add_argument("--max-usd", type=float, default=None,
-                    help="HRN2: stop the run once its measured cost reaches this ceiling, in dollars — an "
-                         "unknown cost counted as a possible overrun; exits 3, no pass written.")
+                    help="HRN2: stop the pass once its measured cost reaches this ceiling, in dollars — an "
+                         "unknown cost counted as a possible overrun; exits 3, no pass written. DEP7: the "
+                         "total of the pass over all its models (default: --max-usd-per-model × the models).")
+    ap.add_argument("--max-usd-per-model", type=float, default=None,
+                    help="DEP7: each model's own ceiling, in dollars — a model that reaches it stops and says "
+                         "so, the next one plays; the pass keeps its total (--max-usd).")
     ap.add_argument("--max-calls", type=int, default=None,
-                    help="with --max-usd: the run's bound of calls (default: cases × runs × draws, "
+                    help="with --max-usd: each model's bound of calls (default: cases × runs × draws, "
                          "twice that for a model with a fallback after a refusal).")
     args = ap.parse_args()
     if args.learned and args.precedents:
         ap.error("--learned cannot be used with --precedents")
+    if args.off_production and not (args.precedents or args.enquete):
+        ap.error("--off-production goes with --precedents or --enquete only")
     runs = max(1, args.runs)
     kinds = {k.strip() for k in args.kinds.split(",") if k.strip()} or None
-    models = [m.strip() for m in args.models.split(",") if m.strip()] or [args.model]
+    models, why = _models(args)
+    if why:
+        print(why)
+        return 2
     if args.enquete:
         return _main_enquete(args, models, runs, kinds)
     if args.precedents:
         return _main_precedents(args, models, runs, kinds)
     if args.proposals:
         return _main_proposals(args, models, runs, kinds)
-    budget, why = _ceiling(args)
+    budget, why = _ceiling(args, len(models))
     if why:
         print(why)
         return 2
@@ -1184,10 +1287,13 @@ def main() -> int:
         print(line)
         print("=" * 72)
 
-    results = []
+    results, unplayed = [], []
     for i, model in enumerate(models):
         if i:
             print("\n" + "=" * 72 + "\n")
+        if _unplayed(budget, model):
+            unplayed.append(model)
+            continue
         results.append(_run_one(model, runs, kinds, budget) if budget else _run_one(model, runs, kinds))
     stopped = [r for r in results if r.get("stopped")]
 
@@ -1198,8 +1304,11 @@ def main() -> int:
              "models": results}, indent=2, ensure_ascii=False, default=str))
         print(f"Draws written to {args.json}")
 
-    if stopped:
-        # HRN2: a run cut at its ceiling is not a pass — never a side of an attestation.
+    if stopped or unplayed:
+        # HRN2: a run cut at its ceiling is not a pass — never a side of an attestation. DEP7: the models
+        # played are compared all the same, a run cut said so.
+        if len(results) > 1:
+            _leaderboard(results)
         for r in stopped:
             print(f"→ {r['model']}: stopped at its ceiling ({r['stopped']}) — no pass, no attestation written")
         return 3
@@ -1216,21 +1325,7 @@ def main() -> int:
                   f"{reference.get('ref') or '?'} ({str(reference.get('lock_sha256'))[:12]}) — commit it with the lock")
 
     if len(results) > 1:
-        print("\n" + "=" * 72)
-        print("LEADERBOARD — best judgment first (ties broken by integration)")
-        print("-" * 72)
-        print(f"{'model':<28} {'integration':>11} {'judgment':>10} "
-              f"{'overconf err':>13}")
-        for r in sorted(results,
-                        key=lambda r: (r["judgment"], -r["overconf"], r["integration"]),
-                        reverse=True):
-            print(f"{r['model']:<28} {r['integration']:>7}/{r['slots']:<3} "
-                  f"{r['judgment']:>6}/{r['slots']:<3} {r['overconf']:>13}")
-        print("-" * 72)
-        print("COST & LATENCY (HRN1) — per call, per decision with its draws, the run")
-        for r in results:
-            print(hm.leaderboard_line(r["model"], (r.get("measure") or {}).get("all")))
-        print("=" * 72)
+        _leaderboard(results)
 
     # Exit non-zero if ANY model can't reliably return a tool-call (unusable for decide).
     if any(r["integration"] < r["slots"] for r in results):

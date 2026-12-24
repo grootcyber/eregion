@@ -25,15 +25,17 @@ class UnblockAwayMixin:
     """The unblock beyond the NIC's views (part of AzureConnector)."""
 
     def _unplaced_blocks(self, vm_name: str, ip: str, nics: list[dict], seen: set, guard: dict, mates: list,
-                         deleted: list, recorded: dict | None = None) -> list[str]:
+                         deleted: list, recorded: dict | None = None, said=()) -> list[str]:
         """NICs with no NSG of their own whose NSG nothing records — taken off by someone, no
-        entry placing them: their block lies out of their views' sight, and `not_found` was
-        said while it stood on the NSG they carried (the CI's macOS run, I4B). Their names
+        entry placing them, or one written again since the state was lost, naming the last NSG only (N1224b,
+        #2198: `unblocked` said, the pair left on the NSG their subnet had before): their block lies out of
+        their views' sight, and `not_found` was said while it stood on the NSG they carried (the CI's macOS
+        run, I4B). A grouped pair held that the views `said` is not said again. Their names
         carry their hash, no other NIC's: looked for on every NSG of the subscription, as a
         deleted VM's are (I7S, I5R), each asked about first (_held_by_turned). `seen`: what
         the views already took off or kept. A listing that fails is said. The failures. Under an earlier version's
-        name (SEC-H): never proven here — no entry places these NICs —, left and said (`older_left`, `recorded` for
-        its words); `not_found` was said while it stood on the subnet's NSG the bare NIC had left, the earlier
+        name (SEC-H): never proven here — no entry places these NICs there —, left and said (`older_left`,
+        `recorded` for its words); `not_found` was said while it stood on the subnet's NSG the bare NIC had left, the earlier
         version cut off before its entry was written (INV9, #1777)."""
         prefix = self._block_rule_prefix(ip)
         owner = {n.lower(): t0["nic_id"] for t0 in nics
@@ -45,7 +47,7 @@ class UnblockAwayMixin:
         try:
             nsgs = list(self._network.network_security_groups.list_all())
         except Exception as exc:
-            return [f'{", ".join(t0["nic_short"] for t0 in nics)} : sans NSG connu, son blocage non cherché sur les '
+            return [f'{", ".join(t0["nic_short"] for t0 in nics)} : sans NSG à elle, son blocage non cherché sur les '
                     f"NSG de l'abonnement (liste illisible : {_first_line(exc)[:_ERR_MAX]}), déblocage non vérifié"]
         failed: list[str] = []
         for nsg in nsgs:
@@ -56,7 +58,7 @@ class UnblockAwayMixin:
                 took, held = self._sweep_grouped({**t0, "nsg_rg": n_rg, "nsg_name": n_name}, t0,
                                                  getattr(nsg, "security_rules", None) or [], ip, guard, mates)
                 deleted += took
-                failed += [w for w in held if w not in failed]
+                failed += [w for w in held if w not in failed and w not in said]
             for r in getattr(nsg, "security_rules", None) or []:
                 name = _rule_name(r)
                 if (n_rg.lower(), n_name.lower(), name.lower()) in seen:
@@ -152,7 +154,8 @@ class UnblockAwayMixin:
             return None                          # its own NSG is on it: in its views
         original = _recorded_original(nic_id)
         if isinstance(original, str):
-            return original                      # the state's NSG wins over the tag
+            # The state's NSG wins over the tag — never one of our quarantine NSGs (N1224a).
+            return self._never_a_quarantine(original, q, nic_id)
         if q:
             # The state's "none" yields to our tag when it names an NSG, as at the
             # release: another host's isolation wrote X there, the block lies on X, and

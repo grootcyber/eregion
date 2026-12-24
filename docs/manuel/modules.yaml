@@ -1347,6 +1347,26 @@ briques:
     issue: 2185
     doc: docs/raisonnement.md
 
+  - id: g-enquete-pic-montre
+    composant: glorfindel
+    poste: g-enqueter
+    nom: "The minute-by-minute disk series shows first the volume that peaked highest, the minute of its peak always among the ten rows the model reads and the five the memory keeps, where a virtual machine of many volumes showed the first ones by name; one cut for the enquiry's message, its citations, the decision and the memory; the code's own verdicts read the whole series in any order; the harness plays the decision on production's own message, with a case of eleven volumes"
+    etat: main
+    release: "0.7"
+    lots: [PIC1]
+    issue: 2191
+    doc: docs/raisonnement.md
+
+  - id: g-enquete-proche-signal
+    composant: glorfindel
+    poste: g-enqueter
+    nom: "The vault's operations and jobs, the root commands and the accepted logins come to the model nearest the signal first, before or after it alike, a job by its interval; past ten rows the oldest leave, where they used to hide the event of the signal; the two queries that stop at a limit are ordered before it and say when they were cut; the code's own verdicts are the same in any order; mutants M10070-M10076 caught"
+    etat: main
+    release: "0.7"
+    lots: [ORD1]
+    issue: 2193
+    doc: docs/raisonnement.md
+
   - id: g-sonde-modele
     composant: glorfindel
     poste: g-decider
@@ -1357,6 +1377,16 @@ briques:
     lots: [HRN2]
     issue: 1079
     doc: infra/glorfindel-host/README.md
+
+  - id: g-harnais-candidats
+    composant: glorfindel
+    poste: g-decider
+    nom: "The harness never without a ceiling: each model under its own (3 $ by default), the pass under its total, a model stopped said and the next one played, the total reached no model more; the candidates named once (the reference, then twelve), a model whose key is missing skipped and said, never in an attestation; what LiteLLM 1.114.2 knows of each, its price and the parameters it refuses, measured offline and written; mutants M10001-M10003 caught"
+    etat: main
+    release: "0.7"
+    lots: [DEP7]
+    issue: 2171
+    doc: docs/raisonnement.md
 
   - id: g-gardes
     composant: glorfindel
@@ -3240,6 +3270,16 @@ briques:
     lots: [MEM2b]
     issue: 1161
     doc: docs/design/memoire.md
+
+  - id: g-memoire-grave
+    composant: glorfindel
+    poste: g-memoire
+    nom: "On a grave technique the model is shown no past decision, neither a past case nor the last enquiry on the same machine and rule: it judges on the signals and the state of the machine, on every path where a model investigates or decides, the model asked after a refusal included; the release after a restore is given no past case either, whatever the attack was; the other techniques keep their memory, to the byte, and every cycle and enquiry is stored as before; the harness plays what production shows, the former arm kept as a trial, with benign cases that say what the rule costs; mutants M10113-M10132 caught"
+    etat: main
+    release: "0.7"
+    lots: [PCG1]
+    issue: 2201
+    doc: docs/raisonnement.md
 
   - id: g-ancienne-isolation-dite
     composant: glorfindel
@@ -7342,6 +7382,16 @@ briques:
     lots: [INV12]
     issue: 2007
     doc: docs/design/preuves.md
+  - id: g-deblocage-carte-nue-tous-les-nsg
+    composant: glorfindel
+    poste: g-agir
+    nom: "The unblock looks for a bare NIC's block on every NSG of the subscription, whether its entry places the NIC or not: the state lost between two blocks and the subnet given another NSG meanwhile, the pair on the first NSG goes too, or is kept and said, never `unblocked` over it; an unreadable listing said, the entry kept; the I7 of the Mutants run of 24/12 shrunk and frozen, red on v0.8.12 too; mutants M10103-M10106 caught"
+    etat: main
+    release: "0.7"
+    lots: [N1224b]
+    issue: 2198
+    doc: docs/azure.md
+
   - id: g-reset-original-inconnu-empreinte
     composant: glorfindel
     poste: g-verifier
@@ -7407,6 +7457,16 @@ briques:
     version: "0.8.0"
     lots: [DEP5]
     issue: 1750
+    doc: docs/operations.md
+
+  - id: s-litellm-1114
+    composant: socle
+    poste: s-signer
+    nom: "LiteLLM 1.100.4 to 1.114.2 alone in the three locks that carry it, its public advisory fixed (make audit with no litellm advisory); Gemini among the providers, its key passed by every reader of a model's key; the default model unchanged; the image's lock changes, so Imladris's CD waits for the harness's attestation, replayed and signed on this lock by Jonathan; mutant M10000 caught"
+    etat: main
+    release: "0.7"
+    lots: [DEP7]
+    issue: 2171
     doc: docs/operations.md
 
   - id: s-revue
@@ -7732,6 +7792,16 @@ briques:
     lots: [QUN1]
     issue: 2120
     doc: docs/design/reaffirmation.md
+
+  - id: g-quarantaine-jamais-original
+    composant: glorfindel
+    poste: g-agir
+    nom: "One of our quarantine NSGs is never taken for the NSG a NIC carried: isolated again while our quarantine NSG had lost its managed-by tag and the configured group had changed, a VM was put back on that older quarantine by the release and said released, still cut off (I3 of the Mutants run of 24/12, on unmutated code, present since 0.2.0); the original first recorded stands, and a state an earlier version wrote is no longer followed by the release, the reset, the unblock or the lift's door, our tags say the original or the release is partial; mutants M10093-M10102 caught"
+    etat: main
+    release: "0.7"
+    lots: [N1224a]
+    issue: 2197
+    doc: docs/azure.md
 
   - id: g-suites-tests-relectures
     composant: glorfindel

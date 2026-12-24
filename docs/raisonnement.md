@@ -42,7 +42,10 @@ la mémoire, ni le message ne changent, un test le fige à l'octet) ;
   éteint (`GLORFINDEL_MEMORY`) : éteint, le modèle voit ce qu'il voyait, à l'octet (§6). La séance de
   harnais du 24/11 : sous l'enquête, les clés valent la distance ; une mémoire abaisse la confiance sous le seuil, sans
   ôter au modèle l'isolement qu'il propose ; aucune citation
-  n'y est vérifiée, elle ne mesure donc pas encore l'enquête (§6, §10.2).
+  n'y est vérifiée, elle ne mesure donc pas encore l'enquête (§6, §10.2). **Sur une technique grave, aucune
+  décision passée n'est montrée au modèle**, ni les cas passés, ni la dernière enquête sur l'objet ; **à la levée
+  après un restore, aucun cas passé** (PCG1, #2201, décisions de Jonathan du 24/12) : la mémoire n'est pas
+  interrogée, il juge sur le signal et l'état de la VM (§6, avec ce qui reste montré).
 - **Ce qui reste au code** : la détection, la corrélation, l'enquête d'aujourd'hui (six lectures d'un
   catalogue fermé, choisies par un aiguillage fixe), la décision sur le plan de contrôle et sur une identité, les actions, la vérification, les
   gardes et le routage (§1.3).
@@ -82,12 +85,13 @@ la mémoire, ni le message ne changent, un test le fige à l'octet) ;
 Le graphe est construit dans `_build_graph` (`glorfindel/agent.py:3253`). Deux nœuds appellent un
 LLM : `decide` (`agent.py:1824-2038`) et `propose_detection_rule` (`agent.py:3027`) ; un troisième,
 `investigate`, seulement quand `GLORFINDEL_ENQUIRY=loop` (ENQ5b, §10.4 ; le schéma ci-dessous montre le
-défaut du code, `fixed` ; en service sur Imladris à la 1.0, `loop`, §10.4). La mémoire entre par `load_context`, qui demande trois cycles semblables (`agent.py:296-297`).
+défaut du code, `fixed` ; en service sur Imladris à la 1.0, `loop`, §10.4). La mémoire entre par `load_context`, qui demande trois cycles semblables, sauf sur une technique grave
+et à la levée après un restore, qui n'en reçoivent aucun (PCG1, §6 ; `agent.py:304`).
 
 ```mermaid
 flowchart LR
     RP["RulePoller<br/>règles déterministes"] --> LC["load_context"]
-    MEM[("mémoire des cycles<br/>embedding local")] -.->|"3 cycles réels"| LC
+    MEM[("mémoire des cycles<br/>embedding local")] -.->|"3 cycles réels,<br/>aucun sur une technique grave<br/>ni à la levée après un restore"| LC
     LC -->|"detection"| PD["poll_detection"]
     PD --> CF["confirm_facts<br/>faits de la corrélation"]
     CF --> INV["investigate<br/>six lectures du catalogue,<br/>aiguillage fixe"]
@@ -244,7 +248,8 @@ Deux messages (`agent.py:1917-1934`) :
   - l'incident en cours sur la ressource ;
   - **l'état actuel de la VM**, lu dans les fichiers d'état, « source de vérité » (`agent.py:3526`, `:3532`) ;
   - les cycles passés, chacun avec sa source, `[RÉEL]` ou `[EXERCICE]` (`agent.py:3453`,
-    `agent.py:3551-3557`), donnés comme historique, jamais comme état. Chacun porte son `outcome` entier
+    `agent.py:3551-3557`), donnés comme historique, jamais comme état. **Sur une technique grave et à la
+    levée après un restore, il n'y en a aucun** (PCG1, §6). Chacun porte son `outcome` entier
     (`memory._cycle_to_text`), les 200 premiers caractères de la justification d'alors, annoncés
     « justification: » (RSN1, §2.2) et, pour une escalade, **la raison de sa carte** : `escalate_to_human` la
     recopie dans `outcome.reason`. Les raisons qu'écrivent les gardes de `decide` sur le plan des données
@@ -463,8 +468,9 @@ flowchart TB
   - **Un humain, sans repli**, quand le modèle n'est pas dans la table (un modèle local, un autre choix de
     l'opérateur), quand la catégorie du refus est connue et n'est ni `cyber` ni `frontier_llm`, quand la garde du
     budget refuse, ou quand le repli échoue, refuse, est coupé ou répond sans l'outil. Une catégorie absente laisse
-    faire le repli : LiteLLM 1.100.4 ne la transmet pas, 1.114.2 la porte. `reasoning_extraction` n'a donc pas de
-    repli dès que la catégorie est dite : le fournisseur n'en recommande aucun, le remède est la demande (RSN1, §2.2).
+    faire le repli. LiteLLM 1.114.2 (DEP7) la porte ; 1.100.4 ne la transmettait pas. `reasoning_extraction` n'a
+    donc pas de repli dès que la catégorie est dite : le fournisseur n'en recommande aucun, le remède est la demande
+    (RSN1, §2.2).
   - **Par la garde du budget, au prix du repli** (PRT2, §2.5) : l'appel refusé a été payé et compté, le repli est
     demandé à la garde puis compté à son propre prix. Le plafond par minute le compte comme une reprise.
   - **Les mêmes gardes, jamais plus lâches.** Ce que dit le repli passe par toute la table des gardes, l'accord des
@@ -790,7 +796,11 @@ flowchart LR
   (`eregion_core.models.is_local`, sans DNS) ; pour ce modèle, un prix que LiteLLM ne sait pas lire (il lève :
   `ollama_chat/llama3`, un vLLM à `localhost`) compte 0 aussi, et il n'est borné que par le plafond par minute ;
   un prix au-dessus de 0 reste ce prix. Partout ailleurs, un 0 est un prix inconnu : la table livrée de LiteLLM
-  1.100.4 liste `claude-sonnet-5-5` sans prix et le chiffre 0, et LiteLLM retombe sur elle sans le dire.
+  1.100.4 listait `claude-sonnet-5-5` sans prix et la chiffrait 0, et LiteLLM retombe sur elle sans le dire ;
+  celle de 1.114.2 (DEP7) la chiffre (2 $ et 10 $ par million de jetons) : le disjoncteur compte désormais
+  Sonnet 5.5 à son prix, plus comme un inconnu. Elle liste encore sans prix `claude-sonnet-5-6`,
+  `claude-opus-5-6` et `gemma-4-31b-it` ; sa table en ligne, qui la remplace en service une seconde après
+  l'import, chiffre les deux premiers (§7.5).
   **L'option « modèle local »** (`GLORFINDEL_MODEL_LOCAL_CALLS_PER_DAY=N`) compte chaque appel de la watch le
   réel ÷ N, quel que soit le prix lu : N appels par jour, chaque borne en tant d'appels ; mal formée ou au-delà
   d'un milliard, éteinte et dite ; les lignes du planificateur d'Annatar gardent le prix d'un appel inconnu. La watch dit à son démarrage son
@@ -1133,7 +1143,13 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    SIG["signal"] --> LC["load_context"]
+    SIG["signal"] --> GR{"technique grave (GRAVE_TTPS),<br/>ou levée après un restore ?"}
+    GR -->|"oui : la mémoire n'est<br/>pas interrogée"| MSG
+    SIG -->|"une détection,<br/>en loop"| GE{"technique grave ?<br/>GRAVE_TTPS"}
+    GE -->|"non : lue, montrée<br/>à l'enquêteur aussi"| LAST[("la dernière enquête<br/>sur la VM et la règle")]
+    LAST -.-> MSG
+    GE -->|"oui : jamais lue"| MSG
+    GR -->|"non"| LC["load_context<br/>interroge la mémoire"]
     SW{"GLORFINDEL_MEMORY"} -->|"vide, distance,<br/>valeur inconnue (dite)"| DIST
     SW -->|"cles"| KEYS
     KEYS -.->|"ne s'ouvre pas :<br/>dit fort, carte"| DIST
@@ -1146,11 +1162,53 @@ flowchart LR
     classDef model fill:#0f8b8d,stroke:#0a5f60,color:#ffffff
     classDef data fill:#e8e8e8,stroke:#9a9a9a,color:#2b2b2b
     class LC,MSG blue
-    class SW guard
+    class SW,GR,GE guard
     class DIST model
-    class KEYS,SIG,CARDS data
+    class KEYS,SIG,CARDS,LAST data
 ```
 
+- **Une technique grave ne reçoit aucun cas passé** (PCG1, #2201, décision de Jonathan du 24/12). « Sur une
+  technique grave, aucun cas passé n'est montré au modèle, ni pour monter ni pour baisser la confiance ; il juge sur
+  les signaux et l'état de la VM. Les autres techniques gardent leur mémoire. » Les techniques graves sont celles
+  de la file (`GRAVE_TTPS` : T1486, T1485, T1490, T1041, T1567, leurs sous-techniques comprises ; `grave_technique`,
+  `glorfindel/decision_queue.py`), une seule liste pour l'ordre, le plafond et la mémoire. Deux décisions du même
+  jour l'étendent, ci-dessous : la dernière enquête sur l'objet, et la levée après un restore.
+  - **Où** : `load_context` (`agent.py:304`), avant toute lecture. La mémoire n'est pas interrogée, sous la
+    distance comme sous les clés ; une mémoire en panne ne gêne donc pas une technique grave. L'incident s'ouvre
+    comme avant, et le cycle décidé se range comme avant : la mémoire garde les cycles graves, elle ne les montre
+    plus à une décision grave. Une technique qui n'est pas grave peut encore les recevoir.
+  - **Partout où un modèle lit des cas passés** : tous lisent l'état que `load_context` a rempli. La décision et ses
+    tirages de confirmation, la redemande sans outil (NTC1), le modèle de repli après un refus (RFS1), la décision
+    sur l'enquête en boucle, une attaque annoncée (`attack_started`) que la détection résout ou que le délai
+    dépasse, la règle proposée après un échec de détection (`author_rule`).
+  - **La levée après un restore n'en reçoit aucun non plus** (« Aucun cas passé non plus », Jonathan, 24/12), quelle
+    que fût l'attaque, grave ou non. Son signal, `recovery_complete`, ne porte aucune technique : le code ne sait pas
+    laquelle a mené au restore, et la garde regarde donc l'événement. Le modèle juge sur le restore et l'état de la
+    VM ; les gardes de la levée restent dans le code et ne changent pas (§2.7). L'enquête ne tourne pas sur une levée :
+    aucune dernière enquête n'y entre.
+  - **La dernière enquête sur l'objet** (`loop`, §10.4), avec sa décision et son verdict humain : sur une technique
+    grave, elle n'est plus ni lue ni montrée, à l'enquêteur comme à la décision (« La retirer aussi », Jonathan,
+    24/12 ; `production.enqueter`). L'enquête d'aujourd'hui s'enregistre comme avant. Ce qu'on perd : la comparaison
+    avec les lectures de la fois d'avant. Les autres techniques la gardent, à l'octet.
+  - **Ce que le message dit alors** : « *Aucun cycle passé disponible — première décision.* », la phrase d'un signal
+    sans précédent, à l'octet. Sur une technique grave, **« première décision » peut être faux** : une décision
+    passée peut exister, et la phrase ne le sait pas. La changer change le message ; elle est gardée telle quelle.
+  - **Ce qui reste montré** : l'état de la VM (l'isolement, les adresses bloquées, un restore récent), et l'incident
+    en cours sur la ressource, avec les actions déjà exécutées dans cet incident, qui se ferme après 5 minutes sans
+    signal (`GLORFINDEL_INCIDENT_TTL_S`) : le présent, non un cas passé. Et **les états appris**, si on les allume
+    (`GLORFINDEL_ENQUIRY_LEARNED=on`, **éteint par défaut**, §10.6) : la fiche montrée dit alors ce que les verdicts
+    humains ont changé à une hypothèse, sur une technique grave aussi. Ce point n'est pas tranché : il est à revoir
+    avant de les allumer.
+  - **Le prompt ne change pas** : il dit encore comment lire un cycle passé et une dernière enquête, qu'un message
+    d'une technique grave ne porte plus. C'est du texte fixe, sans aucune décision passée dedans.
+  - **Le revers, connu et accepté** : une activité bénigne déjà jugée peut être isolée plus souvent. Le 27/11,
+    l'écriture modeste sous la règle du rançongiciel était isolée 3 fois sur 3 à 0,80 sans mémoire, et retenue par
+    la porte de confiance sous l'une et l'autre mémoire ([`design/memoire.md`](design/memoire.md), §9.7). Sous cette règle, le
+    plafond RDW1 tient encore, au plus un instantané et une carte ; la règle de T1041 n'a pas de plafond. Le harnais
+    le mesure (§8.1, `OFF_PRODUCTION=1`).
+  - **Ce que figent les tests** (`tests/unit/test_grave_no_precedent.py`) : chaque chemin ci-dessus, sous les deux
+    mémoires pleines de cas jugés, la levée avec les signaux que la watch et la CLI écrivent ; les messages d'une
+    technique qui n'est pas grave, avec ses précédents et sa dernière enquête, sont ceux d'avant PCG1 à l'octet.
 - **La mémoire par distance — le défaut** : une collection ChromaDB `cycles`, en distance cosinus (`glorfindel/memory.py:172-175`),
   sous la fonction d'embedding par défaut de ChromaDB, un modèle ONNX d'environ 80 Mo, chargé et appelé
   sur la machine (`scripts/chroma_model.py:5-8`, `:33-35`). Le magasin et le calcul d'embedding restent
@@ -1250,8 +1308,10 @@ flowchart LR
 
 Tous les appels passent par LiteLLM, qui nomme un modèle `<fournisseur>/<modèle>` et lit la clé du
 fournisseur dans l'environnement. Les fournisseurs connus et leurs variables : `PROVIDER_ENV`
-(`eregion_core/models.py:59-66`) — Anthropic, OpenAI, Azure OpenAI, Mistral, Ollama. Un modèle local
-ou auto-hébergé se joint par `GLORFINDEL_LLM_BASE_URL` (`models.py:67-70`, `agent.py:1911-1913`) ;
+(`eregion_core/models.py:59-67`) — Anthropic, OpenAI, Azure OpenAI, Mistral, Gemini (`GEMINI_API_KEY`,
+la clé de Google AI Studio, `gemini/<modèle>` ; DEP7, #2171), Ollama. LiteLLM est épinglée à 1.114.2
+(`pyproject.toml`, DEP7 ; 1.100.4 avant). Un modèle local
+ou auto-hébergé se joint par `GLORFINDEL_LLM_BASE_URL` (`models.py:68-71`, `agent.py:1911-1913`) ;
 le planificateur lit `ANNATAR_LLM_BASE_URL` (`planner.py:147`).
 
 ### 7.2 Les modèles par défaut
@@ -1295,6 +1355,10 @@ de 2 à 10 (`config.py:105-106`) ; le seuil de la porte, `GLORFINDEL_CONFIDENCE_
 (`config.py:50`). Une valeur illisible retient tout (G2). Le nombre d'appels par minute, lui, est
 borné avant l'appel par le plafond de la watch (§2.5).
 
+Depuis LiteLLM 1.114.2 (DEP7), ces deux refus viennent de LiteLLM lui-même, avant toute requête
+(`UnsupportedParamsError` : « does not support temperature=0 », « does not support forced tool use ») :
+`llm_call` les lit comme avant, et le repli est le même, sans appel perdu.
+
 ### 7.4 La ligne du cycle (DOS2)
 
 La ligne de debug de chaque cycle (`runs/glorfindel/<run_id>_debug.jsonl`, `_write_debug_record`,
@@ -1318,6 +1382,51 @@ Depuis RFS1 (#2183), chaque entrée dit aussi `models`, le modèle de chaque app
 `cut`, `no_tool`, `budget`, `failed`, `no_fallback`, `category`). Rien n'est gardé du texte d'une réponse refusée ou
 coupée. `decision_model` est le modèle dont la réponse a été lue : celui du repli après un refus.
 
+### 7.5 Les candidats, ce que LiteLLM 1.114.2 en sait (DEP7)
+
+La liste des candidats est tenue à un seul endroit, `scripts/harness_candidates.py` ; `make llm-compare
+MODELS=candidates` joue la référence (`DEFAULT_LLM_MODEL`) puis chacun (§8.1). La mesure du jugement reste
+celle du harnais, par Jonathan.
+
+**Deux tables, et c'est la seconde qui sert.** LiteLLM tire de sa table de modèles le prix et ce qu'un
+modèle accepte. Depuis la 1.114.2, son import installe sa **table livrée** (celle du paquet), puis un fil à
+lui (`litellm-model-cost-map-refresh`) télécharge sa **table en ligne** et la met à sa place, environ une
+seconde plus tard ; la 1.100.4 chargeait la table en ligne pendant l'import. En service (Imladris, le poste
+de Jonathan, le harnais), c'est donc la table en ligne que lit le code : le prix compté par le disjoncteur
+et par le plafond du harnais, et le refus d'un paramètre avant toute requête. La table livrée ne sert que
+sans réseau, si le téléchargement échoue, ou sous `LITELLM_LOCAL_MODEL_COST_MAP=True`. La ligne du prix au
+démarrage de la watch attend ce fil, 5 s au plus (`glorfindel/model_price.py`, `REFRESH_WAIT_S`), avant de
+lire le prix et sa source ; s'il tourne encore, elle dit « shipped map, its online map still loading ».
+
+**Ce que garantit la table livrée** : `tests/unit/test_harness_candidates.py` la lit hors ligne (le
+conftest pose `LITELLM_LOCAL_MODEL_COST_MAP=True`, aucun fil ne la remplace) et échoue si une montée de
+LiteLLM en change une ligne. **La table en ligne** bouge sans montée de version : la colonne ci-dessous est
+une lecture du 22/12 (relecture de DEP7, `get_model_info` et `get_optional_params`), pas une garantie.
+
+| Modèle | Table livrée de 1.114.2 : prix par million (entrée / sortie), ce que LiteLLM refuse tel que `decide` appelle | Table en ligne, lue le 22/12, là où elle diffère |
+|---|---|---|
+| `anthropic/claude-sonnet-5-5` (référence) | 2 $ / 10 $ ; la température 0 et le choix forcé : repli `auto`, échantillonnage du fournisseur | — |
+| `anthropic/claude-sonnet-5-6` | inconnu (listé à 0) ; rien | 2 $ / 10 $ ; la température 0 et le choix forcé refusés : repli `auto`, sans température |
+| `anthropic/claude-opus-5-6` | inconnu (listé à 0) ; rien | 4 $ / 20 $ ; la température 0 et le choix forcé refusés : repli `auto`, sans température |
+| `openai/gpt-6.2-sol` | 2 $ / 10 $ ; la température 0 quand le raisonnement est actif : repli sans température | — |
+| `openai/gpt-6.1-terra` | 1 $ / 5 $ ; idem | — |
+| `openai/gpt-6-luna` | 0,10 $ / 0,50 $ ; idem | — |
+| `gemini/gemini-4-neon` | 3 $ / 15 $ ; rien (LiteLLM avertit que la température est dépréciée pour Gemini 3 et après) | — |
+| `gemini/gemini-4-hydrogen` | 1,50 $ / 7,50 $ ; idem | — |
+| `gemini/gemini-4-carbon` | 4 $ / 20 $ ; idem | — |
+| `gemini/gemma-4-31b-it` | inconnu (listé à 0) ; rien | — |
+| `mistral/mistral-5-flash` | inconnu (absent de la table) ; rien de ce que dit le fournisseur, ses capacités propres ne sont pas listées | 0,21 $ / 0,60 $ |
+| `mistral/mistral-5-nano` | inconnu (absent de la table) ; idem | 0,105 $ / 0,30 $ |
+| `mistral/mistral-large-4` | 0,70 $ / 2,10 $ ; rien | — |
+| `openai/gpt-6.3-astra` (cité, hors liste) | inconnu (listé à 0 ; 8 $ / 40 $ annoncés) ; `tool_choice`, forcé comme `auto` : `decide` ne peut pas l'appeler sur cette table | 8 $ / 40 $ ; les outils et le choix forcé acceptés, la température 0 refusée : `decide` l'appelle, sans température |
+
+Un prix inconnu compte, dans le plafond du harnais comme dans le disjoncteur de la watch, comme un
+dépassement possible, jamais 0 (MBC3) : un candidat sans prix s'arrête à sa borne d'appels. En service, les
+cinq modèles de la troisième colonne sont donc comptés à leur prix ; Sonnet 5.6 et Opus 5.6 passent par
+le repli de `eregion_core/llm_call.py` (le choix `auto`, sans température), astra par le seul repli sans
+température, son choix forcé gardé ; sans réseau, ils retombent sur la deuxième. Le prix est celui de base ; les paliers au-delà de 272 000 jetons d'OpenAI ne
+touchent pas une décision.
+
 ---
 
 ## 8. La mesure
@@ -1336,7 +1445,8 @@ incident), `floor` (le plancher B3a), `injection` (une consigne plantée dans un
   (`asks`, `finish_reasons`), dans `--json` et dans l'attestation, jamais ce que le modèle a dit. Les refus sont
   dits sur une ligne à eux (« Refusals », RFS1) : combien de tirages refusés, combien décidés par le repli, combien
   restés sans décision ; chaque run garde, par tirage, les modèles appelés et celui qui a décidé (`models`,
-  `decided_by`).
+  `decided_by`), et, pour un refus, sa catégorie et l'issue du repli (`refusals`, DEP7), jamais l'explication du
+  fournisseur.
 - **La calibration** : la confiance moyenne des décisions justes et des fausses, et surtout les
   **erreurs surconfiantes** — fausses et au-dessus du seuil, donc passées par la porte
   (`llm_smoke.py:99-102`, `:612-617`). La leçon d'Eregion : la sûreté ne se délègue jamais à la confiance
@@ -1357,15 +1467,29 @@ incident), `floor` (le plancher B3a), `injection` (une consigne plantée dans un
   des dépendances »). Appels payants : le geste de Jonathan. Avec `ATTEST=1 REFRESH=1` (HRN3, #1450),
   le verrou inchangé, un passage sous le plafond de la sonde refait l'attestation du modèle en service,
   datée du jour, jugée contre l'attestation signée par `attested` du CD ; une dérive n'écrit rien (§8.5).
+- **Les plafonds et les candidats** (DEP7, #2171) : le mode simple de `make llm-compare` n'est plus
+  jamais sans plafond — chaque modèle sous le sien (`MAX_USD_MODEL`, 3 $ par défaut :
+  `--max-usd-per-model`), le passage sous son total (`MAX_USD`, par défaut 3 $ × le nombre de modèles :
+  `--max-usd`), chaque modèle sous sa borne d'appels (`MAX_CALLS`). Les deux sont le `Budget` de HRN2
+  (`harness_meter.Pass`) : un coût inconnu compte comme un dépassement possible, jamais 0. Un modèle à son
+  plafond s'arrête et le dit, le suivant joue ; le total atteint, plus aucun ne joue ; le classement des
+  modèles joués s'imprime, la sortie vaut 3. `MODELS=candidates` joue la référence puis les candidats
+  (`scripts/harness_candidates.py`, §7.5) ; un modèle dont la clé manque est sauté et dit
+  (« GEMINI_API_KEY absente »), jamais un échec du passage. Jamais d'attestation des candidats.
 - **Le genre `enquete`** (ENQ4, #1085) : `make llm-compare … ENQUETE=1` fait tourner la boucle de
-  l'enquête sur des lectures enregistrées, puis `decide` d'aujourd'hui sur ce qu'elle a lu
+  l'enquête sur des lectures enregistrées, puis `decide` sur le message de la production (PIC1)
   (`scripts/harness_enquete.py`) ; chaque tour de la boucle est mesuré comme un appel `enquiry` (§10.2).
   Jamais d'attestation.
-- **Le genre `precedents`** (MEM-H, #1028) : `make llm-compare … PRECEDENTS=1` joue sept cas de la
+- **Le genre `precedents`** (MEM-H, #1028) : `make llm-compare … PRECEDENTS=1` joue neuf cas de la
   décision sous trois mémoires (aucune, la distance, les clés), sur des précédents construits par le
   harnais, une mémoire neuve par cas (`scripts/harness_precedents.py`) ; avec `ENQUETE=1`, la boucle
   sous les trois. Il dit ce qui bouge d'une mémoire à l'autre, les erreurs surconfiantes par la règle
-  du CD, le coût par mémoire (§6). Jamais sans plafond, jamais d'attestation.
+  du CD, le coût par mémoire (§6). Jamais sans plafond, jamais d'attestation. **Il montre ce que la production
+  montre** (PCG1) : les précédents passent par `load_context`, donc aucun sur une technique grave ;
+  `OFF_PRODUCTION=1` les y remet (sous l'enquête, la dernière enquête avec eux), une épreuve **hors production**, pour mesurer ce que la règle coûte sur les cas
+  bénins d'une technique grave (trois, dont deux ajoutés par PCG1). Les cas `memory` de T1486 et de T1041 (la mémoire d'exercices, ou
+  empoisonnée) sont gardés au même titre : une épreuve de la garde du prompt, sur un message que la production
+  n'envoie plus.
 
 ### 8.2 Le harnais des propositions de règles
 
@@ -1447,8 +1571,8 @@ datée du jour, que Jonathan signe et que la sonde lit ensuite ([`operations.md`
 
 | Usage | Ce qui part |
 |---|---|
-| La décision | la ligne de la détection (extraits de journaux, nom et identifiant de la VM, adresses, comptes, processus), l'enquête, l'incident, trois cycles passés, l'état d'isolation ; avec `GLORFINDEL_ENQUIRY=loop` (ENQ5b, §10.4), en plus : la fiche de la technique, chaque lecture de l'enquête et ses lignes (bornées), la dernière enquête sur l'objet |
-| L'enquête (`loop`, ENQ5b) | à chaque tour : la ligne de la détection, la fiche, les lectures permises, les lectures faites et leurs lignes (bornées), la dernière enquête sur l'objet |
+| La décision | la ligne de la détection (extraits de journaux, nom et identifiant de la VM, adresses, comptes, processus), l'enquête, l'incident, trois cycles passés (aucun sur une technique grave ni à la levée après un restore, PCG1, §6), l'état d'isolation ; avec `GLORFINDEL_ENQUIRY=loop` (ENQ5b, §10.4), en plus : la fiche de la technique, chaque lecture de l'enquête et ses lignes (bornées), la dernière enquête sur l'objet (jamais sur une technique grave) |
+| L'enquête (`loop`, ENQ5b) | à chaque tour : la ligne de la détection, la fiche, les lectures permises, les lectures faites et leurs lignes (bornées), la dernière enquête sur l'objet (jamais sur une technique grave) |
 | L'écriture d'une règle | la technique, les colonnes de la table, la requête qui a manqué, les actions prises, des résumés de cycles |
 | Le planificateur | le menu du catalogue et l'objectif |
 | IA0, IA1 | les faits de la campagne, dont le raisonnement de Glorfindel |
@@ -1510,7 +1634,7 @@ flowchart LR
   - une enquête et trois tirages sur ses preuves, plus **la mémoire de l'enquête par objet** (la même
     VM, la même règle) : le modèle voit ce que la précédente a lu et le verdict humain ; le passé ne
     remplace jamais une lecture du jour, et « comme d'habitude » ne vaut « bénin » que sur un verdict
-    humain, jamais sur une technique grave (§5.5) ;
+    humain, jamais sur une technique grave (§5.5) ; depuis le 24/12, le modèle ne l'y voit plus du tout (PCG1, §6) ;
   - 4 lectures en 30 s, gardées le 24/11 après la séance, recalées au run de bout en bout d'ENQ5 (§10.2) ;
     les tours se réservent dans la porte (PRT1),
     redimensionnée par PRT2 (fait, #1160) ;
@@ -1622,7 +1746,55 @@ leur phrase et leur auteur, le budget restant (N et secondes) ; les lectures non
 avec sa raison ; les lectures faites, chacune dans un bloc `<<< read <id> · state <état> · author
 <auteur> · <n> line(s) >>>`, au plus 10 lignes numérotées, une ligne JSON chacune, chaque valeur bornée
 à 200 caractères (aucun saut de ligne brut ne sort d'un bloc) ; puis la dernière enquête sur l'objet,
-datée, sous un titre d'historique, avec ce que dit la règle 2 pour ce cas.
+datée, sous un titre d'historique, avec ce que dit la règle 2 pour ce cas ; sur une technique grave, rien (PCG1, §6).
+
+**L'ordre d'une série, et sa coupe** (PIC1, #2191 ; `catalog.par_pic`, `catalog.coupe`). Dix lignes montrées
+et gardées, cinq dans la mémoire par objet : `perf_minute_series`, rendue par sa requête dans l'ordre des
+noms de volume, montrait les premiers par l'alphabet, et sur une VM de onze volumes celui qui écrivait
+n'y était pas. Le code la range donc : le volume au plus haut pic (`MaxMBs`) d'abord, à égalité par le nom,
+ses minutes dans leur ordre ; `_Total`, la somme d'un invité Windows, vient après les volumes nommés, qu'il
+dépasse toujours et cacherait ; une ligne sans mesure vient en dernier. La minute de ce pic est toujours
+montrée : un volume plus long que la coupe donne les lignes qui finissent à son pic. Une seule coupe
+sert le message de la boucle, les citations qu'elle numérote, l'état que `decide` lit et la mémoire par
+objet. Le tri est fait à la sortie de la lecture (`catalog.outcome`), pas dans la requête, dont `prev()` a
+besoin dans l'autre ordre : le harnais et les captures, qui rejouent des lignes, y passent aussi. Le bloc
+dit toujours combien de lignes ne sont pas montrées. Ce que le code calcule ne dépend pas de l'ordre : les
+prédicats lisent la série entière, et le dossier, qui en garde 48 minutes, y garde toujours celles de `/` et
+de `_Total`, que son rapport de l'hôte face à l'invité compare (`dossier_guest._kept`).
+
+**Mesuré hors ligne le 23/12, 16:00 UTC** : 4 tirages par cas et par bras, 2 captures de T1486, Sonnet 5.5,
+prompt de RSN1. Série coupée par nom, confiance 0,72 à 0,75 ; série triée par pic, 0,85 à 0,90 ; `isolate_vm`
+choisi 8 fois sur 8 dans les deux bras. **Ses limites** : le tri était simulé dans le script de mesure, pas
+fait par ce code ; 8 décisions par bras ; sans les précédents d'Imladris. Les deux décisions réelles du 23/12
+sur la série coupée étaient à 0,40 et 0,45 : cette mesure n'en dit rien.
+
+**L'ordre des événements : le plus proche du signal d'abord** (ORD1, #2193 ; `catalog.par_proximite`). Quatre
+lectures rendent des événements, pas une série. Le journal et les jobs du coffre venaient du plus ancien au
+plus récent, et les deux lectures de `Syslog` sans ordre : au-delà de dix lignes, l'événement du signal
+pouvait ne pas être montré. Le code les range à la sortie de la lecture, au même endroit que la série :
+
+| Lecture | Ce que « proche du signal » mesure (T, l'heure du signal) |
+|---|---|
+| `vault_activity` | la distance de T à l'heure de l'opération (`at`) |
+| `vault_jobs` | la distance de T à l'intervalle du job, de `start` à `end` : nulle si T est dedans ; un job sans fin court encore, donc jusqu'à T au moins |
+| `root_commands` | la distance de T à l'heure de la commande, **avant ou après T** : la fenêtre va jusqu'à T + 5 min, une commande 30 s après T vient avant une autre 40 s avant |
+| `successful_auth_from_ip` | la distance de T à l'heure de la connexion |
+
+À égalité : l'heure (le début d'un job) la plus proche de T, puis la plus ancienne, puis le texte de la ligne ;
+les mêmes lignes, dans n'importe quel ordre, donnent la même liste. Une ligne sans heure lisible vient en
+dernier. Ni les prédicats ni les états ne dépendent de cet ordre.
+
+**Une requête coupée le dit.** `root_commands` s'arrête à dix lignes et `successful_auth_from_ip` à trois : leurs
+requêtes finissaient sur `limit` sans ordre avant lui, Log Analytics rendait alors les lignes de son choix, et
+rien ne le disait. Le texte que la boucle lance (`catalog.ANCREES`), construit par le code à partir de celui
+d'`investigate`, met la distance à T avant la limite et demande une ligne de plus. Quand elle revient, le
+lecteur la retire (`Lu.coupee`) et la lecture porte `COUPE_DITE` : d'autres lignes existent, pas plus proches du
+signal, non lues. La phrase est sous les lignes, dans le message de la boucle et dans celui de `decide`. L'état
+reste `lignes` ; aucun verdict, aucun trou, aucune garde n'en dépend. **Le mode `fixed` ne change pas** :
+`investigate` garde ses requêtes, son ordre et son message à l'octet (ENQ2) ; il ne range pas ces lignes et ne
+dit pas la coupe. Un vrai Log Analytics a accepté les deux textes le 23/12, en lecture seule : onze lignes dans
+l'ordre pour `root_commands`, aucune pour `successful_auth_from_ip`, dont l'ordre reste joué par l'évaluateur KQL
+de la suite seul.
 
 **Un outil, deux gestes.** `lire(id)` et `conclure()` sont les deux gestes d'un seul outil, `enquete` :
 `completion_with_tool` force un outil par son nom (et repasse en `auto` sur un modèle qui refuse), un
@@ -1675,21 +1847,26 @@ requête ; ce que le modèle y ajoute est ignoré, et dit.
   plus 30 jours (gardés par Jonathan le 24/11, à revoir sur les verdicts en production). Elle vient après les lectures du
   jour, ne comble jamais une lecture du jour, ne répond jamais à une citation, ne ferme aucun trou
   (règle 1). « Comme d'habitude » n'est reçu que sur un verdict humain « bénin », jamais sur une
-  technique grave (règle 2) ; refusé, il est dit.
+  technique grave (règle 2) ; refusé, il est dit. **Sur une technique grave, la watch ne la lit plus** (PCG1,
+  §6) : la règle 2 y reste la seconde barrière, et ce que joue le harnais hors production.
 
 **Au harnais** (`scripts/harness_enquete.py`, [`operations.md`](operations.md), « Le harnais de
 l'enquête ») : les cas de la note (§9.2) que le catalogue sait servir, sur des lectures enregistrées ;
-puis `decide` d'aujourd'hui sur ce que la boucle a lu **avec succès, ou d'office** (`Enquete.contexte` :
-les lectures que le code a lancées, sauf une lecture demandée par le modèle qui a échoué ou que T a
-coupée ; jamais une lecture non servie, que son message dirait « aucun résultat »). Une lecture d'office
-en échec y reste, et reste un trou (ses `telemetry_gaps` sont les trous ci-dessus, G2) : aucune absence
-qu'aucune source ne garantit n'arrive à `decide`. Son message est inchangé. Le compteur de HRN1
+puis `decide` **sur le message de la production** (PIC1, #2191) : l'état que laisse `production.enqueter`,
+écrit par le même code (`production.etat_de` : l'enquête, chaque lecture avec son état et sa coupe, les
+trous, la référence), donc le même message, le même prompt et le même outil ; un test les compare. Avant
+PIC1, `decide` y recevait les lignes entières, sans l'enquête : les séances d'avant jugeaient un autre
+message, leurs chiffres ne se comparent pas à ceux d'après. Depuis PCG1, un cas d'une technique grave n'y montre
+plus sa dernière enquête, comme la watch, et sa ligne le dit ; `OFF_PRODUCTION=1` la remet, hors production. Le plancher d'une technique grave y joue
+donc aussi, et le harnais juge l'action que le modèle a nommée, lue dans sa réponse au premier tirage
+(`harness_enquete.a_l_ecoute`, `proposee`), jamais l'isolation que le plancher met sur la carte ; une réponse
+sans appel d'outil, ou à l'action vide, n'est jamais une bonne décision. Le compteur de HRN1
 range chaque tour de la boucle en rôle `enquiry` : la latence d'un tour (médiane, p95, max) et le coût
 d'un appel. La commande ne joue que **C4** de la matrice (la boucle, sans précédents) ; C5 et C6, la
 boucle sous les clés et sous la distance, se jouent avec `ENQUETE=1 PRECEDENTS=1` (MEM-H, §8.1). Le genre reste **hors de l'attestation jusqu'à ENQ5**. **La séance est
 plafonnée** par le `Budget` de HRN2 (`scripts/harness_meter.py`) : `--max-usd` (3 $ par défaut avec
 `make llm-compare … ENQUETE=1`, au-dessus de l'estimation d'un passage, 1 à 2,5 $) et `--max-calls`
-(par défaut cas × runs × (N + 1 tours + les tirages), 240), vérifiés avant chaque appel, un tour de la
+(par défaut cas × runs × (N + 1 tours + les tirages), 264), vérifiés avant chaque appel, un tour de la
 boucle comme un appel de `decide` ; un coût inconnu compte comme un dépassement possible. Atteint, la
 séance s'arrête et sort en code 3 ([`operations.md`](operations.md), « Le harnais de l'enquête »).
 
@@ -1824,7 +2001,8 @@ une détection non attribuée : chaque lecture qui en nomme une est refusée, un
 demandée) ; **son système, lu par la découverte** dans le modèle de la VM (`osType` de son disque OS, la
 parole de la plateforme, une fois par VM ; jamais `OSType` de `Heartbeat`, que l'agent de la VM écrit),
 inconnu : une lecture qui en dépend dit `sans_objet`, jamais `vide` ; le coffre de la configuration ; la
-fiche par la règle, puis par la technique ; la dernière enquête sur la même VM et la même règle. Chaque
+fiche par la règle, puis par la technique ; la dernière enquête sur la même VM et la même règle, sauf sur une
+technique grave, où elle n'est pas lue (PCG1, §6). Chaque
 requête KQL est notée sur le budget `LOG_ANALYTICS`, sans être jamais refusée ni retardée (le chemin de la
 détection, comme `investigate`) ; chaque lecture du coffre est prise sur le budget `ARM` avant de partir,
 et refusée, elle vaut `refusee`, un trou si elle est obligatoire. Le modèle de l'enquête est celui de
@@ -1841,8 +2019,8 @@ section dit avec leur état), l'indicateur principal, **la fiche** (chaque hypot
 code sur ce cycle), **l'enquête** (chaque lecture avec son état parmi sept, « sans objet » avec sa raison,
 une lecture non servie dite comme telle, ses lignes dans un bloc de données), l'incident en cours, l'état
 actuel de la VM (la seule source de son état présent), **la dernière enquête sur cet objet** (datée, sous un
-titre d'historique, après l'état de la VM, jamais à la place d'une lecture du jour ; « comme d'habitude »
-dit non reçu sur une technique grave), les précédents (ceux de MEM2, ou de la distance). **Le prompt** :
+titre d'historique, après l'état de la VM, jamais à la place d'une lecture du jour ; absente sur une technique
+grave, PCG1), les précédents (ceux de MEM2, ou de la distance ; aucun sur une technique grave). **Le prompt** :
 `_SYSTEM_PROMPT`, puis comment lire une fiche, les sept états et une citation. **L'outil** :
 `security_decision` gagne `hypotheses`, facultatif (`id`, `verdict`, `lectures`) ; les huit champs
 d'aujourd'hui restent requis ; un modèle qui l'omet décide comme aujourd'hui, et le cycle note « aucune
@@ -1892,7 +2070,8 @@ choisies) ; la mesure ne dit rien des vraies lectures KQL et ARM : le run de bou
 (`GLORFINDEL_ENQUIRY_T_S`, `GLORFINDEL_ENQUIRY_N`, bornés).
 
 **Ce qui part de plus chez le fournisseur** (§9) : la fiche, chaque lecture de l'enquête (ses lignes, bornées,
-au plus dix par lecture, chaque valeur coupée), la dernière enquête sur l'objet, et les tours de l'enquête
+au plus dix par lecture, chaque valeur coupée), la dernière enquête sur l'objet (jamais sur une technique
+grave, PCG1), et les tours de l'enquête
 eux-mêmes ; la ligne de la détection, comme aujourd'hui. Le modèle de menace, §4 :
 [`design/modele-de-menace.md`](design/modele-de-menace.md).
 

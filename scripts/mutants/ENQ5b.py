@@ -89,7 +89,7 @@ MUTANTS = [
      "        return floor, ceiling                        # the attribution's card",
      "    if False:\n"
      "        return floor, ceiling                        # the attribution's card"),
-    ("M8285", "« as usual » said receivable on a grave technique: the habit offered where it never holds (ENQ5b, "
+    ("M8285", "« as usual » said receivable without a human verdict: the habit offered where it never holds (ENQ5b, "
      "§5.5 rule 2)", PROD,
      "        \"habitude_recevable\": ref_.habitude_recevable(ref, technique) if ref is not None else \"\",\n",
      "        \"habitude_recevable\": \"\",\n"),
@@ -117,6 +117,6 @@ TESTS = {
     "M8282": f"{_P}::test_a_turn_refused_by_the_breaker_stops_the_enquiry_and_decide_takes_the_codes_path",
     "M8283": f"{_P}::test_a_read_not_served_and_a_read_the_model_asked_are_never_gaps",
     "M8284": f"{_P}::test_the_floor_is_the_attributions_on_a_detection_that_names_no_vm_and_steps_behind_other_cards",
-    "M8285": f"{_P}::test_the_message_carries_the_sheet_the_enquiry_and_the_last_enquiry_in_their_order",
+    "M8285": f"{_P}::test_the_last_enquiry_without_a_human_verdict_is_never_as_usual",
     "M8303": f"{_P}::test_the_registrys_cache_writes_the_system_only_when_known",
 }

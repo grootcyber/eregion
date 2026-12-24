@@ -12,7 +12,9 @@ knows — never on what the line says of itself.
 - **the sheet** is the seed's (`knowledge.charger`), by the rule, else the technique; a refused sheet
   keeps the base enquiry (ENQ2's routing), and is said;
 - **the last enquiry on this object** (the same VM, the same rule) is the watch's memory per object
-  (`memoire.py`, §5.5), its human verdict read on its card;
+  (`memoire.py`, §5.5), its human verdict read on its card — **not read on a grave technique** (PCG1, #2201,
+  the maintainer, 24/12: `grave_technique`, its sub-techniques): the model is shown no past decision there,
+  neither here nor in `decide`; the enquiry is kept on its object all the same (`memoire.retenir`);
 - **the reader** (`lecteur.Lecteur`, `compter`): each KQL query noted on the `LOG_ANALYTICS` budget, never
   refused nor delayed — the detection's path, as `investigate`'s —, each read of the vault taken on the
   `ARM` budget before it runs; refused, `refusee`, a gap when the read is obligatory;
@@ -32,6 +34,7 @@ import contextvars
 import json
 from datetime import datetime, timezone
 
+from glorfindel.decision_queue import grave_technique
 from glorfindel.enquiry import catalog, interrupteur, knowledge, loop, message
 from glorfindel.enquiry import lecteur as lecteur_
 from glorfindel.enquiry import memoire
@@ -141,7 +144,7 @@ def serialiser(e: loop.Enquete, *, regle: str, technique: str, systeme: str, fic
             "id": lu.id, "etat": lu.etat, "servie": bool(lu.servie), "why": str(lu.why)[:300],
             "d_office": lu.id in e.d_office, "obligatoire": lu.id in e.obligatoires,
             "auteur": read.author if read else "", "n": len(lu.rows) if lu.etat == catalog.LIGNES else 0,
-            "lignes": [json.loads(message.ligne(r)) for r in lu.rows[:LIGNES_GARDEES]] if lu.etat == catalog.LIGNES else [],
+            "lignes": [json.loads(message.ligne(r)) for r in catalog.coupe(lu.id, lu.rows, LIGNES_GARDEES)] if lu.etat == catalog.LIGNES else [],
             "ingere": lu.ingere})
     faites = {x["id"] for x in lectures}
     for rid, etat in e.demandes:                 # what the model asked and the code did not run: said, never a gap
@@ -178,6 +181,22 @@ def lectures_de(enquete: dict) -> dict[str, catalog.Reading]:
     return out
 
 
+def etat_de(state: dict, e: loop.Enquete, *, regle: str, technique: str, systeme: str, fiche, appels: Appels,
+            appris: dict | None = None) -> dict:
+    """The state `decide` reads once the loop ended: its `enquete`, its gaps, the rows the code read. The one
+    place it is written — the watch's enquiry below, and the harness on recorded reads (PIC1, #2191:
+    `scripts/harness_enquete.py`), so both send the model the same message, prompt and tool."""
+    from glorfindel.enquiry import decision
+    enquete = serialiser(e, regle=regle, technique=technique, systeme=systeme, fiche=fiche, appels=appels)
+    if appris is not None:                     # ENQ6b: the one snapshot decide reads too, never the store again
+        enquete["appris"] = appris
+    out = {**state, "telemetry_gaps": decision.trous(enquete), "enquete": enquete}
+    if contexte := e.contexte:
+        signal = state["signal"]
+        out["signal"] = {**signal, "raw_signal": {**(signal.get("raw_signal") or {}), "investigative_context": contexte}}
+    return out
+
+
 def enqueter(state: dict, workspace_id: str, *, model: str, connector=None, lecteur=None, modele=None,
              base_=None, systeme: str | None = None, coffre: str | None = None, maintenant=None,
              horloge=None, apprises=None) -> dict:
@@ -185,7 +204,6 @@ def enqueter(state: dict, workspace_id: str, *, model: str, connector=None, lect
     the code read. The readers, the model, the base, the system and the vault are the watch's unless given
     (the tests: no call to Azure nor to a model). `apprises`: the store's events and the cards, given (the
     tests), else read once here when ``GLORFINDEL_ENQUIRY_LEARNED`` is on (ENQ6b)."""
-    from glorfindel.enquiry import decision
     signal = state["signal"]
     raw = signal.get("raw_signal") or {}
     row = raw.get("detected_data") or raw.get("first_result_row") or {}
@@ -208,20 +226,14 @@ def enqueter(state: dict, workspace_id: str, *, model: str, connector=None, lect
                                             compter=True),
         modele=modele or tour_du_modele(model, appels),
         budget=loop.Budget(n=interrupteur.n(), t=interrupteur.t()),
-        reference=memoire.lire(vm, regle, now=now()) if vm and regle else None,
+        reference=memoire.lire(vm, regle, now=now()) if vm and regle and not grave_technique(signal) else None,
         appris=appris, **({"horloge": horloge} if horloge is not None else {}))
     if modele is not None and hasattr(modele, "appels"):
         appels.n, appels.refusee = modele.appels, getattr(modele, "refusee", "")
         appels.refus = getattr(modele, "refus", None) or {}
-    enquete = serialiser(e, regle=regle, technique=technique, systeme=systeme, fiche=fiche, appels=appels)
-    if appris is not None:                     # ENQ6b: the one snapshot decide reads too, never the store again
-        enquete["appris"] = appris
-    gaps = decision.trous(enquete)
-    _dire(enquete, gaps, rid)
-    contexte = e.contexte
-    out = {**state, "telemetry_gaps": gaps, "enquete": enquete}
-    if contexte:
-        out["signal"] = {**signal, "raw_signal": {**raw, "investigative_context": contexte}}
+    out = etat_de(state, e, regle=regle, technique=technique, systeme=systeme, fiche=fiche, appels=appels,
+                  appris=appris)
+    _dire(out["enquete"], out["telemetry_gaps"], rid)
     return out
 
 

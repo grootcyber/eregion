@@ -29,7 +29,7 @@ pytestmark = pytest.mark.skipif(shutil.which("make") is None, reason="make not i
 # those it must at least cover (a new one matching the pattern is covered without editing here).
 SECRET_NAME = re.compile(r"\b[A-Z][A-Z0-9_]*(?:SECRET|TOKEN|API_KEY|PASSWORD|WEBHOOK_URL)[A-Z0-9_]*\b")
 KNOWN = {"AZURE_CLIENT_SECRET", "ANNATAR_AZURE_CLIENT_SECRET", "GLORFINDEL_AZURE_CLIENT_SECRET",
-         "ANTHROPIC_API_KEY", "OPENAI_API_KEY", "MISTRAL_API_KEY", "AZURE_API_KEY",
+         "ANTHROPIC_API_KEY", "OPENAI_API_KEY", "MISTRAL_API_KEY", "GEMINI_API_KEY", "AZURE_API_KEY",
          "DISCORD_BOT_TOKEN", "GLORFINDEL_WEBHOOK_URL", "EREGION_CONSOLE_TOKEN",
          "GLORFINDEL_WARROOM_TOKEN"}
 # The tools a recipe or a $(shell …) reaches out with: stubs that do nothing.

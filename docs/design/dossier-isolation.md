@@ -1057,7 +1057,9 @@ ne gagnent qu'un appel, payé d'avance.
 - **F2** : deux faits. `guest_series`, la série de l'invité, lue ; `host_vs_guest`, le rapport, composé par
   le code (auteur `glorfindel`) dès que les deux séries sont au dossier. La table fermée : `/` face au
   disque OS (mesuré le 12/11), `_Total` face aux disques OS et de données ensemble ; un autre point de
-  montage n'est relié à aucun disque de l'hôte (DH5) : sa série est gardée, jamais appariée. Le fait de
+  montage n'est relié à aucun disque de l'hôte (DH5) : sa série est gardée, jamais appariée. La série gardée
+  (48 minutes, le volume au plus haut pic d'abord) tient toujours celles de `/` et de `_Total`, et le fait garde
+  le nom de tous les volumes lus (`volumes`) : le rapport est le même quel que soit l'ordre (PIC1). Le fait de
   l'hôte de DOS4 garde désormais ses points (60 au plus) pour ce rapport.
 - **F3a** dit aussi la même heure que `T`, jour après jour, et la fenêtre réellement couverte ; sans aucun
   échantillon dans la fenêtre, il est `sans_objet` (le compteur n'est pas collecté), jamais « aucune

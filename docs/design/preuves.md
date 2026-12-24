@@ -7508,6 +7508,24 @@ cherchée par son empreinte), **M5851** (la troisième façon d'être scellée r
 (le pire monde rendu tel quel), **M5853** (ce que l'oracle élargi doit encore attraper : une
 vérification qui prouve une carte devant laquelle une autorisation par tag passe).
 
+**N1224b (24/12, #2198) : le blocage d'une carte nue que l'entrée place, resté sur l'ancien NSG de son subnet (I7).**
+Le run des mutants du 24/12 (graine 387142832, 1 000 exemples, sur 9edf94c57) : « I7: block rules of
+…/rg-app2/…/web left after unblock ». Rejoué par la graine, puis réduit à la main de 29 à 4 pas (tous les
+invariants après chaque pas). web, une carte sans NSG à elle, bloquée par nsg-subnet ; le client met nsg-subnet-b
+à la place ; l'état perdu sous un 429, bloquée de nouveau : l'entrée ne nomme que nsg-subnet-b. Le déblocage
+retirait cette paire, disait `unblocked`, et laissait celle de nsg-subnet. L'oracle est juste : une carte nue se
+cherche par son empreinte sur tous les NSG de l'abonnement, il l'attend du déblocage comme du reset (`_loose`).
+Le défaut est ancien : f2b4333ba (I4B, 30/10) a réservé la recherche aux cartes qu'aucune entrée ne place ; la
+séquence est rouge sur v0.8.12 aussi. **Correctif** (`providers/azure/unblock.py`, `_sweep_block`) : une carte nue
+est cherchée là, placée ou non (`docs/azure.md`). **La preuve** : hors de la machine, six tests dans
+`test_unblock_unplaced_older.py` et deux dans `test_grouped_lift.py` (la paire groupée) ; la séquence figée
+(`test_n1224b_i7_a_bare_card_its_entry_places_is_looked_for_on_every_nsg`), rouge sans le correctif ; le rejeu de la
+graine, vert avec. Mutants (`scripts/mutants/N1224b.py`) : **M10103** et **M10104** (la recherche de nouveau réservée,
+jugée hors de la machine puis par la séquence), **M10105** (toute carte cherchée, la liste lue pour rien), **M10106**
+(une paire retenue dite deux fois). La recherche élargie couvre aussi les cartes nues des séquences figées d'INV1 et de
+N1219a : **M9041** et **M4425** sont jugés depuis par une carte avec un NSG à elle, où seule l'entrée mène à l'ancien NSG
+(`test_release_away.py`).
+
 **INV15 (18/12, #2083) : une carte contournée à côté d'une carte non couverte (L1).** Le run profond de
 `main` du 18/12 (run 50268408294, tranche 1, graine 557504092) : « L1: the isolation of …/Db--01 is bypassed
 by a customer allow (db-nic-0 …); the reassertion doesn't say so », à la fin de
@@ -8195,6 +8213,28 @@ sous silence quand un état est là : `swept`, `verified: True`) ; 3/3 attrapés
 réancré), d'INV18, de QSB1, d'ISO24 et de N1222a le restent. **Le coût** : une lecture par nom par région pour chaque
 vérification ou reset qui la demande (une VM isolée par règles, ou le groupe déplacé) ; ce NSG présent et nôtre, le
 reset liste aussi ses règles (`sweep.py`, deux appels par région ; la vérification les prend de la lecture).
+
+**N1224a (24/12, #2197) : un de nos NSG de quarantaine pris pour l'original d'une carte (I3).** Le run Mutants du
+24/12, graine 464251803 à 1000 exemples, sur le code non muté : « I3: release said released, …/rg-app2/…/web is not
+back to its design ». Vingt-neuf pas, réduits à la main à six : web, sans NSG à elle, isolée dans notre quarantaine de
+son groupe (l'original enregistré : aucun) ; la configuration nomme rg-sec ; ce NSG de quarantaine perd son tag
+`managed-by` un moment, et la réaffirmation isole web de nouveau ; le tag revient ; la levée du démontage.
+**C'était le produit.** `_get_vm_nic_targets` (`network.py`) lit notre NSG sans son tag comme le NSG propre de la
+carte (Q6 : un NSG de ce nom peut être celui du client), et `_quarantine_placement` (`quarantine.py`) l'écrivait comme
+original, dans l'état et sur le tag de la quarantaine de rg-sec. Le tag revenu, la levée y remettait la carte, son
+balayage la remettait sur elle-même, et disait `released`, l'état effacé : une VM coupée que plus rien ne nommait.
+**Ancien** : le même enchaînement donne la même levée fausse sur la v0.2.0, la v0.3.0 et la v0.8.12. L'oracle a raison
+et ne change pas. **Correctif** : l'état dit que cette carte est en quarantaine sur ce NSG même, il est donc à nous, et
+l'original enregistré tient (`_origin_behind`) ; et tout lecteur de l'original de l'état passe par
+`_never_a_quarantine` (la levée et son balayage, la porte, le reset en quarantaine et carte nue, le déblocage), pour un
+état qu'une version d'avant a écrit : nos tags disent l'original, sinon il est inconnu et la carte gardée, jamais
+`released` (`docs/azure.md`). Figées : `test_n1224a_our_quarantine_without_its_tag_is_never_taken_for_the_original`
+(`test_invariant_regressions.py`, la séquence, sans son `recover` qui ne tire rien, et sa réduction, rouges sur
+9edf94c57) ; hors de la machine, `test_quarantine_never_an_original.py` (dont Q6 : le NSG du client à notre nom reste
+son original). Mutants (`scripts/mutants/N1224a.py`) : **M10093** (le défaut remis à l'isolement), **M10094** à
+**M10098** (chacun des cinq lecteurs suit l'état), **M10099** (l'ancienne quarantaine sans `managed-by`, remise),
+**M10100** (le NSG du client pris pour le nôtre), **M10101** (illisible prise pour absente), **M10102** (la raison de
+l'inconnu perdue) ; 10/10 attrapés.
 
 **PRB1 (06/12, #1802) : une règle de probation écrite sous un 429, laissée après sa fin.** La porte de
 la release 0.8.0 (run 47708004362, PR de version #1787, sur 28f32ef2) a fait tomber I7 sous Azure,

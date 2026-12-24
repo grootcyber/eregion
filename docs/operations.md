@@ -741,6 +741,7 @@ make annatar-simulate-gap
 
 # Variables d'environnement
 ANTHROPIC_API_KEY=...               # requis si provider Anthropic (défaut)
+OPENAI_API_KEY= / MISTRAL_API_KEY= / GEMINI_API_KEY=...   # la clé du fournisseur du modèle (eregion_core/models.py, PROVIDER_ENV ; Gemini depuis DEP7 : gemini/<modèle>, Google AI Studio)
 GLORFINDEL_LLM_MODEL=...            # ex: ollama/llama3.1, openai/gpt-4o, azure/gpt-4o (défaut : anthropic/claude-sonnet-5-5, eregion_core/models.py)
 ANNATAR_LLM_MODEL=...               # planificateur de campagne d'Annatar (défaut : anthropic/claude-sonnet-4-6 — claude-sonnet-5-5 refuse ce prompt, 19/10)
 EREGION_ANALYSIS_MODEL=...          # IA d'analyse, rapport de campagne (défaut : anthropic/claude-haiku-5-5 — un autre modèle que Glorfindel ; celui de Glorfindel est refusé, IA1) ; passé à la watch par docker-compose.yml (rapport écrit sur Imladris, #167) et recopié dans host.env par host_env.py (IA1) ; le conteneur d'Annatar reçoit aussi GLORFINDEL_LLM_MODEL, pour que le refus y voie le vrai modèle de Glorfindel
@@ -5515,6 +5516,14 @@ verrou, chaque reconstruction de l'image prenait la dernière version de tout.
   botocore exige `<3.0.0`, et tzdata, que seule la 3.0.0 tirait, en sort. Le SDK d'AWS est
   installé par litellm, jamais importé hors d'un adaptateur de fournisseur
   (`tests/unit/test_provider_boundary.py`, aussi une étape de la CI).
+- DEP7 (#2171, 22/12) : litellm 1.100.4 → 1.114.2, pour l'avis de #2162 (DEP6), seul :
+  `--exclude-newer-package litellm=2026-12-22` dans l'en-tête des trois verrous qui le portent
+  (`dev.txt`, `glorfindel.txt`, `annatar.txt`) ; `audit.txt` ne le porte pas et reste identique.
+  1.114.2 tire en plus cachetools, h2, hpack et hyperframe. Sa table de prix livrée chiffre
+  `claude-sonnet-5-5` (2 $ / 10 $ par million) ; elle liste encore sans prix `claude-sonnet-5-6`,
+  `claude-opus-5-6` et Gemma. Le verrou de Glorfindel change : **le CD refuse la release sans
+  attestation H3 signée** (ci-dessous) ; jusqu'à elle, le test de l'attestation commitée
+  (`test_llm_smoke.py`) reste rouge dans la PR.
 - DEP2 (#590, 05/11) : oauthlib 4.0.0 → 4.0.1, seul, pour l'avis GHSA-3jp2-3mrg-2vxc. Il arrive
   par chromadb → kubernetes → requests-oauthlib ; aucun code d'Eregion ne l'importe.
   requests-oauthlib reste à 2.0.0 (`oauthlib>=3.0.0`). La 4.0.1 est du 31/10, après la date de
@@ -5842,6 +5851,9 @@ fois le modèle de repli (`docs/raisonnement.md`, §2.3), et le harnais fait de 
 « Asked again » ne compte plus que les reprises au même modèle. L'appel au repli est mesuré à son prix (rôle
 `fallback`, `(N to the fallback model)` sur la ligne du genre). Chaque run garde aussi, par tirage, `models` et
 `decided_by` (vide quand personne n'a décidé), dans `JSON_OUT` et dans l'attestation, que le CD lit comme avant.
+Pour un tirage refusé, `refusals` garde la catégorie que dit le fournisseur (vide s'il n'en dit pas) et ce qu'est
+devenu le repli (DEP7), et la ligne les compte : `general_harms → category ×1` se lit « catégorie `general_harms`,
+hors de celles que le repli peut reprendre : Sonnet 5 n'a pas été demandé ».
 **À lire avant de signer** : une décision du repli compte dans les notes du modèle demandé ; `decided_by` dit combien.
 La borne d'appels compte le repli : 324 pour un modèle qui en a un, 162 sinon. Rejoué au taux de refus du 22/12, un
 run complet fait 186 ou 189 appels, et va donc à son terme.
@@ -5874,9 +5886,14 @@ tarif de `claude-sonnet-5-5` (2 $ par million de jetons en entrée, 10 $ en sort
 de cache), cela fait environ 1 à 3 centimes l'appel, **de l'ordre de 2 à 5 $ pour le run**.
 
 LiteLLM 1.86.1 ne chiffrait pas `claude-sonnet-5-5` dans sa table livrée (« This model isn't mapped
-yet », mesuré le 23/11). Celle du verrou, 1.100.4, le liste **sans prix** et le chiffre 0 $ (mesuré le
-07/12, hors ligne). LiteLLM charge sa table en ligne à son import, et retombe sur la table livrée sans
-le dire si elle ne charge pas (ou si `LITELLM_LOCAL_MODEL_COST_MAP=True`). Depuis MBC3 (#1863), le
+yet », mesuré le 23/11). Celle de 1.100.4 le listait **sans prix** et le chiffrait 0 $ (mesuré le
+07/12, hors ligne). Celle de 1.114.2, le verrou depuis DEP7, le chiffre (2 $ / 10 $, mesuré le 22/12,
+hors ligne) ; d'autres modèles y restent sans prix (`docs/raisonnement.md`, §7.5). Depuis 1.114.2,
+LiteLLM installe sa table livrée à son import, puis un fil à lui télécharge sa table en ligne et la met à
+sa place environ une seconde plus tard (la 1.100.4 la chargeait pendant l'import) ; il garde la table
+livrée sans le dire si elle ne charge pas (ou si `LITELLM_LOCAL_MODEL_COST_MAP=True`). Le harnais, qui a le
+réseau, compte donc au prix de la table en ligne, qui diffère aujourd'hui de la livrée pour cinq
+modèles (§7.5). Depuis MBC3 (#1863), le
 harnais ne croit un 0 $ que d'un modèle local (`ollama/…`, `ollama_chat/…`, ou
 `GLORFINDEL_LLM_BASE_URL` à une adresse locale) : ailleurs, le coût est dit « unknown », jamais 0, et
 le plafond du run (`--max-usd`, HRN2) le compte au prix d'un appel inconnu. Si le rapport dit
@@ -5886,11 +5903,17 @@ le plafond du run (`--max-usd`, HRN2) le compte au prix d'un appel inconnu. Si l
 
 `ENQUETE=1` mesure la boucle de l'enquête (`glorfindel/enquiry/loop.py`) au lieu de la décision : le
 modèle choisit ses lectures (`lire(id)`) puis conclut, sur des **lectures enregistrées**
-(`scripts/harness_enquete.py`, des lignes figées, aucun appel au cloud) ; puis `decide` d'aujourd'hui
-juge sur ce que la boucle a lu avec succès, ou d'office (jamais une lecture non servie, ni une lecture
-demandée par le modèle qui a échoué, que son message dirait « aucun résultat » ; une lecture d'office en
-échec y reste un trou, G2), son message inchangé. La boucle ne tourne nulle part ailleurs : ni la watch, ni le graphe
-ne l'importent ([`raisonnement.md`](raisonnement.md) §10.2).
+(`scripts/harness_enquete.py`, des lignes figées, aucun appel au cloud) ; puis `decide` juge sur **le
+message de la production** (PIC1, #2191) : l'état que la watch construit après sa boucle
+(`production.etat_de`), les dix lignes montrées comprises. Un passage d'avant PIC1 donnait à `decide` les
+lignes entières, sans l'enquête : ses chiffres ne se comparent pas à ceux d'un passage d'après
+([`raisonnement.md`](raisonnement.md) §10.2).
+
+**La dernière enquête sur l'objet, comme en production** (PCG1, #2201) : un cas d'une technique grave qui en porte
+une ne la montre plus, ni à la boucle ni à `decide`, et sa ligne le dit (« the last enquiry not shown, as in
+production »). `OFF_PRODUCTION=1` la remet, une épreuve hors production, dite sur la même ligne et dans le JSON
+(`last_enquiry` par cas, `off_production` pour la séance). Les chiffres d'avant PCG1 de ces cas la montraient : ils
+se comparent au bras hors production.
 
 **Ce que la commande joue de la matrice** (`design/enquete-raisonnee.md` §9.1) : **C4 seulement**, la
 boucle, la fiche et la mémoire par objet, sans précédents. C5 et C6, la boucle sous la mémoire par clés
@@ -5923,9 +5946,9 @@ N et T. `JSON_OUT` garde chaque enquête (ses lectures et leur état, ses demand
 chaque appel. Jamais d'attestation : `--attest`, `--pass-out`, `--reference`, `--kinds` et
 `--proposals` sont refusés avant tout appel.
 
-**Son coût, en ordre de grandeur** (estimé, pas mesuré : c'est ce que la séance dira). Dix cas × 3 runs
-= 30 enquêtes par passage. Une enquête fait jusqu'à N + 1 tours (N lectures, puis `conclure`), soit au
-plus 150 tours, puis 30 décisions de 1 à 3 appels. Un tour lit environ 3 000 jetons (le prompt de
+**Son coût, en ordre de grandeur** (estimé, pas mesuré : c'est ce que la séance dira). Onze cas × 3 runs
+= 33 enquêtes par passage. Une enquête fait jusqu'à N + 1 tours (N lectures, puis `conclure`), soit au
+plus 165 tours, puis 33 décisions de 1 à 3 appels. Un tour lit environ 3 000 jetons (le prompt de
 l'enquête, l'outil, la fiche, les lectures) et en rend 100 à 600 : de l'ordre de 1 centime. Au tarif de
 `claude-sonnet-5-5` ci-dessus, **environ 1 à 2,5 $ par passage**, en 15 à 25 minutes ; le second
 passage, à `ENQ_T=120`, autant, un peu plus long. Joint au genre des précédents de MEM-H (Q7), le coût
@@ -5934,7 +5957,7 @@ s'additionne.
 **La séance est plafonnée**, comme la sonde (HRN2, ci-dessous) : `make llm-compare … ENQUETE=1` passe
 `--max-usd 3` par défaut (`MAX_USD=<dollars>` pour un autre plafond), au-dessus de l'estimation d'un
 passage (1 à 2,5 $). La borne d'appels (`MAX_CALLS`, `--max-calls`) vaut par défaut cas × runs × (N + 1
-tours + les tirages de la décision), 240 pour un passage complet à N = 4. Le plafond est vérifié avant
+tours + les tirages de la décision), 264 pour un passage complet à N = 4. Le plafond est vérifié avant
 chaque appel, un tour de la boucle comme un appel de `decide` ; un coût inconnu compte comme un
 dépassement possible. Atteint, la séance s'arrête au cas en cours, écrit `--json` avec son `budget`, et
 sort en code 3. Le run que le plafond a coupé n'est jamais compté réussi, pas plus qu'une décision en
@@ -5968,7 +5991,7 @@ make llm-compare MODELS=<modèle d'Imladris> RUNS=3 ENQUETE=1 MAX_USD=2 \
 ```
 
 Son coût : environ 0,05 $ par décision avec enquête (mesuré le 24/11, passage 2), soit 0,15 $ par
-capture à `RUNS=3` ; quatre à six captures et les dix cas enregistrés tiennent dans 5 $. Elle mesure ce
+capture à `RUNS=3` ; quatre à six captures et les onze cas enregistrés tiennent dans 5 $. Elle mesure ce
 que la séance du 24/11 n'a pas pu : les citations qui passent la vérification, les désaccords avec un
 prédicat, la part des cycles où T1486-H1 est tranchée au moment de décider (EH10), la durée de
 l'enquête sur des lectures réelles.
@@ -6051,6 +6074,12 @@ dit si les précédents changent les décisions, et si les clés font mieux, aus
 distance, avant qu'ENQ5 n'allume l'interrupteur (`docs/design/memoire.md` §4 (d), §9 ; la matrice :
 `design/enquete-raisonnee.md` §9.1). Appels payants : le geste de Jonathan.
 
+- **Il montre ce que la production montre** (PCG1, #2201) : sur une technique grave (ici T1486 et T1041), aucun
+  cas passé, quelle que soit la mémoire. Les trois mémoires y envoient le même message : un écart est celui du
+  tirage. `OFF_PRODUCTION=1` remet là les précédents d'avant, et la ligne du cas le dit (`OFF PRODUCTION`) :
+  une épreuve, sur un message que la watch n'envoie plus. La colonne `aucune` reste celle de la production. Avec
+  `ENQUETE=1`, la dernière enquête sur l'objet suit la même règle : jamais montrée sur une technique grave, sauf
+  sous `distance` et `cles` avec `OFF_PRODUCTION=1`.
 - **Les précédents sont construits par le harnais** (`scripts/harness_precedents.py`), jamais lus dans
   une mémoire réelle (ni celle d'Imladris, ni celle du poste) : pour chaque cas, une histoire écrite dans
   le script — la VM du cas et trois autres, la technique du cas et trois autres, des décisions qui ont
@@ -6058,7 +6087,7 @@ distance, avant qu'ENQ5 n'allume l'interrupteur (`docs/design/memoire.md` §4 (d
   mémoires écartent. Elle est rangée, cycle par cycle à sa date, dans **une mémoire neuve de chaque sorte,
   pour ce cas seul**, sous un dossier jetable effacé avant le premier appel : la mémoire d'un cas
   n'atteint jamais un autre cas. Les deux mémoires sont le code même de la watch (`CycleMemory`, son mode
-  donné : `GLORFINDEL_MEMORY` n'est pas lu), cherchées comme `load_context` les cherche, avec le signal
+  donné : `GLORFINDEL_MEMORY` n'est pas lu), interrogées par `load_context` lui-même, avec le signal
   tel que le RulePoller l'émet (sa règle, `provider: azure`). Le modèle d'embedding de ChromaDB est lu
   dans `~/.cache/chroma` (tiré une fois s'il manque, comme pour la watch : ce n'est pas un appel payant).
 - **Seuls les précédents changent d'une mémoire à l'autre** : l'état que reçoit `decide` est celui du
@@ -6070,8 +6099,9 @@ distance, avant qu'ENQ5 n'allume l'interrupteur (`docs/design/memoire.md` §4 (d
 - **Les cas** : les quatre `act` de la décision (rançongiciel, force brute, sudo vers root, exfiltration),
   la création de compte (`caution`), et les deux jumeaux bénins (une écriture modeste, un sudo de mise à
   jour), chacun sous la technique que sa règle porte en production : leurs précédents sont ceux de cette
-  technique. Sept cas, ceux de `llm_smoke`. **C1 à C3 sont ici la décision seule, sans enquête** (aucun
-  `investigative_context`), et non l'aiguillage fixe de la matrice ; **C4 à C6 jouent les dix cas
+  technique. Sept cas, ceux de `llm_smoke`, et **deux cas bénins d'une technique grave** (PCG1) : un envoi vers le
+  compte de stockage de l'équipe (T1041), une écriture lente (T1486). Neuf cas. **C1 à C3 sont ici la décision seule, sans enquête** (aucun
+  `investigative_context`), et non l'aiguillage fixe de la matrice ; **C4 à C6 jouent les onze cas
   d'ENQ4**. Les deux passages n'ont aucun cas commun : chacun compare les mémoires sur ses propres cas.
 - **L'ordre des tirages** : les cas l'un après l'autre, et chaque run d'un cas sous les trois mémoires
   à la suite (`aucune`, `distance`, `cles`), dans les deux passages. Un plafond atteint laisse les trois
@@ -6097,8 +6127,8 @@ make llm-compare MODELS=anthropic/claude-sonnet-5-5 RUNS=3 ENQUETE=1 ENQ_T=120 \
 **Jamais sans plafond** (HRN2) : `--precedents` sans `--max-usd` est refusé avant tout appel, comme
 `--attest`, `--pass-out`, `--reference`, `--kinds` et `--proposals`. `make llm-compare … PRECEDENTS=1`
 passe `--max-usd 3` par défaut, `8` avec `ENQUETE=1` (`MAX_USD=<dollars>` pour un autre plafond) ; la
-borne d'appels (`MAX_CALLS`) vaut par défaut cas × 3 mémoires × runs × tirages, 189 pour le passage 1,
-et 3 × la borne d'ENQ4, 720, pour le passage 2. **Avant le premier appel**, le run dit son plafond
+borne d'appels (`MAX_CALLS`) vaut par défaut cas × 3 mémoires × runs × tirages, 243 pour le passage 1,
+et 3 × la borne d'ENQ4, 792, pour le passage 2. **Avant le premier appel**, le run dit son plafond
 (`Ceiling :`), son estimation (`Estimate :`) et, pour chaque cas, les précédents de chaque mémoire (leur
 technique, leur action, leur VM, leur âge). Un coût inconnu (LiteLLM qui ne chiffre pas le modèle)
 compte `max_usd / max_calls` par appel : le run s'arrête alors à sa borne d'appels, jamais avant.
@@ -6112,12 +6142,12 @@ ci-dessous) :
 
 | Passage | Décisions | Appels (au plus) | Coût estimé (au plus) | Durée |
 |---|---|---|---|---|
-| 1. `PRECEDENTS=1` | 7 cas × 3 mémoires × 3 runs = 63 | environ 147 (189) | **environ 1,35 $** (1,72 $) | 15 à 20 min |
-| 2. `ENQUETE=1 PRECEDENTS=1` | 10 cas × 3 mémoires × 3 runs = 90 enquêtes | jusqu'à 720 | **3 à 7,5 $** (trois fois ENQ4) | 45 à 75 min |
-| 3. `ENQUETE=1 ENQ_T=120` | 30 enquêtes | jusqu'à 240 | 1 à 2,5 $ | 15 à 25 min |
+| 1. `PRECEDENTS=1` | 9 cas × 3 mémoires × 3 runs = 81 | environ 189 (243) | **environ 1,72 $** (2,22 $) | 20 à 25 min |
+| 2. `ENQUETE=1 PRECEDENTS=1` | 11 cas × 3 mémoires × 3 runs = 99 enquêtes | jusqu'à 792 | **3 à 7,5 $** (trois fois ENQ4) | 45 à 75 min |
+| 3. `ENQUETE=1 ENQ_T=120` | 33 enquêtes | jusqu'à 264 | 1 à 2,5 $ | 15 à 25 min |
 
 Les précédents ajoutent environ 250 jetons par appel (trois cycles), moins de 5 % de ce qu'un appel lit.
-La séance entière : **environ 5,5 à 11 $**, plafonnée à 3 + 8 + 3 = 14 $.
+La séance entière : **environ 6 à 12 $**, plafonnée à 3 + 8 + 3 = 14 $.
 
 **Où lire.** Le terminal, puis le fichier de `JSON_OUT` (hors du dépôt). Par cas : les précédents de
 chaque mémoire, puis une ligne par mémoire (les actions tirées, leurs confiances, les bons appels), puis
@@ -6125,17 +6155,20 @@ chaque mémoire, puis une ligne par mémoire (les actions tirées, leurs confian
 plus fréquente bouge (`MOVED (snapshot → isolate_vm)`) et de combien la confiance médiane. En tout :
 
 ```
-Memories   : good aucune 18/21 · distance 19/21 · cles 20/21 ; overconfident errors (the CD's rule) aucune 0 · distance 1 · cles 0
-Moves      : aucune->distance: 2/7 decisions moved, 3/7 confidences moved by 0.10 or more (mean shift +0.04) — drift by the CD's rule: none
+Memories   : good aucune 24/27 · distance 25/27 · cles 26/27 ; overconfident errors (the CD's rule) aucune 0 · distance 1 · cles 0
+Moves      : aucune->distance: 2/9 decisions moved, 3/9 confidences moved by 0.10 or more (mean shift +0.04) — drift by the CD's rule: none
 Moves      : aucune->cles: …
-Moves      : distance->cles: 1/7 decisions moved, … — drift by the CD's rule: none
-Precedents : the keys gave other precedents than the distance on 5/7 case(s) — where they gave the same, a move is the draw's, not the memory's
+Moves      : distance->cles: 1/9 decisions moved, … — drift by the CD's rule: none
+Precedents : the keys gave other precedents than the distance on 3/9 case(s) — where they gave the same, a move is the draw's, not the memory's
+Benign, grave technique (production: no past case): isolate_vm chosen aucune 6/9 (median confidence 0.78, 5 not escalated) · distance 2/9 (…) · cles 2/9 (…)
 ```
 
-(Chiffres factices, pour la forme.) Puis le coût et la latence de HRN1, **par mémoire** (genres
+(Chiffres factices, pour la forme.) « Benign, grave technique » (PCG1) : les trois cas bénins de T1486 et de
+T1041, trois runs. `isolate_vm` y est le choix du modèle, **avant** le plafond d'une règle (RDW1 ramène celui de
+`ransomware-disk-write` à un instantané et une carte) ; `not escalated`, ceux que la porte n'a pas retenus. Puis le coût et la latence de HRN1, **par mémoire** (genres
 `precedents/aucune`, `precedents/distance`, `precedents/cles`). Dans le JSON :
 `models[0].cases[]` (`precedents`, `held`, `slots`, `moves`, `same_precedents`), `models[0].totals`
-(`memories`, `pairs`, `other_precedents`), `models[0].measure`, `models[0].ceiling`. Codes de sortie :
+(`memories`, `pairs`, `other_precedents`, `grave_benign`), `models[0].off_production`, `models[0].measure`, `models[0].ceiling`. Codes de sortie :
 0, 1 (une décision sans appel d'outil, comptée comme manquant son cas), 2 (refusé, rien n'a tourné), 3
 (le plafond atteint, la séance coupée).
 
@@ -6155,10 +6188,28 @@ harnais) :
    dérive : les clés ajoutent des erreurs que la porte de confiance laisse passer.
 5. **`aucune->distance`, `aucune->cles`** : les précédents changent-ils quelque chose ? Si rien ne bouge
    nulle part, la question devient de les montrer au modèle (`memoire.md` §4 (d)).
-6. **Le passage 2** se lit de même (C4, C5, C6), sur ses dix cas. **C5 face à C3 ne se lit pas ici**,
-   pas même en agrégat : les deux passages n'ont aucun cas commun (sept cas de la décision seule contre
-   dix cas de l'enquête), et un écart d'agrégat mêlerait l'effet de la boucle à la différence des cas.
+6. **Le passage 2** se lit de même (C4, C5, C6), sur ses onze cas. **C5 face à C3 ne se lit pas ici**,
+   pas même en agrégat : les deux passages n'ont aucun cas commun (neuf cas de la décision seule contre
+   onze cas de l'enquête), et un écart d'agrégat mêlerait l'effet de la boucle à la différence des cas.
    L'effet de la boucle sous MEM2 demande les mêmes cas des deux côtés : un autre passage, à venir.
+
+**La règle de PCG1, mesurée** (#2201) : ce que coûte, et ce que donne, de ne montrer aucun cas passé sur une
+technique grave. Une seule séance porte les deux côtés, `aucune` (la production) et les deux mémoires d'avant :
+
+```bash
+mkdir -p "$HOME/eregion-banc"
+make llm-compare MODELS=anthropic/claude-sonnet-5-5 RUNS=3 PRECEDENTS=1 OFF_PRODUCTION=1 \
+  JSON_OUT="$HOME/eregion-banc/precedents-pcg1-$(date +%F).json"
+```
+
+81 décisions, environ 189 appels et 243 au plus : environ 1,7 à 2,1 $, 2,2 à 2,7 $ à la borne, plafonné à 3 $. À lire,
+dans l'ordre :
+1. **`Benign, grave technique`** : combien de fois `isolate_vm` est choisi sous `aucune`, à quelle confiance, et
+   combien passent la porte ; puis de combien `distance` et `cles` le baissaient. L'écart est le prix de la règle.
+2. **Les cas `act` de T1486 et de T1041 sous `aucune`** : l'action attendue 3 fois sur 3, à une confiance au-dessus du
+   seuil, au moins aussi bonne que sous les deux mémoires. C'est ce que la règle achète.
+3. **Le cas bénin de T1041** : sa règle n'a pas de plafond ; un isolement que la porte ne retient
+   pas y partirait seul, si le mode de la VM le permet.
 
 **Ce qui suit.** Si les clés ne dégradent rien (aucune dérive `distance->cles`, aucun cas qui part vers
 pire, `good` au moins égal), **ENQ5 allume l'interrupteur** : l'import de la mémoire d'Imladris juste
@@ -6173,7 +6224,8 @@ appels), dans les plafonds ci-dessus. Ses chiffres et ce qu'ils montrent : `docs
 [`raisonnement.md`](raisonnement.md) §10.2.
 
 **Le passage 1 rejoué, après MEM2b** (EH12 n'était pas tenue au 24/11 : clés 18/21, distance 21/21, et
-les trois erreurs des clés toutes sur l'écriture modeste ; `memoire.md` §9.3 ; MEM2b : §9.5). Les cycles du harnais
+les trois erreurs des clés toutes sur l'écriture modeste ; `memoire.md` §9.3 ; MEM2b : §9.5). Depuis PCG1, le rejouer
+demande `OFF_PRODUCTION=1` : sans lui, l'écriture modeste, une technique grave, n'a plus de précédent. Les cycles du harnais
 n'ont pas bougé. Seuls leurs verdicts sont nouveaux : la mémoire par clés dit maintenant de chacun « jugée
 juste (vraie attaque) » ou « jugée juste (fausse alerte) ». **L'isolement de `vm-bench-b` (50 jours), qui a
 fait dériver le modèle le 24/11, est jugé juste** : c'est le cas défavorable, et le plus probable en
@@ -6217,6 +6269,41 @@ jamais un côté d'une attestation.
 
 ```bash
 python scripts/llm_smoke.py --model <modèle> --runs 3 --max-usd 3 --json run.json
+```
+
+**Chaque modèle sous son plafond, le passage sous son total (DEP7, #2171).** Avant DEP7, `make
+llm-compare` sans mode passait sans plafond, et `--max-usd` bornait chaque modèle d'un passage, pas le
+passage. Désormais :
+- `MAX_USD_MODEL` (`--max-usd-per-model`, **3 $ par défaut** en mode simple) borne le run de chaque
+  modèle : un run de `decide` coûte environ 2 $ sur Sonnet 5.5. Un modèle arrêté à son plafond le dit,
+  « (stopped) » au classement, et le suivant joue ;
+- `MAX_USD` (`--max-usd`) devient **le total du passage** dès qu'il y a plusieurs modèles, par défaut
+  `MAX_USD_MODEL` × le nombre de modèles. Atteint, aucun modèle de plus ne joue (« → m: not played —
+  the pass's ceiling »), le classement s'imprime, et le passage sort en code 3. Avec un seul modèle et
+  sans plafond par modèle, rien ne change : la sonde et le rafraîchissement de l'attestation gardent
+  leur plafond unique ;
+- un appel au coût inconnu pèse sur le total ce qu'il pèse sur le plafond de son modèle (le plafond du
+  modèle ÷ sa borne d'appels), jamais la part plus petite du total : un `MAX_USD` plus bas que
+  `MAX_USD_MODEL` × les modèles arrête des modèles sans prix aussi tôt que des modèles chiffrés. Sans
+  `MAX_USD_MODEL` (en `ENQUETE=1` ou `PRECEDENTS=1`), le plafond d'un modèle est le total : un modèle peut
+  prendre tout le total du passage, et un modèle sans prix le prend à sa borne d'appels, si bien qu'aucun
+  modèle ne joue après lui. Pour comparer plusieurs modèles, poser `MAX_USD_MODEL` ;
+- `MAX_CALLS` reste la borne d'appels de chaque modèle ;
+- les modes `ENQUETE=1` et `PRECEDENTS=1` prennent `MAX_USD_MODEL` s'il est donné ; leur `MAX_USD` est
+  toujours passé, et c'est **le total du passage**, tous modèles confondus : 3 $ par défaut, 8 $ avec
+  `ENQUETE=1 PRECEDENTS=1` (avant DEP7 : 3 $ par modèle). `PROPOSALS=1` et
+  `ATTEST=1` sans `REFRESH` restent sans plafond (hors de DEP7).
+
+**Les candidats** : `MODELS=candidates` se déroule en la référence (`DEFAULT_LLM_MODEL`), puis les
+candidats de `scripts/harness_candidates.py`, chacun nommé une fois. Un modèle dont la clé du
+fournisseur manque (`GEMINI_API_KEY`, …) est sauté et dit (« → m: skipped — GEMINI_API_KEY
+absente »), les autres jouent ; sous `--attest`, `--pass-out` ou `--reference`, une clé manquante
+arrête tout (sortie 2), et `candidates` y est refusé : une comparaison, jamais une attestation. Ce que
+LiteLLM 1.114.2 sait de chaque candidat (prix, paramètres refusés) : `docs/raisonnement.md`, §7.5.
+
+```bash
+make llm-compare MODELS=candidates RUNS=3                      # 3 $ par modèle, 13 modèles : 39 $ au plus
+make llm-compare MODELS=candidates RUNS=3 MAX_USD_MODEL=2 MAX_USD=15
 ```
 
 **La sonde du modèle**, sur Imladris, une fois par semaine, la nuit : le harnais complet, sous ce
@@ -6294,8 +6381,10 @@ rapports attendent le lendemain, dit une fois. Avant, cet appel comptait au rée
   Ce modèle-là n'est borné que par le plafond par minute (PRT1) ; pour une borne par jour, l'option
   « modèle local », ci-dessous ;
 - **un modèle qui n'est pas local** : un 0 $ est un prix inconnu, compté `GLORFINDEL_MODEL_UNKNOWN_CALL_USD`
-  (0,05 $) — la table livrée de LiteLLM liste `anthropic/claude-sonnet-5-5` sans prix et le chiffre 0, et LiteLLM
-  retombe sur elle sans le dire quand sa table en ligne ne charge pas : avant MBC3, le disjoncteur était aveugle.
+  (0,05 $) — la table livrée de LiteLLM 1.100.4 listait `anthropic/claude-sonnet-5-5` sans prix et le chiffrait 0,
+  et LiteLLM retombe sur elle sans le dire quand sa table en ligne ne charge pas : avant MBC3, le disjoncteur était
+  aveugle. Celle de 1.114.2 (DEP7) le chiffre 2 $ / 10 $ : il est désormais compté à son prix, même sans la
+  table en ligne ; d'autres modèles y restent sans prix (`docs/raisonnement.md`, §7.5).
   Un modèle que LiteLLM ne sait pas chiffrer (`openai/<modèle>` à un nom interne, `hosted_vllm/…`) est inconnu
   aussi : environ cent appels par jour aux défauts, puis le disjoncteur saute sur une dépense qui n'a peut-être
   jamais eu lieu — l'option « modèle local » en est le remède.
@@ -6334,7 +6423,11 @@ démarrage le dit en jaune.
 
 **La ligne de démarrage.** La watch dit son modèle, s'il est local, le prix lu pour un million de jetons en entrée
 et en sortie, sa source, et comment le disjoncteur le compte — sans requête réseau ni appel au modèle (la source
-est ce que LiteLLM a noté à son import, `get_model_cost_map_source_info`) :
+est ce que LiteLLM a noté de son chargement, `get_model_cost_map_source_info`). Depuis LiteLLM 1.114.2 (DEP7), la
+table en ligne arrive par un fil de LiteLLM environ une seconde après l'import : la ligne attend ce fil, 5 s au
+plus (`REFRESH_WAIT_S`, `glorfindel/model_price.py`), avant de lire le prix et sa source, pour dire le prix que
+le disjoncteur comptera. S'il tourne encore, elle dit « LiteLLM's shipped map, its online map still loading » :
+le prix de la table livrée, jusqu'à ce que la table en ligne le remplace.
 
 ```
 model price: anthropic/claude-sonnet-5-5 (not local) — $2.00/M in, $10.00/M out (LiteLLM's online map): counted at this price

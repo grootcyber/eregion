@@ -21,7 +21,8 @@ table's own row (its `ARRIVED` key, never a column of the answer). For the exfil
 (`[0]`, `[2]`) on the array it returns (null past its end), `bag_pack(k, v, …)`, the aggregations
 `sum(f)` and `make_list(f[, n])`, and a `summarize` over what a `summarize` returned. For the bench's
 auditd copy (WL2): `array_length(a)`, and an index (`[0]`) on a `make_set_if` column. For WRT1's reader:
-a datetime literal, `datetime(<ISO, UTC>)`. Anything
+a datetime literal, `datetime(<ISO, UTC>)`. For the enquiry's reads (ORD1): `a - b`, `abs()`, an `order by` on
+several columns. Anything
 else raises NotImplementedError: a rule this reader cannot follow fails its test, never
 passes it by accident. `has` is KQL's term match (case-insensitive, at term boundaries);
 regexes are read by Python's `re` in ASCII mode (`\\d` is 0–9 only, as in RE2: AUD1's review —
@@ -45,7 +46,7 @@ _TOKEN = re.compile(r"""
   | (?P<dt>datetime\([0-9T:.Z+-]+\))
   | (?P<span>\d+(?:\.\d+)?(?:d|h|m|s|ms|min|days?|hours?|minutes?|seconds?)\b)
   | (?P<num>\d+(?:\.\d+)?)
-  | (?P<op>==|!=|>=|<=|=~|!has\b|!contains\b|!in~|!in\b|in~|\.\.|[|(),=<>*.\[\];])
+  | (?P<op>==|!=|>=|<=|=~|!has\b|!contains\b|!in~|!in\b|in~|\.\.|[|(),=<>*.\[\];-])
   | (?P<ident>[A-Za-z_][A-Za-z0-9_]*)
 """, re.VERBOSE)
 
@@ -145,8 +146,17 @@ class _Parser:
             left = _and(a, b)
         return left
 
-    def cmp(self):
+    def terme(self):
+        """A difference, `a - b` (ORD1: a row's hour minus the signal's): null when a side is."""
         left = self.primary()
+        while self.at("-"):
+            self.take()
+            a, b = left, self.primary()
+            left = (lambda a, b: lambda r: None if a(r) is None or b(r) is None else a(r) - b(r))(a, b)
+        return left
+
+    def cmp(self):
+        left = self.terme()
         tok = self.peek()
         op = tok[1]
         if op in ("==", "!=", "=~", ">=", "<=", ">", "<") and tok[0] == "op":
@@ -288,6 +298,9 @@ class _Parser:
             # KQL's conditional (AL2, AL1d: the row names the caller that decided it).
             (_, cond), (_, then), (_, other) = args
             return lambda r: then(r) if cond(r) else other(r)
+        if name == "abs":                     # a number or a timespan (ORD1)
+            (_, f), = args
+            return lambda r: None if f(r) is None else abs(f(r))
         if name == "isnotnull":
             (_, f), = args
             return lambda r: f(r) is not None
@@ -437,11 +450,17 @@ def _pipeline(tokens, rows: list[dict], now: datetime, lets: dict[str, list[dict
             out = _summarize(p, out)
         elif verb == "order":
             p.take("ident", "by")
-            col = p.take("ident")[1]
-            desc = True                     # KQL's default
-            if p.at("asc") or p.at("desc"):
-                desc = p.take()[1] == "desc"
-            out = sorted(out, key=lambda r: (r.get(col) is not None, r.get(col)), reverse=desc)
+            keys = []                       # `order by a asc, b desc` (ORD1): the first column decides first
+            while True:
+                col, desc = p.take("ident")[1], True                     # KQL's default
+                if p.at("asc") or p.at("desc"):
+                    desc = p.take()[1] == "desc"
+                keys.append((col, desc))
+                if not p.at(","):
+                    break
+                p.take()
+            for col, desc in reversed(keys):
+                out = sorted(out, key=lambda r: (r.get(col) is not None, r.get(col)), reverse=desc)
         else:
             raise NotImplementedError(f"KQL subset: operator {verb}")
         if not p.done():

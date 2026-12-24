@@ -320,7 +320,9 @@ class UnblockMixin:
                 if t0["nic_id"].rstrip("/").lower() not in known:
                     unplaced.append({**t0, "resource_id": resource_id})
             else:
-                if original is None and not t0.get("own_nsg_id") and t0["nic_id"].rstrip("/").lower() not in known:
+                # N1224b (#2198): placed by the entry or not — it says what was written since it was, not before: the
+                # state lost between two blocks, the NIC's subnet given another NSG, the older pair is in no entry.
+                if original is None and not t0.get("own_nsg_id"):
                     unplaced.append({**t0, "resource_id": resource_id})
             if original:
                 o_rg, o_name = _parse_nsg_resource_id(original)
@@ -365,7 +367,7 @@ class UnblockMixin:
                         (failed if err else deleted).append(err or name)
                 failed += self._unattributable_plain_block(ip, t, rules)
         if unplaced:
-            failed += self._unplaced_blocks(vm_name, ip, unplaced, seen, guard, mates, deleted, recorded)
+            failed += self._unplaced_blocks(vm_name, ip, unplaced, seen, guard, mates, deleted, recorded, failed)
         return deleted, failed
 
     def _entry_nsgs_away(self, targets: list[dict], ip: str, resource_id: str) -> dict[str, list[dict]]:

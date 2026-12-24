@@ -165,6 +165,7 @@ GLORFINDEL_ENV := \
 	-e GLORFINDEL_LLM_BASE_URL \
 	-e OPENAI_API_KEY \
 	-e MISTRAL_API_KEY \
+	-e GEMINI_API_KEY \
 	-e AZURE_API_KEY \
 	-e AZURE_API_BASE \
 	-e AZURE_API_VERSION \
@@ -569,6 +570,12 @@ llm-smoke:
 # Defaults to a sensible Ollama set; override the set / repeats as needed:
 #   make llm-compare
 #   make llm-compare MODELS=ollama/gemma4,ollama/qwen3.5 RUNS=5
+# DEP7: never without a ceiling — MAX_USD_MODEL each model's (3 $ by default: a run of decide costs about
+# 2 $ on Sonnet 5.5, 324 calls at most with its fallback, 162 without), MAX_USD the pass's total (default MAX_USD_MODEL × the models),
+# MAX_CALLS each model's bound of calls (HRN2: an unknown cost counts as a possible overrun, never 0).
+# MODELS=candidates: the reference then the candidates of scripts/harness_candidates.py; a model whose
+# key is missing (GEMINI_API_KEY, …) is skipped and said, the others played.
+#   make llm-compare MODELS=candidates RUNS=3 [MAX_USD_MODEL=3] [MAX_USD=20]
 MODELS ?= ollama/gemma4,ollama/qwen3.5,ollama/qwen3,ollama/gemma3,ollama/qwen2.5,ollama/command-r7b
 # IA0 — the campaign report: facts from the files, claims by the analysis model, each checked
 # against the runs it cites. Writes runs/glorfindel/campaigns/<id>/report.md (SEC18: the watch's
@@ -619,7 +626,8 @@ report-eval:
 # ENQ4: ENQUETE=1 measures the enquiry's loop instead — on recorded reads, then decide on what it read
 # (scripts/llm_smoke.py --enquete, scripts/harness_enquete.py); ENQ_N, ENQ_T (the budget: 4 reads, 30 s),
 # READ_DELAY (s a recorded read waits, 1 by default). Capped like the probe (HRN2): MAX_USD (3 $ by
-# default, above the session's estimate of 1 to 2.5 $), MAX_CALLS (default: cases × runs × (N + 1 + draws)).
+# default, above the session's estimate of 1 to 2.5 $; DEP7: the pass's total over all its models, each model
+# under MAX_USD_MODEL if given), MAX_CALLS (default: cases × runs × (N + 1 + draws)).
 # Never with ATTEST: no attestation.
 #   make llm-compare MODELS=<modèle d'Imladris> RUNS=3 ENQUETE=1 JSON_OUT="$HOME/eregion-banc/enquete-$(date +%F).json"
 # ENQ6b: LEARNED=1 shows the enquiry the sheet with a recorded base that learned, and the client's layer
@@ -632,10 +640,13 @@ report-eval:
 # MEM-H: PRECEDENTS=1 plays the decision's cases under three memories — none, by distance, by keys —
 # built by the harness, one per case (scripts/harness_precedents.py): C1, C2, C3; with ENQUETE=1, the
 # enquiry's loop under the three (C4, C5, C6), MAX_USD 8 $ by default. Never without its ceiling (HRN2:
-# MAX_USD 3 $ by default, MAX_CALLS cases × 3 memories × runs × draws). Never with ATTEST.
+# MAX_USD 3 $ by default — DEP7: the pass's total over all its models, not each model's —, MAX_CALLS cases ×
+# 3 memories × runs × draws). Never with ATTEST. On a grave technique, no past case, as in
+# production (PCG1); OFF_PRODUCTION=1 keeps the former arm there, a trial — with ENQUETE=1, the last
+# enquiry on the object too.
 #   make llm-compare MODELS=<modèle d'Imladris> RUNS=3 PRECEDENTS=1 JSON_OUT="$HOME/eregion-banc/precedents-$(date +%F).json"
 llm-compare:
-	$(if $(ENQUETE),$(PYTHON) scripts/llm_smoke.py --enquete$(if $(PRECEDENTS), --precedents) --models $(MODELS) --runs $(or $(RUNS),3)$(if $(ENQ_N), --budget-n $(ENQ_N))$(if $(ENQ_T), --budget-t $(ENQ_T))$(if $(READ_DELAY), --read-delay $(READ_DELAY))$(if $(CAPTURES), --captures "$(CAPTURES)")$(if $(CAPTURE_NOW_S), --capture-now-s $(CAPTURE_NOW_S))$(if $(LEARNED), --learned) --max-usd $(or $(MAX_USD),$(if $(PRECEDENTS),8,3))$(if $(MAX_CALLS), --max-calls $(MAX_CALLS))$(if $(JSON_OUT), --json $(JSON_OUT))$(if $(ATTEST)$(REFRESH), --attest refused),$(if $(PRECEDENTS),$(PYTHON) scripts/llm_smoke.py --precedents --models $(MODELS) --runs $(or $(RUNS),3) --max-usd $(or $(MAX_USD),3)$(if $(MAX_CALLS), --max-calls $(MAX_CALLS))$(if $(JSON_OUT), --json $(JSON_OUT))$(if $(ATTEST)$(REFRESH), --attest refused),$(if $(PROPOSALS),$(PYTHON) scripts/llm_smoke.py --proposals --models $(MODELS) --runs $(or $(RUNS),3)$(if $(JSON_OUT), --json $(JSON_OUT))$(if $(ATTEST)$(REFRESH), --attest refused),$(if $(ATTEST)$(REFRESH),$(if $(REFRESH),python3 scripts/published_image.py install-cosign && $(PYTHON) scripts/harness_attest.py --refresh --models $(MODELS) --runs $(or $(RUNS),3)$(if $(BASE), --base $(BASE)) --max-usd $(or $(MAX_USD),3)$(if $(MAX_CALLS), --max-calls $(MAX_CALLS))$(if $(PINNED), --pinned "$(PINNED)") --out requirements/harness.json,$(PYTHON) scripts/harness_attest.py --models $(MODELS) --runs $(or $(RUNS),3)$(if $(BASE), --base $(BASE)) --out requirements/harness.json),$(PYTHON) scripts/llm_smoke.py --models $(MODELS) --runs $(or $(RUNS),3)$(if $(JSON_OUT), --json $(JSON_OUT))))))
+	$(if $(ENQUETE),$(PYTHON) scripts/llm_smoke.py --enquete$(if $(PRECEDENTS), --precedents)$(if $(OFF_PRODUCTION), --off-production) --models $(MODELS) --runs $(or $(RUNS),3)$(if $(ENQ_N), --budget-n $(ENQ_N))$(if $(ENQ_T), --budget-t $(ENQ_T))$(if $(READ_DELAY), --read-delay $(READ_DELAY))$(if $(CAPTURES), --captures "$(CAPTURES)")$(if $(CAPTURE_NOW_S), --capture-now-s $(CAPTURE_NOW_S))$(if $(LEARNED), --learned) --max-usd $(or $(MAX_USD),$(if $(PRECEDENTS),8,3))$(if $(MAX_CALLS), --max-calls $(MAX_CALLS))$(if $(MAX_USD_MODEL), --max-usd-per-model $(MAX_USD_MODEL))$(if $(JSON_OUT), --json $(JSON_OUT))$(if $(ATTEST)$(REFRESH), --attest refused),$(if $(PRECEDENTS),$(PYTHON) scripts/llm_smoke.py --precedents$(if $(OFF_PRODUCTION), --off-production) --models $(MODELS) --runs $(or $(RUNS),3) --max-usd $(or $(MAX_USD),3)$(if $(MAX_CALLS), --max-calls $(MAX_CALLS))$(if $(MAX_USD_MODEL), --max-usd-per-model $(MAX_USD_MODEL))$(if $(JSON_OUT), --json $(JSON_OUT))$(if $(ATTEST)$(REFRESH), --attest refused),$(if $(PROPOSALS),$(PYTHON) scripts/llm_smoke.py --proposals --models $(MODELS) --runs $(or $(RUNS),3)$(if $(JSON_OUT), --json $(JSON_OUT))$(if $(ATTEST)$(REFRESH), --attest refused),$(if $(ATTEST)$(REFRESH),$(if $(REFRESH),python3 scripts/published_image.py install-cosign && $(PYTHON) scripts/harness_attest.py --refresh --models $(MODELS) --runs $(or $(RUNS),3)$(if $(BASE), --base $(BASE)) --max-usd $(or $(MAX_USD),3)$(if $(MAX_CALLS), --max-calls $(MAX_CALLS))$(if $(PINNED), --pinned "$(PINNED)") --out requirements/harness.json,$(PYTHON) scripts/harness_attest.py --models $(MODELS) --runs $(or $(RUNS),3)$(if $(BASE), --base $(BASE)) --out requirements/harness.json),$(PYTHON) scripts/llm_smoke.py --models $(MODELS) --runs $(or $(RUNS),3)$(if $(JSON_OUT), --json $(JSON_OUT)) --max-usd-per-model $(or $(MAX_USD_MODEL),3)$(if $(MAX_USD), --max-usd $(MAX_USD))$(if $(MAX_CALLS), --max-calls $(MAX_CALLS))))))
 
 # ENQ5a (#1162): capture, at the bench, the reads of the enquiry for one episode — read only, under the
 # maintainer's rights (a KQL query per read on the workspace, its window anchored on the signal; the

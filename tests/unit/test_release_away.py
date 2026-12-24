@@ -864,7 +864,8 @@ def test_a_reset_dry_run_names_the_pair_on_the_nsg_taken_off_and_writes_nothing(
 def test_the_unblock_takes_off_its_rule_under_another_name_where_its_entry_places_it(monkeypatch):
     """The machine's I7 in small: web blocked on nsg-subnet, nsg-subnet replaced on its subnet, a rule of web-nic's
     under its other name left there (its first, turned into an allow by someone and kept at an earlier lift, I7c):
-    the unblock went there for its entry's names only — `unblocked`, that rule left. Taken off now, by its hash."""
+    the unblock went there for its entry's names only — `unblocked`, that rule left. Taken off now, by its hash.
+    web-nic keeps its own NSG: a bare NIC's is looked for on every NSG too (N1224b). Red under M9041."""
     from .fake_azure import ATTACKER
     f, c, s_nsg = _blocked_then_subnet_nsg_replaced(monkeypatch)
     entry_rule = _ours_on(f, s_nsg)[0].removesuffix("-out")
@@ -967,8 +968,8 @@ def _perimeter_then_subnet_nsg_replaced(monkeypatch, name: str, dst: str = "10.0
     [entry] = _load_block_entries(WEB)
     assert entry["scoped"] is False and entry["nsg"].lower() == "rg-net/nsg-subnet" and not entry["placements"], entry
     f.subnets[key(subnet)]["nsg"] = f.add_nsg("rg-net", "nsg-subnet-b")
-    # Blocked again for itself, on nsg-subnet-b: the entry places web-nic there (its NIC known, never looked for
-    # on every NSG as a bare NIC whose block nothing places, `_unplaced_blocks`) — the machine's world.
+    # Blocked again for itself, on nsg-subnet-b: the entry places web-nic there — the machine's world. With
+    # `own`, nothing but the entry leads to nsg-subnet; a bare NIC is looked for on every NSG too (N1224b).
     assert c.block_suspicious_ip(ATTACKER, WEB, scope="vm")["status"] == "blocked"
     [entry] = _load_block_entries(WEB)
     assert len(entry["placements"]) == 1 and entry["nsg"].lower() == "rg-net/nsg-subnet", entry
@@ -983,7 +984,8 @@ def _web_base(older: bool = False) -> str:
 @pytest.mark.parametrize("own", [False, True], ids=["bare-nic", "own-nsg"])
 def test_the_unblock_takes_off_its_nics_rule_on_the_nsg_of_its_perimeter_taken_off_the_subnet(monkeypatch, own):
     """Under the NIC's hash: web's, taken off with the perimeter pair — `unblocked`, nothing of ours left there.
-    Before: the perimeter pair alone went, `unblocked` said, web-nic's pair left. Red under M4425."""
+    Before: the perimeter pair alone went, `unblocked` said, web-nic's pair left. Red under M4425 with its own NSG
+    (a bare NIC is looked for on every NSG too, N1224b)."""
     from glorfindel.actions import _load_block_entries
 
     from .fake_azure import ATTACKER
@@ -997,7 +999,8 @@ def test_the_unblock_takes_off_its_nics_rule_on_the_nsg_of_its_perimeter_taken_o
 @pytest.mark.parametrize("own", [False, True], ids=["bare-nic", "own-nsg"])
 def test_the_unblock_says_an_older_name_on_the_nsg_of_its_perimeter_taken_off_the_subnet(monkeypatch, own):
     """The machine's case: under an earlier version's name, its entry lost — nothing proves it web's (SEC-H): left,
-    and said with the command that takes it off — `unblock_partial`, never `unblocked` in silence. Red under M4425."""
+    and said with the command that takes it off — `unblock_partial`, never `unblocked` in silence. Red under M4425
+    with its own NSG (N1224b, as above)."""
     from .fake_azure import ATTACKER
     older = _web_base(older=True)
     f, c, s_nsg = _perimeter_then_subnet_nsg_replaced(monkeypatch, older, dst="10.0.0.9", own=own)

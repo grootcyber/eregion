@@ -178,7 +178,8 @@ def test_load_context_gives_the_model_cycles_of_a_bounded_age_only(tmp_path):
     _stored_days_ago(mem, clock, "recent", 3)
     _legacy(mem)
     rid = "/subscriptions/s/resourceGroups/rg/providers/Microsoft.Compute/virtualMachines/vm-age"
-    signal = {**SIG, "signal_id": "s-now", "resource_id": rid, "context": {}, "raw_signal": {}}
+    # Not a grave technique: those are given no past cycle (PCG1, tests/unit/test_grave_no_precedent.py).
+    signal = {**SIG, "ttp": "T1110.001", "signal_id": "s-now", "resource_id": rid, "context": {}, "raw_signal": {}}
     state = {"signal": signal, "past_cycles": [], "incident": None}
     out = agent.load_context(state, memory=mem, incidents=IncidentRegistry(path=tmp_path / "inc.jsonl"))
     assert [c["signal_id"] for c in out["past_cycles"]] == ["recent"]

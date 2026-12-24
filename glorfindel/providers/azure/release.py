@@ -351,6 +351,8 @@ class ReleaseMixin:
                         original = self._original_from_tags(q, t0["nic_id"])
                     elif original is None:
                         original = self._tag_over_none(q, t0["nic_id"])
+                    else:
+                        original = self._never_a_quarantine(original, q, t0["nic_id"])     # N1224a
                     self._unquarantine(t0["nic_id"], q, original)
                     left[t0["nic_id"].rstrip("/").lower()] = (q["nsg_rg"], q["nsg_name"])
                     restored = True

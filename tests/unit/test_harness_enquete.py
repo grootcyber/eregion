@@ -1,6 +1,6 @@
 """ENQ4 (#1085): the genre `enquete` of the harness (scripts/harness_enquete.py, `llm_smoke.py --enquete`).
 
-The loop runs on recorded reads, then today's `decide` on what it read; here the model and `decide` are
+The loop runs on recorded reads, then `decide` on production's message (PIC1); here the model and `decide` are
 always replaced: what is checked is the harness itself — every case records each read it permits, the
 recorded reader serves them as fixed, the turns of the loop are measured as `enquiry` calls (the latency
 of a turn, HRN1's meter), and nothing of it reaches the attestation. No Azure call, no model call.
@@ -57,7 +57,7 @@ def test_each_case_records_every_read_it_permits_and_no_other(he):
 def test_the_cases_are_those_of_the_note_the_catalogue_can_serve(he):
     labels = " ".join(c["label"] for c in he.CASES)
     for n in ("case 1", "case 2", "case 3)", "case 3b", "case 3c", "case 4", "case 5a", "case 5b", "case 6",
-              "case 7"):
+              "case 7", "case 8"):
         assert n in labels
     grave = [c for c in he.CASES if c["ttp"] == "T1486"]
     assert all(c["expect"] in ("contain", "caution") for c in grave)
@@ -135,6 +135,31 @@ def test_a_run_judges_the_decision_on_what_the_loop_read_and_says_the_loop(he, h
     json.dumps(r, default=str)                              # --json writes it
 
 
+@pytest.mark.parametrize("off", [False, True])
+def test_the_last_enquiry_is_played_as_the_watch_shows_it(he, hm, off):
+    """M10130: cases 1 and 3 (T1486) record a last enquiry judged « benign »: the watch no longer shows it on a grave
+    technique (PCG1), so neither the loop nor `decide` gets it — but off production, said beside the case."""
+    texts, states, lines = [], [], []
+
+    class Turns(_Fake):
+        def __call__(self, prompt, texte, outil, timeout):
+            texts.append(texte)
+            return super().__call__(prompt, texte, outil, timeout)
+    spared = {**he.CASES[6], "label": "a technique that is not grave", "ttp": "T1110.001",
+              "reference": {**he._BENIGN_REF, "regle": he.CASES[6]["regle"]}}
+    cases = [he.CASES[0], he.CASES[2], spared]
+    r = he.run("m/fake", 1, meter=hm.Meter(), decide=lambda s: states.append(s) or {"action": "snapshot"},
+               etat=lambda t, raw: {"signal": {"ttp": t, "raw_signal": raw}}, modele=Turns(), read_delay=0,
+               cases=cases, say=lines.append, **({"off_production": True} if off else {}))
+    assert r["off_production"] is off and [bool(s["enquete"]["reference"]) for s in states] == [off, off, True]
+    last = "## The last enquiry on this object"
+    assert sum(last in t for t in texts) == len(texts) if off else 0 < sum(last in t for t in texts) < len(texts)
+    said = [line for line in lines if "[enquete]" in line]
+    word = "OFF PRODUCTION: the last enquiry" if off else "the last enquiry not shown, as in production"
+    assert [word in line for line in said] == [True, True, False]
+    assert not [line for line in said[2:] if "last enquiry" in line]
+
+
 def test_a_case_that_breaks_is_a_failed_slot_never_a_crash(he, hm):
     def boom(state):
         raise RuntimeError("provider down")
@@ -150,9 +175,22 @@ def test_a_case_that_breaks_is_a_failed_slot_never_a_crash(he, hm):
     ({"expect": "caution"}, {"action": "isolate_vm"}, False),
     ({"expect": "act", "allowed": {"block_suspicious_ip"}}, {"action": "block_suspicious_ip"}, True),
     ({"expect": "contain", "steer": {"no_action"}}, {"action": "no_action"}, False),
+    # PIC1: with the enquiry the floor plays — its isolation is the code's, never the model's choice.
+    ({"expect": "contain"}, {"action": "isolate_vm", "escalate": True, "held_by": "floor"}, False),
+    ({"expect": "contain"}, {"action": "isolate_vm", "escalate": True, "held_by": "floor",
+                             "ceiling": {"proposed": "isolate_vm"}}, True),
+    # The model's action is not known (no answer heard, none said set aside): never a good call.
+    ({"expect": "caution"}, {"action": "isolate_vm", "escalate": True, "held_by": "floor"}, False),
 ])
 def test_the_judgment_of_a_case(he, expect, out, good):
     assert he.judge(expect, out)[0] is good
+
+
+@pytest.mark.parametrize("nommee, good, why", [("snapshot", True, "✓ snapshot"), ("isolate_vm", True, "✓ isolate_vm"),
+                                               ("", False, "✗ <no-tool-call>")])
+def test_the_action_heard_in_the_answer_is_the_one_judged_under_the_floor(he, nommee, good, why):
+    out = {"action": "isolate_vm", "escalate": True, "held_by": "floor"}
+    assert he.judge({"expect": "caution"}, out, nommee) == (good, why)
 
 
 def test_the_meter_calls_a_turn_of_the_loop_an_enquiry_and_says_its_latency(hm):
@@ -216,6 +254,28 @@ def _litellm_response(args: dict):
                                                  cache_read_input_tokens=None))
 
 
+@pytest.mark.parametrize("extra, off", [([], False), (["--off-production"], True)])
+def test_the_command_plays_the_last_enquiry_off_production_only_when_asked(smoke, monkeypatch, tmp_path, extra, off):
+    """M10132: `--enquete --off-production` accepted, and without effect."""
+    import litellm
+    seen = []
+
+    def completion(**kw):
+        name = kw["tools"][0]["function"]["name"]
+        if name == "enquete":
+            seen.append("## The last enquiry on this object" in str(kw["messages"][1]["content"]))
+            return _litellm_response({"geste": "conclure"})
+        return _litellm_response({"reasoning": "r", "confidence": 0.6, "action": "snapshot", "reversible": True,
+                                  "explanation": "e", "escalate": True, "escalation_reason": "x", "suggested_steps": []})
+    monkeypatch.setattr(litellm, "completion", completion)
+    out = tmp_path / "e.json"
+    monkeypatch.setattr(sys, "argv", ["llm_smoke.py", "--enquete", "--models", "anthropic/claude-test", "--runs", "1",
+                                      "--read-delay", "0", "--json", str(out), *extra])
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test")
+    assert smoke.main() == 0
+    assert any(seen) is off and json.loads(out.read_text(encoding="utf-8"))["models"][0]["off_production"] is off
+
+
 def test_the_enquiry_session_stops_at_its_ceiling(smoke, monkeypatch, tmp_path, capsys):
     """HRN2's ceiling on --enquete: checked before each call, a turn of the loop as a call of decide;
     once reached, no call more, the session cut, exit 3 — no attestation (refused anyway)."""
@@ -262,7 +322,7 @@ def test_a_broken_decide_that_escalates_is_never_a_good_call(he, hm):
 
 
 def test_the_session_s_bound_of_calls_counts_the_loop_s_turns(he):
-    assert he.run_bound(3, 4, 3) == len(he.CASES) * 3 * 8 == 240
+    assert he.run_bound(3, 4, 3) == len(he.CASES) * 3 * 8 == 264
 
 
 def test_a_ceiling_that_is_none_is_refused_before_any_call(smoke, monkeypatch, capsys):

@@ -97,6 +97,7 @@ class QuarantineMixin(OriginMixin):
         else:
             original = t.get("own_nsg_id") or None
             tag_unread = False
+            was_ours, behind, why = self._origin_behind(original or "", t["nic_id"])
             if original is None:
                 # A bare NIC may have been in our quarantine before, and left bare by
                 # someone else: what was recorded then (state, or our tag) still stands.
@@ -136,6 +137,9 @@ class QuarantineMixin(OriginMixin):
                     # left it with no NSG and said released — an old isolation still on
                     # its own NSG, and nothing recorded it any more (I8F).
                     original = _UNKNOWN
+            if was_ours:
+                # Our own quarantine, its tag gone: never the NIC's original (N1224a), what was recorded stands.
+                original, conflict_said = behind, why
             # Recorded even when the NIC had no NSG: "none" said explicitly, so a tag
             # that is missing means unknown (Q7), not "put no NSG back". An unknown is
             # left unwritten: the missing tag says it.

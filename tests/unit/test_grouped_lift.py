@@ -306,6 +306,50 @@ def test_a_bare_cards_pair_left_on_an_nsg_taken_off_its_subnet_is_found(grouped)
     assert len(pair) == 2 and all(_sides(r, "source") | _sides(r, "destination") == {B, "10.0.1.4"} for r in pair)
 
 
+def _bare_db(lost: bool, first=()):
+    """db, its NIC without an NSG of its own, A blocked through nsg-subnet (after `first`), then through
+    nsg-subnet-b put in its place; `lost`: A's entry lost between the two."""
+    from glorfindel.actions import AzureConnector
+    from glorfindel.response.state import _clear_block_state
+    from .fake_azure import FakeAzure, vm_id
+    f = FakeAzure()
+    s_nsg, b_nsg = f.add_nsg("rg-net", "nsg-subnet"), f.add_nsg("rg-net", "nsg-subnet-b")
+    data = f.add_subnet("rg-net", "vnet", "data", s_nsg)
+    f.add_vm("rg-app", "db", [{"rg": "rg-app", "name": "db-nic", "ips": ["10.0.1.4"], "subnet": data, "nsg": None}])
+    c = AzureConnector(dry_run=False, read_only=False)
+    c._network, c._compute, c._subscription_id = f.network, f.compute, "s"
+    c.recent_changes = lambda *a, **k: []
+    db = vm_id("rg-app", "db")
+    for ip in *first, A:
+        assert c.block_suspicious_ip(ip, db)["status"] == "blocked"
+    f.subnets[key(data)]["nsg"] = b_nsg
+    if lost:
+        _clear_block_state(db, A)
+    assert c.block_suspicious_ip(A, db)["status"] == "blocked"
+    return f, c, db, s_nsg, b_nsg
+
+
+def test_a_bare_cards_older_pair_goes_though_its_entry_places_the_card_elsewhere(grouped):
+    """N1224b (#2198), the grouped pair's: the entry, written again since the state was lost, places the card on
+    nsg-subnet-b alone — its pair on nsg-subnet, that NSG's no more governing it, goes with the unblock too."""
+    f, c, db, s_nsg, b_nsg = _bare_db(lost=True)
+    assert len(_rules(f, s_nsg)) == 2 and len(_rules(f, b_nsg)) == 2
+    out = c.unblock_ip(A, db)
+    assert out["status"] == "unblocked", out
+    assert not _rules(f, s_nsg) and not _rules(f, b_nsg), out
+
+
+def test_a_bare_cards_half_pair_held_is_said_once(grouped):
+    """The entry places the card on both NSGs, a half of the pair (A and B) on the older one gone: held, read by the
+    card's view there and by the search on every NSG — said once (N1224b)."""
+    f, c, db, s_nsg, _b_nsg = _bare_db(lost=False, first=[B])
+    [out_name] = [n for n in _rules(f, s_nsg) if n.endswith("-out")]
+    del f.nsgs[key(s_nsg)]["rules"][out_name]
+    out = c.unblock_ip(A, db)
+    assert out["status"] == "unblock_partial", out
+    assert sum("the only half" in x for x in out["failed"]) == 1, out
+
+
 def test_the_read_back_holds_the_form_it_wrote(grouped, monkeypatch):
     """The rewrite read back at another form than the one it wrote: no placement, never said unblocked."""
     from glorfindel.providers.azure import grouped_block

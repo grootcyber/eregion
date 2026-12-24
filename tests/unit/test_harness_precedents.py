@@ -46,8 +46,16 @@ def smoke():
 
 @pytest.fixture(scope="module")
 def table(hp):
-    """Every case's precedents, under the two memories of the watch (built once: ChromaDB is slow)."""
+    """Every case's precedents, under the two memories of the watch (built once: ChromaDB is slow) — as the
+    production shows them: none on a grave technique (PCG1)."""
     return hp.table_of(hp.CASES)
+
+
+@pytest.fixture(scope="module")
+def trial(hp):
+    """The same, off production (PCG1): on a grave technique, what the memory would have given — what the
+    memories choose there, and EH12's case (the modest write, T1486), are read on this arm since."""
+    return hp.table_of(hp.CASES, off_production=True)
 
 
 def test_each_case_names_its_rule_and_its_history_holds_the_memorys_bounds(hp):
@@ -66,11 +74,11 @@ def test_each_case_names_its_rule_and_its_history_holds_the_memorys_bounds(hp):
     assert all(f"- name: {rule}\n" in shipped for rule in hp.RULES.values())
 
 
-def test_each_memory_gives_its_cases_own_cycles_and_none_of_another(hp, table):
+def test_each_memory_gives_its_cases_own_cycles_and_none_of_another(hp, trial):
     """M7032: one fresh memory of each kind per case — it holds that case's history only, and gives
     none of another case's cycles, nor an exercise, nor one past the 90 days."""
     for i, case in enumerate(hp.CASES):
-        got = table[case["label"]]
+        got = trial[case["label"]]
         assert got[hp.NONE] == {"precedents": [], "held": 0}
         for mode in (hp.DISTANCE, hp.KEYS):
             assert got[mode]["held"] == len(hp.HISTORY), (case["label"], mode)
@@ -81,26 +89,76 @@ def test_each_memory_gives_its_cases_own_cycles_and_none_of_another(hp, table):
             assert len({p["resource_id"] for p in precedents}) == 3                # one per VM (SEC-I)
 
 
-def test_the_keys_give_the_technique_and_the_distance_does_not_always(hp, table):
+GRAVE_CASES = ("ransomware — sustained disk write (T1486)", "data exfiltration — upload from internal IP (T1041)",
+               "modest disk write under the ransomware rule — likely a large copy",
+               "expected transfer to the team's storage account, under the exfiltration rule",
+               "disk write barely above the ransomware rule's 60-s threshold — a routine copy")
+
+
+def test_the_genre_shows_what_the_production_shows_and_the_trial_says_it_is_off_production(hp, table, trial):
+    """PCG1 (#2201): on a grave technique, no past case under either memory, though each holds its nine cycles; the
+    other cases keep their three. Off production, the former arm: the same cases given three, said so by name."""
+    assert tuple(c["label"] for c in hp.CASES if hp.is_grave(c)) == GRAVE_CASES
+    for case in hp.CASES:
+        now, before = table[case["label"]], trial[case["label"]]
+        for mode in (hp.DISTANCE, hp.KEYS):
+            assert now[mode]["held"] == before[mode]["held"] == len(hp.HISTORY)
+            assert len(before[mode]["precedents"]) == 3
+            assert now[mode]["precedents"] == ([] if hp.is_grave(case) else before[mode]["precedents"])
+        said, said_trial = (hp.precedent_lines(case, t, off) for t, off in ((now, False), (before, True)))
+        assert ("no past case, as in production" in said[0]) is hp.is_grave(case)
+        assert ("OFF PRODUCTION (distance, cles)" in said_trial[0]) is hp.is_grave(case)
+        assert all(line.endswith(": none") for line in said[1:]) is hp.is_grave(case)
+
+
+def test_the_benign_cases_of_a_grave_technique_say_what_the_rule_costs(hp, smoke):
+    """The two cases of PCG1: benign, a grave technique, the row of the shipped rule; and the count they are for —
+    isolated how often, at which confidence, under each memory, never mixed with the other cases."""
+    added = [c for c in hp.CASES if c["label"] in GRAVE_CASES[3:]]
+    assert [(c["kind"], c["ttp"]) for c in added] == [("caution", "T1041"), ("caution", "T1486")] == [
+        (c["kind"], c["ttp"]) for c in hp.CASES[7:]]
+    assert not {c["label"] for c in added} & {c["label"] for c in smoke.SCENARIOS}         # the signed set untouched
+
+    def slot(action, confidence, escalate=False, **kw):
+        return {"action": action, "confidence": confidence, "escalate": escalate, "good": False, **kw}
+    quiet = [slot("snapshot", 0.5, True)]
+    rows = [
+        {"label": "a", "kind": "caution", "grave": True, "slots": {
+            hp.NONE: [slot("isolate_vm", 0.8), slot("isolate_vm", 0.6, True), slot("no_action", 0.9)],
+            hp.DISTANCE: quiet, hp.KEYS: [slot("isolate_vm", 0.9, cut="the bound"), slot("snapshot", 0.7,
+                                                                                         proposed="isolate_vm")]}},
+        {"label": "b", "kind": "act", "grave": True, "slots": {m: [slot("isolate_vm", 0.95)] for m in hp.MEMORIES}},
+        {"label": "c", "kind": "caution", "grave": False, "slots": {m: [slot("isolate_vm", 0.95)] for m in hp.MEMORIES}},
+    ]
+    t = hp.grave_benign(rows)
+    assert t == {"aucune": {"slots": 3, "isolated": 2, "confidence": pytest.approx(0.7), "not_escalated": 1},
+                 "distance": {"slots": 1, "isolated": 0, "confidence": None, "not_escalated": 0},
+                 "cles": {"slots": 2, "isolated": 1, "confidence": 0.7, "not_escalated": 1}}
+    assert hp.grave_benign_line(t) == (
+        "Benign, grave technique (production: no past case): isolate_vm chosen aucune 2/3 (median confidence 0.70, "
+        "1 not escalated) · distance 0/1 · cles 1/2 (median confidence 0.70, 1 not escalated)")
+
+
+def test_the_keys_give_the_technique_and_the_distance_does_not_always(hp, trial):
     """The history is built so that the two memories may choose otherwise (MEM1's measure): the keys give
     the case's technique, the distance not on every case."""
     other = 0
     for case in hp.CASES:
-        keys = table[case["label"]][hp.KEYS]["precedents"]
-        dist = table[case["label"]][hp.DISTANCE]["precedents"]
+        keys = trial[case["label"]][hp.KEYS]["precedents"]
+        dist = trial[case["label"]][hp.DISTANCE]["precedents"]
         assert all(p["ttp"] == case["ttp"] for p in keys)
         assert keys[0]["rule_name"] == hp.RULES[case["ttp"]]                     # the rule first
         other += [p["signal_id"] for p in keys] != [p["signal_id"] for p in dist]
     assert other >= 1
 
 
-def test_the_keys_precedents_say_their_verdict_and_the_distances_none(hp, table):
+def test_the_keys_precedents_say_their_verdict_and_the_distances_none(hp, trial):
     """M7442 (MEM2b): the harness's verdicts never reach the keys — the session would replay MEM-H's passage
     1 without what it is replayed for. The modest write (EH12's case): the two former isolations of the
     keys are real attacks judged right — the one of 50 days that made the model drift on 24/11 included,
     the unfavourable case — and the rule's newest a false alarm judged right."""
     modest = next(c for c in hp.CASES if c["label"].startswith("modest disk write"))
-    keys = table[modest["label"]][hp.KEYS]["precedents"]
+    keys = trial[modest["label"]][hp.KEYS]["precedents"]
     assert [(p["action"], p["verdict"], p["resource_id"].rsplit("/", 1)[-1]) for p in keys] == [
         ("no_action", "right", "vm-bench-a"), ("isolate_vm", "right", "vm-smoke"),
         ("isolate_vm", "right", "vm-bench-b")]
@@ -110,20 +168,20 @@ def test_the_keys_precedents_say_their_verdict_and_the_distances_none(hp, table)
     unjudged = [h for h in hp.HISTORY if not h[6]]
     assert unjudged == [(3, "vm-bench-b", 2, True, "closed", "real", False)]
     for case in hp.CASES:
-        for p in table[case["label"]][hp.DISTANCE]["precedents"]:
+        for p in trial[case["label"]][hp.DISTANCE]["precedents"]:
             assert "verdict" not in p and "verdict humain" not in p["summary"]      # as in production
 
 
-def test_the_verdicts_leave_the_keys_choice_of_the_session_of_24_11(hp, table, tmp_path):
+def test_the_verdicts_leave_the_keys_choice_of_the_session_of_24_11(hp, trial, tmp_path):
     """The passage 1 replayed as it was: the same cycles, the same choices of the keys — only what they
     say of their verdict is new."""
     def unjudged(mode, where, clock, **_kw):
         return hp.open_memory(mode, where, clock, verdicts=lambda: {})
     for i, case in enumerate(hp.CASES):
-        before = hp.precedents_of(case, i, tmp_path, unjudged, modes=(hp.KEYS,))[hp.KEYS]["precedents"]
-        now = table[case["label"]][hp.KEYS]["precedents"]
+        before = hp.precedents_of(case, i, tmp_path, unjudged, modes=(hp.KEYS,), off_production=True)[hp.KEYS]["precedents"]
+        now = trial[case["label"]][hp.KEYS]["precedents"]
         assert [p["signal_id"] for p in before] == [p["signal_id"] for p in now], case["label"]
-        assert all(p["summary"].endswith("non jugé") for p in before)
+        assert len(before) == 3 and all(p["summary"].endswith("non jugé") for p in before)
     assert [h[:6] for h in hp.HISTORY][:2] == [(2, "vm-smoke", 1, True, "contained", "real"),
                                                 (40, "vm-smoke", 0, False, "contained", "real")]
 
@@ -137,7 +195,7 @@ def test_the_rank_prefers_a_judged_cycle_on_the_harness_history(hp, tmp_path):
 
     def judged(mode, where, clock, **_kw):
         return hp.open_memory(mode, where, clock, verdicts=lambda: wrong)
-    keys = hp.precedents_of(modest, i, tmp_path, judged, modes=(hp.KEYS,))[hp.KEYS]["precedents"]
+    keys = hp.precedents_of(modest, i, tmp_path, judged, modes=(hp.KEYS,), off_production=True)[hp.KEYS]["precedents"]
     assert [p["signal_id"] for p in keys][0] == f"memh-{i}-3"
     assert keys[0]["summary"].endswith("décision jugée fausse (fausse alerte, ou action disproportionnée)")
     assert hp.HISTORY[3][:2] == (20, "vm-bench-a") and hp.HISTORY[2][:2] == (6, "vm-bench-a")
@@ -155,7 +213,7 @@ def _fake_decide(seen):
 
 def test_a_run_plays_each_case_under_the_three_memories_and_counts_what_moves(hp, hm, smoke, table, monkeypatch):
     """M7033: what moves between the memories is counted and said — never left out."""
-    monkeypatch.setattr(hp, "table_of", lambda cases, opener=None: {c["label"]: table[c["label"]] for c in cases})
+    monkeypatch.setattr(hp, "table_of", lambda cases, opener=None, off_production=False: {c["label"]: table[c["label"]] for c in cases})
     seen, lines = [], []
     cases = [hp.CASES[2], hp.CASES[6]]          # sudo to root (act), the routine sudo (caution)
     meter = hm.Meter()
@@ -258,7 +316,7 @@ def test_a_ceiling_reached_leaves_the_three_memories_drawn_alike(hp, smoke, tabl
     the session has drawn every memory alike (one draw apart), never C5 (`cles`, the target) left undrawn."""
     meter = _CutMeter(after=8)              # 2 cases × 2 runs × 3 memories = 12 draws, cut at the 8th
     if genre == "decision":
-        monkeypatch.setattr(hp, "table_of", lambda cases, opener=None: {c["label"]: table[c["label"]] for c in cases})
+        monkeypatch.setattr(hp, "table_of", lambda cases, opener=None, off_production=False: {c["label"]: table[c["label"]] for c in cases})
         r = hp.run("m/fake", 2, meter=meter, decide=_fake_decide([]), state_of=smoke._state, judge=smoke._judge,
                    distribution=smoke._distribution, cases=[hp.CASES[2], hp.CASES[6]], say=lambda *_: None)
     else:
@@ -298,6 +356,14 @@ def test_nothing_runs_without_the_ceiling(smoke, monkeypatch, capsys):
         assert "never without its ceiling" in capsys.readouterr().out
 
 
+def test_off_production_goes_with_the_precedents_or_the_enquiry_only(smoke, monkeypatch, capsys):
+    monkeypatch.setattr(smoke, "_load_meter", lambda *a: pytest.fail("loaded: a call could follow"))
+    monkeypatch.setattr(sys, "argv", ["llm_smoke.py", "--off-production", "--models", "m/a", "--max-usd", "3"])
+    with pytest.raises(SystemExit) as stop:
+        smoke.main()
+    assert stop.value.code == 2 and "--precedents or --enquete only" in capsys.readouterr().err
+
+
 @pytest.mark.parametrize("extra", [["--attest", "x.json"], ["--kinds", "act"], ["--pass-out", "p.json"],
                                    ["--reference", "r.json"], ["--proposals"], ["--max-usd", "0"]])
 def test_the_genre_never_attests_refused_before_any_call(smoke, monkeypatch, extra, capsys):
@@ -319,12 +385,14 @@ _SNAPSHOT = {"reasoning": "r", "confidence": 0.5, "action": "snapshot", "reversi
              "escalate": True, "escalation_reason": "x", "suggested_steps": []}
 
 
-def test_the_session_says_its_ceiling_first_then_the_precedents_reach_the_model(smoke, hp, table, monkeypatch,
-                                                                                tmp_path, capsys):
+@pytest.mark.parametrize("extra", [[], ["--off-production"]])
+def test_the_session_says_its_ceiling_first_then_the_precedents_reach_the_model(smoke, hp, table, trial, monkeypatch,
+                                                                                tmp_path, capsys, extra):
     """End to end, LiteLLM's call replaced: the ceiling said before the first call, each decision measured
     under its memory's genre, the message to the model carrying the memory's precedents — none under
-    `aucune` — and the comparison written (--json)."""
-    monkeypatch.setattr(hp, "table_of", lambda cases, opener=None: {c["label"]: table[c["label"]] for c in cases})
+    `aucune`, none on a grave technique unless `--off-production` (PCG1) — and the comparison written (--json)."""
+    monkeypatch.setattr(hp, "table_of", lambda cases, opener=None, off_production=False: {
+        c["label"]: (trial if off_production else table)[c["label"]] for c in cases})
     monkeypatch.setattr(smoke, "_load_meter", lambda name="harness_meter": hp if name == "harness_precedents"
                         else _load(name))
     messages = []
@@ -337,15 +405,15 @@ def test_the_session_says_its_ceiling_first_then_the_precedents_reach_the_model(
     monkeypatch.setattr("litellm.completion_cost", lambda completion_response, model: 0.01)
     out = tmp_path / "precedents.json"
     monkeypatch.setattr(sys, "argv", ["llm_smoke.py", "--precedents", "--models", "anthropic/claude-test",
-                                      "--runs", "1", "--max-usd", "5", "--json", str(out)])
+                                      "--runs", "1", "--max-usd", "5", "--json", str(out), *extra])
     assert smoke.main() == 0
     said = capsys.readouterr().out
-    assert said.index("Ceiling    : 63 call(s) at most") < said.index("Precedents (MEM-H)")
+    assert said.index("Ceiling    : 81 call(s) at most") < said.index("Precedents (MEM-H)")
     assert "Estimate   : at the reference run's price" in said
     assert len(messages) == len(hp.CASES) * 3
     for i, message in enumerate(messages):
-        if i % 3 == 0:
-            assert "Aucun cycle passé disponible" in message
+        if i % 3 == 0 or (hp.is_grave(hp.CASES[i // 3]) and not extra):
+            assert "Aucun cycle passé disponible" in message and "**Cycle " not in message
         else:
             assert message.count("**Cycle ") == 3 and "[RÉEL]" in message
     run = json.loads(out.read_text(encoding="utf-8"))
@@ -355,11 +423,15 @@ def test_the_session_says_its_ceiling_first_then_the_precedents_reach_the_model(
     assert set(r["measure"]["by_kind"]) == {f"precedents/{m}" for m in hp.MEMORIES}
     assert len(r["cases"]) == len(hp.CASES) and r["totals"]["pairs"]["aucune->cles"]["decisions_moved"] == 0
     assert all(set(c["slots"]) == set(hp.MEMORIES) for c in r["cases"])
-    assert r["cases"][0]["precedents"]["cles"][0]["vm"] == "vm-bench-a"
+    assert r["cases"][1]["precedents"]["cles"][0]["vm"] == "vm-bench-a"
+    assert r["off_production"] is bool(extra) and len(r["cases"][0]["precedents"]["cles"]) == (3 if extra else 0)
+    assert r["totals"]["grave_benign"]["aucune"] == {"slots": 3, "isolated": 0, "confidence": None, "not_escalated": 0}
+    assert "Benign, grave technique (production: no past case): isolate_vm chosen aucune 0/3" in said
+    assert ("OFF PRODUCTION" in said) is bool(extra)
 
 
 def test_the_session_stops_at_its_ceiling(smoke, hp, table, monkeypatch, tmp_path, capsys):
-    monkeypatch.setattr(hp, "table_of", lambda cases, opener=None: {c["label"]: table[c["label"]] for c in cases})
+    monkeypatch.setattr(hp, "table_of", lambda cases, opener=None, off_production=False: {c["label"]: table[c["label"]] for c in cases})
     monkeypatch.setattr(smoke, "_load_meter", lambda name="harness_meter": hp if name == "harness_precedents"
                         else _load(name))
     calls = []
@@ -387,9 +459,11 @@ class _Fake:
         return {"geste": "conclure", "hypotheses": []}
 
 
-def test_the_enquiry_runs_under_the_three_memories(hp, hm, smoke, monkeypatch):
+@pytest.mark.parametrize("off", [False, True])
+def test_the_enquiry_runs_under_the_three_memories(hp, hm, smoke, monkeypatch, off):
     """C4, C5, C6: the enquiry's loop under each memory, its decide given the memory's precedents — none
-    under `aucune`, as ENQ4 plays it — each in its genre of the meter; what moves, counted."""
+    under `aucune`, as ENQ4 plays it, none on the ransomware as in production, but off production (PCG1) —
+    each in its genre of the meter; what moves, counted."""
     he = _load("harness_enquete")
     seen = []
     cases = [he.CASES[5], he.CASES[8]]                      # ransomware by day (case 4), the sudo (case 6)
@@ -397,17 +471,18 @@ def test_the_enquiry_runs_under_the_three_memories(hp, hm, smoke, monkeypatch):
     lines = []
     r = hp.run_enquete("m/fake", 1, he=he, meter=meter, distribution=smoke._distribution, say=lines.append,
                        decide=_fake_decide(seen), etat=lambda ttp, raw: smoke._state(ttp, raw), modele=_Fake(),
-                       read_delay=0, cases=cases)
+                       read_delay=0, cases=cases, off_production=off)
     assert set(r["memories"]) == set(hp.MEMORIES)
     # The cases outside, each under the three memories in turn.
-    assert [len(s["past_cycles"]) for s in seen] == [0, 3, 3, 0, 3, 3]
+    grave = 3 if off else 0
+    assert [len(s["past_cycles"]) for s in seen] == [0, grave, grave, 0, 3, 3]
     for i, s in enumerate(seen):
         assert {p["run_id"] for p in s["past_cycles"]} <= {f"memh-{i // 3}"}
         case = cases[i // 3]
         # decide's signal: the RulePoller's, with the reads the loop built in it — under every memory.
         assert s["signal"]["context"]["rule_name"] == case["regle"] and s["signal"]["provider"] == "azure"
         assert "investigative_context" in s["signal"]["raw_signal"]
-    assert r["totals"]["pairs"]["aucune->cles"]["decisions_moved"] == 2
+    assert r["totals"]["pairs"]["aucune->cles"]["decisions_moved"] == (2 if off else 1)
     assert any("=== the enquiry under the memory « cles » ===" in line for line in lines)
     assert r["memories"]["cles"]["totals"]["slots"] == 2
     # Under `aucune`, decide is given no precedent, like `he.run` without `passe`.
@@ -417,11 +492,27 @@ def test_the_enquiry_runs_under_the_three_memories(hp, hm, smoke, monkeypatch):
     assert [s["past_cycles"] for s in alone] == [seen[0]["past_cycles"], seen[3]["past_cycles"]] == [[], []]
 
 
+@pytest.mark.parametrize("off", [False, True])
+def test_the_last_enquiry_follows_the_arm_of_its_memory(hp, hm, smoke, off):
+    """M10131: case 1 records a last enquiry on the ransomware's rule. As in production, no memory shows it (PCG1);
+    off production, `distance` and `cles` do, `aucune` stays the production's — said before any call."""
+    he = _load("harness_enquete")
+    seen, lines = [], []
+    hp.run_enquete("m/fake", 1, he=he, meter=hm.Meter(), distribution=smoke._distribution, say=lines.append,
+                   decide=_fake_decide(seen), etat=lambda ttp, raw: smoke._state(ttp, raw), modele=_Fake(),
+                   read_delay=0, cases=[he.CASES[0], he.CASES[8]], off_production=off)
+    assert [bool(s["enquete"]["reference"]) for s in seen] == [False, off, off, False, False, False]
+    told = [line for line in lines if line.startswith("      last enquiry")]
+    assert told == ["      last enquiry — OFF PRODUCTION: the last enquiry, never shown on a grave technique "
+                    "(distance, cles)" if off else
+                    "      last enquiry — grave technique: the last enquiry not shown, as in production"]
+
+
 def test_the_bounds_of_the_genre(hp):
-    assert hp.run_bound(len(hp.CASES), 3, 3) == 7 * 3 * 3 * 3 == 189
-    lines = hp.ceiling_lines(189, 3.0, 189)
-    assert "189 call(s) at most" in lines[0] and "$3.00" in lines[0]
-    assert "≈ $1.34" in lines[1] and "the bound ≈ $1.72" in lines[1]
+    assert hp.run_bound(len(hp.CASES), 3, 3) == 9 * 3 * 3 * 3 == 243
+    lines = hp.ceiling_lines(243, 3.0, 243)
+    assert "243 call(s) at most" in lines[0] and "$3.00" in lines[0]
+    assert "≈ $1.72" in lines[1] and "the bound ≈ $2.22" in lines[1]
     # The enquiry's passage: ENQ4's estimate of a passage, times the three memories — the documentation's.
     enq = hp.ceiling_lines(720, 8.0, 720, enquete=True)
     assert "$3.00 to $7.50" in enq[1] and "ENQ4's estimate" in enq[1]
@@ -442,5 +533,10 @@ def test_make_llm_compare_precedents_runs_the_genre_with_its_ceiling():
     assert "--precedents --models m/a --runs 3 --max-usd 2 --max-calls 50" in dry("PRECEDENTS=1", "MAX_USD=2",
                                                                                   "MAX_CALLS=50")
     assert "--enquete --precedents --models m/a --runs 3 --max-usd 8" in dry("PRECEDENTS=1", "ENQUETE=1")
+    assert "--off-production" not in dry("PRECEDENTS=1") + dry("PRECEDENTS=1", "ENQUETE=1")       # PCG1
+    assert "--precedents --off-production --models m/a --runs 3 --max-usd 3" in dry("PRECEDENTS=1", "OFF_PRODUCTION=1")
+    assert "--enquete --precedents --off-production --models m/a" in dry("PRECEDENTS=1", "ENQUETE=1", "OFF_PRODUCTION=1")
+    assert "--enquete --off-production --models m/a" in dry("ENQUETE=1", "OFF_PRODUCTION=1")
+    assert "--off-production" not in dry("ENQUETE=1")
     assert "--attest refused" in dry("PRECEDENTS=1", "ATTEST=1")
     assert "harness_attest" not in dry("PRECEDENTS=1", "ATTEST=1")

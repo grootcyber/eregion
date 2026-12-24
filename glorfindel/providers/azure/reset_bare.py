@@ -42,6 +42,12 @@ class ResetBareMixin:
                 original, q_bare = _UNKNOWN, None
             if recorded is None and q_bare is not None:
                 recorded = original              # our tag over the state's "none" (I8S)
+            if isinstance(recorded, str):
+                try:                             # never one of our quarantine NSGs (N1224a)
+                    recorded = self._never_a_quarantine(recorded, q_bare, t0["nic_id"])
+                except Exception as exc:
+                    failed_early.append(f'{t0["nic_short"]}: carte sans NSG, {_first_line(exc)[:_ERR_MAX]}')
+                    continue
             if recorded is not _UNKNOWN:
                 original = recorded
             elif q_bare is None:
