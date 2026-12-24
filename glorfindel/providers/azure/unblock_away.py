@@ -154,7 +154,8 @@ class UnblockAwayMixin:
             return None                          # its own NSG is on it: in its views
         original = _recorded_original(nic_id)
         if isinstance(original, str):
-            return original                      # the state's NSG wins over the tag
+            # The state's NSG wins over the tag — never one of our quarantine NSGs (N1224a).
+            return self._never_a_quarantine(original, q, nic_id)
         if q:
             # The state's "none" yields to our tag when it names an NSG, as at the
             # release: another host's isolation wrote X there, the block lies on X, and

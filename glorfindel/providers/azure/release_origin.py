@@ -4,11 +4,13 @@ original gone, an older fixed-name isolation that can't be attributed."""
 from __future__ import annotations
 
 from glorfindel.providers.azure.nsg import _deny_applies, _ip_scoped, _rule_name
-from glorfindel.providers.azure.quarantine import OriginalUnknown
+from glorfindel.providers.azure.quarantine import _is_quarantine_nsg, OriginalUnknown
 from glorfindel.providers.azure.sdk import _is_not_found
 from glorfindel.response.ids import _parse_nsg_resource_id, _same_id
 from glorfindel.response.legacy_state import _legacy_claimed
-from glorfindel.response.state import _recorded_original, _UNKNOWN, StateUnreadable
+from glorfindel.response.state import (
+    _quarantine_placements, _recorded_or_unknown, _recorded_original, _UNKNOWN, StateUnreadable,
+)
 
 
 class ReleaseOriginMixin:
@@ -44,10 +46,65 @@ class ReleaseOriginMixin:
         """The NSG the release puts back on a quarantined NIC — ONE plan, the release's and the lift's door's
         (LEV3, tour 3, Codex B6): the state's original wins; the state saying « none », our tag when it names
         one (I8S); the state saying nothing, our tag. Raises OriginalUnknown (or a read error): unknown."""
+        if _is_quarantine_nsg(p.get("original_nsg_id") or ""):
+            return self._never_a_quarantine(p["original_nsg_id"], p, p["nic_id"])      # N1224a
         if "original_nsg_id" in p:
             original = p["original_nsg_id"]
             return original if original is not None else self._tag_over_none(p, p["nic_id"])
         return self._original_from_tags(p, p["nic_id"])
+
+    def _never_a_quarantine(self, original: str, q: dict | None, nic_id: str) -> str | None:
+        """The original the local state records — never one of our quarantine NSGs (N1224a, #2197). An earlier
+        version wrote one there: a NIC in our quarantine whose tag `managed-by` was gone for a moment, isolated
+        again while the configuration named another group, had that quarantine read as the NSG it carried. The
+        release put the NIC back on it and said `released`, the VM still cut off. Such a record says nothing of
+        the original: our tag on `q` (the quarantine the NIC is in, None when bare) does, else our tag on the
+        NSG named, when it says it is ours. Neither: OriginalUnknown, the NIC kept as it is. One without
+        `managed-by` that still carries this NIC's original was ours too: never put back, its word never
+        followed (SEC-H). One of that name without either is the customer's (Q6): put back, as before. Raises
+        when the NSG named can't be read; gone (a 404), it is returned: the caller says it (`_original_gone`)."""
+        if not _is_quarantine_nsg(original):
+            return original
+        rg, name = _parse_nsg_resource_id(original)
+        past = {"nsg_rg": rg, "nsg_name": name, "nsg_id": original}
+        try:
+            tags = self._quarantine_tags(past)
+        except Exception as exc:
+            if _is_not_found(exc):
+                return original
+            raise
+        ours = tags.get("managed-by") == "glorfindel"
+        if not ours and not self._orig_tags(nic_id) & set(tags):
+            return original
+        why = ""
+        for at in ([q] if q else []) + ([past] if ours else []):
+            try:
+                return self._original_from_tags(at, nic_id)
+            except Exception as exc:
+                if not (isinstance(exc, OriginalUnknown) or _is_not_found(exc)):
+                    raise
+                why = why or str(exc)
+        raise OriginalUnknown(why or (
+            f"original NSG of {nic_id.rstrip('/').rsplit('/', 1)[-1]} unknown: the local state names {rg}/{name}, one "
+            "of our quarantine NSGs — put the NSG it must carry on the NIC by hand, then run it again"))
+
+    def _origin_behind(self, own_id: str, nic_id: str) -> tuple:
+        """For an isolation (N1224a): the original of a NIC read as carrying `own_id`, an NSG of our quarantine's
+        name without our tag. The local state records this NIC in quarantine on that very NSG: it is ours, its
+        tag gone — (True, the original as the release plans it, ""); neither the state nor our tag there says
+        it: (True, _UNKNOWN, why, as the isolation met it: SEC-H). Else (False, None, ""): the customer's own
+        NSG (Q6), the original itself."""
+        held = _quarantine_placements(nic_id) if _is_quarantine_nsg(own_id) else []
+        if not any(_same_id(p.get("nsg_id") or "", own_id) for p in held):
+            return False, None, ""
+        rg, name = _parse_nsg_resource_id(own_id)
+        recorded = _recorded_or_unknown(nic_id)
+        try:
+            return True, self._planned_origin({
+                "nsg_rg": rg, "nsg_name": name, "nsg_id": own_id, "nic_id": nic_id,
+                **({} if recorded is _UNKNOWN else {"original_nsg_id": recorded})}), ""
+        except Exception:              # it never stops an isolation: unknown, the release keeps the NIC and says it
+            return True, _UNKNOWN, next((str(p["original_conflict"]) for p in held if p.get("original_conflict")), "")
 
     def _tag_over_none(self, q: dict, nic_id: str) -> str | None:
         """The original of a NIC whose local state says it had no NSG: our tag, when it

@@ -77,6 +77,8 @@ class AwayRulesMixin:
                     original = self._original_from_tags(t0["quarantine"], t0["nic_id"])
                 elif original is None:
                     original = self._tag_over_none(t0["quarantine"], t0["nic_id"])
+                else:
+                    original = self._never_a_quarantine(original, t0["quarantine"], t0["nic_id"])     # N1224a
                 # Recorded once known: kept as « none » before an unreadable tag, the NIC was put back bare
                 # and the tag deleted (I8S, review).
                 originals[t0["nic_id"]] = original
