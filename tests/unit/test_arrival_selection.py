@@ -279,10 +279,21 @@ def test_a_late_s_too_long_to_write_is_refused_like_another(tmp_path):
         "no card (its longest ago() is over the 21600 s `late_s` can cover)"]),
     # A line that arrived between two passes has left the window at the next one.
     ({"query": AGGREGATE.replace("ago(10m)", "ago(1m)"), "late_s": 7740, "interval_s": 300}, [
-        "on 1 min of arrivals, less than its interval (5 min) — a line that arrives between two passes may never be "
+        "on 1 min of arrivals, no more than its interval (5 min) — a line that arrives between two passes may never be "
         "judged"]),
-    ({"query": AGGREGATE.replace("ago(10m)", "ago(1m)"), "late_s": 7740, "interval_s": 60}, []),
-], ids=["fits", "too small", "none", "too far", "between passes", "each pass"])
+    # The same length does not cover it either: the wait starts once a pass is over, its query and its cards added.
+    ({"query": AGGREGATE.replace("ago(10m)", "ago(1m)"), "late_s": 7740, "interval_s": 60}, [
+        "on 1 min of arrivals, no more than its interval (1 min) — a line that arrives between two passes may never be "
+        "judged"]),
+    ({"query": AGGREGATE.replace("ago(10m)", "ago(1m)"), "late_s": 7740, "interval_s": 59}, []),
+    # An event is known by itself: no burst of it to hide. The interval still counts for it.
+    ({"query": EVENTS}, []),
+    ({"query": GATHERED, "late_s": 60}, []),
+    ({"query": EVENTS, "interval_s": 600}, [
+        "on 10 min of arrivals, no more than its interval (10 min) — a line that arrives between two passes may never "
+        "be judged"]),
+], ids=["fits", "too small", "none", "too far", "between passes", "same length", "each pass", "events", "gathered",
+        "events between passes"])
 @pytest.mark.parametrize("layer", ["base", "client"])
 def test_a_window_that_does_not_fit_is_said_with_the_other_notes(tmp_path, layer, over, said):
     """`late_s` holds all the same: neither is worse than without it. The rule only stops passing for right."""
@@ -298,6 +309,41 @@ def test_the_windows_of_the_variant_of_a_vm_in_probation_are_checked_too():
                          late_s=LATE, probation_query=AGGREGATE.replace("ago(10m)", "ago(5m)"))
     [note] = arrival.window_notes([rule], dr._query_lookback_s)
     assert note.startswith("Rule “r”: in `probation_query`, the query selects on 5 min of arrivals, but ")
+
+
+_FRESH = "{} | where TimeGenerated > ago(130m) and ingestion_time() > ago(10m) | "
+
+
+@pytest.mark.parametrize("rest, burst", [
+    ("where Facility == 'auth'", False),
+    ("project TimeGenerated, Computer", False),
+    ("project Computer, SyslogMessage", True),
+    ("project TimeGenerated = now(), Computer", False),
+    ("project-away TimeGenerated, Facility", True),
+    ("project-away Time*", True),
+    ("project-away Facility", False),
+    ("project-keep Time*, Computer", False),
+    ("project-keep Computer", True),
+    ("project-rename At = TimeGenerated", True),
+    ("project-rename Host = Computer", False),
+    ("distinct Computer", True),
+    ("distinct TimeGenerated, Computer", False),
+    ("summarize n = count() by Computer", True),
+    ("summarize At = min(TimeGenerated) by Computer", True),
+    ("summarize n = count() by Computer, bin(TimeGenerated, 5m)", False),
+    ("summarize arg_max(TimeGenerated, *) by Computer", False),
+    ("summarize n = count() by Computer | extend TimeGenerated = now()", False),
+    ("summarize n = count() by Computer | join kind=inner (Heartbeat) on Computer | top 5 by n", True),
+    # The other two events of `_row_identity`: an operation of the control plane, a finding of Entra ID.
+    ("summarize n = count() by CorrelationId, OperationNameValue", False),
+    ("summarize n = count() by CorrelationId", True),
+    ("project EventId = Id, UserPrincipalName | extend EntraOperation = 'Add member'", False),
+])
+def test_a_second_burst_is_said_of_a_rule_of_measures_only(rest, burst):
+    rule = DetectionRule(name="r", source="azure_monitor", workspace_id="ws", ttp="T", resource_id="",
+                         query=_FRESH.format("AzureActivity" if "CorrelationId" in rest else "Syslog") + rest)
+    assert arrival.selection_s(rule.query) == 600
+    assert ["a second burst" in n for n in arrival.window_notes([rule], dr._query_lookback_s)] == [True] * burst
 
 
 def _shipped():

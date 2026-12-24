@@ -19,9 +19,15 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field, replace
 from datetime import datetime
+from fnmatch import fnmatchcase
 
 COLUMNS = ("IngFirstAt", "IngLastAt", "IngMaxDelayS")
 LATE_MAX_S = 6 * 3600                  # beyond, the wait costs more than it brings (§3.4)
+# What makes a row an event for `detection_rules._row_identity`: its hour, or both columns of a pair. Without them, it
+# is an aggregated row.
+_EVENT = (frozenset({"TimeGenerated"}), frozenset({"EntraOperation", "EventId"}),
+          frozenset({"OperationNameValue", "CorrelationId"}))
+_DATED = frozenset().union(*_EVENT)
 # The names the forms rest on: one of them redefined by a `let`, and nothing is recognized.
 _FUNCTIONS = frozenset({"ingestion_time", "ago", "max", "iff", "iif", "max_of", "prev", "next", "row_cumsum", "toint"})
 _TOKEN = re.compile(
@@ -62,12 +68,14 @@ class _Column:
 class _Rows:
     """A tabular expression, read left to right. `selected`: the arrival window its rows passed. `raw`: still the
     table's own lines, on which `ingestion_time()` can be read. `epoch`: the rows and their order, one number per
-    step that changes them; `order`: the first column they are sorted by."""
+    step that changes them; `order`: the first column they are sorted by. `held`: the columns of `_DATED` they still
+    have, as far as it is read — a table's own hour, an operation's pair; one not seen is taken for gone."""
     columns: dict = field(default_factory=dict)
     selected: float | None = None
     raw: bool = False
     epoch: int = 0
     order: str = ""
+    held: frozenset = frozenset()
 
     def step(self, **changes) -> "_Rows":
         return replace(self, **{"raw": False, "epoch": self.epoch + 1, "order": "", **changes})
@@ -191,13 +199,14 @@ def _extend(tokens: list[str], rows: _Rows) -> _Rows:
     # One read from a column this very step rewrites: the old value or the new, not decided here.
     new = {_assigned(p): None if names & set(p[2:]) else _column(p[2:], rows) for p in parts if _assigned(p)}
     kept = {n: c for n, c in rows.columns.items() if n not in new and not set(c.on) & set(new)}
-    return replace(rows, columns={**kept, **{n: c for n, c in new.items() if c}})
+    return replace(rows, columns={**kept, **{n: c for n, c in new.items() if c}}, held=rows.held | names & _DATED)
 
 
 def _project(tokens: list[str], rows: _Rows) -> _Rows:
     out: dict[str, _Column] = {}
     bare: set[str] = set()
-    for part in _split(tokens, ","):
+    parts = _split(tokens, ",")
+    for part in parts:
         name = _assigned(part) or (part[0] if len(part) == 1 else "")
         col = _column(part[2:] if _assigned(part) else part, rows) if name else None
         if len(part) == 1:
@@ -206,7 +215,8 @@ def _project(tokens: list[str], rows: _Rows) -> _Rows:
         if col:
             out[name] = col
     return replace(rows, raw=False, order=rows.order if rows.order in bare else "",
-                   columns={n: c for n, c in out.items() if set(c.on) <= bare})
+                   columns={n: c for n, c in out.items() if set(c.on) <= bare},
+                   held=_DATED & ({_assigned(p) for p in parts} | rows.held & bare))
 
 
 def _fresh_within(tokens: list[str], rows: _Rows, all_of: list[list[str]]) -> float | None:
@@ -245,12 +255,30 @@ def _where(tokens: list[str], rows: _Rows) -> _Rows:
 
 def _summarize(tokens: list[str], rows: _Rows) -> _Rows:
     """A group's latest arrival is kept (`X = max(<arrival>)`); its earliest would drop a group a line joined late."""
-    out = {}
-    for part in _split(_split(tokens, "by")[0], ","):
+    out, clauses = {}, _split(tokens, "by")
+    for part in _split(clauses[0], ","):
         args = _call(part[2:], "max") if _assigned(part) else None
         if args and len(args) == 1 and _is_arrival(args[0], rows):
             out[part[0]] = _Column("arrival")
-    return rows.step(columns=out)
+    held = {n for clause in clauses for part in _split(clause, ",") for n in _named(part, rows)}
+    return rows.step(columns=out, held=_DATED & held)
+
+
+def _named(part: list[str], rows: _Rows) -> set[str]:
+    """The columns of `_DATED` one part of a `summarize` leaves in the answer; one it renames on its own is left out."""
+    if _assigned(part):
+        return {part[0]}
+    args = [part] if len(part) == 1 else _call(part, "bin", "floor", "arg_max", "arg_min") or []
+    of = {a[0] for a in args if len(a) == 1}
+    return set(rows.held) if "*" in of else rows.held & of
+
+
+def _keep_rows(head: str, tokens: list[str], rows: _Rows) -> _Rows:
+    parts = _split(tokens, ",")
+    listed = {n for n in rows.held if any(fnmatchcase(n, "".join(p)) for p in parts)}
+    held = {"distinct": listed, "project-keep": listed, "project-away": rows.held - listed,
+            "project-rename": (rows.held - {p[2] for p in parts if _assigned(p)}) | {_assigned(p) for p in parts} & _DATED}
+    return rows.step(columns={}, held=frozenset(held.get(head, rows.held)))
 
 
 def _join(tokens: list[str], rows: _Rows) -> _Rows:
@@ -280,7 +308,7 @@ def _operator(tokens: list[str], rows: _Rows) -> _Rows:
         return rows.step(order=first[0] if named else "")
     if head in ("top", "take", "limit"):
         return rows.step()
-    return rows.step(columns={}) if head in _KEEP_ROWS else _Rows()
+    return _keep_rows(head, rest, rows) if head in _KEEP_ROWS else _Rows()
 
 
 def _pipeline(tokens: list[str], named: dict[str, _Rows]) -> _Rows:
@@ -290,15 +318,27 @@ def _pipeline(tokens: list[str], named: dict[str, _Rows]) -> _Rows:
     elif source[0] in named:
         rows = replace(named[source[0]], raw=False)
     else:
-        rows = _Rows(raw=True)
+        rows = _Rows(raw=True, held=frozenset({"TimeGenerated"}) | (_EVENT[2] if source[0] == "AzureActivity" else set()))
     for op in operators:
         rows = _operator(op, rows)
     return rows
 
 
 def selection_s(query: str) -> float | None:
-    """The arrival window (seconds) the query's answer passed, or None when no known form says it does. Never raises:
-    it reads every rule at load, and a query too deep or a number too long to read is a refusal — not no rule at all."""
+    """The arrival window (seconds) the query's answer passed, or None when no known form says it does."""
+    answer = _answer(query)
+    return answer.selected if answer else None
+
+
+def _aggregated(query: str) -> bool:
+    """The query's rows are measures, not events: none of what makes an event is left in them."""
+    answer = _answer(query)
+    return answer is not None and not any(columns <= answer.held for columns in _EVENT)
+
+
+def _answer(query: str) -> _Rows | None:
+    """What the query answers, or None when it is not read. Never raises: it reads every rule at load, and a query too
+    deep or a number too long to read is a refusal — not no rule at all."""
     try:
         statements = [s for s in _split(_tokens(query or ""), ";") if s]
         named: dict[str, _Rows] = {}
@@ -308,7 +348,7 @@ def selection_s(query: str) -> float | None:
             named[s[1]] = _pipeline(s[3:], named)
         if not statements or statements[-1][0] == "let":
             return None
-        return _pipeline(statements[-1], named).selected
+        return _pipeline(statements[-1], named)
     except (ValueError, RecursionError):       # `_Unread` is a ValueError
         return None
 
@@ -352,8 +392,9 @@ def late_of(item: dict, notes: list[str], lookback_of, probation_query: str = ""
 
 
 def window_notes(rules, lookback_of) -> list[str]:
-    """The rules that select on arrival over a window their other two do not match: shorter than the interval, a line
-    is missed between two passes; shorter than what an aggregated row stays known for, a second burst is hidden."""
+    """The rules that select on arrival over a window their other two do not match: no longer than the interval, a line
+    is missed between two passes — the wait starts once a pass is over, so they are further apart than it; shorter than
+    what an aggregated row stays known for, a second burst is hidden. An event has no burst: it is known by itself."""
     notes = []
     for r in (r for r in rules if r.enabled):
         for query, where in ((r.query, ""), (r.probation_query, "in `probation_query`, ")):
@@ -361,10 +402,10 @@ def window_notes(rules, lookback_of) -> list[str]:
             if selected is None:
                 continue
             said = f"Rule “{r.name}”: {where}the query selects on {_minutes(selected)} of arrivals"
-            if selected < r.interval_s:
-                notes.append(f"{said}, less than its interval ({_minutes(r.interval_s)}) — a line that arrives between "
+            if selected <= r.interval_s:
+                notes.append(f"{said}, no more than its interval ({_minutes(r.interval_s)}) — a line that arrives between "
                              "two passes may never be judged")
-            if selected < longest - r.late_s:
+            if selected < longest - r.late_s and _aggregated(query):
                 fits = longest - selected
                 notes.append(f"{said}, but an aggregated row stays known for over {_minutes(longest - r.late_s)} — "
                              "a second burst in that time makes no card "

@@ -43,9 +43,10 @@ MUTANTS = [
      "            _save_status(self._status)\n        self._note_timing(rule, noted)\n",
      "        self._note_timing(rule, noted)\n        with self._lock:\n            _save_status(self._status)\n"),
     ("M10091", "a `late_s` too small for the query not said: a second burst makes no card, and the rule passes for "
-     "right (ING2)", ARRIVAL, "            if selected < longest - r.late_s:\n", "            if selected < 0:\n"),
-    ("M10092", "an arrival window shorter than the interval not said: a line between two passes never judged (ING2)",
-     ARRIVAL, "            if selected < r.interval_s:\n", "            if selected < 0:\n"),
+     "right (ING2)", ARRIVAL, "            if selected < longest - r.late_s and _aggregated(query):\n",
+     "            if selected < 0:\n"),
+    ("M10092", "an arrival window equal to the interval not said: a line between two passes never judged (ING2)",
+     ARRIVAL, "            if selected <= r.interval_s:\n", "            if selected < r.interval_s:\n"),
 ]
 TESTS = {
     "M10077": f"{_T}::test_a_second_burst_after_the_selection_window_is_a_second_card",
