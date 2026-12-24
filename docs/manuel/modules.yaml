@@ -8010,6 +8010,16 @@ briques:
     issue: 2109
     doc: docs/sessions.md
 
+  - id: s-borne-en-temps-de-calcul
+    composant: socle
+    poste: s-prouver
+    nom: "The test that applies every mutant to the tree bounds its own computing time, no longer the clock: a loaded CI runner took 30.6 s for a pass an idle machine does in 4, and main was red for it"
+    etat: main
+    release: "0.7"
+    lots: [TPS1]
+    issue: 2203
+    doc: docs/design/preuves.md
+
   - id: s-doc-suites-2012
     composant: socle
     poste: s-documenter
