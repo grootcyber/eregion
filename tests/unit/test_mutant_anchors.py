@@ -283,7 +283,7 @@ def test_every_mutant_of_the_tree_applies_and_says_a_reason_it_reads():
     import pytest
     if os.environ.get(MUTANT_RUN):
         pytest.skip(NEVER_A_KILLER)
-    started = time.monotonic()
+    started = time.process_time()
     tracked = set(subprocess.run(["git", "ls-files"], cwd=ROOT, capture_output=True, text=True,
                                  check=True).stdout.splitlines())
     mc = _load(HARNESS, "mutation_check_tree")
@@ -292,7 +292,9 @@ def test_every_mutant_of_the_tree_applies_and_says_a_reason_it_reads():
     faults += [f for m in mutants if (f := anchors._fault(m, mc.RENAME, ROOT, tracked))]
     faults += anchors.reason_faults(mutants, mc.KNOWN_MARKS)
     assert faults == [], faults[:10]
-    assert time.monotonic() - started < 30
+    # TPS1: this process's own work, never the wait for a core. By the clock, a loaded runner took
+    # 30.6 s on 24/12 (main red) where an idle machine takes 4.
+    assert time.process_time() - started < 30
 
 
 def test_the_tree_s_meta_test_skips_in_a_copy_the_harness_mutates_and_says_why(monkeypatch):
