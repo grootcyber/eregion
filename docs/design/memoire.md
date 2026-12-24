@@ -84,6 +84,7 @@ dépôt. Le reste est une hypothèse, et le texte le dit.
   sous « Cycles passés similaires », chacun avec son étiquette de source et son texte rangé
   (`agent.py:3742-3748`, `_SOURCE_TAGS`, `agent.py:3644`). Sans précédent, le message dit « Aucun
   cycle passé disponible — première décision ».
+- **Depuis PCG1 (#2201, 24/12), une technique grave n'en reçoit aucun** : la mémoire n'est pas interrogée (§9.8).
 - Le prompt système dit que ce sont des faits passés, jamais l'état présent, et qu'ils servent à
   « calibrer la confiance et le raisonnement » (`agent.py:218-225`).
 - Les métadonnées (la VM, la règle, la date) ne sont jamais dans le message : changer la façon de
@@ -787,3 +788,29 @@ la v0.6.14, `GLORFINDEL_ENQUIRY=loop` et `GLORFINDEL_MEMORY=cles` : la mémoire 
 modèle retrouve un précédent jugé faux et ne propose plus l'instantané), mais le modèle y invente une
 action hors de la liste, `no_action_observe`. Le détail, et les autres constats :
 [`raisonnement.md`](../raisonnement.md) §10.4, « Le run de bout en bout du 29/11 ».
+
+### 9.8 PCG1 : aucun cas passé sur une technique grave (24/12, #2201)
+
+**La décision de Jonathan**, le 24/12 : « Sur une technique grave, aucun cas passé n'est montré au modèle, ni pour
+monter ni pour baisser la confiance ; il juge sur les signaux et l'état de la VM. Les autres techniques gardent leur
+mémoire. Risque : une activité bénigne déjà jugée par toi peut être isolée plus souvent. »
+
+**La forme.** `load_context` ne demande rien à la mémoire quand `grave_technique` lit le signal grave : ni la distance
+ni les clés, ni leurs verdicts. Rien d'autre ne bouge dans la mémoire : un cycle grave se range comme avant, et
+`retrieve_similar` le rend toujours à qui le demande. Une technique qui n'est pas grave peut donc recevoir un cycle
+grave comme précédent, à son rang, comme avant. Les chemins, la phrase du message et ce qui reste montré :
+[`raisonnement.md`](../raisonnement.md) §6.
+
+**Ce qu'on en sait déjà.** Le §9.7 porte la mesure des deux côtés. L'écriture modeste sous la règle du
+rançongiciel, sans mémoire : isolée 3 fois sur 3, à 0,80. Avec : proposée encore, sous le seuil, retenue. C'est le revers
+que la décision accepte ; sur cette règle, le plafond RDW1 (au plus un instantané et une carte) tient, et le
+harnais compte l'action proposée, avant lui. La règle de T1041 n'a pas de plafond : c'est là que le revers peut agir.
+
+**Au harnais.** Le genre `precedents` prend ses précédents par `load_context` : sur T1486 et T1041, les trois mémoires
+montrent la même chose, rien. `OFF_PRODUCTION=1` garde le bras d'avant, une épreuve hors production, et deux cas bénins
+de plus la chargent : un envoi vers le compte de l'équipe (T1041), une écriture lente (T1486). Une séance dit les deux
+côtés : la ligne « Benign, grave technique » compte les isolements choisis, leur confiance médiane et ceux qui ne
+sont pas partis à un humain, `aucune` étant la production. La commande et son coût :
+[`operations.md`](../operations.md), « Le harnais des précédents ». **Pas encore mesuré** : la séance est à Jonathan. Les
+chiffres des §9.3 et §9.7 datent de sept cas, avec des précédents sur les techniques graves : ils se comparent au
+bras `OFF_PRODUCTION=1`, cas par cas, jamais au total.

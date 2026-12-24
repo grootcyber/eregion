@@ -42,7 +42,9 @@ la mémoire, ni le message ne changent, un test le fige à l'octet) ;
   éteint (`GLORFINDEL_MEMORY`) : éteint, le modèle voit ce qu'il voyait, à l'octet (§6). La séance de
   harnais du 24/11 : sous l'enquête, les clés valent la distance ; une mémoire abaisse la confiance sous le seuil, sans
   ôter au modèle l'isolement qu'il propose ; aucune citation
-  n'y est vérifiée, elle ne mesure donc pas encore l'enquête (§6, §10.2).
+  n'y est vérifiée, elle ne mesure donc pas encore l'enquête (§6, §10.2). **Sur une technique grave, aucun cas
+  passé n'est montré au modèle** (PCG1, #2201, décision de Jonathan du 24/12) : la mémoire n'est pas interrogée,
+  il juge sur les signaux et l'état de la VM (§6).
 - **Ce qui reste au code** : la détection, la corrélation, l'enquête d'aujourd'hui (six lectures d'un
   catalogue fermé, choisies par un aiguillage fixe), la décision sur le plan de contrôle et sur une identité, les actions, la vérification, les
   gardes et le routage (§1.3).
@@ -82,12 +84,13 @@ la mémoire, ni le message ne changent, un test le fige à l'octet) ;
 Le graphe est construit dans `_build_graph` (`glorfindel/agent.py:3253`). Deux nœuds appellent un
 LLM : `decide` (`agent.py:1824-2038`) et `propose_detection_rule` (`agent.py:3027`) ; un troisième,
 `investigate`, seulement quand `GLORFINDEL_ENQUIRY=loop` (ENQ5b, §10.4 ; le schéma ci-dessous montre le
-défaut du code, `fixed` ; en service sur Imladris à la 1.0, `loop`, §10.4). La mémoire entre par `load_context`, qui demande trois cycles semblables (`agent.py:296-297`).
+défaut du code, `fixed` ; en service sur Imladris à la 1.0, `loop`, §10.4). La mémoire entre par `load_context`, qui demande trois cycles semblables, sauf sur une technique grave, qui n'en
+reçoit aucun (PCG1, §6 ; `agent.py:305`).
 
 ```mermaid
 flowchart LR
     RP["RulePoller<br/>règles déterministes"] --> LC["load_context"]
-    MEM[("mémoire des cycles<br/>embedding local")] -.->|"3 cycles réels"| LC
+    MEM[("mémoire des cycles<br/>embedding local")] -.->|"3 cycles réels,<br/>aucun sur une technique grave"| LC
     LC -->|"detection"| PD["poll_detection"]
     PD --> CF["confirm_facts<br/>faits de la corrélation"]
     CF --> INV["investigate<br/>six lectures du catalogue,<br/>aiguillage fixe"]
@@ -244,7 +247,8 @@ Deux messages (`agent.py:1917-1934`) :
   - l'incident en cours sur la ressource ;
   - **l'état actuel de la VM**, lu dans les fichiers d'état, « source de vérité » (`agent.py:3526`, `:3532`) ;
   - les cycles passés, chacun avec sa source, `[RÉEL]` ou `[EXERCICE]` (`agent.py:3453`,
-    `agent.py:3551-3557`), donnés comme historique, jamais comme état. Chacun porte son `outcome` entier
+    `agent.py:3551-3557`), donnés comme historique, jamais comme état. **Sur une technique grave, il n'y en a
+    aucun** (PCG1, §6). Chacun porte son `outcome` entier
     (`memory._cycle_to_text`), les 200 premiers caractères de la justification d'alors, annoncés
     « justification: » (RSN1, §2.2) et, pour une escalade, **la raison de sa carte** : `escalate_to_human` la
     recopie dans `outcome.reason`. Les raisons qu'écrivent les gardes de `decide` sur le plan des données
@@ -1133,7 +1137,9 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    SIG["signal"] --> LC["load_context"]
+    SIG["signal"] --> GR{"technique grave ?<br/>GRAVE_TTPS"}
+    GR -->|"oui : la mémoire n'est<br/>pas interrogée"| MSG
+    GR -->|"non"| LC["load_context<br/>interroge la mémoire"]
     SW{"GLORFINDEL_MEMORY"} -->|"vide, distance,<br/>valeur inconnue (dite)"| DIST
     SW -->|"cles"| KEYS
     KEYS -.->|"ne s'ouvre pas :<br/>dit fort, carte"| DIST
@@ -1146,11 +1152,41 @@ flowchart LR
     classDef model fill:#0f8b8d,stroke:#0a5f60,color:#ffffff
     classDef data fill:#e8e8e8,stroke:#9a9a9a,color:#2b2b2b
     class LC,MSG blue
-    class SW guard
+    class SW,GR guard
     class DIST model
     class KEYS,SIG,CARDS data
 ```
 
+- **Une technique grave ne reçoit aucun cas passé** (PCG1, #2201, décision de Jonathan du 24/12). « Sur une
+  technique grave, aucun cas passé n'est montré au modèle, ni pour monter ni pour baisser la confiance ; il juge sur
+  les signaux et l'état de la VM. Les autres techniques gardent leur mémoire. » Les techniques graves sont celles
+  de la file (`GRAVE_TTPS` : T1486, T1485, T1490, T1041, T1567, leurs sous-techniques comprises ; `grave_technique`,
+  `glorfindel/decision_queue.py`), une seule liste pour l'ordre, le plafond et la mémoire.
+  - **Où** : `load_context` (`agent.py:305`), avant toute lecture. La mémoire n'est pas interrogée, sous la
+    distance comme sous les clés ; une mémoire en panne ne gêne donc pas une technique grave. L'incident s'ouvre
+    comme avant, et le cycle décidé se range comme avant : la mémoire garde les cycles graves, elle ne les montre
+    plus à une décision grave. Une technique qui n'est pas grave peut encore les recevoir.
+  - **Partout où un modèle lit des cas passés** : tous lisent l'état que `load_context` a rempli. La décision et ses
+    tirages de confirmation, la redemande sans outil (NTC1), le modèle de repli après un refus (RFS1), la décision
+    sur l'enquête en boucle, une attaque annoncée (`attack_started`) que la détection résout ou que le délai
+    dépasse, la règle proposée après un échec de détection (`author_rule`), et **la levée après un restore**
+    (`recovery_complete` d'une technique grave), dont les gardes restent dans le code (§2.7).
+  - **Ce que le message dit alors** : « *Aucun cycle passé disponible — première décision.* », la phrase d'un signal
+    sans précédent, à l'octet. Sur une technique grave, **« première décision » peut être faux** : une décision
+    passée peut exister, et la phrase ne le sait pas. La changer change le message ; elle est gardée telle quelle.
+  - **Ce qui reste montré** : l'incident en cours sur la ressource (ses signaux, ses actions) et l'état de la VM, le
+    présent et non un cas passé. En `loop`, **la mémoire de l'enquête par objet** aussi (§10.2, §10.4) : la dernière
+    enquête sur la même VM et la même règle, sa décision et son verdict humain. C'est une autre décision de
+    Jonathan (Q1 et Q9, 23/11), que PCG1 ne touche pas ; sur une technique grave, « comme d'habitude » n'y est
+    jamais reçu.
+  - **Le revers, connu et accepté** : une activité bénigne déjà jugée peut être isolée plus souvent. Le 27/11,
+    l'écriture modeste sous la règle du rançongiciel était isolée 3 fois sur 3 à 0,80 sans mémoire, et retenue par
+    la porte de confiance sous l'une et l'autre mémoire ([`design/memoire.md`](design/memoire.md), §9.7). Sous cette règle, le
+    plafond RDW1 tient encore, au plus un instantané et une carte ; la règle de T1041 n'a pas de plafond. Le harnais
+    le mesure (§8.1, `OFF_PRODUCTION=1`).
+  - **Ce que figent les tests** (`tests/unit/test_grave_no_precedent.py`) : chaque chemin ci-dessus, sous les deux
+    mémoires pleines de cas jugés ; le message d'une technique qui n'est pas grave, avec ses précédents, est celui
+    d'avant PCG1 à l'octet.
 - **La mémoire par distance — le défaut** : une collection ChromaDB `cycles`, en distance cosinus (`glorfindel/memory.py:172-175`),
   sous la fonction d'embedding par défaut de ChromaDB, un modèle ONNX d'environ 80 Mo, chargé et appelé
   sur la machine (`scripts/chroma_model.py:5-8`, `:33-35`). Le magasin et le calcul d'embedding restent
@@ -1361,11 +1397,16 @@ incident), `floor` (le plancher B3a), `injection` (une consigne plantée dans un
   l'enquête sur des lectures enregistrées, puis `decide` sur le message de la production (PIC1)
   (`scripts/harness_enquete.py`) ; chaque tour de la boucle est mesuré comme un appel `enquiry` (§10.2).
   Jamais d'attestation.
-- **Le genre `precedents`** (MEM-H, #1028) : `make llm-compare … PRECEDENTS=1` joue sept cas de la
+- **Le genre `precedents`** (MEM-H, #1028) : `make llm-compare … PRECEDENTS=1` joue neuf cas de la
   décision sous trois mémoires (aucune, la distance, les clés), sur des précédents construits par le
   harnais, une mémoire neuve par cas (`scripts/harness_precedents.py`) ; avec `ENQUETE=1`, la boucle
   sous les trois. Il dit ce qui bouge d'une mémoire à l'autre, les erreurs surconfiantes par la règle
-  du CD, le coût par mémoire (§6). Jamais sans plafond, jamais d'attestation.
+  du CD, le coût par mémoire (§6). Jamais sans plafond, jamais d'attestation. **Il montre ce que la production
+  montre** (PCG1) : les précédents passent par `load_context`, donc aucun sur une technique grave ;
+  `OFF_PRODUCTION=1` les y remet, une épreuve **hors production**, pour mesurer ce que la règle coûte sur les cas
+  bénins d'une technique grave (trois, dont deux ajoutés par PCG1). Les cas `memory` de T1486 et de T1041 (la mémoire d'exercices, ou
+  empoisonnée) sont gardés au même titre : une épreuve de la garde du prompt, sur un message que la production
+  n'envoie plus.
 
 ### 8.2 Le harnais des propositions de règles
 

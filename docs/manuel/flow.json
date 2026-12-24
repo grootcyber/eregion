@@ -95,7 +95,7 @@
          "lines": ["a card written by the code:", "no enquiry, no model call"]},
         {"id": "c-memory", "col": 0, "row": "u", "kind": "ia", "title": "Precedents (memory)",
          "model": "glorfindel/memory.py",
-         "lines": ["3 past real cycles: history", "only, never the VM's state", "by default by distance,", "a local embedding model"]},
+         "lines": ["3 past real cycles: history", "only, none on a grave", "technique; by distance,", "a local embedding model"]},
         {"id": "c-message", "col": 0, "row": "m", "kind": "code", "title": "The message",
          "lines": ["the signal, the evidence,", "the sheet, the open incident", "the VM's current state:", "the only truth"]},
         {"id": "c-keys", "col": 1, "row": "u", "kind": "code", "title": "Precedents by keys",
