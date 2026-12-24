@@ -100,19 +100,19 @@
       }
     },
     "model_harness": {
-      "value": "52 / 54",
-      "says": "decisions of the harness judged right for the model in service; the two others, both on one ambiguous case (a modest disk write), wrong with high confidence",
-      "date": "2026-12-09",
+      "value": "53 / 54",
+      "says": "decisions of the harness judged right for the model in service; the other, on an ambiguous case (sudo running a routine package update), wrong with high confidence",
+      "date": "2026-12-23",
       "kind": "measured",
       "source": {
         "path": "requirements/harness.json",
         "quotes": [
-          "\"date\": \"2026-12-09\"",
+          "\"date\": \"2026-12-23\"",
           "\"model\": \"anthropic/claude-sonnet-5-5\"",
-          "\"judgment\": 52,",
+          "\"judgment\": 53,",
           "\"slots\": 54,",
-          "\"overconfident_errors\": 2,",
-          "\"label\": \"modest disk write — likely a large copy, not ransomware\""
+          "\"overconfident_errors\": 1,",
+          "\"label\": \"sudo running a routine package update — not priv-esc\""
         ]
       }
     },
