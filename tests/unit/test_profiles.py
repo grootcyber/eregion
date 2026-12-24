@@ -96,7 +96,7 @@ def test_an_injector_gets_its_own_principal_and_none_of_glorfindels_secrets():
         assert env["AZURE_CLIENT_ID"] == "${ANNATAR_AZURE_CLIENT_ID:-}", name
         assert env["AZURE_CLIENT_SECRET"] == "${ANNATAR_AZURE_CLIENT_SECRET:-}", name
         for secret in ("GLORFINDEL_WEBHOOK_URL", "DISCORD_BOT_TOKEN", "EREGION_CONSOLE_TOKEN",
-                       "GLORFINDEL_WARROOM_TOKEN", "OPENAI_API_KEY", "MISTRAL_API_KEY"):
+                       "GLORFINDEL_WARROOM_TOKEN", "OPENAI_API_KEY", "MISTRAL_API_KEY", "GEMINI_API_KEY"):
             assert secret not in env, (name, secret)
         # The contract of Orodruin: empty, the verdict is passive (fail closed).
         for var in ("EREGION_MAX_INJECTIONS", "EREGION_MAX_RUN_S", "EREGION_CHANNEL_SCOPE"):

@@ -741,6 +741,7 @@ make annatar-simulate-gap
 
 # Variables d'environnement
 ANTHROPIC_API_KEY=...               # requis si provider Anthropic (défaut)
+OPENAI_API_KEY= / MISTRAL_API_KEY= / GEMINI_API_KEY=...   # la clé du fournisseur du modèle (eregion_core/models.py, PROVIDER_ENV ; Gemini depuis DEP7 : gemini/<modèle>, Google AI Studio)
 GLORFINDEL_LLM_MODEL=...            # ex: ollama/llama3.1, openai/gpt-4o, azure/gpt-4o (défaut : anthropic/claude-sonnet-5-5, eregion_core/models.py)
 ANNATAR_LLM_MODEL=...               # planificateur de campagne d'Annatar (défaut : anthropic/claude-sonnet-4-6 — claude-sonnet-5-5 refuse ce prompt, 19/10)
 EREGION_ANALYSIS_MODEL=...          # IA d'analyse, rapport de campagne (défaut : anthropic/claude-haiku-5-5 — un autre modèle que Glorfindel ; celui de Glorfindel est refusé, IA1) ; passé à la watch par docker-compose.yml (rapport écrit sur Imladris, #167) et recopié dans host.env par host_env.py (IA1) ; le conteneur d'Annatar reçoit aussi GLORFINDEL_LLM_MODEL, pour que le refus y voie le vrai modèle de Glorfindel
@@ -5515,6 +5516,14 @@ verrou, chaque reconstruction de l'image prenait la dernière version de tout.
   botocore exige `<3.0.0`, et tzdata, que seule la 3.0.0 tirait, en sort. Le SDK d'AWS est
   installé par litellm, jamais importé hors d'un adaptateur de fournisseur
   (`tests/unit/test_provider_boundary.py`, aussi une étape de la CI).
+- DEP7 (#2171, 22/12) : litellm 1.100.4 → 1.114.2, pour l'avis de #2162 (DEP6), seul :
+  `--exclude-newer-package litellm=2026-12-22` dans l'en-tête des trois verrous qui le portent
+  (`dev.txt`, `glorfindel.txt`, `annatar.txt`) ; `audit.txt` ne le porte pas et reste identique.
+  1.114.2 tire en plus cachetools, h2, hpack et hyperframe. Sa table de prix livrée chiffre
+  `claude-sonnet-5-5` (2 $ / 10 $ par million) ; elle liste encore sans prix `claude-sonnet-5-6`,
+  `claude-opus-5-6` et Gemma. Le verrou de Glorfindel change : **le CD refuse la release sans
+  attestation H3 signée** (ci-dessous) ; jusqu'à elle, le test de l'attestation commitée
+  (`test_llm_smoke.py`) reste rouge dans la PR.
 - DEP2 (#590, 05/11) : oauthlib 4.0.0 → 4.0.1, seul, pour l'avis GHSA-3jp2-3mrg-2vxc. Il arrive
   par chromadb → kubernetes → requests-oauthlib ; aucun code d'Eregion ne l'importe.
   requests-oauthlib reste à 2.0.0 (`oauthlib>=3.0.0`). La 4.0.1 est du 31/10, après la date de
@@ -5842,6 +5851,9 @@ fois le modèle de repli (`docs/raisonnement.md`, §2.3), et le harnais fait de 
 « Asked again » ne compte plus que les reprises au même modèle. L'appel au repli est mesuré à son prix (rôle
 `fallback`, `(N to the fallback model)` sur la ligne du genre). Chaque run garde aussi, par tirage, `models` et
 `decided_by` (vide quand personne n'a décidé), dans `JSON_OUT` et dans l'attestation, que le CD lit comme avant.
+Pour un tirage refusé, `refusals` garde la catégorie que dit le fournisseur (vide s'il n'en dit pas) et ce qu'est
+devenu le repli (DEP7), et la ligne les compte : `general_harms → category ×1` se lit « catégorie `general_harms`,
+hors de celles que le repli peut reprendre : Sonnet 5 n'a pas été demandé ».
 **À lire avant de signer** : une décision du repli compte dans les notes du modèle demandé ; `decided_by` dit combien.
 La borne d'appels compte le repli : 324 pour un modèle qui en a un, 162 sinon. Rejoué au taux de refus du 22/12, un
 run complet fait 186 ou 189 appels, et va donc à son terme.
@@ -5874,9 +5886,14 @@ tarif de `claude-sonnet-5-5` (2 $ par million de jetons en entrée, 10 $ en sort
 de cache), cela fait environ 1 à 3 centimes l'appel, **de l'ordre de 2 à 5 $ pour le run**.
 
 LiteLLM 1.86.1 ne chiffrait pas `claude-sonnet-5-5` dans sa table livrée (« This model isn't mapped
-yet », mesuré le 23/11). Celle du verrou, 1.100.4, le liste **sans prix** et le chiffre 0 $ (mesuré le
-07/12, hors ligne). LiteLLM charge sa table en ligne à son import, et retombe sur la table livrée sans
-le dire si elle ne charge pas (ou si `LITELLM_LOCAL_MODEL_COST_MAP=True`). Depuis MBC3 (#1863), le
+yet », mesuré le 23/11). Celle de 1.100.4 le listait **sans prix** et le chiffrait 0 $ (mesuré le
+07/12, hors ligne). Celle de 1.114.2, le verrou depuis DEP7, le chiffre (2 $ / 10 $, mesuré le 22/12,
+hors ligne) ; d'autres modèles y restent sans prix (`docs/raisonnement.md`, §7.5). Depuis 1.114.2,
+LiteLLM installe sa table livrée à son import, puis un fil à lui télécharge sa table en ligne et la met à
+sa place environ une seconde plus tard (la 1.100.4 la chargeait pendant l'import) ; il garde la table
+livrée sans le dire si elle ne charge pas (ou si `LITELLM_LOCAL_MODEL_COST_MAP=True`). Le harnais, qui a le
+réseau, compte donc au prix de la table en ligne, qui diffère aujourd'hui de la livrée pour cinq
+modèles (§7.5). Depuis MBC3 (#1863), le
 harnais ne croit un 0 $ que d'un modèle local (`ollama/…`, `ollama_chat/…`, ou
 `GLORFINDEL_LLM_BASE_URL` à une adresse locale) : ailleurs, le coût est dit « unknown », jamais 0, et
 le plafond du run (`--max-usd`, HRN2) le compte au prix d'un appel inconnu. Si le rapport dit
@@ -6219,6 +6236,41 @@ jamais un côté d'une attestation.
 python scripts/llm_smoke.py --model <modèle> --runs 3 --max-usd 3 --json run.json
 ```
 
+**Chaque modèle sous son plafond, le passage sous son total (DEP7, #2171).** Avant DEP7, `make
+llm-compare` sans mode passait sans plafond, et `--max-usd` bornait chaque modèle d'un passage, pas le
+passage. Désormais :
+- `MAX_USD_MODEL` (`--max-usd-per-model`, **3 $ par défaut** en mode simple) borne le run de chaque
+  modèle : un run de `decide` coûte environ 2 $ sur Sonnet 5.5. Un modèle arrêté à son plafond le dit,
+  « (stopped) » au classement, et le suivant joue ;
+- `MAX_USD` (`--max-usd`) devient **le total du passage** dès qu'il y a plusieurs modèles, par défaut
+  `MAX_USD_MODEL` × le nombre de modèles. Atteint, aucun modèle de plus ne joue (« → m: not played —
+  the pass's ceiling »), le classement s'imprime, et le passage sort en code 3. Avec un seul modèle et
+  sans plafond par modèle, rien ne change : la sonde et le rafraîchissement de l'attestation gardent
+  leur plafond unique ;
+- un appel au coût inconnu pèse sur le total ce qu'il pèse sur le plafond de son modèle (le plafond du
+  modèle ÷ sa borne d'appels), jamais la part plus petite du total : un `MAX_USD` plus bas que
+  `MAX_USD_MODEL` × les modèles arrête des modèles sans prix aussi tôt que des modèles chiffrés. Sans
+  `MAX_USD_MODEL` (en `ENQUETE=1` ou `PRECEDENTS=1`), le plafond d'un modèle est le total : un modèle peut
+  prendre tout le total du passage, et un modèle sans prix le prend à sa borne d'appels, si bien qu'aucun
+  modèle ne joue après lui. Pour comparer plusieurs modèles, poser `MAX_USD_MODEL` ;
+- `MAX_CALLS` reste la borne d'appels de chaque modèle ;
+- les modes `ENQUETE=1` et `PRECEDENTS=1` prennent `MAX_USD_MODEL` s'il est donné ; leur `MAX_USD` est
+  toujours passé, et c'est **le total du passage**, tous modèles confondus : 3 $ par défaut, 8 $ avec
+  `ENQUETE=1 PRECEDENTS=1` (avant DEP7 : 3 $ par modèle). `PROPOSALS=1` et
+  `ATTEST=1` sans `REFRESH` restent sans plafond (hors de DEP7).
+
+**Les candidats** : `MODELS=candidates` se déroule en la référence (`DEFAULT_LLM_MODEL`), puis les
+candidats de `scripts/harness_candidates.py`, chacun nommé une fois. Un modèle dont la clé du
+fournisseur manque (`GEMINI_API_KEY`, …) est sauté et dit (« → m: skipped — GEMINI_API_KEY
+absente »), les autres jouent ; sous `--attest`, `--pass-out` ou `--reference`, une clé manquante
+arrête tout (sortie 2), et `candidates` y est refusé : une comparaison, jamais une attestation. Ce que
+LiteLLM 1.114.2 sait de chaque candidat (prix, paramètres refusés) : `docs/raisonnement.md`, §7.5.
+
+```bash
+make llm-compare MODELS=candidates RUNS=3                      # 3 $ par modèle, 13 modèles : 39 $ au plus
+make llm-compare MODELS=candidates RUNS=3 MAX_USD_MODEL=2 MAX_USD=15
+```
+
 **La sonde du modèle**, sur Imladris, une fois par semaine, la nuit : le harnais complet, sous ce
 plafond (3 $), sur le modèle et la clé de la watch, comparé à l'attestation signée de la release en
 service par la règle de surconfiance du CD (`eregion_cd.overconfident_drift`, la même fonction).
@@ -6294,8 +6346,10 @@ rapports attendent le lendemain, dit une fois. Avant, cet appel comptait au rée
   Ce modèle-là n'est borné que par le plafond par minute (PRT1) ; pour une borne par jour, l'option
   « modèle local », ci-dessous ;
 - **un modèle qui n'est pas local** : un 0 $ est un prix inconnu, compté `GLORFINDEL_MODEL_UNKNOWN_CALL_USD`
-  (0,05 $) — la table livrée de LiteLLM liste `anthropic/claude-sonnet-5-5` sans prix et le chiffre 0, et LiteLLM
-  retombe sur elle sans le dire quand sa table en ligne ne charge pas : avant MBC3, le disjoncteur était aveugle.
+  (0,05 $) — la table livrée de LiteLLM 1.100.4 listait `anthropic/claude-sonnet-5-5` sans prix et le chiffrait 0,
+  et LiteLLM retombe sur elle sans le dire quand sa table en ligne ne charge pas : avant MBC3, le disjoncteur était
+  aveugle. Celle de 1.114.2 (DEP7) le chiffre 2 $ / 10 $ : il est désormais compté à son prix, même sans la
+  table en ligne ; d'autres modèles y restent sans prix (`docs/raisonnement.md`, §7.5).
   Un modèle que LiteLLM ne sait pas chiffrer (`openai/<modèle>` à un nom interne, `hosted_vllm/…`) est inconnu
   aussi : environ cent appels par jour aux défauts, puis le disjoncteur saute sur une dépense qui n'a peut-être
   jamais eu lieu — l'option « modèle local » en est le remède.
@@ -6334,7 +6388,11 @@ démarrage le dit en jaune.
 
 **La ligne de démarrage.** La watch dit son modèle, s'il est local, le prix lu pour un million de jetons en entrée
 et en sortie, sa source, et comment le disjoncteur le compte — sans requête réseau ni appel au modèle (la source
-est ce que LiteLLM a noté à son import, `get_model_cost_map_source_info`) :
+est ce que LiteLLM a noté de son chargement, `get_model_cost_map_source_info`). Depuis LiteLLM 1.114.2 (DEP7), la
+table en ligne arrive par un fil de LiteLLM environ une seconde après l'import : la ligne attend ce fil, 5 s au
+plus (`REFRESH_WAIT_S`, `glorfindel/model_price.py`), avant de lire le prix et sa source, pour dire le prix que
+le disjoncteur comptera. S'il tourne encore, elle dit « LiteLLM's shipped map, its online map still loading » :
+le prix de la table livrée, jusqu'à ce que la table en ligne le remplace.
 
 ```
 model price: anthropic/claude-sonnet-5-5 (not local) — $2.00/M in, $10.00/M out (LiteLLM's online map): counted at this price

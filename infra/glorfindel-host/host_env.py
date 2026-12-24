@@ -23,7 +23,7 @@ leave the console on the VM without a token. Never prints the token.
 The model's key is the one its provider reads (OL1, #525; the rule: eregion_core/models.py,
 `required_env`): ANTHROPIC_API_KEY for anthropic/… or the default, OPENAI_API_KEY for
 openai/…, AZURE_API_KEY and AZURE_API_BASE (or GLORFINDEL_LLM_BASE_URL in its place) for
-azure/…, MISTRAL_API_KEY for mistral/…; no key for a local model (ollama/…), but
+azure/…, MISTRAL_API_KEY for mistral/…, GEMINI_API_KEY for gemini/… (DEP7); no key for a local model (ollama/…), but
 GLORFINDEL_LLM_BASE_URL — in the watch's container, LiteLLM's default address is the container
 itself; nothing for an OpenAI-compatible model served at GLORFINDEL_LLM_BASE_URL (self-hosted).
 An unknown provider is refused, with the list. The message names what is missing, never a
@@ -132,7 +132,7 @@ from eregion_core.never_target import ids  # noqa: E402
 # OL1: every provider's variables — docker-compose.yml (x-models) passes them all to the watch.
 # host.env carries only those of the configured models' providers (carried_keys), never another
 # provider's key: an operator's .envrc may hold several.
-MODEL_KEYS = ("ANTHROPIC_API_KEY", "OPENAI_API_KEY", "MISTRAL_API_KEY", "AZURE_API_KEY",
+MODEL_KEYS = ("ANTHROPIC_API_KEY", "OPENAI_API_KEY", "MISTRAL_API_KEY", "GEMINI_API_KEY", "AZURE_API_KEY",
               "AZURE_API_BASE", "AZURE_API_VERSION")
 # NT1 (#583): the never_target list, to the watch alone (docker-compose.yml) — each variable, its
 # source (a Terraform output, read by the operator into .envrc), and what its absence leaves.

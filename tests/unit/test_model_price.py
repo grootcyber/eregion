@@ -325,6 +325,49 @@ def test_the_map_s_source_is_read_from_litellm_s_record(monkeypatch):
         assert model_price.map_source() == want
 
 
+def _source_module(monkeypatch, said: dict):
+    import types
+    module = types.ModuleType("litellm.litellm_core_utils.get_model_cost_map")
+    module.get_model_cost_map_source_info = lambda: dict(said)
+    monkeypatch.setitem(sys.modules, "litellm.litellm_core_utils.get_model_cost_map", module)
+
+
+def test_the_map_s_source_is_read_once_litellm_s_refresh_has_run(monkeypatch):
+    """M10004 (DEP7): LiteLLM 1.114.2 installs its shipped map at its import, then its own thread puts the online
+    one in its place — the start waits for that thread before it reads the source (and the price): `online`, never
+    `shipped` read a moment too early."""
+    said = {"source": "local"}
+    _source_module(monkeypatch, said)
+    go = threading.Event()
+
+    def _refresh():
+        go.wait(5)
+        said["source"] = "remote"
+    thread = threading.Thread(target=_refresh, name=model_price.REFRESH_THREAD, daemon=True)
+    thread.start()
+    threading.Timer(0.2, go.set).start()
+    assert model_price.map_source() == model_price.ONLINE
+    assert not thread.is_alive()
+
+
+def test_a_refresh_still_running_past_the_wait_is_said_loading(monkeypatch):
+    """Never longer than its wait: the shipped map said, its online map still loading — the line says so."""
+    _source_module(monkeypatch, {"source": "local"})
+    hold = threading.Event()
+    thread = threading.Thread(target=hold.wait, args=(5,), name=model_price.REFRESH_THREAD, daemon=True)
+    thread.start()
+    monkeypatch.setattr(model_price, "REFRESH_WAIT_S", 0.05)
+    try:
+        assert model_price.map_source() == model_price.LOADING
+        line, _ = _said(_SONNET, {_SONNET: (2.0, 10.0)}, source=None)
+        assert "(LiteLLM's shipped map, its online map still loading): counted at this price" in line
+    finally:
+        hold.set()
+        thread.join(5)
+    # No refresh running: the source as LiteLLM says it, at once.
+    assert model_price.map_source(wait_s=0.0) == model_price.SHIPPED
+
+
 def test_the_start_line_makes_no_request(monkeypatch):
     def _no(*a, **k):
         raise AssertionError("a request")

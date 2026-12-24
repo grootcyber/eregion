@@ -55,6 +55,7 @@ PROVIDER_KEYS = {
     "openai": ("OPENAI_API_KEY",),
     "azure": ("AZURE_API_KEY", "AZURE_API_BASE"),
     "mistral": ("MISTRAL_API_KEY",),
+    "gemini": ("GEMINI_API_KEY",),
 }
 # The three services of Glorfindel, each its own principal (V-17, SEC11): the watch's pair is
 # required to read Azure; the console's and the bot's are optional, never half set — the bot's

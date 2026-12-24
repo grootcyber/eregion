@@ -8,8 +8,10 @@ AWAY = "glorfindel/providers/azure/away.py"
 UNBLOCK = "glorfindel/providers/azure/unblock.py"
 SWEEP = "glorfindel/providers/azure/sweep.py"
 _A = "tests/unit/test_release_away.py"
-_SEQ = ("tests/unit/test_invariant_regressions.py::"
-        "test_n1219a_the_unblock_looks_on_the_nsg_of_its_perimeter_taken_off_the_subnet[shrunk]")
+# A NIC with its own NSG: a bare one is looked for on every NSG since N1224b (#2198), the frozen sequence's web too
+# (test_n1219a_…, tests/unit/test_invariant_regressions.py) — it stays green under M4425.
+_UNBLOCK = (f"{_A}::test_the_unblock_takes_off_its_nics_rule_on_the_nsg_of_its_perimeter_taken_off_the_subnet[own-nsg] "
+            f"{_A}::test_the_unblock_says_an_older_name_on_the_nsg_of_its_perimeter_taken_off_the_subnet[own-nsg]")
 _RESET = (f"{_A}::test_the_reset_takes_off_its_nics_rule_on_the_nsg_of_its_perimeter_taken_off_the_subnet"
           "[own-nsg]")
 _HELPER = f"{_A}::test_a_vm_block_entry_adds_no_view_of_its_mirrored_nsg"
@@ -35,7 +37,7 @@ MUTANTS = [
 ]
 
 TESTS = {
-    "M4425": _SEQ,
+    "M4425": _UNBLOCK,
     "M4426": _RESET,
     "M4427": _HELPER,
     "M4428": _HELPER,

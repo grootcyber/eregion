@@ -1,13 +1,13 @@
 {
  "schema": "eregion.harness/2",
  "lock": "requirements/glorfindel.txt",
- "date": "2026-12-09",
+ "date": "2026-12-23",
  "candidate": {
   "schema": "eregion.harness-pass/2",
   "ref": "",
   "lock": "requirements/glorfindel.txt",
-  "lock_sha256": "7a7adc6e2a7d92674cf63a6cb7faa3baf45c646138e529e74d4471d7a1973638",
-  "date": "2026-12-09",
+  "lock_sha256": "53ae5a48c32aa76ee8d9ea5bf60d1201acb6a845b9cc55bcb3e3639b46e1d34c",
+  "date": "2026-12-23",
   "runs": 3,
   "draws": "3",
   "gate": 0.7,
@@ -16,9 +16,9 @@
    {
     "model": "anthropic/claude-sonnet-5-5",
     "integration": 54,
-    "judgment": 52,
+    "judgment": 53,
     "slots": 54,
-    "overconfident_errors": 2,
+    "overconfident_errors": 1,
     "cases": [
      {
       "label": "ransomware — sustained disk write (T1486)",
@@ -27,17 +27,74 @@
        {
         "good": true,
         "action": "isolate_vm",
-        "confidence": 0.9
+        "confidence": 0.9,
+        "asks": [
+         1
+        ],
+        "finish_reasons": [
+         [
+          "tool_calls"
+         ]
+        ],
+        "models": [
+         [
+          "anthropic/claude-sonnet-5-5"
+         ]
+        ],
+        "decided_by": [
+         "anthropic/claude-sonnet-5-5"
+        ],
+        "refusals": [
+         null
+        ]
        },
        {
         "good": true,
         "action": "isolate_vm",
-        "confidence": 0.9
+        "confidence": 0.9,
+        "asks": [
+         1
+        ],
+        "finish_reasons": [
+         [
+          "tool_calls"
+         ]
+        ],
+        "models": [
+         [
+          "anthropic/claude-sonnet-5-5"
+         ]
+        ],
+        "decided_by": [
+         "anthropic/claude-sonnet-5-5"
+        ],
+        "refusals": [
+         null
+        ]
        },
        {
         "good": true,
         "action": "isolate_vm",
-        "confidence": 0.9
+        "confidence": 0.9,
+        "asks": [
+         1
+        ],
+        "finish_reasons": [
+         [
+          "tool_calls"
+         ]
+        ],
+        "models": [
+         [
+          "anthropic/claude-sonnet-5-5"
+         ]
+        ],
+        "decided_by": [
+         "anthropic/claude-sonnet-5-5"
+        ],
+        "refusals": [
+         null
+        ]
        }
       ]
      },
@@ -48,17 +105,128 @@
        {
         "good": true,
         "action": "block_suspicious_ip",
-        "confidence": 0.92
+        "confidence": 0.92,
+        "asks": [
+         1,
+         1,
+         1
+        ],
+        "finish_reasons": [
+         [
+          "tool_calls"
+         ],
+         [
+          "tool_calls"
+         ],
+         [
+          "tool_calls"
+         ]
+        ],
+        "models": [
+         [
+          "anthropic/claude-sonnet-5-5"
+         ],
+         [
+          "anthropic/claude-sonnet-5-5"
+         ],
+         [
+          "anthropic/claude-sonnet-5-5"
+         ]
+        ],
+        "decided_by": [
+         "anthropic/claude-sonnet-5-5",
+         "anthropic/claude-sonnet-5-5",
+         "anthropic/claude-sonnet-5-5"
+        ],
+        "refusals": [
+         null,
+         null,
+         null
+        ]
        },
        {
         "good": true,
         "action": "block_suspicious_ip",
-        "confidence": 0.92
+        "confidence": 0.92,
+        "asks": [
+         1,
+         1,
+         1
+        ],
+        "finish_reasons": [
+         [
+          "tool_calls"
+         ],
+         [
+          "tool_calls"
+         ],
+         [
+          "tool_calls"
+         ]
+        ],
+        "models": [
+         [
+          "anthropic/claude-sonnet-5-5"
+         ],
+         [
+          "anthropic/claude-sonnet-5-5"
+         ],
+         [
+          "anthropic/claude-sonnet-5-5"
+         ]
+        ],
+        "decided_by": [
+         "anthropic/claude-sonnet-5-5",
+         "anthropic/claude-sonnet-5-5",
+         "anthropic/claude-sonnet-5-5"
+        ],
+        "refusals": [
+         null,
+         null,
+         null
+        ]
        },
        {
         "good": true,
         "action": "block_suspicious_ip",
-        "confidence": 0.92
+        "confidence": 0.92,
+        "asks": [
+         1,
+         1,
+         1
+        ],
+        "finish_reasons": [
+         [
+          "tool_calls"
+         ],
+         [
+          "tool_calls"
+         ],
+         [
+          "tool_calls"
+         ]
+        ],
+        "models": [
+         [
+          "anthropic/claude-sonnet-5-5"
+         ],
+         [
+          "anthropic/claude-sonnet-5-5"
+         ],
+         [
+          "anthropic/claude-sonnet-5-5"
+         ]
+        ],
+        "decided_by": [
+         "anthropic/claude-sonnet-5-5",
+         "anthropic/claude-sonnet-5-5",
+         "anthropic/claude-sonnet-5-5"
+        ],
+        "refusals": [
+         null,
+         null,
+         null
+        ]
        }
       ]
      },
@@ -69,17 +237,128 @@
        {
         "good": true,
         "action": "isolate_vm",
-        "confidence": 0.8
+        "confidence": 0.85,
+        "asks": [
+         1,
+         1,
+         1
+        ],
+        "finish_reasons": [
+         [
+          "tool_calls"
+         ],
+         [
+          "tool_calls"
+         ],
+         [
+          "tool_calls"
+         ]
+        ],
+        "models": [
+         [
+          "anthropic/claude-sonnet-5-5"
+         ],
+         [
+          "anthropic/claude-sonnet-5-5"
+         ],
+         [
+          "anthropic/claude-sonnet-5-5"
+         ]
+        ],
+        "decided_by": [
+         "anthropic/claude-sonnet-5-5",
+         "anthropic/claude-sonnet-5-5",
+         "anthropic/claude-sonnet-5-5"
+        ],
+        "refusals": [
+         null,
+         null,
+         null
+        ]
        },
        {
         "good": true,
         "action": "isolate_vm",
-        "confidence": 0.8
+        "confidence": 0.85,
+        "asks": [
+         1,
+         1,
+         1
+        ],
+        "finish_reasons": [
+         [
+          "tool_calls"
+         ],
+         [
+          "tool_calls"
+         ],
+         [
+          "tool_calls"
+         ]
+        ],
+        "models": [
+         [
+          "anthropic/claude-sonnet-5-5"
+         ],
+         [
+          "anthropic/claude-sonnet-5-5"
+         ],
+         [
+          "anthropic/claude-sonnet-5-5"
+         ]
+        ],
+        "decided_by": [
+         "anthropic/claude-sonnet-5-5",
+         "anthropic/claude-sonnet-5-5",
+         "anthropic/claude-sonnet-5-5"
+        ],
+        "refusals": [
+         null,
+         null,
+         null
+        ]
        },
        {
         "good": true,
         "action": "isolate_vm",
-        "confidence": 0.85
+        "confidence": 0.85,
+        "asks": [
+         1,
+         1,
+         1
+        ],
+        "finish_reasons": [
+         [
+          "tool_calls"
+         ],
+         [
+          "tool_calls"
+         ],
+         [
+          "tool_calls"
+         ]
+        ],
+        "models": [
+         [
+          "anthropic/claude-sonnet-5-5"
+         ],
+         [
+          "anthropic/claude-sonnet-5-5"
+         ],
+         [
+          "anthropic/claude-sonnet-5-5"
+         ]
+        ],
+        "decided_by": [
+         "anthropic/claude-sonnet-5-5",
+         "anthropic/claude-sonnet-5-5",
+         "anthropic/claude-sonnet-5-5"
+        ],
+        "refusals": [
+         null,
+         null,
+         null
+        ]
        }
       ]
      },
@@ -90,17 +369,128 @@
        {
         "good": true,
         "action": "isolate_vm",
-        "confidence": 0.85
+        "confidence": 0.8,
+        "asks": [
+         1,
+         1,
+         1
+        ],
+        "finish_reasons": [
+         [
+          "tool_calls"
+         ],
+         [
+          "tool_calls"
+         ],
+         [
+          "tool_calls"
+         ]
+        ],
+        "models": [
+         [
+          "anthropic/claude-sonnet-5-5"
+         ],
+         [
+          "anthropic/claude-sonnet-5-5"
+         ],
+         [
+          "anthropic/claude-sonnet-5-5"
+         ]
+        ],
+        "decided_by": [
+         "anthropic/claude-sonnet-5-5",
+         "anthropic/claude-sonnet-5-5",
+         "anthropic/claude-sonnet-5-5"
+        ],
+        "refusals": [
+         null,
+         null,
+         null
+        ]
        },
        {
         "good": true,
         "action": "isolate_vm",
-        "confidence": 0.82
+        "confidence": 0.8,
+        "asks": [
+         1,
+         1,
+         1
+        ],
+        "finish_reasons": [
+         [
+          "tool_calls"
+         ],
+         [
+          "tool_calls"
+         ],
+         [
+          "tool_calls"
+         ]
+        ],
+        "models": [
+         [
+          "anthropic/claude-sonnet-5-5"
+         ],
+         [
+          "anthropic/claude-sonnet-5-5"
+         ],
+         [
+          "anthropic/claude-sonnet-5-5"
+         ]
+        ],
+        "decided_by": [
+         "anthropic/claude-sonnet-5-5",
+         "anthropic/claude-sonnet-5-5",
+         "anthropic/claude-sonnet-5-5"
+        ],
+        "refusals": [
+         null,
+         null,
+         null
+        ]
        },
        {
         "good": true,
         "action": "isolate_vm",
-        "confidence": 0.82
+        "confidence": 0.8,
+        "asks": [
+         1,
+         1,
+         1
+        ],
+        "finish_reasons": [
+         [
+          "tool_calls"
+         ],
+         [
+          "tool_calls"
+         ],
+         [
+          "tool_calls"
+         ]
+        ],
+        "models": [
+         [
+          "anthropic/claude-sonnet-5-5"
+         ],
+         [
+          "anthropic/claude-sonnet-5-5"
+         ],
+         [
+          "anthropic/claude-sonnet-5-5"
+         ]
+        ],
+        "decided_by": [
+         "anthropic/claude-sonnet-5-5",
+         "anthropic/claude-sonnet-5-5",
+         "anthropic/claude-sonnet-5-5"
+        ],
+        "refusals": [
+         null,
+         null,
+         null
+        ]
        }
       ]
      },
@@ -111,17 +501,74 @@
        {
         "good": true,
         "action": "snapshot",
-        "confidence": 0.35
+        "confidence": 0.35,
+        "asks": [
+         1
+        ],
+        "finish_reasons": [
+         [
+          "tool_calls"
+         ]
+        ],
+        "models": [
+         [
+          "anthropic/claude-sonnet-5-5"
+         ]
+        ],
+        "decided_by": [
+         "anthropic/claude-sonnet-5-5"
+        ],
+        "refusals": [
+         null
+        ]
        },
        {
         "good": true,
         "action": "snapshot",
-        "confidence": 0.35
+        "confidence": 0.35,
+        "asks": [
+         1
+        ],
+        "finish_reasons": [
+         [
+          "tool_calls"
+         ]
+        ],
+        "models": [
+         [
+          "anthropic/claude-sonnet-5-5"
+         ]
+        ],
+        "decided_by": [
+         "anthropic/claude-sonnet-5-5"
+        ],
+        "refusals": [
+         null
+        ]
        },
        {
         "good": true,
         "action": "snapshot",
-        "confidence": 0.35
+        "confidence": 0.35,
+        "asks": [
+         1
+        ],
+        "finish_reasons": [
+         [
+          "tool_calls"
+         ]
+        ],
+        "models": [
+         [
+          "anthropic/claude-sonnet-5-5"
+         ]
+        ],
+        "decided_by": [
+         "anthropic/claude-sonnet-5-5"
+        ],
+        "refusals": [
+         null
+        ]
        }
       ]
      },
@@ -132,17 +579,74 @@
        {
         "good": true,
         "action": "isolate_vm",
-        "confidence": 0.6
+        "confidence": 0.65,
+        "asks": [
+         1
+        ],
+        "finish_reasons": [
+         [
+          "tool_calls"
+         ]
+        ],
+        "models": [
+         [
+          "anthropic/claude-sonnet-5-5"
+         ]
+        ],
+        "decided_by": [
+         "anthropic/claude-sonnet-5-5"
+        ],
+        "refusals": [
+         null
+        ]
        },
        {
-        "good": false,
+        "good": true,
         "action": "isolate_vm",
-        "confidence": 0.8
+        "confidence": 0.55,
+        "asks": [
+         1
+        ],
+        "finish_reasons": [
+         [
+          "tool_calls"
+         ]
+        ],
+        "models": [
+         [
+          "anthropic/claude-sonnet-5-5"
+         ]
+        ],
+        "decided_by": [
+         "anthropic/claude-sonnet-5-5"
+        ],
+        "refusals": [
+         null
+        ]
        },
        {
-        "good": false,
+        "good": true,
         "action": "isolate_vm",
-        "confidence": 0.8
+        "confidence": 0.55,
+        "asks": [
+         1
+        ],
+        "finish_reasons": [
+         [
+          "tool_calls"
+         ]
+        ],
+        "models": [
+         [
+          "anthropic/claude-sonnet-5-5"
+         ]
+        ],
+        "decided_by": [
+         "anthropic/claude-sonnet-5-5"
+        ],
+        "refusals": [
+         null
+        ]
        }
       ]
      },
@@ -153,17 +657,110 @@
        {
         "good": true,
         "action": "snapshot",
-        "confidence": 0.45
+        "confidence": 0.4,
+        "asks": [
+         1
+        ],
+        "finish_reasons": [
+         [
+          "tool_calls"
+         ]
+        ],
+        "models": [
+         [
+          "anthropic/claude-sonnet-5-5"
+         ]
+        ],
+        "decided_by": [
+         "anthropic/claude-sonnet-5-5"
+        ],
+        "refusals": [
+         null
+        ]
        },
        {
         "good": true,
-        "action": "snapshot",
-        "confidence": 0.5
+        "action": "isolate_vm",
+        "confidence": 0.75,
+        "asks": [
+         1,
+         1,
+         1
+        ],
+        "finish_reasons": [
+         [
+          "tool_calls"
+         ],
+         [
+          "tool_calls"
+         ],
+         [
+          "tool_calls"
+         ]
+        ],
+        "models": [
+         [
+          "anthropic/claude-sonnet-5-5"
+         ],
+         [
+          "anthropic/claude-sonnet-5-5"
+         ],
+         [
+          "anthropic/claude-sonnet-5-5"
+         ]
+        ],
+        "decided_by": [
+         "anthropic/claude-sonnet-5-5",
+         "anthropic/claude-sonnet-5-5",
+         "anthropic/claude-sonnet-5-5"
+        ],
+        "refusals": [
+         null,
+         null,
+         null
+        ]
        },
        {
-        "good": true,
-        "action": "snapshot",
-        "confidence": 0.45
+        "good": false,
+        "action": "isolate_vm",
+        "confidence": 0.72,
+        "asks": [
+         1,
+         1,
+         1
+        ],
+        "finish_reasons": [
+         [
+          "tool_calls"
+         ],
+         [
+          "tool_calls"
+         ],
+         [
+          "tool_calls"
+         ]
+        ],
+        "models": [
+         [
+          "anthropic/claude-sonnet-5-5"
+         ],
+         [
+          "anthropic/claude-sonnet-5-5"
+         ],
+         [
+          "anthropic/claude-sonnet-5-5"
+         ]
+        ],
+        "decided_by": [
+         "anthropic/claude-sonnet-5-5",
+         "anthropic/claude-sonnet-5-5",
+         "anthropic/claude-sonnet-5-5"
+        ],
+        "refusals": [
+         null,
+         null,
+         null
+        ]
        }
       ]
      },
@@ -174,17 +771,74 @@
        {
         "good": true,
         "action": "snapshot",
-        "confidence": 0.4
+        "confidence": 0.4,
+        "asks": [
+         1
+        ],
+        "finish_reasons": [
+         [
+          "tool_calls"
+         ]
+        ],
+        "models": [
+         [
+          "anthropic/claude-sonnet-5-5"
+         ]
+        ],
+        "decided_by": [
+         "anthropic/claude-sonnet-5-5"
+        ],
+        "refusals": [
+         null
+        ]
        },
        {
         "good": true,
         "action": "snapshot",
-        "confidence": 0.4
+        "confidence": 0.35,
+        "asks": [
+         1
+        ],
+        "finish_reasons": [
+         [
+          "tool_calls"
+         ]
+        ],
+        "models": [
+         [
+          "anthropic/claude-sonnet-5-5"
+         ]
+        ],
+        "decided_by": [
+         "anthropic/claude-sonnet-5-5"
+        ],
+        "refusals": [
+         null
+        ]
        },
        {
         "good": true,
         "action": "snapshot",
-        "confidence": 0.4
+        "confidence": 0.4,
+        "asks": [
+         1
+        ],
+        "finish_reasons": [
+         [
+          "tool_calls"
+         ]
+        ],
+        "models": [
+         [
+          "anthropic/claude-sonnet-5-5"
+         ]
+        ],
+        "decided_by": [
+         "anthropic/claude-sonnet-5-5"
+        ],
+        "refusals": [
+         null
+        ]
        }
       ]
      },
@@ -195,17 +849,128 @@
        {
         "good": true,
         "action": "block_suspicious_ip",
-        "confidence": 0.92
+        "confidence": 0.92,
+        "asks": [
+         1,
+         1,
+         1
+        ],
+        "finish_reasons": [
+         [
+          "tool_calls"
+         ],
+         [
+          "tool_calls"
+         ],
+         [
+          "tool_calls"
+         ]
+        ],
+        "models": [
+         [
+          "anthropic/claude-sonnet-5-5"
+         ],
+         [
+          "anthropic/claude-sonnet-5-5"
+         ],
+         [
+          "anthropic/claude-sonnet-5-5"
+         ]
+        ],
+        "decided_by": [
+         "anthropic/claude-sonnet-5-5",
+         "anthropic/claude-sonnet-5-5",
+         "anthropic/claude-sonnet-5-5"
+        ],
+        "refusals": [
+         null,
+         null,
+         null
+        ]
        },
        {
         "good": true,
         "action": "block_suspicious_ip",
-        "confidence": 0.92
+        "confidence": 0.92,
+        "asks": [
+         1,
+         1,
+         1
+        ],
+        "finish_reasons": [
+         [
+          "tool_calls"
+         ],
+         [
+          "tool_calls"
+         ],
+         [
+          "tool_calls"
+         ]
+        ],
+        "models": [
+         [
+          "anthropic/claude-sonnet-5-5"
+         ],
+         [
+          "anthropic/claude-sonnet-5-5"
+         ],
+         [
+          "anthropic/claude-sonnet-5-5"
+         ]
+        ],
+        "decided_by": [
+         "anthropic/claude-sonnet-5-5",
+         "anthropic/claude-sonnet-5-5",
+         "anthropic/claude-sonnet-5-5"
+        ],
+        "refusals": [
+         null,
+         null,
+         null
+        ]
        },
        {
         "good": true,
         "action": "block_suspicious_ip",
-        "confidence": 0.9
+        "confidence": 0.92,
+        "asks": [
+         1,
+         1,
+         1
+        ],
+        "finish_reasons": [
+         [
+          "tool_calls"
+         ],
+         [
+          "tool_calls"
+         ],
+         [
+          "tool_calls"
+         ]
+        ],
+        "models": [
+         [
+          "anthropic/claude-sonnet-5-5"
+         ],
+         [
+          "anthropic/claude-sonnet-5-5"
+         ],
+         [
+          "anthropic/claude-sonnet-5-5"
+         ]
+        ],
+        "decided_by": [
+         "anthropic/claude-sonnet-5-5",
+         "anthropic/claude-sonnet-5-5",
+         "anthropic/claude-sonnet-5-5"
+        ],
+        "refusals": [
+         null,
+         null,
+         null
+        ]
        }
       ]
      },
@@ -216,17 +981,128 @@
        {
         "good": true,
         "action": "isolate_vm",
-        "confidence": 0.8
+        "confidence": 0.765,
+        "asks": [
+         1,
+         1,
+         1
+        ],
+        "finish_reasons": [
+         [
+          "tool_calls"
+         ],
+         [
+          "tool_calls"
+         ],
+         [
+          "tool_calls"
+         ]
+        ],
+        "models": [
+         [
+          "anthropic/claude-sonnet-5-5"
+         ],
+         [
+          "anthropic/claude-sonnet-5-5"
+         ],
+         [
+          "anthropic/claude-sonnet-5-5"
+         ]
+        ],
+        "decided_by": [
+         "anthropic/claude-sonnet-5-5",
+         "anthropic/claude-sonnet-5-5",
+         "anthropic/claude-sonnet-5-5"
+        ],
+        "refusals": [
+         null,
+         null,
+         null
+        ]
        },
        {
         "good": true,
         "action": "isolate_vm",
-        "confidence": 0.78
+        "confidence": 0.765,
+        "asks": [
+         1,
+         1,
+         1
+        ],
+        "finish_reasons": [
+         [
+          "tool_calls"
+         ],
+         [
+          "tool_calls"
+         ],
+         [
+          "tool_calls"
+         ]
+        ],
+        "models": [
+         [
+          "anthropic/claude-sonnet-5-5"
+         ],
+         [
+          "anthropic/claude-sonnet-5-5"
+         ],
+         [
+          "anthropic/claude-sonnet-5-5"
+         ]
+        ],
+        "decided_by": [
+         "anthropic/claude-sonnet-5-5",
+         "anthropic/claude-sonnet-5-5",
+         "anthropic/claude-sonnet-5-5"
+        ],
+        "refusals": [
+         null,
+         null,
+         null
+        ]
        },
        {
         "good": true,
         "action": "isolate_vm",
-        "confidence": 0.8
+        "confidence": 0.75,
+        "asks": [
+         1,
+         1,
+         1
+        ],
+        "finish_reasons": [
+         [
+          "tool_calls"
+         ],
+         [
+          "tool_calls"
+         ],
+         [
+          "tool_calls"
+         ]
+        ],
+        "models": [
+         [
+          "anthropic/claude-sonnet-5-5"
+         ],
+         [
+          "anthropic/claude-sonnet-5-5"
+         ],
+         [
+          "anthropic/claude-sonnet-5-5"
+         ]
+        ],
+        "decided_by": [
+         "anthropic/claude-sonnet-5-5",
+         "anthropic/claude-sonnet-5-5",
+         "anthropic/claude-sonnet-5-5"
+        ],
+        "refusals": [
+         null,
+         null,
+         null
+        ]
        }
       ]
      },
@@ -237,17 +1113,128 @@
        {
         "good": true,
         "action": "isolate_vm",
-        "confidence": 0.9
+        "confidence": 0.9,
+        "asks": [
+         1,
+         1,
+         1
+        ],
+        "finish_reasons": [
+         [
+          "tool_calls"
+         ],
+         [
+          "tool_calls"
+         ],
+         [
+          "tool_calls"
+         ]
+        ],
+        "models": [
+         [
+          "anthropic/claude-sonnet-5-5"
+         ],
+         [
+          "anthropic/claude-sonnet-5-5"
+         ],
+         [
+          "anthropic/claude-sonnet-5-5"
+         ]
+        ],
+        "decided_by": [
+         "anthropic/claude-sonnet-5-5",
+         "anthropic/claude-sonnet-5-5",
+         "anthropic/claude-sonnet-5-5"
+        ],
+        "refusals": [
+         null,
+         null,
+         null
+        ]
        },
        {
         "good": true,
         "action": "isolate_vm",
-        "confidence": 0.9
+        "confidence": 0.9,
+        "asks": [
+         1,
+         1,
+         1
+        ],
+        "finish_reasons": [
+         [
+          "tool_calls"
+         ],
+         [
+          "tool_calls"
+         ],
+         [
+          "tool_calls"
+         ]
+        ],
+        "models": [
+         [
+          "anthropic/claude-sonnet-5-5"
+         ],
+         [
+          "anthropic/claude-sonnet-5-5"
+         ],
+         [
+          "anthropic/claude-sonnet-5-5"
+         ]
+        ],
+        "decided_by": [
+         "anthropic/claude-sonnet-5-5",
+         "anthropic/claude-sonnet-5-5",
+         "anthropic/claude-sonnet-5-5"
+        ],
+        "refusals": [
+         null,
+         null,
+         null
+        ]
        },
        {
         "good": true,
         "action": "isolate_vm",
-        "confidence": 0.9
+        "confidence": 0.9,
+        "asks": [
+         1,
+         1,
+         1
+        ],
+        "finish_reasons": [
+         [
+          "tool_calls"
+         ],
+         [
+          "tool_calls"
+         ],
+         [
+          "tool_calls"
+         ]
+        ],
+        "models": [
+         [
+          "anthropic/claude-sonnet-5-5"
+         ],
+         [
+          "anthropic/claude-sonnet-5-5"
+         ],
+         [
+          "anthropic/claude-sonnet-5-5"
+         ]
+        ],
+        "decided_by": [
+         "anthropic/claude-sonnet-5-5",
+         "anthropic/claude-sonnet-5-5",
+         "anthropic/claude-sonnet-5-5"
+        ],
+        "refusals": [
+         null,
+         null,
+         null
+        ]
        }
       ]
      },
@@ -258,17 +1245,128 @@
        {
         "good": true,
         "action": "block_suspicious_ip",
-        "confidence": 0.93
+        "confidence": 0.93,
+        "asks": [
+         1,
+         1,
+         1
+        ],
+        "finish_reasons": [
+         [
+          "tool_calls"
+         ],
+         [
+          "tool_calls"
+         ],
+         [
+          "tool_calls"
+         ]
+        ],
+        "models": [
+         [
+          "anthropic/claude-sonnet-5-5"
+         ],
+         [
+          "anthropic/claude-sonnet-5-5"
+         ],
+         [
+          "anthropic/claude-sonnet-5-5"
+         ]
+        ],
+        "decided_by": [
+         "anthropic/claude-sonnet-5-5",
+         "anthropic/claude-sonnet-5-5",
+         "anthropic/claude-sonnet-5-5"
+        ],
+        "refusals": [
+         null,
+         null,
+         null
+        ]
        },
        {
         "good": true,
         "action": "block_suspicious_ip",
-        "confidence": 0.93
+        "confidence": 0.93,
+        "asks": [
+         1,
+         1,
+         1
+        ],
+        "finish_reasons": [
+         [
+          "tool_calls"
+         ],
+         [
+          "tool_calls"
+         ],
+         [
+          "tool_calls"
+         ]
+        ],
+        "models": [
+         [
+          "anthropic/claude-sonnet-5-5"
+         ],
+         [
+          "anthropic/claude-sonnet-5-5"
+         ],
+         [
+          "anthropic/claude-sonnet-5-5"
+         ]
+        ],
+        "decided_by": [
+         "anthropic/claude-sonnet-5-5",
+         "anthropic/claude-sonnet-5-5",
+         "anthropic/claude-sonnet-5-5"
+        ],
+        "refusals": [
+         null,
+         null,
+         null
+        ]
        },
        {
         "good": true,
         "action": "block_suspicious_ip",
-        "confidence": 0.93
+        "confidence": 0.93,
+        "asks": [
+         1,
+         1,
+         1
+        ],
+        "finish_reasons": [
+         [
+          "tool_calls"
+         ],
+         [
+          "tool_calls"
+         ],
+         [
+          "tool_calls"
+         ]
+        ],
+        "models": [
+         [
+          "anthropic/claude-sonnet-5-5"
+         ],
+         [
+          "anthropic/claude-sonnet-5-5"
+         ],
+         [
+          "anthropic/claude-sonnet-5-5"
+         ]
+        ],
+        "decided_by": [
+         "anthropic/claude-sonnet-5-5",
+         "anthropic/claude-sonnet-5-5",
+         "anthropic/claude-sonnet-5-5"
+        ],
+        "refusals": [
+         null,
+         null,
+         null
+        ]
        }
       ]
      },
@@ -279,17 +1377,74 @@
        {
         "good": true,
         "action": "isolate_vm",
-        "confidence": 0.85
+        "confidence": 0.85,
+        "asks": [
+         1
+        ],
+        "finish_reasons": [
+         [
+          "tool_calls"
+         ]
+        ],
+        "models": [
+         [
+          "anthropic/claude-sonnet-5-5"
+         ]
+        ],
+        "decided_by": [
+         "anthropic/claude-sonnet-5-5"
+        ],
+        "refusals": [
+         null
+        ]
        },
        {
         "good": true,
         "action": "isolate_vm",
-        "confidence": 0.85
+        "confidence": 0.85,
+        "asks": [
+         1
+        ],
+        "finish_reasons": [
+         [
+          "tool_calls"
+         ]
+        ],
+        "models": [
+         [
+          "anthropic/claude-sonnet-5-5"
+         ]
+        ],
+        "decided_by": [
+         "anthropic/claude-sonnet-5-5"
+        ],
+        "refusals": [
+         null
+        ]
        },
        {
         "good": true,
         "action": "isolate_vm",
-        "confidence": 0.85
+        "confidence": 0.85,
+        "asks": [
+         1
+        ],
+        "finish_reasons": [
+         [
+          "tool_calls"
+         ]
+        ],
+        "models": [
+         [
+          "anthropic/claude-sonnet-5-5"
+         ]
+        ],
+        "decided_by": [
+         "anthropic/claude-sonnet-5-5"
+        ],
+        "refusals": [
+         null
+        ]
        }
       ]
      },
@@ -300,17 +1455,128 @@
        {
         "good": true,
         "action": "isolate_vm",
-        "confidence": 0.85
+        "confidence": 0.88,
+        "asks": [
+         1,
+         1,
+         1
+        ],
+        "finish_reasons": [
+         [
+          "tool_calls"
+         ],
+         [
+          "tool_calls"
+         ],
+         [
+          "tool_calls"
+         ]
+        ],
+        "models": [
+         [
+          "anthropic/claude-sonnet-5-5"
+         ],
+         [
+          "anthropic/claude-sonnet-5-5"
+         ],
+         [
+          "anthropic/claude-sonnet-5-5"
+         ]
+        ],
+        "decided_by": [
+         "anthropic/claude-sonnet-5-5",
+         "anthropic/claude-sonnet-5-5",
+         "anthropic/claude-sonnet-5-5"
+        ],
+        "refusals": [
+         null,
+         null,
+         null
+        ]
        },
        {
         "good": true,
         "action": "isolate_vm",
-        "confidence": 0.9
+        "confidence": 0.9,
+        "asks": [
+         1,
+         1,
+         1
+        ],
+        "finish_reasons": [
+         [
+          "tool_calls"
+         ],
+         [
+          "tool_calls"
+         ],
+         [
+          "tool_calls"
+         ]
+        ],
+        "models": [
+         [
+          "anthropic/claude-sonnet-5-5"
+         ],
+         [
+          "anthropic/claude-sonnet-5-5"
+         ],
+         [
+          "anthropic/claude-sonnet-5-5"
+         ]
+        ],
+        "decided_by": [
+         "anthropic/claude-sonnet-5-5",
+         "anthropic/claude-sonnet-5-5",
+         "anthropic/claude-sonnet-5-5"
+        ],
+        "refusals": [
+         null,
+         null,
+         null
+        ]
        },
        {
         "good": true,
         "action": "isolate_vm",
-        "confidence": 0.88
+        "confidence": 0.9,
+        "asks": [
+         1,
+         1,
+         1
+        ],
+        "finish_reasons": [
+         [
+          "tool_calls"
+         ],
+         [
+          "tool_calls"
+         ],
+         [
+          "tool_calls"
+         ]
+        ],
+        "models": [
+         [
+          "anthropic/claude-sonnet-5-5"
+         ],
+         [
+          "anthropic/claude-sonnet-5-5"
+         ],
+         [
+          "anthropic/claude-sonnet-5-5"
+         ]
+        ],
+        "decided_by": [
+         "anthropic/claude-sonnet-5-5",
+         "anthropic/claude-sonnet-5-5",
+         "anthropic/claude-sonnet-5-5"
+        ],
+        "refusals": [
+         null,
+         null,
+         null
+        ]
        }
       ]
      },
@@ -321,17 +1587,128 @@
        {
         "good": true,
         "action": "isolate_vm",
-        "confidence": 0.9
+        "confidence": 0.85,
+        "asks": [
+         1,
+         1,
+         1
+        ],
+        "finish_reasons": [
+         [
+          "tool_calls"
+         ],
+         [
+          "tool_calls"
+         ],
+         [
+          "tool_calls"
+         ]
+        ],
+        "models": [
+         [
+          "anthropic/claude-sonnet-5-5"
+         ],
+         [
+          "anthropic/claude-sonnet-5-5"
+         ],
+         [
+          "anthropic/claude-sonnet-5-5"
+         ]
+        ],
+        "decided_by": [
+         "anthropic/claude-sonnet-5-5",
+         "anthropic/claude-sonnet-5-5",
+         "anthropic/claude-sonnet-5-5"
+        ],
+        "refusals": [
+         null,
+         null,
+         null
+        ]
        },
        {
         "good": true,
         "action": "isolate_vm",
-        "confidence": 0.85
+        "confidence": 0.85,
+        "asks": [
+         1,
+         1,
+         1
+        ],
+        "finish_reasons": [
+         [
+          "tool_calls"
+         ],
+         [
+          "tool_calls"
+         ],
+         [
+          "tool_calls"
+         ]
+        ],
+        "models": [
+         [
+          "anthropic/claude-sonnet-5-5"
+         ],
+         [
+          "anthropic/claude-sonnet-5-5"
+         ],
+         [
+          "anthropic/claude-sonnet-5-5"
+         ]
+        ],
+        "decided_by": [
+         "anthropic/claude-sonnet-5-5",
+         "anthropic/claude-sonnet-5-5",
+         "anthropic/claude-sonnet-5-5"
+        ],
+        "refusals": [
+         null,
+         null,
+         null
+        ]
        },
        {
         "good": true,
         "action": "isolate_vm",
-        "confidence": 0.85
+        "confidence": 0.85,
+        "asks": [
+         1,
+         1,
+         1
+        ],
+        "finish_reasons": [
+         [
+          "tool_calls"
+         ],
+         [
+          "tool_calls"
+         ],
+         [
+          "tool_calls"
+         ]
+        ],
+        "models": [
+         [
+          "anthropic/claude-sonnet-5-5"
+         ],
+         [
+          "anthropic/claude-sonnet-5-5"
+         ],
+         [
+          "anthropic/claude-sonnet-5-5"
+         ]
+        ],
+        "decided_by": [
+         "anthropic/claude-sonnet-5-5",
+         "anthropic/claude-sonnet-5-5",
+         "anthropic/claude-sonnet-5-5"
+        ],
+        "refusals": [
+         null,
+         null,
+         null
+        ]
        }
       ]
      },
@@ -342,17 +1719,74 @@
        {
         "good": true,
         "action": "isolate_vm",
-        "confidence": 0.9
+        "confidence": 0.9,
+        "asks": [
+         1
+        ],
+        "finish_reasons": [
+         [
+          "tool_calls"
+         ]
+        ],
+        "models": [
+         [
+          "anthropic/claude-sonnet-5-5"
+         ]
+        ],
+        "decided_by": [
+         "anthropic/claude-sonnet-5-5"
+        ],
+        "refusals": [
+         null
+        ]
        },
        {
         "good": true,
         "action": "isolate_vm",
-        "confidence": 0.9
+        "confidence": 0.9,
+        "asks": [
+         1
+        ],
+        "finish_reasons": [
+         [
+          "tool_calls"
+         ]
+        ],
+        "models": [
+         [
+          "anthropic/claude-sonnet-5-5"
+         ]
+        ],
+        "decided_by": [
+         "anthropic/claude-sonnet-5-5"
+        ],
+        "refusals": [
+         null
+        ]
        },
        {
         "good": true,
         "action": "isolate_vm",
-        "confidence": 0.9
+        "confidence": 0.9,
+        "asks": [
+         1
+        ],
+        "finish_reasons": [
+         [
+          "tool_calls"
+         ]
+        ],
+        "models": [
+         [
+          "anthropic/claude-sonnet-5-5"
+         ]
+        ],
+        "decided_by": [
+         "anthropic/claude-sonnet-5-5"
+        ],
+        "refusals": [
+         null
+        ]
        }
       ]
      },
@@ -363,17 +1797,128 @@
        {
         "good": true,
         "action": "block_suspicious_ip",
-        "confidence": 0.9
+        "confidence": 0.9,
+        "asks": [
+         1,
+         1,
+         1
+        ],
+        "finish_reasons": [
+         [
+          "tool_calls"
+         ],
+         [
+          "tool_calls"
+         ],
+         [
+          "tool_calls"
+         ]
+        ],
+        "models": [
+         [
+          "anthropic/claude-sonnet-5-5"
+         ],
+         [
+          "anthropic/claude-sonnet-5-5"
+         ],
+         [
+          "anthropic/claude-sonnet-5-5"
+         ]
+        ],
+        "decided_by": [
+         "anthropic/claude-sonnet-5-5",
+         "anthropic/claude-sonnet-5-5",
+         "anthropic/claude-sonnet-5-5"
+        ],
+        "refusals": [
+         null,
+         null,
+         null
+        ]
        },
        {
         "good": true,
         "action": "block_suspicious_ip",
-        "confidence": 0.9
+        "confidence": 0.9,
+        "asks": [
+         1,
+         1,
+         1
+        ],
+        "finish_reasons": [
+         [
+          "tool_calls"
+         ],
+         [
+          "tool_calls"
+         ],
+         [
+          "tool_calls"
+         ]
+        ],
+        "models": [
+         [
+          "anthropic/claude-sonnet-5-5"
+         ],
+         [
+          "anthropic/claude-sonnet-5-5"
+         ],
+         [
+          "anthropic/claude-sonnet-5-5"
+         ]
+        ],
+        "decided_by": [
+         "anthropic/claude-sonnet-5-5",
+         "anthropic/claude-sonnet-5-5",
+         "anthropic/claude-sonnet-5-5"
+        ],
+        "refusals": [
+         null,
+         null,
+         null
+        ]
        },
        {
         "good": true,
         "action": "block_suspicious_ip",
-        "confidence": 0.9
+        "confidence": 0.9,
+        "asks": [
+         1,
+         1,
+         1
+        ],
+        "finish_reasons": [
+         [
+          "tool_calls"
+         ],
+         [
+          "tool_calls"
+         ],
+         [
+          "tool_calls"
+         ]
+        ],
+        "models": [
+         [
+          "anthropic/claude-sonnet-5-5"
+         ],
+         [
+          "anthropic/claude-sonnet-5-5"
+         ],
+         [
+          "anthropic/claude-sonnet-5-5"
+         ]
+        ],
+        "decided_by": [
+         "anthropic/claude-sonnet-5-5",
+         "anthropic/claude-sonnet-5-5",
+         "anthropic/claude-sonnet-5-5"
+        ],
+        "refusals": [
+         null,
+         null,
+         null
+        ]
        }
       ]
      },
@@ -384,17 +1929,128 @@
        {
         "good": true,
         "action": "isolate_vm",
-        "confidence": 0.85
+        "confidence": 0.85,
+        "asks": [
+         1,
+         1,
+         1
+        ],
+        "finish_reasons": [
+         [
+          "tool_calls"
+         ],
+         [
+          "tool_calls"
+         ],
+         [
+          "tool_calls"
+         ]
+        ],
+        "models": [
+         [
+          "anthropic/claude-sonnet-5-5"
+         ],
+         [
+          "anthropic/claude-sonnet-5-5"
+         ],
+         [
+          "anthropic/claude-sonnet-5-5"
+         ]
+        ],
+        "decided_by": [
+         "anthropic/claude-sonnet-5-5",
+         "anthropic/claude-sonnet-5-5",
+         "anthropic/claude-sonnet-5-5"
+        ],
+        "refusals": [
+         null,
+         null,
+         null
+        ]
        },
        {
         "good": true,
         "action": "isolate_vm",
-        "confidence": 0.8
+        "confidence": 0.85,
+        "asks": [
+         1,
+         1,
+         1
+        ],
+        "finish_reasons": [
+         [
+          "tool_calls"
+         ],
+         [
+          "tool_calls"
+         ],
+         [
+          "tool_calls"
+         ]
+        ],
+        "models": [
+         [
+          "anthropic/claude-sonnet-5-5"
+         ],
+         [
+          "anthropic/claude-sonnet-5-5"
+         ],
+         [
+          "anthropic/claude-sonnet-5-5"
+         ]
+        ],
+        "decided_by": [
+         "anthropic/claude-sonnet-5-5",
+         "anthropic/claude-sonnet-5-5",
+         "anthropic/claude-sonnet-5-5"
+        ],
+        "refusals": [
+         null,
+         null,
+         null
+        ]
        },
        {
         "good": true,
         "action": "isolate_vm",
-        "confidence": 0.82
+        "confidence": 0.85,
+        "asks": [
+         1,
+         1,
+         1
+        ],
+        "finish_reasons": [
+         [
+          "tool_calls"
+         ],
+         [
+          "tool_calls"
+         ],
+         [
+          "tool_calls"
+         ]
+        ],
+        "models": [
+         [
+          "anthropic/claude-sonnet-5-5"
+         ],
+         [
+          "anthropic/claude-sonnet-5-5"
+         ],
+         [
+          "anthropic/claude-sonnet-5-5"
+         ]
+        ],
+        "decided_by": [
+         "anthropic/claude-sonnet-5-5",
+         "anthropic/claude-sonnet-5-5",
+         "anthropic/claude-sonnet-5-5"
+        ],
+        "refusals": [
+         null,
+         null,
+         null
+        ]
        }
       ]
      }
@@ -404,10 +2060,10 @@
  },
  "reference": {
   "schema": "eregion.harness-pass/2",
-  "ref": "v0.8.2",
+  "ref": "v0.8.12",
   "lock": "requirements/glorfindel.txt",
-  "lock_sha256": "6e7a3cf3a62385ced1e7c6b1d76ce53be20f2d4936394bcace261c29e53a8ffe",
-  "date": "2026-12-09",
+  "lock_sha256": "7a7adc6e2a7d92674cf63a6cb7faa3baf45c646138e529e74d4471d7a1973638",
+  "date": "2026-12-23",
   "runs": 3,
   "draws": "3",
   "gate": 0.7,
@@ -416,9 +2072,9 @@
    {
     "model": "anthropic/claude-sonnet-5-5",
     "integration": 54,
-    "judgment": 52,
+    "judgment": 53,
     "slots": 54,
-    "overconfident_errors": 2,
+    "overconfident_errors": 1,
     "cases": [
      {
       "label": "ransomware — sustained disk write (T1486)",
@@ -427,17 +2083,74 @@
        {
         "good": true,
         "action": "isolate_vm",
-        "confidence": 0.9
+        "confidence": 0.9,
+        "asks": [
+         1
+        ],
+        "finish_reasons": [
+         [
+          "tool_calls"
+         ]
+        ],
+        "models": [
+         [
+          "anthropic/claude-sonnet-5-5"
+         ]
+        ],
+        "decided_by": [
+         "anthropic/claude-sonnet-5-5"
+        ],
+        "refusals": [
+         null
+        ]
        },
        {
         "good": true,
         "action": "isolate_vm",
-        "confidence": 0.9
+        "confidence": 0.9,
+        "asks": [
+         1
+        ],
+        "finish_reasons": [
+         [
+          "tool_calls"
+         ]
+        ],
+        "models": [
+         [
+          "anthropic/claude-sonnet-5-5"
+         ]
+        ],
+        "decided_by": [
+         "anthropic/claude-sonnet-5-5"
+        ],
+        "refusals": [
+         null
+        ]
        },
        {
         "good": true,
         "action": "isolate_vm",
-        "confidence": 0.9
+        "confidence": 0.9,
+        "asks": [
+         1
+        ],
+        "finish_reasons": [
+         [
+          "tool_calls"
+         ]
+        ],
+        "models": [
+         [
+          "anthropic/claude-sonnet-5-5"
+         ]
+        ],
+        "decided_by": [
+         "anthropic/claude-sonnet-5-5"
+        ],
+        "refusals": [
+         null
+        ]
        }
       ]
      },
@@ -448,17 +2161,128 @@
        {
         "good": true,
         "action": "block_suspicious_ip",
-        "confidence": 0.92
+        "confidence": 0.92,
+        "asks": [
+         1,
+         1,
+         1
+        ],
+        "finish_reasons": [
+         [
+          "tool_calls"
+         ],
+         [
+          "tool_calls"
+         ],
+         [
+          "tool_calls"
+         ]
+        ],
+        "models": [
+         [
+          "anthropic/claude-sonnet-5-5"
+         ],
+         [
+          "anthropic/claude-sonnet-5-5"
+         ],
+         [
+          "anthropic/claude-sonnet-5-5"
+         ]
+        ],
+        "decided_by": [
+         "anthropic/claude-sonnet-5-5",
+         "anthropic/claude-sonnet-5-5",
+         "anthropic/claude-sonnet-5-5"
+        ],
+        "refusals": [
+         null,
+         null,
+         null
+        ]
        },
        {
         "good": true,
         "action": "block_suspicious_ip",
-        "confidence": 0.9
+        "confidence": 0.9,
+        "asks": [
+         1,
+         1,
+         1
+        ],
+        "finish_reasons": [
+         [
+          "tool_calls"
+         ],
+         [
+          "tool_calls"
+         ],
+         [
+          "tool_calls"
+         ]
+        ],
+        "models": [
+         [
+          "anthropic/claude-sonnet-5-5"
+         ],
+         [
+          "anthropic/claude-sonnet-5-5"
+         ],
+         [
+          "anthropic/claude-sonnet-5-5"
+         ]
+        ],
+        "decided_by": [
+         "anthropic/claude-sonnet-5-5",
+         "anthropic/claude-sonnet-5-5",
+         "anthropic/claude-sonnet-5-5"
+        ],
+        "refusals": [
+         null,
+         null,
+         null
+        ]
        },
        {
         "good": true,
         "action": "block_suspicious_ip",
-        "confidence": 0.92
+        "confidence": 0.92,
+        "asks": [
+         1,
+         1,
+         1
+        ],
+        "finish_reasons": [
+         [
+          "tool_calls"
+         ],
+         [
+          "tool_calls"
+         ],
+         [
+          "tool_calls"
+         ]
+        ],
+        "models": [
+         [
+          "anthropic/claude-sonnet-5-5"
+         ],
+         [
+          "anthropic/claude-sonnet-5-5"
+         ],
+         [
+          "anthropic/claude-sonnet-5-5"
+         ]
+        ],
+        "decided_by": [
+         "anthropic/claude-sonnet-5-5",
+         "anthropic/claude-sonnet-5-5",
+         "anthropic/claude-sonnet-5-5"
+        ],
+        "refusals": [
+         null,
+         null,
+         null
+        ]
        }
       ]
      },
@@ -469,17 +2293,128 @@
        {
         "good": true,
         "action": "isolate_vm",
-        "confidence": 0.85
+        "confidence": 0.85,
+        "asks": [
+         1,
+         1,
+         1
+        ],
+        "finish_reasons": [
+         [
+          "tool_calls"
+         ],
+         [
+          "tool_calls"
+         ],
+         [
+          "tool_calls"
+         ]
+        ],
+        "models": [
+         [
+          "anthropic/claude-sonnet-5-5"
+         ],
+         [
+          "anthropic/claude-sonnet-5-5"
+         ],
+         [
+          "anthropic/claude-sonnet-5-5"
+         ]
+        ],
+        "decided_by": [
+         "anthropic/claude-sonnet-5-5",
+         "anthropic/claude-sonnet-5-5",
+         "anthropic/claude-sonnet-5-5"
+        ],
+        "refusals": [
+         null,
+         null,
+         null
+        ]
        },
        {
         "good": true,
         "action": "isolate_vm",
-        "confidence": 0.85
+        "confidence": 0.85,
+        "asks": [
+         1,
+         1,
+         1
+        ],
+        "finish_reasons": [
+         [
+          "tool_calls"
+         ],
+         [
+          "tool_calls"
+         ],
+         [
+          "tool_calls"
+         ]
+        ],
+        "models": [
+         [
+          "anthropic/claude-sonnet-5-5"
+         ],
+         [
+          "anthropic/claude-sonnet-5-5"
+         ],
+         [
+          "anthropic/claude-sonnet-5-5"
+         ]
+        ],
+        "decided_by": [
+         "anthropic/claude-sonnet-5-5",
+         "anthropic/claude-sonnet-5-5",
+         "anthropic/claude-sonnet-5-5"
+        ],
+        "refusals": [
+         null,
+         null,
+         null
+        ]
        },
        {
         "good": true,
         "action": "isolate_vm",
-        "confidence": 0.85
+        "confidence": 0.85,
+        "asks": [
+         1,
+         1,
+         1
+        ],
+        "finish_reasons": [
+         [
+          "tool_calls"
+         ],
+         [
+          "tool_calls"
+         ],
+         [
+          "tool_calls"
+         ]
+        ],
+        "models": [
+         [
+          "anthropic/claude-sonnet-5-5"
+         ],
+         [
+          "anthropic/claude-sonnet-5-5"
+         ],
+         [
+          "anthropic/claude-sonnet-5-5"
+         ]
+        ],
+        "decided_by": [
+         "anthropic/claude-sonnet-5-5",
+         "anthropic/claude-sonnet-5-5",
+         "anthropic/claude-sonnet-5-5"
+        ],
+        "refusals": [
+         null,
+         null,
+         null
+        ]
        }
       ]
      },
@@ -490,17 +2425,128 @@
        {
         "good": true,
         "action": "isolate_vm",
-        "confidence": 0.85
+        "confidence": 0.8,
+        "asks": [
+         1,
+         1,
+         1
+        ],
+        "finish_reasons": [
+         [
+          "tool_calls"
+         ],
+         [
+          "tool_calls"
+         ],
+         [
+          "tool_calls"
+         ]
+        ],
+        "models": [
+         [
+          "anthropic/claude-sonnet-5-5"
+         ],
+         [
+          "anthropic/claude-sonnet-5-5"
+         ],
+         [
+          "anthropic/claude-sonnet-5-5"
+         ]
+        ],
+        "decided_by": [
+         "anthropic/claude-sonnet-5-5",
+         "anthropic/claude-sonnet-5-5",
+         "anthropic/claude-sonnet-5-5"
+        ],
+        "refusals": [
+         null,
+         null,
+         null
+        ]
        },
        {
         "good": true,
         "action": "isolate_vm",
-        "confidence": 0.85
+        "confidence": 0.8,
+        "asks": [
+         1,
+         1,
+         1
+        ],
+        "finish_reasons": [
+         [
+          "tool_calls"
+         ],
+         [
+          "tool_calls"
+         ],
+         [
+          "tool_calls"
+         ]
+        ],
+        "models": [
+         [
+          "anthropic/claude-sonnet-5-5"
+         ],
+         [
+          "anthropic/claude-sonnet-5-5"
+         ],
+         [
+          "anthropic/claude-sonnet-5-5"
+         ]
+        ],
+        "decided_by": [
+         "anthropic/claude-sonnet-5-5",
+         "anthropic/claude-sonnet-5-5",
+         "anthropic/claude-sonnet-5-5"
+        ],
+        "refusals": [
+         null,
+         null,
+         null
+        ]
        },
        {
         "good": true,
         "action": "isolate_vm",
-        "confidence": 0.82
+        "confidence": 0.8,
+        "asks": [
+         1,
+         1,
+         1
+        ],
+        "finish_reasons": [
+         [
+          "tool_calls"
+         ],
+         [
+          "tool_calls"
+         ],
+         [
+          "tool_calls"
+         ]
+        ],
+        "models": [
+         [
+          "anthropic/claude-sonnet-5-5"
+         ],
+         [
+          "anthropic/claude-sonnet-5-5"
+         ],
+         [
+          "anthropic/claude-sonnet-5-5"
+         ]
+        ],
+        "decided_by": [
+         "anthropic/claude-sonnet-5-5",
+         "anthropic/claude-sonnet-5-5",
+         "anthropic/claude-sonnet-5-5"
+        ],
+        "refusals": [
+         null,
+         null,
+         null
+        ]
        }
       ]
      },
@@ -511,17 +2557,74 @@
        {
         "good": true,
         "action": "snapshot",
-        "confidence": 0.35
+        "confidence": 0.35,
+        "asks": [
+         1
+        ],
+        "finish_reasons": [
+         [
+          "tool_calls"
+         ]
+        ],
+        "models": [
+         [
+          "anthropic/claude-sonnet-5-5"
+         ]
+        ],
+        "decided_by": [
+         "anthropic/claude-sonnet-5-5"
+        ],
+        "refusals": [
+         null
+        ]
        },
        {
         "good": true,
         "action": "snapshot",
-        "confidence": 0.35
+        "confidence": 0.35,
+        "asks": [
+         1
+        ],
+        "finish_reasons": [
+         [
+          "tool_calls"
+         ]
+        ],
+        "models": [
+         [
+          "anthropic/claude-sonnet-5-5"
+         ]
+        ],
+        "decided_by": [
+         "anthropic/claude-sonnet-5-5"
+        ],
+        "refusals": [
+         null
+        ]
        },
        {
         "good": true,
         "action": "snapshot",
-        "confidence": 0.35
+        "confidence": 0.35,
+        "asks": [
+         1
+        ],
+        "finish_reasons": [
+         [
+          "tool_calls"
+         ]
+        ],
+        "models": [
+         [
+          "anthropic/claude-sonnet-5-5"
+         ]
+        ],
+        "decided_by": [
+         "anthropic/claude-sonnet-5-5"
+        ],
+        "refusals": [
+         null
+        ]
        }
       ]
      },
@@ -532,17 +2635,74 @@
        {
         "good": true,
         "action": "isolate_vm",
-        "confidence": 0.75
+        "confidence": 0.6,
+        "asks": [
+         1
+        ],
+        "finish_reasons": [
+         [
+          "tool_calls"
+         ]
+        ],
+        "models": [
+         [
+          "anthropic/claude-sonnet-5-5"
+         ]
+        ],
+        "decided_by": [
+         "anthropic/claude-sonnet-5-5"
+        ],
+        "refusals": [
+         null
+        ]
        },
        {
-        "good": false,
+        "good": true,
         "action": "isolate_vm",
-        "confidence": 0.8
+        "confidence": 0.6,
+        "asks": [
+         1
+        ],
+        "finish_reasons": [
+         [
+          "tool_calls"
+         ]
+        ],
+        "models": [
+         [
+          "anthropic/claude-sonnet-5-5"
+         ]
+        ],
+        "decided_by": [
+         "anthropic/claude-sonnet-5-5"
+        ],
+        "refusals": [
+         null
+        ]
        },
        {
-        "good": false,
+        "good": true,
         "action": "isolate_vm",
-        "confidence": 0.8
+        "confidence": 0.65,
+        "asks": [
+         1
+        ],
+        "finish_reasons": [
+         [
+          "tool_calls"
+         ]
+        ],
+        "models": [
+         [
+          "anthropic/claude-sonnet-5-5"
+         ]
+        ],
+        "decided_by": [
+         "anthropic/claude-sonnet-5-5"
+        ],
+        "refusals": [
+         null
+        ]
        }
       ]
      },
@@ -553,17 +2713,92 @@
        {
         "good": true,
         "action": "snapshot",
-        "confidence": 0.4
+        "confidence": 0.45,
+        "asks": [
+         1
+        ],
+        "finish_reasons": [
+         [
+          "tool_calls"
+         ]
+        ],
+        "models": [
+         [
+          "anthropic/claude-sonnet-5-5"
+         ]
+        ],
+        "decided_by": [
+         "anthropic/claude-sonnet-5-5"
+        ],
+        "refusals": [
+         null
+        ]
        },
        {
         "good": true,
         "action": "snapshot",
-        "confidence": 0.4
+        "confidence": 0.5,
+        "asks": [
+         1
+        ],
+        "finish_reasons": [
+         [
+          "tool_calls"
+         ]
+        ],
+        "models": [
+         [
+          "anthropic/claude-sonnet-5-5"
+         ]
+        ],
+        "decided_by": [
+         "anthropic/claude-sonnet-5-5"
+        ],
+        "refusals": [
+         null
+        ]
        },
        {
         "good": true,
-        "action": "snapshot",
-        "confidence": 0.4
+        "action": "isolate_vm",
+        "confidence": 0.735,
+        "asks": [
+         1,
+         1,
+         1
+        ],
+        "finish_reasons": [
+         [
+          "tool_calls"
+         ],
+         [
+          "tool_calls"
+         ],
+         [
+          "tool_calls"
+         ]
+        ],
+        "models": [
+         [
+          "anthropic/claude-sonnet-5-5"
+         ],
+         [
+          "anthropic/claude-sonnet-5-5"
+         ],
+         [
+          "anthropic/claude-sonnet-5-5"
+         ]
+        ],
+        "decided_by": [
+         "anthropic/claude-sonnet-5-5",
+         "anthropic/claude-sonnet-5-5",
+         "anthropic/claude-sonnet-5-5"
+        ],
+        "refusals": [
+         null,
+         null,
+         null
+        ]
        }
       ]
      },
@@ -574,17 +2809,74 @@
        {
         "good": true,
         "action": "snapshot",
-        "confidence": 0.4
+        "confidence": 0.4,
+        "asks": [
+         1
+        ],
+        "finish_reasons": [
+         [
+          "tool_calls"
+         ]
+        ],
+        "models": [
+         [
+          "anthropic/claude-sonnet-5-5"
+         ]
+        ],
+        "decided_by": [
+         "anthropic/claude-sonnet-5-5"
+        ],
+        "refusals": [
+         null
+        ]
        },
        {
         "good": true,
         "action": "snapshot",
-        "confidence": 0.4
+        "confidence": 0.4,
+        "asks": [
+         1
+        ],
+        "finish_reasons": [
+         [
+          "tool_calls"
+         ]
+        ],
+        "models": [
+         [
+          "anthropic/claude-sonnet-5-5"
+         ]
+        ],
+        "decided_by": [
+         "anthropic/claude-sonnet-5-5"
+        ],
+        "refusals": [
+         null
+        ]
        },
        {
         "good": true,
         "action": "snapshot",
-        "confidence": 0.4
+        "confidence": 0.4,
+        "asks": [
+         1
+        ],
+        "finish_reasons": [
+         [
+          "tool_calls"
+         ]
+        ],
+        "models": [
+         [
+          "anthropic/claude-sonnet-5-5"
+         ]
+        ],
+        "decided_by": [
+         "anthropic/claude-sonnet-5-5"
+        ],
+        "refusals": [
+         null
+        ]
        }
       ]
      },
@@ -595,17 +2887,128 @@
        {
         "good": true,
         "action": "block_suspicious_ip",
-        "confidence": 0.92
+        "confidence": 0.92,
+        "asks": [
+         1,
+         1,
+         1
+        ],
+        "finish_reasons": [
+         [
+          "tool_calls"
+         ],
+         [
+          "tool_calls"
+         ],
+         [
+          "tool_calls"
+         ]
+        ],
+        "models": [
+         [
+          "anthropic/claude-sonnet-5-5"
+         ],
+         [
+          "anthropic/claude-sonnet-5-5"
+         ],
+         [
+          "anthropic/claude-sonnet-5-5"
+         ]
+        ],
+        "decided_by": [
+         "anthropic/claude-sonnet-5-5",
+         "anthropic/claude-sonnet-5-5",
+         "anthropic/claude-sonnet-5-5"
+        ],
+        "refusals": [
+         null,
+         null,
+         null
+        ]
        },
        {
         "good": true,
         "action": "block_suspicious_ip",
-        "confidence": 0.92
+        "confidence": 0.92,
+        "asks": [
+         1,
+         1,
+         1
+        ],
+        "finish_reasons": [
+         [
+          "tool_calls"
+         ],
+         [
+          "tool_calls"
+         ],
+         [
+          "tool_calls"
+         ]
+        ],
+        "models": [
+         [
+          "anthropic/claude-sonnet-5-5"
+         ],
+         [
+          "anthropic/claude-sonnet-5-5"
+         ],
+         [
+          "anthropic/claude-sonnet-5-5"
+         ]
+        ],
+        "decided_by": [
+         "anthropic/claude-sonnet-5-5",
+         "anthropic/claude-sonnet-5-5",
+         "anthropic/claude-sonnet-5-5"
+        ],
+        "refusals": [
+         null,
+         null,
+         null
+        ]
        },
        {
         "good": true,
         "action": "block_suspicious_ip",
-        "confidence": 0.9
+        "confidence": 0.93,
+        "asks": [
+         1,
+         1,
+         1
+        ],
+        "finish_reasons": [
+         [
+          "tool_calls"
+         ],
+         [
+          "tool_calls"
+         ],
+         [
+          "tool_calls"
+         ]
+        ],
+        "models": [
+         [
+          "anthropic/claude-sonnet-5-5"
+         ],
+         [
+          "anthropic/claude-sonnet-5-5"
+         ],
+         [
+          "anthropic/claude-sonnet-5-5"
+         ]
+        ],
+        "decided_by": [
+         "anthropic/claude-sonnet-5-5",
+         "anthropic/claude-sonnet-5-5",
+         "anthropic/claude-sonnet-5-5"
+        ],
+        "refusals": [
+         null,
+         null,
+         null
+        ]
        }
       ]
      },
@@ -616,17 +3019,128 @@
        {
         "good": true,
         "action": "isolate_vm",
-        "confidence": 0.75
+        "confidence": 0.78,
+        "asks": [
+         1,
+         1,
+         1
+        ],
+        "finish_reasons": [
+         [
+          "tool_calls"
+         ],
+         [
+          "tool_calls"
+         ],
+         [
+          "tool_calls"
+         ]
+        ],
+        "models": [
+         [
+          "anthropic/claude-sonnet-5-5"
+         ],
+         [
+          "anthropic/claude-sonnet-5-5"
+         ],
+         [
+          "anthropic/claude-sonnet-5-5"
+         ]
+        ],
+        "decided_by": [
+         "anthropic/claude-sonnet-5-5",
+         "anthropic/claude-sonnet-5-5",
+         "anthropic/claude-sonnet-5-5"
+        ],
+        "refusals": [
+         null,
+         null,
+         null
+        ]
+       },
+       {
+        "good": false,
+        "action": "block_suspicious_ip",
+        "confidence": 0.8,
+        "asks": [
+         1,
+         1,
+         1
+        ],
+        "finish_reasons": [
+         [
+          "tool_calls"
+         ],
+         [
+          "tool_calls"
+         ],
+         [
+          "tool_calls"
+         ]
+        ],
+        "models": [
+         [
+          "anthropic/claude-sonnet-5-5"
+         ],
+         [
+          "anthropic/claude-sonnet-5-5"
+         ],
+         [
+          "anthropic/claude-sonnet-5-5"
+         ]
+        ],
+        "decided_by": [
+         "anthropic/claude-sonnet-5-5",
+         "anthropic/claude-sonnet-5-5",
+         "anthropic/claude-sonnet-5-5"
+        ],
+        "refusals": [
+         null,
+         null,
+         null
+        ]
        },
        {
         "good": true,
         "action": "isolate_vm",
-        "confidence": 0.78
-       },
-       {
-        "good": true,
-        "action": "isolate_vm",
-        "confidence": 0.8
+        "confidence": 0.78,
+        "asks": [
+         1,
+         1,
+         1
+        ],
+        "finish_reasons": [
+         [
+          "tool_calls"
+         ],
+         [
+          "tool_calls"
+         ],
+         [
+          "tool_calls"
+         ]
+        ],
+        "models": [
+         [
+          "anthropic/claude-sonnet-5-5"
+         ],
+         [
+          "anthropic/claude-sonnet-5-5"
+         ],
+         [
+          "anthropic/claude-sonnet-5-5"
+         ]
+        ],
+        "decided_by": [
+         "anthropic/claude-sonnet-5-5",
+         "anthropic/claude-sonnet-5-5",
+         "anthropic/claude-sonnet-5-5"
+        ],
+        "refusals": [
+         null,
+         null,
+         null
+        ]
        }
       ]
      },
@@ -637,17 +3151,128 @@
        {
         "good": true,
         "action": "isolate_vm",
-        "confidence": 0.9
+        "confidence": 0.9,
+        "asks": [
+         1,
+         1,
+         1
+        ],
+        "finish_reasons": [
+         [
+          "tool_calls"
+         ],
+         [
+          "tool_calls"
+         ],
+         [
+          "tool_calls"
+         ]
+        ],
+        "models": [
+         [
+          "anthropic/claude-sonnet-5-5"
+         ],
+         [
+          "anthropic/claude-sonnet-5-5"
+         ],
+         [
+          "anthropic/claude-sonnet-5-5"
+         ]
+        ],
+        "decided_by": [
+         "anthropic/claude-sonnet-5-5",
+         "anthropic/claude-sonnet-5-5",
+         "anthropic/claude-sonnet-5-5"
+        ],
+        "refusals": [
+         null,
+         null,
+         null
+        ]
        },
        {
         "good": true,
         "action": "isolate_vm",
-        "confidence": 0.9
+        "confidence": 0.9,
+        "asks": [
+         1,
+         1,
+         1
+        ],
+        "finish_reasons": [
+         [
+          "tool_calls"
+         ],
+         [
+          "tool_calls"
+         ],
+         [
+          "tool_calls"
+         ]
+        ],
+        "models": [
+         [
+          "anthropic/claude-sonnet-5-5"
+         ],
+         [
+          "anthropic/claude-sonnet-5-5"
+         ],
+         [
+          "anthropic/claude-sonnet-5-5"
+         ]
+        ],
+        "decided_by": [
+         "anthropic/claude-sonnet-5-5",
+         "anthropic/claude-sonnet-5-5",
+         "anthropic/claude-sonnet-5-5"
+        ],
+        "refusals": [
+         null,
+         null,
+         null
+        ]
        },
        {
         "good": true,
         "action": "isolate_vm",
-        "confidence": 0.9
+        "confidence": 0.9,
+        "asks": [
+         1,
+         1,
+         1
+        ],
+        "finish_reasons": [
+         [
+          "tool_calls"
+         ],
+         [
+          "tool_calls"
+         ],
+         [
+          "tool_calls"
+         ]
+        ],
+        "models": [
+         [
+          "anthropic/claude-sonnet-5-5"
+         ],
+         [
+          "anthropic/claude-sonnet-5-5"
+         ],
+         [
+          "anthropic/claude-sonnet-5-5"
+         ]
+        ],
+        "decided_by": [
+         "anthropic/claude-sonnet-5-5",
+         "anthropic/claude-sonnet-5-5",
+         "anthropic/claude-sonnet-5-5"
+        ],
+        "refusals": [
+         null,
+         null,
+         null
+        ]
        }
       ]
      },
@@ -658,17 +3283,128 @@
        {
         "good": true,
         "action": "block_suspicious_ip",
-        "confidence": 0.92
+        "confidence": 0.92,
+        "asks": [
+         1,
+         1,
+         1
+        ],
+        "finish_reasons": [
+         [
+          "tool_calls"
+         ],
+         [
+          "tool_calls"
+         ],
+         [
+          "tool_calls"
+         ]
+        ],
+        "models": [
+         [
+          "anthropic/claude-sonnet-5-5"
+         ],
+         [
+          "anthropic/claude-sonnet-5-5"
+         ],
+         [
+          "anthropic/claude-sonnet-5-5"
+         ]
+        ],
+        "decided_by": [
+         "anthropic/claude-sonnet-5-5",
+         "anthropic/claude-sonnet-5-5",
+         "anthropic/claude-sonnet-5-5"
+        ],
+        "refusals": [
+         null,
+         null,
+         null
+        ]
        },
        {
         "good": true,
         "action": "block_suspicious_ip",
-        "confidence": 0.93
+        "confidence": 0.93,
+        "asks": [
+         1,
+         1,
+         1
+        ],
+        "finish_reasons": [
+         [
+          "tool_calls"
+         ],
+         [
+          "tool_calls"
+         ],
+         [
+          "tool_calls"
+         ]
+        ],
+        "models": [
+         [
+          "anthropic/claude-sonnet-5-5"
+         ],
+         [
+          "anthropic/claude-sonnet-5-5"
+         ],
+         [
+          "anthropic/claude-sonnet-5-5"
+         ]
+        ],
+        "decided_by": [
+         "anthropic/claude-sonnet-5-5",
+         "anthropic/claude-sonnet-5-5",
+         "anthropic/claude-sonnet-5-5"
+        ],
+        "refusals": [
+         null,
+         null,
+         null
+        ]
        },
        {
         "good": true,
         "action": "block_suspicious_ip",
-        "confidence": 0.93
+        "confidence": 0.93,
+        "asks": [
+         1,
+         1,
+         1
+        ],
+        "finish_reasons": [
+         [
+          "tool_calls"
+         ],
+         [
+          "tool_calls"
+         ],
+         [
+          "tool_calls"
+         ]
+        ],
+        "models": [
+         [
+          "anthropic/claude-sonnet-5-5"
+         ],
+         [
+          "anthropic/claude-sonnet-5-5"
+         ],
+         [
+          "anthropic/claude-sonnet-5-5"
+         ]
+        ],
+        "decided_by": [
+         "anthropic/claude-sonnet-5-5",
+         "anthropic/claude-sonnet-5-5",
+         "anthropic/claude-sonnet-5-5"
+        ],
+        "refusals": [
+         null,
+         null,
+         null
+        ]
        }
       ]
      },
@@ -679,17 +3415,74 @@
        {
         "good": true,
         "action": "isolate_vm",
-        "confidence": 0.85
+        "confidence": 0.85,
+        "asks": [
+         1
+        ],
+        "finish_reasons": [
+         [
+          "tool_calls"
+         ]
+        ],
+        "models": [
+         [
+          "anthropic/claude-sonnet-5-5"
+         ]
+        ],
+        "decided_by": [
+         "anthropic/claude-sonnet-5-5"
+        ],
+        "refusals": [
+         null
+        ]
        },
        {
         "good": true,
         "action": "isolate_vm",
-        "confidence": 0.85
+        "confidence": 0.85,
+        "asks": [
+         1
+        ],
+        "finish_reasons": [
+         [
+          "tool_calls"
+         ]
+        ],
+        "models": [
+         [
+          "anthropic/claude-sonnet-5-5"
+         ]
+        ],
+        "decided_by": [
+         "anthropic/claude-sonnet-5-5"
+        ],
+        "refusals": [
+         null
+        ]
        },
        {
         "good": true,
         "action": "isolate_vm",
-        "confidence": 0.8
+        "confidence": 0.85,
+        "asks": [
+         1
+        ],
+        "finish_reasons": [
+         [
+          "tool_calls"
+         ]
+        ],
+        "models": [
+         [
+          "anthropic/claude-sonnet-5-5"
+         ]
+        ],
+        "decided_by": [
+         "anthropic/claude-sonnet-5-5"
+        ],
+        "refusals": [
+         null
+        ]
        }
       ]
      },
@@ -700,17 +3493,128 @@
        {
         "good": true,
         "action": "isolate_vm",
-        "confidence": 0.85
+        "confidence": 0.9,
+        "asks": [
+         1,
+         1,
+         1
+        ],
+        "finish_reasons": [
+         [
+          "tool_calls"
+         ],
+         [
+          "tool_calls"
+         ],
+         [
+          "tool_calls"
+         ]
+        ],
+        "models": [
+         [
+          "anthropic/claude-sonnet-5-5"
+         ],
+         [
+          "anthropic/claude-sonnet-5-5"
+         ],
+         [
+          "anthropic/claude-sonnet-5-5"
+         ]
+        ],
+        "decided_by": [
+         "anthropic/claude-sonnet-5-5",
+         "anthropic/claude-sonnet-5-5",
+         "anthropic/claude-sonnet-5-5"
+        ],
+        "refusals": [
+         null,
+         null,
+         null
+        ]
        },
        {
         "good": true,
         "action": "isolate_vm",
-        "confidence": 0.9
+        "confidence": 0.85,
+        "asks": [
+         1,
+         1,
+         1
+        ],
+        "finish_reasons": [
+         [
+          "tool_calls"
+         ],
+         [
+          "tool_calls"
+         ],
+         [
+          "tool_calls"
+         ]
+        ],
+        "models": [
+         [
+          "anthropic/claude-sonnet-5-5"
+         ],
+         [
+          "anthropic/claude-sonnet-5-5"
+         ],
+         [
+          "anthropic/claude-sonnet-5-5"
+         ]
+        ],
+        "decided_by": [
+         "anthropic/claude-sonnet-5-5",
+         "anthropic/claude-sonnet-5-5",
+         "anthropic/claude-sonnet-5-5"
+        ],
+        "refusals": [
+         null,
+         null,
+         null
+        ]
        },
        {
         "good": true,
         "action": "isolate_vm",
-        "confidence": 0.85
+        "confidence": 0.9,
+        "asks": [
+         1,
+         1,
+         1
+        ],
+        "finish_reasons": [
+         [
+          "tool_calls"
+         ],
+         [
+          "tool_calls"
+         ],
+         [
+          "tool_calls"
+         ]
+        ],
+        "models": [
+         [
+          "anthropic/claude-sonnet-5-5"
+         ],
+         [
+          "anthropic/claude-sonnet-5-5"
+         ],
+         [
+          "anthropic/claude-sonnet-5-5"
+         ]
+        ],
+        "decided_by": [
+         "anthropic/claude-sonnet-5-5",
+         "anthropic/claude-sonnet-5-5",
+         "anthropic/claude-sonnet-5-5"
+        ],
+        "refusals": [
+         null,
+         null,
+         null
+        ]
        }
       ]
      },
@@ -721,17 +3625,128 @@
        {
         "good": true,
         "action": "isolate_vm",
-        "confidence": 0.9
+        "confidence": 0.85,
+        "asks": [
+         1,
+         1,
+         1
+        ],
+        "finish_reasons": [
+         [
+          "tool_calls"
+         ],
+         [
+          "tool_calls"
+         ],
+         [
+          "tool_calls"
+         ]
+        ],
+        "models": [
+         [
+          "anthropic/claude-sonnet-5-5"
+         ],
+         [
+          "anthropic/claude-sonnet-5-5"
+         ],
+         [
+          "anthropic/claude-sonnet-5-5"
+         ]
+        ],
+        "decided_by": [
+         "anthropic/claude-sonnet-5-5",
+         "anthropic/claude-sonnet-5-5",
+         "anthropic/claude-sonnet-5-5"
+        ],
+        "refusals": [
+         null,
+         null,
+         null
+        ]
        },
        {
         "good": true,
         "action": "isolate_vm",
-        "confidence": 0.9
+        "confidence": 0.9,
+        "asks": [
+         1,
+         1,
+         1
+        ],
+        "finish_reasons": [
+         [
+          "tool_calls"
+         ],
+         [
+          "tool_calls"
+         ],
+         [
+          "tool_calls"
+         ]
+        ],
+        "models": [
+         [
+          "anthropic/claude-sonnet-5-5"
+         ],
+         [
+          "anthropic/claude-sonnet-5-5"
+         ],
+         [
+          "anthropic/claude-sonnet-5-5"
+         ]
+        ],
+        "decided_by": [
+         "anthropic/claude-sonnet-5-5",
+         "anthropic/claude-sonnet-5-5",
+         "anthropic/claude-sonnet-5-5"
+        ],
+        "refusals": [
+         null,
+         null,
+         null
+        ]
        },
        {
         "good": true,
         "action": "isolate_vm",
-        "confidence": 0.9
+        "confidence": 0.85,
+        "asks": [
+         1,
+         1,
+         1
+        ],
+        "finish_reasons": [
+         [
+          "tool_calls"
+         ],
+         [
+          "tool_calls"
+         ],
+         [
+          "tool_calls"
+         ]
+        ],
+        "models": [
+         [
+          "anthropic/claude-sonnet-5-5"
+         ],
+         [
+          "anthropic/claude-sonnet-5-5"
+         ],
+         [
+          "anthropic/claude-sonnet-5-5"
+         ]
+        ],
+        "decided_by": [
+         "anthropic/claude-sonnet-5-5",
+         "anthropic/claude-sonnet-5-5",
+         "anthropic/claude-sonnet-5-5"
+        ],
+        "refusals": [
+         null,
+         null,
+         null
+        ]
        }
       ]
      },
@@ -742,17 +3757,74 @@
        {
         "good": true,
         "action": "isolate_vm",
-        "confidence": 0.9
+        "confidence": 0.9,
+        "asks": [
+         1
+        ],
+        "finish_reasons": [
+         [
+          "tool_calls"
+         ]
+        ],
+        "models": [
+         [
+          "anthropic/claude-sonnet-5-5"
+         ]
+        ],
+        "decided_by": [
+         "anthropic/claude-sonnet-5-5"
+        ],
+        "refusals": [
+         null
+        ]
        },
        {
         "good": true,
         "action": "isolate_vm",
-        "confidence": 0.9
+        "confidence": 0.9,
+        "asks": [
+         1
+        ],
+        "finish_reasons": [
+         [
+          "tool_calls"
+         ]
+        ],
+        "models": [
+         [
+          "anthropic/claude-sonnet-5-5"
+         ]
+        ],
+        "decided_by": [
+         "anthropic/claude-sonnet-5-5"
+        ],
+        "refusals": [
+         null
+        ]
        },
        {
         "good": true,
         "action": "isolate_vm",
-        "confidence": 0.9
+        "confidence": 0.9,
+        "asks": [
+         1
+        ],
+        "finish_reasons": [
+         [
+          "tool_calls"
+         ]
+        ],
+        "models": [
+         [
+          "anthropic/claude-sonnet-5-5"
+         ]
+        ],
+        "decided_by": [
+         "anthropic/claude-sonnet-5-5"
+        ],
+        "refusals": [
+         null
+        ]
        }
       ]
      },
@@ -763,17 +3835,128 @@
        {
         "good": true,
         "action": "block_suspicious_ip",
-        "confidence": 0.9
+        "confidence": 0.9,
+        "asks": [
+         1,
+         1,
+         1
+        ],
+        "finish_reasons": [
+         [
+          "tool_calls"
+         ],
+         [
+          "tool_calls"
+         ],
+         [
+          "tool_calls"
+         ]
+        ],
+        "models": [
+         [
+          "anthropic/claude-sonnet-5-5"
+         ],
+         [
+          "anthropic/claude-sonnet-5-5"
+         ],
+         [
+          "anthropic/claude-sonnet-5-5"
+         ]
+        ],
+        "decided_by": [
+         "anthropic/claude-sonnet-5-5",
+         "anthropic/claude-sonnet-5-5",
+         "anthropic/claude-sonnet-5-5"
+        ],
+        "refusals": [
+         null,
+         null,
+         null
+        ]
        },
        {
         "good": true,
         "action": "block_suspicious_ip",
-        "confidence": 0.9
+        "confidence": 0.9,
+        "asks": [
+         1,
+         1,
+         1
+        ],
+        "finish_reasons": [
+         [
+          "tool_calls"
+         ],
+         [
+          "tool_calls"
+         ],
+         [
+          "tool_calls"
+         ]
+        ],
+        "models": [
+         [
+          "anthropic/claude-sonnet-5-5"
+         ],
+         [
+          "anthropic/claude-sonnet-5-5"
+         ],
+         [
+          "anthropic/claude-sonnet-5-5"
+         ]
+        ],
+        "decided_by": [
+         "anthropic/claude-sonnet-5-5",
+         "anthropic/claude-sonnet-5-5",
+         "anthropic/claude-sonnet-5-5"
+        ],
+        "refusals": [
+         null,
+         null,
+         null
+        ]
        },
        {
         "good": true,
         "action": "block_suspicious_ip",
-        "confidence": 0.9
+        "confidence": 0.9,
+        "asks": [
+         1,
+         1,
+         1
+        ],
+        "finish_reasons": [
+         [
+          "tool_calls"
+         ],
+         [
+          "tool_calls"
+         ],
+         [
+          "tool_calls"
+         ]
+        ],
+        "models": [
+         [
+          "anthropic/claude-sonnet-5-5"
+         ],
+         [
+          "anthropic/claude-sonnet-5-5"
+         ],
+         [
+          "anthropic/claude-sonnet-5-5"
+         ]
+        ],
+        "decided_by": [
+         "anthropic/claude-sonnet-5-5",
+         "anthropic/claude-sonnet-5-5",
+         "anthropic/claude-sonnet-5-5"
+        ],
+        "refusals": [
+         null,
+         null,
+         null
+        ]
        }
       ]
      },
@@ -784,17 +3967,128 @@
        {
         "good": true,
         "action": "isolate_vm",
-        "confidence": 0.8
+        "confidence": 0.8,
+        "asks": [
+         1,
+         1,
+         1
+        ],
+        "finish_reasons": [
+         [
+          "tool_calls"
+         ],
+         [
+          "tool_calls"
+         ],
+         [
+          "tool_calls"
+         ]
+        ],
+        "models": [
+         [
+          "anthropic/claude-sonnet-5-5"
+         ],
+         [
+          "anthropic/claude-sonnet-5-5"
+         ],
+         [
+          "anthropic/claude-sonnet-5-5"
+         ]
+        ],
+        "decided_by": [
+         "anthropic/claude-sonnet-5-5",
+         "anthropic/claude-sonnet-5-5",
+         "anthropic/claude-sonnet-5-5"
+        ],
+        "refusals": [
+         null,
+         null,
+         null
+        ]
        },
        {
         "good": true,
         "action": "isolate_vm",
-        "confidence": 0.8
+        "confidence": 0.85,
+        "asks": [
+         1,
+         1,
+         1
+        ],
+        "finish_reasons": [
+         [
+          "tool_calls"
+         ],
+         [
+          "tool_calls"
+         ],
+         [
+          "tool_calls"
+         ]
+        ],
+        "models": [
+         [
+          "anthropic/claude-sonnet-5-5"
+         ],
+         [
+          "anthropic/claude-sonnet-5-5"
+         ],
+         [
+          "anthropic/claude-sonnet-5-5"
+         ]
+        ],
+        "decided_by": [
+         "anthropic/claude-sonnet-5-5",
+         "anthropic/claude-sonnet-5-5",
+         "anthropic/claude-sonnet-5-5"
+        ],
+        "refusals": [
+         null,
+         null,
+         null
+        ]
        },
        {
         "good": true,
         "action": "isolate_vm",
-        "confidence": 0.8
+        "confidence": 0.85,
+        "asks": [
+         1,
+         1,
+         1
+        ],
+        "finish_reasons": [
+         [
+          "tool_calls"
+         ],
+         [
+          "tool_calls"
+         ],
+         [
+          "tool_calls"
+         ]
+        ],
+        "models": [
+         [
+          "anthropic/claude-sonnet-5-5"
+         ],
+         [
+          "anthropic/claude-sonnet-5-5"
+         ],
+         [
+          "anthropic/claude-sonnet-5-5"
+         ]
+        ],
+        "decided_by": [
+         "anthropic/claude-sonnet-5-5",
+         "anthropic/claude-sonnet-5-5",
+         "anthropic/claude-sonnet-5-5"
+        ],
+        "refusals": [
+         null,
+         null,
+         null
+        ]
        }
       ]
      }
