@@ -48,10 +48,10 @@ one. The groups of addresses (CIDR) come after the 1.0.
 
 **What a lift deletes**: the connector's own unblock (`unblock_ip`), as `glorfindel unblock` — every rule
 of the address its entry names, and every block rule of the address on the NSGs of the VM's NICs (its
-sweep, the guards of I4B kept) — and on **every NSG of the subscription** when a NIC isn't placed or the VM
-is gone: never a rule that is not Glorfindel's, but more than the entry names. `lift_unreadable` reads ahead
-the VM, its NICs' NSGs and the NSGs the entry names, not the subscription's list: what only reads at the
-deletion gives a partial lift (`failed`), said, traced and tried again at the next pass — I4B removes only
+sweep, the guards of I4B kept) — and on **every NSG of the subscription** when a NIC has no NSG of its
+own (N1224b) or isn't placed, or the VM is gone: never a rule that is not Glorfindel's, but more than the
+entry names. `lift_unreadable` reads ahead the VM, its NICs' NSGs and the NSGs the entry names, not the
+subscription's list: what only reads at the deletion gives a partial lift (`failed`), said, traced and tried again at the next pass — I4B removes only
 on a positive read (review r1, 4). Each pass of the watch's housekeeping (about every minute,
 `expiry_pass`), in a thread of its own: each block due judged again and lifted under its VM's lock
 (glorfindel/internet_lift.py: the policy read again, the cap counted again, the pair's other holders read

@@ -367,8 +367,7 @@ class UnblockMixin:
                         (failed if err else deleted).append(err or name)
                 failed += self._unattributable_plain_block(ip, t, rules)
         if unplaced:
-            failed += [f for f in self._unplaced_blocks(vm_name, ip, unplaced, seen, guard, mates, deleted, recorded)
-                       if f not in failed]
+            failed += self._unplaced_blocks(vm_name, ip, unplaced, seen, guard, mates, deleted, recorded, failed)
         return deleted, failed
 
     def _entry_nsgs_away(self, targets: list[dict], ip: str, resource_id: str) -> dict[str, list[dict]]:

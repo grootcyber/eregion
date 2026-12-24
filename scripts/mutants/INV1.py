@@ -40,7 +40,10 @@ MUTANTS = [
 ]
 TESTS = {
     "M9040": f"{_REG} -k inv1_release",
-    "M9041": f"{_REG} -k inv1_unblock",
+    # A NIC with its own NSG: a bare one is looked for on every NSG since N1224b (#2198), the frozen sequence's web
+    # too (it stays green under M9041).
+    "M9041": "tests/unit/test_release_away.py::"
+             "test_the_unblock_takes_off_its_rule_under_another_name_where_its_entry_places_it",
     "M9042": f"{_REG} -k inv1_release_verify",
     "M9043": "tests/unit/test_release_away.py -k never_takes_a_plain_block_off",
     "M9044": "tests/unit/test_release_away.py -k reads_once_an_nsg_both",

@@ -7522,7 +7522,9 @@ est cherchée là, placée ou non (`docs/azure.md`). **La preuve** : hors de la 
 (`test_n1224b_i7_a_bare_card_its_entry_places_is_looked_for_on_every_nsg`), rouge sans le correctif ; le rejeu de la
 graine, vert avec. Mutants (`scripts/mutants/N1224b.py`) : **M10103** et **M10104** (la recherche de nouveau réservée,
 jugée hors de la machine puis par la séquence), **M10105** (toute carte cherchée, la liste lue pour rien), **M10106**
-(une paire retenue dite deux fois).
+(une paire retenue dite deux fois). La recherche élargie couvre aussi les cartes nues des séquences figées d'INV1 et de
+N1219a : **M9041** et **M4425** sont jugés depuis par une carte avec un NSG à elle, où seule l'entrée mène à l'ancien NSG
+(`test_release_away.py`).
 
 **INV15 (18/12, #2083) : une carte contournée à côté d'une carte non couverte (L1).** Le run profond de
 `main` du 18/12 (run 50268408294, tranche 1, graine 557504092) : « L1: the isolation of …/Db--01 is bypassed

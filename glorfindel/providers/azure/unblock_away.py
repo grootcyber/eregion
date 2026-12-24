@@ -25,12 +25,12 @@ class UnblockAwayMixin:
     """The unblock beyond the NIC's views (part of AzureConnector)."""
 
     def _unplaced_blocks(self, vm_name: str, ip: str, nics: list[dict], seen: set, guard: dict, mates: list,
-                         deleted: list, recorded: dict | None = None) -> list[str]:
+                         deleted: list, recorded: dict | None = None, said=()) -> list[str]:
         """NICs with no NSG of their own whose NSG nothing records — taken off by someone, no
         entry placing them, or one written again since the state was lost, naming the last NSG only (N1224b,
         #2198: `unblocked` said, the pair left on the NSG their subnet had before): their block lies out of
         their views' sight, and `not_found` was said while it stood on the NSG they carried (the CI's macOS
-        run, I4B). Their names
+        run, I4B). A grouped pair held that the views `said` is not said again. Their names
         carry their hash, no other NIC's: looked for on every NSG of the subscription, as a
         deleted VM's are (I7S, I5R), each asked about first (_held_by_turned). `seen`: what
         the views already took off or kept. A listing that fails is said. The failures. Under an earlier version's
@@ -58,7 +58,7 @@ class UnblockAwayMixin:
                 took, held = self._sweep_grouped({**t0, "nsg_rg": n_rg, "nsg_name": n_name}, t0,
                                                  getattr(nsg, "security_rules", None) or [], ip, guard, mates)
                 deleted += took
-                failed += [w for w in held if w not in failed]
+                failed += [w for w in held if w not in failed and w not in said]
             for r in getattr(nsg, "security_rules", None) or []:
                 name = _rule_name(r)
                 if (n_rg.lower(), n_name.lower(), name.lower()) in seen:

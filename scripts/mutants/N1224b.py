@@ -7,6 +7,7 @@ widened to a NIC with its own NSG (M10105), and a pair held said twice (M10106).
 
 M10103–M10106 of the lot's range M10103–M10112."""
 UNB = "glorfindel/providers/azure/unblock.py"
+AWAY = "glorfindel/providers/azure/unblock_away.py"
 _O = "tests/unit/test_unblock_unplaced_older.py"
 _G = "tests/unit/test_grouped_lift.py"
 _R = "tests/unit/test_invariant_regressions.py"
@@ -27,9 +28,9 @@ MUTANTS = [
      "                if original is None:\n"
      "                    unplaced.append({**t0, \"resource_id\": resource_id})\n"),
     ("M10106", "a grouped pair held on an NSG the entry places the NIC on, read there and by the search on every "
-     "NSG: said twice (N1224b)", UNB,
-     "                       if f not in failed]\n",
-     "                       if True]\n"),
+     "NSG: said twice (N1224b)", AWAY,
+     "                failed += [w for w in held if w not in failed and w not in said]\n",
+     "                failed += [w for w in held if w not in failed]\n"),
 ]
 
 TESTS = {
