@@ -5,7 +5,9 @@ model, the routing and the detection's identity read none of it. An aggregated r
 when it returns them; a log line gives its own hour. Kept `KEEP_DAYS`, whatever the pollers' memory of what was sent.
 
 A write that fails never holds a signal: the poller calls `record` once a pass's signals have left and their
-identities are saved, it waits `WAIT_S` at most for a file held elsewhere, and it returns the fault, which is said.
+identities are saved, and it returns the fault, which is said. It takes two locks in turn, the watch's threads' then
+the other processes', and waits `WAIT_S` at most for each: four seconds in all. A watch that stops in between loses the
+hours of that pass for good: its signals are known as sent, and are not sent again.
 """
 from __future__ import annotations
 
@@ -21,7 +23,7 @@ from glorfindel.correlation import instant
 
 KEEP_DAYS = 30
 PRUNE_EVERY_S = 86400.0
-WAIT_S = 2.0                           # another holds the file: the hours are lost, never the rule's next pass
+WAIT_S = 2.0                           # for each lock; held longer: the hours are lost, never the rule's next pass
 _TEXT_MAX = 300
 _PRUNED: dict[str, float] = {}         # path → when this process last pruned it
 

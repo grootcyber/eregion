@@ -1046,7 +1046,8 @@ infra/terraform/              → module Celebrimbor : infra de test Azure modul
                                 `IngLastAt`, `IngMaxDelayS` quand la requête les rend, sinon le `TimeGenerated` de
                                 l'événement) ; 0600, sous verrou (`signal_timing.jsonl.lock`), 30 jours ; jamais lu par ce
                                 qui va au modèle ; écrit une fois les signaux de la passe partis et leurs identités
-                                enregistrées, 2 s d'attente au plus ; une écriture qui échoue se dit (`last_error`)
+                                enregistrées, 4 s d'attente au plus (deux verrous, 2 s chacun) ; une écriture qui échoue se
+                                dit (`last_error`) ; la watch arrêtée avant l'écriture : les heures de la passe perdues
   expected_sudo.jsonl         → ADM1 : chaque sudo d'administrateur attendu écarté par le RulePoller (at, rule,
                                 asset, account, command ≤ 300 car., logged_at ; un shell root écarté par l'origine de
                                 ses sessions SSH : via « origin », origin — COR1 ; proof « bastion » ou « flows »

@@ -433,8 +433,9 @@ la fenêtre.
 > **Deux notes au chargement, sans refus** (`window_notes`). La fenêtre d'arrivée est plus courte que le
 > plus long `ago()` moins `late_s` (un `late_s` trop petit, ou absent) : une ligne agrégée reste connue
 > plus longtemps qu'elle n'est sélectionnée, et une seconde rafale ne fait pas de carte pendant ce temps.
-> La fenêtre d'arrivée est plus courte que l'intervalle de la règle : une ligne arrivée entre deux passes
-> peut n'être jamais sélectionnée.
+> Cette note-là ne sort que pour une règle de mesure : un événement n'a pas de rafale (`_aggregated` ; au
+> doute, elle sort). La fenêtre d'arrivée ne dépasse pas l'intervalle de la règle : une ligne arrivée entre
+> deux passes peut n'être jamais sélectionnée (à durée égale aussi, l'attente commençant après la passe).
 >
 > Ce qui n'est pas dans ces formes et qu'ING3 voudrait écrire se demande ici d'abord : une forme de
 > plus, son test et son mutant.
