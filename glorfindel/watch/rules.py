@@ -78,7 +78,7 @@ def _say_layers(console, det_cfg) -> None:
         n_client = sum(1 for r in rules if r.layer == "client")
         console.print(f"[dim]Client layer:[/dim] {n_client} rule(s) — "
                       f"[dim]{det_cfg.client_file}[/dim]")
-    for note in det_cfg.notes:
+    for note in det_cfg.all_notes:
         console.print(f"  [yellow]·[/yellow] {_esc_markup(note)}")
     # SEC2: a shipped rule replaced by the client's layer — its detection is gone
     # unless the replacement detects as well. Said loudly, not as one note among others.

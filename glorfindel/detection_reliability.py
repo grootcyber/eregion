@@ -75,9 +75,10 @@ PROOF_DAYS = 30             # the indicator « age of the last proof »
 LIVE_WINDOW_H = 24          # the per-VM read's window: older, « none in 24 h »
 LIVE_KEY = "ResourceKey"
 # A reading step's fault (RulePoller.poll_once, corroboration_wait): the query ran and the rows were read as
-# they came — the rule still reads. A failed query writes its own error alone, never one of these.
+# they came — the rule still reads. A failed query writes its own error alone, never one of these. `signal_timing`
+# (ING2): the hours kept beside the signals could not be written, once the signals had left.
 _STEP_FAULT = re.compile(r"(own_channel|set_aside|auditd|expected_sudo|expected_origins|correlation"
-                         r"|corroboration_wait): ")
+                         r"|corroboration_wait|signal_timing): ")
 _VM_SEGMENT = "/providers/microsoft.compute/virtualmachines/"
 _ARC_SEGMENT = "/providers/microsoft.hybridcompute/machines/"
 OFF_STATES = ("stopped", "deallocated")      # the power states that make a VM without Heartbeat off

@@ -322,8 +322,8 @@ def load_rules(rules_file: str):
     except Exception as exc:      # noqa: BLE001 — the watch would load no rule either
         return [], [], "shipped rules unreadable", f"{type(exc).__name__}: {exc}"
     if not cfg.rules:
-        return [], cfg.notes, "no rules loaded: the watch would detect nothing", ""
-    return cfg.rules, cfg.notes, "", ""
+        return [], cfg.all_notes, "no rules loaded: the watch would detect nothing", ""
+    return cfg.rules, cfg.all_notes, "", ""
 
 
 def main(rules_file: str | None, *, live: bool, as_json: bool, query_timeout_s: float, total_s: float,

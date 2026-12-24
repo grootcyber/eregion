@@ -317,12 +317,13 @@ class Pass:
 
 
 def settle(ttp: str, routed: dict, judged: dict, run_query, seen: set, identity, window_s: float,
-           now: datetime | None = None, checked: set | None = None) -> dict:
+           now: datetime | None = None, checked: set | None = None, timing: dict | None = None) -> dict:
     """COR1, both uses, for one poll of one rule — outside the poller's lock. `judged`: ADM1's
     entries (id(row) → entry); a root shell pending (`origins`) leaves it set aside or a card,
     never pending. `seen`: the identities already dispatched. `checked` (UND1): filled with the
     id of each brute-force row whose VM's logins were read, none from its address — never a key
-    of the row (the model reads them). Returns the pass's counts."""
+    of the row (the model reads them). `timing` (ING2): id(row) → the hours its query gave (`IngFirstAt`…),
+    beside the row for the same reason; not read yet (ING3). Returns the pass's counts."""
     p = Pass(run_query, now)
     try:
         settle_origins(p, routed, judged, seen, identity)

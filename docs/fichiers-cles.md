@@ -121,6 +121,12 @@ glorfindel/reassert_probation.py → LEV4 : la règle des ports relue comme un b
 glorfindel/rule_probation.py    → LEV4 : la surveillance renforcée du RulePoller — `assets: [probation]` (une règle sur
                                    les seules VM en probation) et `probation_query` (sa variante sur elles) ; jamais
                                    dans le prompt
+glorfindel/arrival.py           → ING2 : `late_s`, la sélection d'une règle à l'arrivée de ses lignes — les formes de
+                                   KQL reconnues (`selection_s`, refuse au doute), la validation au chargement
+                                   (`late_of`), les fenêtres qui ne vont pas ensemble (`window_notes`), la note des
+                                   règles jugées sur `TimeGenerated` seulement (`time_only`),
+                                   les colonnes `Ing*` retirées de la ligne (`split`), la durée d'une identité (`kept_s`)
+glorfindel/signal_timing.py     → ING2 : le seul à écrire `signal_timing.jsonl` ; rien de la décision ne le lit
 glorfindel/providers/azure/probation_ports.py → LEV4 : la règle des ports planifiée, par contenu (fonctions pures) —
                                    deny Tcp depuis Internet vers les IP de la carte, 22/3389/5985/5986, posée là seulement
                                    où la VM est exposée, après les allows étroites (au plus /24 ou /64, Q10) et avant la
@@ -1037,7 +1043,15 @@ infra/terraform/              → module Celebrimbor : infra de test Azure modul
                                 `own_channel` : writes, rows, last, reason, container, unread — SLF1, les écritures de
                                 la voie de retour de la watch écartées de `data-exfiltration-blob`, lu par la console ;
                                 `exercise_channel` : writes, rows, last, reason, container, config — SLF2, les
-                                écritures d'Orodruin dans son canal d'exercices écartées, ou pourquoi aucune)
+                                écritures d'Orodruin dans son canal d'exercices écartées, ou pourquoi aucune) ;
+                                `dispatched` : les identités déjà envoyées, par VM — un événement gardé toute la
+                                fenêtre lue, une ligne agrégée la fenêtre de sélection + 5 min (ING2)
+  signal_timing.jsonl         → ING2 : une ligne par signal du plan des données (signal_id, at, rule, vm ; `IngFirstAt`,
+                                `IngLastAt`, `IngMaxDelayS` quand la requête les rend, sinon le `TimeGenerated` de
+                                l'événement) ; 0600, sous verrou (`signal_timing.jsonl.lock`), 30 jours ; jamais lu par ce
+                                qui va au modèle ; écrit une fois les signaux de la passe partis et leurs identités
+                                enregistrées, 4 s d'attente au plus (deux verrous, 2 s chacun) ; une écriture qui échoue se
+                                dit (`last_error`) ; la watch arrêtée avant l'écriture : les heures de la passe perdues
   expected_sudo.jsonl         → ADM1 : chaque sudo d'administrateur attendu écarté par le RulePoller (at, rule,
                                 asset, account, command ≤ 300 car., logged_at ; un shell root écarté par l'origine de
                                 ses sessions SSH : via « origin », origin — COR1 ; proof « bastion » ou « flows »

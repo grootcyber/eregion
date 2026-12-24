@@ -51,7 +51,7 @@ def gather(rules_file: str | None, *, live: bool, fresh_h: float, names, timeout
             owners = det.read_owners(owners_reader, timeout_s)     # read only for a rule that may route by address
     return det.measure(cfg.rules, cfg=gcfg, assets=assets, status=_load_status(), freshness=log_freshness.load(),
                        cards=escalations.all_escalations(), live=reads, power=power, owners=owners, now=now,
-                       fresh_h=fresh_h, names=names, notes=cfg.notes, disabled_base=cfg.disabled_base,
+                       fresh_h=fresh_h, names=names, notes=cfg.all_notes, disabled_base=cfg.disabled_base,
                        discovery_error=discovery_error)
 
 

@@ -457,7 +457,7 @@ def resolve_attack_started(signal: dict, ip_owners=None) -> dict:
     # `BlobWriters` taken off the row the model reads.
     # ATT1 (#936): by the shipped rule's query only, to the byte — a query of another rule (the
     # client's layer) sets nothing aside.
-    from glorfindel import own_channel
+    from glorfindel import arrival, own_channel
     channel = own_channel.current() if data_plane and own_channel.is_shipped(query) else None
     # SLF2 (#1010): and Orodruin's writes in its exercise channel — its identity, its container.
     exercise = own_channel.current_exercise()[0] if data_plane and own_channel.is_shipped(query) else None
@@ -482,7 +482,7 @@ def resolve_attack_started(signal: dict, ip_owners=None) -> dict:
 
     if result is not None:
         detection_s, detected_row = result
-        detected_row = settled(detected_row) or own_channel.strip([detected_row])[0]
+        detected_row = arrival.strip(settled(detected_row) or own_channel.strip([detected_row])[0])
         # Measure from the attack (Annatar's T0), not from when the signal arrived:
         # attack_started is emitted after the attack steps, so the poll's own elapsed
         # time said 42 s for ~135 s of real detection time (run 2026-10-05).

@@ -172,9 +172,12 @@ def test_a_failed_query_is_blind_a_failed_reading_step_is_not():
     failed = _status(rules, **{"ssh-brute-force": {"last_error": "(BadArgumentError) 400 the query is invalid"}})
     c = _cell(_measure(rules, status=failed), "ssh-brute-force")
     assert (c["working"], c["state"]) == ("error", det.BLIND)
-    step = _status(rules, **{"ssh-brute-force": {"last_error": "correlation: TimeoutError: slow"}})
-    c = _cell(_measure(rules, status=step), "ssh-brute-force")
-    assert (c["working"], c["state"]) == ("degraded", det.WATCHED) and "reading step" in c["why"][0]
+    # ING2: the hours of the signals could not be written, once the signals had left — said, never blind (M10088).
+    for fault in ("correlation: TimeoutError: slow", "signal_timing: OSError: [Errno 28] No space left on device"):
+        step = _status(rules, **{"ssh-brute-force": {"last_error": fault}})
+        c = _cell(_measure(rules, status=step), "ssh-brute-force")
+        assert (c["working"], c["state"]) == ("degraded", det.WATCHED) and "reading step" in c["why"][0]
+        assert fault in c["why"][0]
 
 
 def test_an_error_s_ids_are_never_shown():

@@ -2146,7 +2146,7 @@ def rules_cmd(ctx: click.Context, rules_file: str | None) -> None:
     else:
         state = " [dim](missing)[/dim]"
     console.print(f"[dim]Client layer:[/dim] {client_rules_path()}{state}")
-    for note in cfg.notes:
+    for note in cfg.all_notes:
         console.print(f"  [yellow]·[/yellow] {_esc_markup(note)}")
     for name in cfg.overrides:          # SEC2: said loudly, not as one note among others
         console.print(f"[bold red]⚠ Shipped rule “{_esc_markup(name)}” replaced by the client layer[/bold red] "

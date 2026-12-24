@@ -22,6 +22,7 @@ import pytest
 
 from eregion_core import channel_reader
 from eregion_core.signals import Signal
+from glorfindel.detection_rules import DetectionConfig
 from glorfindel.terminal import GlorfindelConsole
 from glorfindel.watch import beat, loop, passes, rules, runs_channel, startup
 from glorfindel.watch.dispatch import Dispatcher
@@ -660,8 +661,7 @@ class _Poller:
 
 def _det_cfg(**over):
     rule = SimpleNamespace(auto_apply=False, layer="base", resource_id="")
-    return SimpleNamespace(**{"rules": [rule], "notes": [], "overrides": [], "disabled_base": [], "drifted": [],
-                              "client_file": None, **over})
+    return DetectionConfig(**{"backends": [], "assets": [], "rules": [rule], **over})
 
 
 def test_without_a_rules_file_nothing_is_loaded_nor_audited(monkeypatch):
