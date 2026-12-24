@@ -7723,6 +7723,16 @@ briques:
     issue: 2120
     doc: docs/design/reaffirmation.md
 
+  - id: g-quarantaine-jamais-original
+    composant: glorfindel
+    poste: g-agir
+    nom: "One of our quarantine NSGs is never taken for the NSG a NIC carried: isolated again while our quarantine NSG had lost its managed-by tag and the configured group had changed, a VM was put back on that older quarantine by the release and said released, still cut off (I3 of the Mutants run of 24/12, on unmutated code, present since 0.2.0); the original first recorded stands, and a state an earlier version wrote is no longer followed by the release, the reset, the unblock or the lift's door, our tags say the original or the release is partial; mutants M10093-M10102 caught"
+    etat: main
+    release: "0.7"
+    lots: [N1224a]
+    issue: 2197
+    doc: docs/azure.md
+
   - id: g-suites-tests-relectures
     composant: glorfindel
     poste: g-verifier
