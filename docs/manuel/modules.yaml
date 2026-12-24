@@ -7342,6 +7342,16 @@ briques:
     lots: [INV12]
     issue: 2007
     doc: docs/design/preuves.md
+  - id: g-deblocage-carte-nue-tous-les-nsg
+    composant: glorfindel
+    poste: g-agir
+    nom: "The unblock looks for a bare NIC's block on every NSG of the subscription, whether its entry places the NIC or not: the state lost between two blocks and the subnet given another NSG meanwhile, the pair on the first NSG goes too, or is kept and said, never `unblocked` over it; an unreadable listing said, the entry kept; the I7 of the Mutants run of 24/12 shrunk and frozen, red on v0.8.12 too; mutants M10103-M10106 caught"
+    etat: main
+    release: "0.7"
+    lots: [N1224b]
+    issue: 2198
+    doc: docs/azure.md
+
   - id: g-reset-original-inconnu-empreinte
     composant: glorfindel
     poste: g-verifier
