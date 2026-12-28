@@ -8283,12 +8283,24 @@ une faute, coupée, ou la VM sautée, son verrou tenu). **La limite** : seule la
 lue, pas le texte de la carte. Une règle dite partie par une carte encore ouverte, revenue, lue intacte à la passe
 suivante, repartie avant l'acquittement puis réécrite, ne finit plus l'épisode : elle tient à ce moment-là, et
 aucune nouvelle carte n'est exigée (tranché par Jonathan le 28/12). Si elle repart après, L1 en exige une.
-Figées : `test_n1228a_a_rule_no_card_said_gone_never_ends_an_acknowledged_episode` (la séquence et sa réduction, dans les
-deux ordres) et `test_n1228a_the_oracle_lets_off_only_a_rule_intact_at_the_pass_and_now` (l'oracle seul, dans les deux
-sens, puis une réaffirmation muette : L1 tombe partout où l'acquittement ne tient plus). Mutants
+**Une passe jouée en même temps qu'une autre opération** (`_race` ; relecture de #2210) est aussi la dernière passe, mais
+ce qu'elle a lu, le test ne le sait pas. La lecture d'avant restait telle quelle : une règle partie depuis, dite par la
+carte de cette passe, était excusée. Désormais (`_passed_in_a_race`), de ce que la passe d'avant a laissé intact, seul
+reste ce que celle-ci n'a pu lire qu'intact : une règle intacte avant et après les deux opérations, que rien n'a écrite
+pendant. Rien ne s'y ajoute. Tout vider aurait remis le défaut d'origine : la séquence réduite, deux réaffirmations en
+même temps avant que la paire soit rétrécie, retombait sur L1, le code non muté. **La limite de ce côté** : si la passe
+ordinaire d'avant a joué sous une faute, a été coupée ou n'a pas eu lieu, rien n'est noté, et la passe en concurrence ne
+note rien non plus ; de même pour une règle réécrite pendant elle. L'oracle est alors plus strict que la décision : au
+risque d'un faux rouge de nuit, jamais d'un défaut tu.
+Figées : `test_n1228a_a_rule_no_card_said_gone_never_ends_an_acknowledged_episode` (la séquence, sa réduction, et
+celle-ci avec deux réaffirmations en même temps, dans les deux ordres),
+`test_n1228a_the_oracle_lets_off_only_a_rule_intact_at_the_pass_and_now` (l'oracle seul, dans les deux sens, puis une
+réaffirmation muette : L1 tombe partout où l'acquittement ne tient plus) et
+`test_n1228a_a_pass_in_a_race_leaves_only_what_it_can_only_have_read_intact` (de même après une concurrence). Mutants
 (`scripts/mutants/N1228a.py`) : **M10134** (le défaut remis), **M10135** (repartie depuis, excusée), **M10136** (dite
 partie, excusée), **M10137** (une passe sous une faute garde la lecture d'avant), **M10138** (une VM sautée lue comme
-laissée intacte) ; 5/5 attrapés.
+laissée intacte), **M10139** (une passe en concurrence garde la lecture d'avant telle quelle), **M10141** (elle la vide),
+**M10142** (une règle écrite pendant elle, gardée) ; 8/8 attrapés.
 
 **N1228d (28/12, #2208) : l'ancien nom d'une autre carte, dit par la levée, compté comme tu (I3).** Le run Mutants du
 26/12, graine 651449843, sur le code non muté : « I3: release said released, …/Db--01 is not back to its design ».

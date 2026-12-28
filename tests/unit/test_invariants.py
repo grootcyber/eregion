@@ -2896,6 +2896,21 @@ class IsolationMachine(RuleBasedStateMachine):
         _CURRENT.mode = "non_disruptive"
         self._race(data, self._concurrent_op(data, 1, vm, one), self._concurrent_op(data, 2, vm, two))
 
+    def _blocks_held(self) -> dict:
+        return {vm: block_rules(self, vm, at_ack=True) for vm in self.live}
+
+    def _passed_in_a_race(self, before: dict, writes: int):
+        """A reassertion played beside another operation is Glorfindel's last pass too, what it read unknown to the
+        test (N1228a, the review of #2210). Of what the pass before left intact (`passed_hold`), only what it can
+        only have read intact stays: a rule intact before and after the two, that nothing wrote meanwhile (the
+        fake's journal from `writes`). Never a rule more than before. Not emptied: an acknowledged episode would
+        then end on a rule intact all along, as in N1228a."""
+        written = {(e.get("nsg"), e.get("rule")) for e in self.fake.journal[writes:]}
+        after = self._blocks_held()
+        self.passed_hold = {vm: {k: state for k, state in hold.items() if state == INTACT and k not in written
+                                 and before.get(vm, {}).get(k) == after.get(vm, {}).get(k) == INTACT}
+                            for vm, hold in getattr(self, "passed_hold", {}).items()}
+
     def _race(self, data, first, second):
         # A seed, not a list: Hypothesis keeps drawn lists short, and an empty one ran
         # the two operations one after the other.
@@ -2904,6 +2919,7 @@ class IsolationMachine(RuleBasedStateMachine):
         consistent = {vm: self._consistent(vm) for vm in involved}
         flows, states = self._before()
         self.chaos.arm(None)
+        held = self._blocks_held() if "reassert" in (first[1], second[1]) else None
         under_way = set(self.releasing)
         for vm, kind, _ in (first, second):
             if kind in ("release", "reset"):
@@ -2921,6 +2937,8 @@ class IsolationMachine(RuleBasedStateMachine):
             # ended whole first, then what was cut off or partial. The safe way: a hold either left stands.
             for note in sorted(notes, key=lambda n: _whole(n[0], n[2], n[3], n[5]), reverse=True):
                 self._held_by(*note)
+        if held is not None:
+            self._passed_in_a_race(held, writes)
         _refused_lifts_started_nothing(self.releasing, (("op-1", first), ("op-2", second)), results, under_way,
                                        _writers(self.fake.journal, writes, sched))
         # The journal: a release that ended released, or an isolation that ended

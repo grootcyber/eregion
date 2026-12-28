@@ -13391,14 +13391,17 @@ _N1228A_RUN = (
 
 
 @pytest.mark.parametrize("first", [_N1228A_BATCH, WEB1], ids=["batch_first", "web_first"])
-@pytest.mark.parametrize("found", ["run", "shrunk"])
+@pytest.mark.parametrize("found", ["run", "shrunk", "raced"])
 def test_n1228a_a_rule_no_card_said_gone_never_ends_an_acknowledged_episode(monkeypatch, found, first):
     """N1228a (#2205): the sequence as Hypothesis printed it, and shrunk to its seven steps, in the two orders the
-    entries can be read. Red with batch's first: « L1: the block on …/rg-app1/…/web vanished from Azure »."""
+    entries can be read; and with two reassertions at once, the last pass before the pair is narrowed. Red with
+    batch's first: « L1: the block on …/rg-app1/…/web vanished from Azure »."""
     from glorfindel import actions
     listed = actions.active_blocks
     monkeypatch.setattr(actions, "active_blocks", lambda: sorted(listed(), key=lambda b: key(b["resource_id"]) != key(first)))
     steps = _N1228A_RUN if found == "run" else tuple(_N1228A_RUN[i] for i in (6, 7, 8, 9, 10, 11, 14))
+    if found == "raced":
+        steps = (*steps[:3], ("concurrently", WEB1, "reassert", 1, "reassert", "human_only", 0), *steps[3:])
     _night_25_11(monkeypatch, _n1228a_net(), steps)
 
 
@@ -13442,6 +13445,65 @@ def test_n1228a_the_oracle_lets_off_only_a_rule_intact_at_the_pass_and_now(monke
         assert m._ack_holds(WEB2) is (since == "written")
         monkeypatch.setattr(reassert, "reassert_pass", lambda *_a, **_k: [])
         if since == "written":
+            m.reassert(Script("human_only", None))
+        else:
+            with pytest.raises(AssertionError, match="^L1: the block on .*/rg-app2/.*/web vanished from Azure"):
+                m.reassert(Script("human_only", None))
+    finally:
+        shutil.rmtree(m.home, ignore_errors=True)
+
+
+@pytest.mark.parametrize("case", ["intact all along", "narrowed before", "written meanwhile", "nothing noted before"],
+                         ids=lambda case: case.replace(" ", "_"))
+def test_n1228a_a_pass_in_a_race_leaves_only_what_it_can_only_have_read_intact(monkeypatch, case):
+    """The review of #2210: a reassertion played beside another operation left the pass before's reading as it was. web
+    of rg-app2 blocked on its subnet and for itself, one of the two narrowed and said; then the race, then a rule of the
+    other narrowed, the acknowledgement, that rule whole again. Intact all along: the acknowledgement stands. Narrowed
+    before the race, the card said it gone: L1 falls on a silent reassertion. So it does when the race wrote the rule,
+    or when the pass before noted nothing (played under a fault): what the pass read is unknown. Never a rule noted
+    that was not before the race."""
+    import copy
+    import shutil
+
+    from glorfindel import escalations, reassert
+    from .invariant_hold import INTACT
+    m = _merged_world(monkeypatch, _net(subnet_nsg=[]))
+    try:
+        rules = m.fake.nsgs[key(_SUBNET)]["rules"]
+        own, pair = (_WEB2_BLOCK, f"{_WEB2_BLOCK}-out"), (_PERIMETER, f"{_PERIMETER}-out")
+        said, rule = (pair, own[0]) if case == "written meanwhile" else (own, pair[0])
+        whole = copy.deepcopy(rules[rule])
+
+        def narrow(*names):
+            for n in names:
+                m.tamper_with_our_rule(Script("port", (key(_SUBNET), n)))
+                assert rules[n]["destination_port_range"] == "22"
+
+        narrow(*said)
+        m.reassert(Script("human_only", (15, "before-429") if case == "nothing noted before" else None))
+        if case == "narrowed before":
+            narrow(rule)
+        noted = {(vm, k) for vm, hold in m.passed_hold.items() for k, state in hold.items() if state == INTACT}
+        assert bool(noted) is (case != "nothing noted before"), noted
+        at = len(m.fake.journal)
+        m.concurrently(Script(WEB2, "reassert", 1, "block" if case == "written meanwhile" else "reassert", "human_only", 7))
+        wrote = (key(_SUBNET), rule) in {(e.get("nsg"), e.get("rule")) for e in m.fake.journal[at:]}
+        assert wrote is (case == "written meanwhile")
+        assert {(vm, k) for vm, hold in m.passed_hold.items() for k in hold} <= noted
+        if case == "narrowed before":
+            assert any(rule in c.replace(f"{rule}-", "") for c in _cards(m)), _cards(m)      # the race's card names it
+        else:
+            assert rules[rule] == whole
+            narrow(rule)
+        for e in escalations.pending():
+            escalations.resolve(e["id"])
+        m.acked_drift = {WEB2: m._block_rules_now(WEB2)}
+        m._acked_at(WEB2)
+        rules[rule] = whole
+        m.fake.journal.append({"op": "rule.write", "nsg": key(_SUBNET), "rule": rule})
+        assert m._ack_holds(WEB2) is (case == "intact all along")
+        monkeypatch.setattr(reassert, "reassert_pass", lambda *_a, **_k: [])
+        if case == "intact all along":
             m.reassert(Script("human_only", None))
         else:
             with pytest.raises(AssertionError, match="^L1: the block on .*/rg-app2/.*/web vanished from Azure"):
