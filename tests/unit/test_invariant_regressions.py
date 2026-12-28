@@ -13096,6 +13096,174 @@ def test_inv18_a_pair_left_on_our_quarantine_no_state_names_goes_with_the_releas
     _night_25_11(monkeypatch, _inv18_net(), steps)
 
 
+# N1228d (#2208), I3: the Mutants run of 26/12 (seed 651449843, unmutated code). Db--01 isolated by rules by an earlier
+# version: the pairs of its two NICs on nsg-subnet, under names of 6 hex. The customer gives the subnet of db-nic-1
+# another NSG: nsg-subnet governs db-nic-0 alone. The state lost, nothing proves the pair of db-nic-1 the VM's: the
+# release leaves it, says it once with the command that takes it off, and says `released` — Jonathan's decision (07/12,
+# ISO30, answer A). The oracle counted that pair as left without a word. The product's unchanged.
+_N1228D_SUBNET = _NSG.format(rg="rg-net", name="nsg-subnet")
+_N1228D_Q1 = _NSG.format(rg="rg-app1", name="nsg-glorfindel-quarantine-westeurope")
+_N1228D_QE = _NSG.format(rg="rg-edge", name="nsg-glorfindel-quarantine-northeurope")
+_N1228D_DB1 = _NSG.format(rg="rg-app1", name="nsg-db-nic-1")
+_N1228D_BATCH = "/subscriptions/s/resourceGroups/rg-app2/providers/Microsoft.Compute/virtualMachines/batch"
+_N1228D_API1 = "/subscriptions/s/resourceGroups/rg-app1/providers/Microsoft.Compute/virtualMachines/api"
+_N1228D_DATA = "/subscriptions/s/resourcegroups/rg-net/providers/microsoft.network/virtualnetworks/vnet-hub/subnets/data"
+
+
+def _n1228d_net():
+    r = _night_rule
+    return {"subnet_nsg": [r("deny-lateral-in", 1300)], "edge_nsg": None, "tier_rules": [r("allow-https", 100)],
+            "nics": {"web-nic": {"own": "tier", "rules": [r("allow-https", 100), r("deny-lateral-in", 1300)], "policy": False},
+                     "db-nic-0": {"own": None, "rules": [r("allow-ssh", 1000), r("allow-https", 100), r("allow-lateral-out", 100), r("deny-lateral-in", 1300)], "policy": True},
+                     "db-nic-1": {"own": "dedicated", "rules": [r("allow-ssh", 1000), r("allow-https", 100)], "policy": True},
+                     "api-nic": {"own": None, "rules": [r("allow-lateral-out", 120), r("deny-lateral-in", 130)], "policy": False}},
+            "windows": "Db--01", "config": {"forensic": ["192.31.196.7"], "quarantine": True, "rg": "", "readable": True},
+            "legacy": None, "data_subnet": [r("allow-https", 100)], "data_primary": True, "data_shared": True, "tag_allow": None}
+
+
+_N1228D_RUN = (
+    ("customer_changes_subnet_nsg", "/subscriptions/s/resourcegroups/rg-edge/providers/microsoft.network/virtualnetworks/vnet-edge/subnets/edge", "back"),
+    ("a_deny_made_a_group", DB, DB, (2, "after-429"), "perimeter", (_N1228D_SUBNET, "glorfindel-block-192-31-196-7-out"), "destination",
+     "/subscriptions/s/resourceGroups/rg-net/providers/Microsoft.Network/applicationSecurityGroups/asg-nobody", "non_disruptive"),
+    ("block", API, API, None, 22),
+    ("someone_detaches_the_quarantine",),
+    ("reassert", "non_disruptive", (6, "after-429")),
+    ("an_earlier_version_isolates_or_blocks", DB, DB.lower(), (10, "before-429"), "isolate"),
+    ("isolate", DB, DB, ("nsg.get", "always-429")),
+    ("release_by_the_cli", WEB1, WEB1, ("subnet.get", "always-429")),
+    ("a_hold_moved_under_it", DB, DB.lower(), ("nic.get", "always-429"), "gone", 22),
+    ("guest_agent_held", False),
+    ("isolate_two", DB, DB, None, API, API, ("rule.list", "always-429"), False),
+    ("run_commands_end", True),
+    ("create_vm", "westeurope", "rg-app1", "api", "/subscriptions/s/resourceGroups/rg-net/providers/Microsoft.Network/networkSecurityGroups/nsg-tier", "Linux"),
+    ("joins_an_old_isolation",),
+    ("lose_everything", DB, DB.lower(), (13, "after-429"), WEB2, _N1228D_QE, "reisolate"),
+    ("promoted_beside_a_turned_block", DB, DB, ("rule.list", "always-429"), None,
+     (_N1228D_DB1, "glorfindel-block-192-31-196-7-db--01-1226071a55648029598364adf7c4dd07-out"), False,
+     "/subscriptions/s/resourceGroups/rg-net/providers/Microsoft.Network/virtualNetworks/vnet-hub/subnets/app", "rg-app2", "batch", "Windows"),
+    ("deleted_unknown_then_released", WEB1, WEB1.lower(), None, ("rule.list", "always-429")),
+    ("a_hold_moved_under_it", _N1228D_BATCH, _N1228D_BATCH, ("nic.get", "always-429"), "moved",
+     (_N1228D_SUBNET, "glorfindel-iso-batch-batch-nic-5-194a53e3d1e8ed7ec33540849dedaeb6-out"), True),
+    ("redeploy_nic", _nic("rg-app1", "db-nic-1")),
+    ("verify", DB, DB, (13, "after-429")),
+    ("a_deny_narrowed_at_its_source", _N1228D_BATCH, _N1228D_BATCH, ("rule.list", "always-429"), "block", 22,
+     (_N1228D_SUBNET, "glorfindel-block-192-31-196-7-out"), "22", _H),
+    ("customer_changes_subnet_nsg", _N1228D_DATA, "replaced"),
+    ("quarantine_change_comes_back", DB, DB, (14, "after-crash"), True, False, "source",
+     (_N1228D_Q1, "glorfindel-quarantine-deny-in"), "non_disruptive", "role removed"),
+    ("create_vm", "westeurope", "rg-app2", "web"),
+    ("an_old_isolations_vm_isolated_again",),
+    ("customer_changes_ip", _nic("rg-app1", "db-nic-0"), 0, 20),
+    ("block_turned_then_reasserted", _N1228D_API1, _N1228D_API1.lower(), None, "vm", 22,
+     (_N1228D_DB1, "glorfindel-block-192-31-196-7-batch-194a53e3d1e8ed7ec33540849dedaeb6-out"), "non_disruptive"),
+    ("verify", API, API.lower(), None),
+    ("strip_quarantine_nsg", _N1228D_Q1),
+)
+_N1228D_SHRUNK = (("an_earlier_version_isolates_or_blocks", DB, DB, None, "isolate"),
+                  ("customer_changes_subnet_nsg", _N1228D_DATA, "replaced"), ("lose_state", DB))
+
+
+@pytest.mark.parametrize("found", ["run", "shrunk", "cut"])
+def test_n1228d_an_older_name_of_the_other_nic_is_a_note_not_a_failure(monkeypatch, found):
+    """N1228d (#2208): the sequence as Hypothesis printed it, shrunk to its three steps, and with the isolation cut by a
+    crash before its state in place of the loss. Red on c4b75196f: « I3: release said released, …/Db--01 is not back
+    to its design ». The product's side of the decision, outside the machine: test_older_names_mates.py."""
+    cut = (("an_earlier_version_isolates_or_blocks", DB, DB, (4, "after-crash"), "isolate"), _N1228D_SHRUNK[1])
+    _night_25_11(monkeypatch, _n1228d_net(), {"run": _N1228D_RUN, "shrunk": _N1228D_SHRUNK, "cut": cut}[found])
+
+
+def _n1228d_world(monkeypatch):
+    """The three steps, then db-nic-0's pair taken off by hand: only db-nic-1's is left, on nsg-subnet. By the fake's
+    journal it was written before the state was lost. The two names."""
+    invariant_env(monkeypatch)
+    m = IsolationMachine()
+    m.build(_n1228d_net())
+    for rule, *draws in _N1228D_SHRUNK:
+        getattr(m, rule)(data=Script(*draws))
+    rules = m.fake.nsgs[key(_N1228D_SUBNET)]["rules"]
+    for n in [n for n in rules if "-db-nic-0-" in n]:
+        del rules[n]
+    left = sorted(n for n in rules if n.startswith("glorfindel-iso-db--01-db-nic-1-"))
+    assert len(left) == 2 and m._state(DB) is None, (left, m._state(DB))
+    at = [i for i, e in enumerate(m.fake.journal) if e["op"] == "rule.write" and e["rule"] in left]
+    assert len(at) == 2 and max(at) < m.state_lost_journal[key(DB)]
+    return m, rules, left
+
+
+@pytest.mark.parametrize("said", [True, False], ids=["said", "unsaid"])
+@pytest.mark.parametrize("by", ["release", "reset_from_azure", "release_by_the_cli"])
+def test_n1228d_the_lift_is_judged_once_the_rule_it_names_is_taken_off(monkeypatch, by, said):
+    """Each lift of the machine: it says `released` (`swept`) and names the pair, the operator takes it off, I3 holds.
+    The same lift, the pair not said: I3 fails, as before."""
+    m, rules, left = _n1228d_world(monkeypatch)
+    try:
+        if not said:
+            monkeypatch.setattr("glorfindel.providers.azure.older_names.mate_left", lambda *_a: "")
+            with pytest.raises(AssertionError, match="I3: "):
+                getattr(m, by)(data=Script(DB, DB, None))
+            assert set(left) <= set(rules)
+        else:
+            getattr(m, by)(data=Script(DB, DB, None))
+            assert not set(left) & set(rules)
+    finally:
+        for n in left:
+            rules.pop(n, None)
+        m.teardown()
+
+
+@pytest.mark.parametrize("subnet", ["replaced", "off"])
+@pytest.mark.parametrize("lift", ["release_isolation", "sweep_vm_rules"])
+def test_n1228d_an_older_rule_of_a_nic_with_no_nsg_of_its_own_makes_the_lift_partial(monkeypatch, lift, subnet):
+    """The product's side of what the oracle never lets off: db-nic-1 with no NSG of its own, another NSG on its subnet
+    or none. Its older pair is looked for on every NSG (D80), said among what failed, never a note."""
+    invariant_env(monkeypatch)
+    net = _n1228d_net()
+    net["nics"]["db-nic-1"]["own"] = None
+    m = IsolationMachine()
+    m.build(net)
+    for rule, *draws in (_N1228D_SHRUNK[0], (*_N1228D_SHRUNK[1][:2], subnet), _N1228D_SHRUNK[2]):
+        getattr(m, rule)(data=Script(*draws))
+    out = getattr(m.connector, lift)(DB)
+    assert out["status"].endswith("_partial") and not out.get("older_left"), out
+    assert sum("-db-nic-1-" in s for s in out["failed"]) == 2, out
+    m.teardown()
+
+
+@pytest.mark.parametrize("why", ["the_note", "128_bits", "governs_its_nic", "recorded", "written_since",
+                                 "no_nsg_of_its_own"])
+def test_n1228d_the_oracle_takes_off_only_the_rule_the_decision_names(monkeypatch, why):
+    """The oracle alone: a message that names a rule is not believed. Under our 128-bit mark, on the NSG that governs
+    its NIC, recorded by the state before the lift, written after the loss, or of a NIC that carries no NSG of its
+    own (the lift is partial for it, never a note): left there, and I3 fails."""
+    from .test_invariants import _nic_hash
+    m, rules, left = _n1228d_world(monkeypatch)
+    nic, name, state = _nic("rg-app1", "db-nic-1"), left[0], None
+    try:
+        if why == "128_bits":
+            old, name = name, f"glorfindel-iso-db--01-db-nic-1-{_nic_hash(nic)}"
+            rules[name] = {**rules.pop(old), "name": name}
+            for e in m.fake.journal:
+                if e.get("rule") == old:
+                    e["rule"] = name
+        elif why == "governs_its_nic":
+            m.fake.subnets[key(m.fake.nics[key(nic)]["subnet"])]["nsg"] = _N1228D_SUBNET
+        elif why == "recorded":
+            state = {"placements": [{"nsg_rg": "rg-net", "nsg_name": "nsg-subnet", "nic_id": nic, "rule_in": name}]}
+        elif why == "written_since":
+            m.fake.journal.append(next(dict(e) for e in m.fake.journal if e.get("rule") == name))
+        elif why == "no_nsg_of_its_own":
+            m.fake.nics[key(nic)]["nsg"] = None
+        out = {"status": "released", "older_left": [
+            f"left in place. If it is: az network nsg rule delete -g rg-net --nsg-name nsg-subnet -n {name}"]}
+        taken = m._operator_takes_off_the_other_nics_older(DB, out, state)
+        assert taken == ([name] if why == "the_note" else []), taken
+        assert (name in rules) is (why != "the_note")
+    finally:
+        for n in [n for n in rules if "-db-nic-1-" in n]:
+            rules.pop(n)
+        m.teardown()
+
+
 # N1224a (#2197), I3: the Mutants run of 24/12 (seed 464251803 at 1000, unmutated code). web of rg-app2, no NSG of its
 # own, isolated in our quarantine NSG of its group; the configuration names rg-sec; that quarantine NSG loses its tag
 # `managed-by` a moment and the reassertion isolates web again: our quarantine NSG, read without its tag, was taken for
@@ -13171,6 +13339,267 @@ def test_n1224a_our_quarantine_without_its_tag_is_never_taken_for_the_original(m
     quarantine NSG of rg-app2. The targeted tests outside the machine: test_quarantine_never_an_original.py."""
     steps = _N1224A_RUN if found == "run" else tuple(_N1224A_RUN[i] for i in (8, 9, 16, 20, 22, 23))
     _night_25_11(monkeypatch, _n1224a_net(), steps)
+
+
+# N1228a (#2205), L1: the deep run of 25/12 (macOS). web of rg-app1 blocked on its subnet and for itself, its own
+# rules on a former address: said, « no longer blocked on web-nic ». Then the perimeter pair, intact at that pass, is
+# narrowed to port 22; the operator acknowledges the card; batch of rg-app1 blocked on the same subnet writes the pair
+# again. What is gone is what the card said, nothing more: the reassertion is rightly silent. The oracle read « gone at
+# the ack, written since » of a rule no card had said gone. The run needs batch's entry read before web's (the listing
+# of a directory: macOS), or web's is said for another reason: the order is given here.
+_N1228A_SUB, _N1228A_PAIR = _NSG.format(rg="rg-net", name="nsg-subnet"), "glorfindel-block-192-31-196-7"
+_N1228A_W1, _N1228A_W2 = "eac6a0ca6f60403dd58999aa40946459", "02f385c8928d26d4248239ce6a9ddf29"
+_N1228A_BATCH = "/subscriptions/s/resourceGroups/rg-app1/providers/Microsoft.Compute/virtualMachines/batch"
+_N1228A_DATA = "/subscriptions/s/resourceGroups/rg-net/providers/Microsoft.Network/virtualNetworks/vnet-hub/subnets/data"
+
+
+def _n1228a_net() -> dict:
+    https, out, lateral = (_night_rule("allow-https", 100), _night_rule("allow-lateral-out", 100),
+                           _night_rule("deny-lateral-in", 130))
+    ssh = _night_rule("allow-ssh", 100)
+    return {"subnet_nsg": [https, out], "edge_nsg": None, "tier_rules": [https, lateral],
+            "nics": {"web-nic": {"own": None, "rules": [https, out, lateral], "policy": False},
+                     "db-nic-0": {"own": "dedicated", "rules": [ssh, lateral], "policy": False},
+                     "db-nic-1": {"own": "tier", "rules": [out, lateral], "policy": False},
+                     "api-nic": {"own": None, "rules": [ssh, out], "policy": False}},
+            "windows": None, "config": {"quarantine": False, "readable": True, "rg": "", "forensic": []},
+            "legacy": None, "data_subnet": [https, out], "data_primary": False, "data_shared": False,
+            "tag_allow": None}
+
+
+_N1228A_RUN = (
+    ("operator_acknowledges", 0), ("operator_acknowledges", 0),
+    ("redeploy_nic", _nic("rg-app1", "db-nic-0")),
+    ("someone_logs_in", WEB1, "192.31.196.7", "v4"),
+    ("customer_edits_rule", _NSG.format(rg="rg-app1", name="nsg-db-nic-0"), "allow-ssh",
+     ("source_address_prefix", "10.9.0.0/16")),
+    ("block_turned_then_reasserted", API, API, None, "both", 22, "non_disruptive"),
+    ("kept_at_the_lift", WEB1, WEB1, None, "unblock", 22, (_N1228A_SUB, f"{_N1228A_PAIR}-web-web-nic-{_N1228A_W1}"),
+     _nic("rg-app1", "web-nic"), 0, 4, "rg-app2", "batch", None, "Linux", True),
+    ("promoted_beside_a_turned_block", WEB1, WEB1, None, 22,
+     (_N1228A_SUB, f"{_N1228A_PAIR}-web-web-nic-b-{_N1228A_W1}"), True, 0, 4, _N1228A_DATA, "rg-app1", "api", "Linux"),
+    ("quarantine_change_comes_back", WEB1, WEB1, None, False, False, _H, "no"),
+    ("tamper_with_our_rule", "port", (_N1228A_SUB, _N1228A_PAIR)),
+    ("operator_acknowledges", 0),
+    ("kept_at_the_lift", WEB2, WEB2, None, "unblock", 22, (_N1228A_SUB, f"{_N1228A_PAIR}-web-web-nic-{_N1228A_W2}"),
+     _nic("rg-app2", "web-nic"), 0, 4, "rg-app1", "batch", None, "Linux", False),
+    ("a_hold_moved_under_it", WEB1, WEB1, None, "address", 22, _nic("rg-app1", "web-nic"), 0, 4),
+    ("create_vm", "westeurope"),
+    ("a_deny_narrowed_at_its_source", _N1228A_BATCH, _N1228A_BATCH, (1, "before-429"), "perimeter",
+     (_N1228A_SUB, f"{_N1228A_PAIR}-out"), "1024-65535", "non_disruptive"),
+)
+
+
+@pytest.mark.parametrize("first", [_N1228A_BATCH, WEB1], ids=["batch_first", "web_first"])
+@pytest.mark.parametrize("found", ["run", "shrunk", "raced"])
+def test_n1228a_a_rule_no_card_said_gone_never_ends_an_acknowledged_episode(monkeypatch, found, first):
+    """N1228a (#2205): the sequence as Hypothesis printed it, and shrunk to its seven steps, in the two orders the
+    entries can be read; and with two reassertions at once, the last pass before the pair is narrowed. Red with
+    batch's first: « L1: the block on …/rg-app1/…/web vanished from Azure »."""
+    from glorfindel import actions
+    listed = actions.active_blocks
+    monkeypatch.setattr(actions, "active_blocks", lambda: sorted(listed(), key=lambda b: key(b["resource_id"]) != key(first)))
+    steps = _N1228A_RUN if found == "run" else tuple(_N1228A_RUN[i] for i in (6, 7, 8, 9, 10, 11, 14))
+    if found == "raced":
+        steps = (*steps[:3], ("concurrently", WEB1, "reassert", 1, "reassert", "human_only", 0), *steps[3:])
+    _night_25_11(monkeypatch, _n1228a_net(), steps)
+
+
+@pytest.mark.parametrize("since", ["written", "written, gone again", "said gone, written", "a pass under a fault, written",
+                                   "said gone, back, the pass skipped, written"])
+def test_n1228a_the_oracle_lets_off_only_a_rule_intact_at_the_pass_and_now(monkeypatch, since):
+    """The oracle alone, on web of rg-app2 blocked on its subnet and for itself, its own rules turned, said and
+    acknowledged. The pair's inbound rule, intact at the pass, turned before the acknowledgement, written since: holding,
+    the acknowledgement stands; gone again, it does not. Said gone by the card, written since: it does not (L1E, L1G).
+    Nor when the last pass tells nothing of the rule: played under a fault, or the VM skipped, another writer holding
+    its lock. Then a reassertion that says nothing: L1 falls wherever the acknowledgement does not stand."""
+    import shutil
+
+    from glorfindel import escalations, reassert
+    m = _merged_world(monkeypatch, _net(subnet_nsg=[]))
+    try:
+        rules = m.fake.nsgs[key(_SUBNET)]["rules"]
+        for n in (_WEB2_BLOCK, f"{_WEB2_BLOCK}-out"):
+            rules[n]["access"] = "Allow"
+        if since.startswith("said"):
+            rules[_PERIMETER]["access"] = "Allow"
+        m.reassert(Script("human_only", None))
+        assert len(_cards(m)) == 1
+        if "skipped" in since:
+            assert _PERIMETER in _cards(m)[0].replace(f"{_PERIMETER}-", "")      # the card names the pair's rule
+            rules[_PERIMETER]["access"] = "Deny"
+            assert m._pass_by_vm(Script("human_only"), fixed={v: "busy" if v == WEB2 else "human_only" for v in m.live},
+                                 fault=None) == {"web"}
+        rules[_PERIMETER]["access"] = "Allow"
+        if "fault" in since:
+            m.reassert(Script("human_only", (15, "before-429")))
+        for e in escalations.pending():
+            escalations.resolve(e["id"])
+        m.acked_drift = {WEB2: m._block_rules_now(WEB2)}
+        m._acked_at(WEB2)
+        assert m._ack_holds(WEB2)
+        rules[_PERIMETER]["access"] = "Deny"
+        m.fake.journal.append({"op": "rule.write", "nsg": key(_SUBNET), "rule": _PERIMETER})
+        if since.endswith("again"):
+            rules[_PERIMETER]["access"] = "Allow"
+        assert m._ack_holds(WEB2) is (since == "written")
+        monkeypatch.setattr(reassert, "reassert_pass", lambda *_a, **_k: [])
+        if since == "written":
+            m.reassert(Script("human_only", None))
+        else:
+            with pytest.raises(AssertionError, match="^L1: the block on .*/rg-app2/.*/web vanished from Azure"):
+                m.reassert(Script("human_only", None))
+    finally:
+        shutil.rmtree(m.home, ignore_errors=True)
+
+
+@pytest.mark.parametrize("case", ["intact all along", "narrowed before", "written meanwhile", "nothing noted before"],
+                         ids=lambda case: case.replace(" ", "_"))
+def test_n1228a_a_pass_in_a_race_leaves_only_what_it_can_only_have_read_intact(monkeypatch, case):
+    """The review of #2210: a reassertion played beside another operation left the pass before's reading as it was. web
+    of rg-app2 blocked on its subnet and for itself, one of the two narrowed and said; then the race, then a rule of the
+    other narrowed, the acknowledgement, that rule whole again. Intact all along: the acknowledgement stands. Narrowed
+    before the race, the card said it gone: L1 falls on a silent reassertion. So it does when the race wrote the rule,
+    or when the pass before noted nothing (played under a fault): what the pass read is unknown. Never a rule noted
+    that was not before the race."""
+    import copy
+    import shutil
+
+    from glorfindel import escalations, reassert
+    from .invariant_hold import INTACT
+    m = _merged_world(monkeypatch, _net(subnet_nsg=[]))
+    try:
+        rules = m.fake.nsgs[key(_SUBNET)]["rules"]
+        own, pair = (_WEB2_BLOCK, f"{_WEB2_BLOCK}-out"), (_PERIMETER, f"{_PERIMETER}-out")
+        said, rule = (pair, own[0]) if case == "written meanwhile" else (own, pair[0])
+        whole = copy.deepcopy(rules[rule])
+
+        def narrow(*names):
+            for n in names:
+                m.tamper_with_our_rule(Script("port", (key(_SUBNET), n)))
+                assert rules[n]["destination_port_range"] == "22"
+
+        narrow(*said)
+        m.reassert(Script("human_only", (15, "before-429") if case == "nothing noted before" else None))
+        if case == "narrowed before":
+            narrow(rule)
+        noted = {(vm, k) for vm, hold in m.passed_hold.items() for k, state in hold.items() if state == INTACT}
+        assert bool(noted) is (case != "nothing noted before"), noted
+        at = len(m.fake.journal)
+        m.concurrently(Script(WEB2, "reassert", 1, "block" if case == "written meanwhile" else "reassert", "human_only", 7))
+        wrote = (key(_SUBNET), rule) in {(e.get("nsg"), e.get("rule")) for e in m.fake.journal[at:]}
+        assert wrote is (case == "written meanwhile")
+        assert {(vm, k) for vm, hold in m.passed_hold.items() for k in hold} <= noted
+        if case == "narrowed before":
+            assert any(rule in c.replace(f"{rule}-", "") for c in _cards(m)), _cards(m)      # the race's card names it
+        else:
+            assert rules[rule] == whole
+            narrow(rule)
+        for e in escalations.pending():
+            escalations.resolve(e["id"])
+        m.acked_drift = {WEB2: m._block_rules_now(WEB2)}
+        m._acked_at(WEB2)
+        rules[rule] = whole
+        m.fake.journal.append({"op": "rule.write", "nsg": key(_SUBNET), "rule": rule})
+        assert m._ack_holds(WEB2) is (case == "intact all along")
+        monkeypatch.setattr(reassert, "reassert_pass", lambda *_a, **_k: [])
+        if case == "intact all along":
+            m.reassert(Script("human_only", None))
+        else:
+            with pytest.raises(AssertionError, match="^L1: the block on .*/rg-app2/.*/web vanished from Azure"):
+                m.reassert(Script("human_only", None))
+    finally:
+        shutil.rmtree(m.home, ignore_errors=True)
+
+
+# ── N1228c (#2207): a lift cut off while it prepares the probation has started nothing (I9) ────
+
+_N1228C_NIC = _nic("rg-app1", "db-nic-0")
+_N1228C_NET = {**_net(db_nic_0={"own": "tier"}, data_subnet=[_night_rule("allow-ssh", 150)]),
+               "config": {"quarantine": False, "rg": "", "forensic": ["10.9.0.0/16"], "readable": True}}
+
+
+@pytest.mark.parametrize("cut", [3, 4, 6, 7])
+def test_n1228c_a_lift_cut_off_at_the_probations_ports_leaves_the_isolation_kept(monkeypatch, cut):
+    """N1228c, the planned mutants run of 25/12 on unmutated code: « I9: the reassertion isolated …/Db--01 again
+    mid-release », its 20 steps shrunk by hand to four. `glorfindel release` crashes at its n-th write. 3, 4: only
+    the probation's ports rule was written (LEV4 §7.5), every deny still there: the lift is not started, and once the
+    customer changes the NIC's address the reassertion puts the isolation back on it. 6, 7: a deny is taken off, the
+    lift is under way and the reassertion leaves it alone. Told by the journal of the API, never the code's marks."""
+    started, seen = cut >= 6, {}
+
+    def journal(m, fn, name):
+        at = len(m.fake.journal)
+        fn()
+        seen[name] = [(e["op"], e["rule"].split("-")[1]) for e in m.fake.journal[at:] if "rule" in e]
+
+    def check(m):
+        journal(m, lambda: m.release_by_the_cli(data=Script(DB, DB, (cut, "after-crash"))), "release")
+        assert (("rule.delete", "iso") in seen["release"]) is started, seen
+        assert ("rule.write", "probation") in seen["release"], seen
+        assert (DB in m.releasing) is started
+        m.customer_changes_ip(data=Script(_N1228C_NIC, 0, 4))
+        journal(m, lambda: m.reassert(data=Script("non_disruptive", None)), "reassert")
+        assert (("rule.write", "iso") in seen["reassert"]) is not started, seen
+
+    _night_25_11(monkeypatch, _N1228C_NET, [("isolate", DB, DB, None)], check)
+
+
+@pytest.mark.parametrize("lift", ["a deny taken off", "a NIC taken out", "a deny turned", "under way, then the ports",
+                                  "the ports, not cut off"])
+def test_n1228c_the_oracle_still_refuses_an_isolation_put_back_mid_release(monkeypatch, lift):
+    """The oracle alone, under a real defect: a reassertion that puts Db--01's isolation back as it was before the lift.
+    The lift wrote the probation's ports rule and more — a deny taken off, a NIC taken out of our quarantine, a deny
+    turned into an allow —, or the ports rule alone on a lift already under way, or without being cut off: started,
+    I9 falls. N1228c lets off nothing but a lift cut off at its ports rule."""
+    import copy
+
+    from glorfindel import reassert
+    net = {**_N1228C_NET, "config": {**_N1228C_NET["config"], "quarantine": lift == "a NIC taken out"}}
+
+    def check(m):
+        fake = m.fake
+        isolated = copy.deepcopy((fake.nsgs, {k: n["nsg"] for k, n in fake.nics.items()}))
+        whole = m._footprint(DB)
+
+        def a_deny():
+            return next((g, r) for g, n in fake.nsgs.items() for r in n["rules"] if r.startswith("glorfindel-iso"))
+
+        def by_hand():
+            nsg, rule = a_deny()
+            wrote = {"op": "rule.write", "nsg": nsg, "existed": True, "authored": True}
+            fake.journal.append({**wrote, "rule": "glorfindel-probation-db"})
+            if lift == "a deny turned":
+                fake.nsgs[nsg]["rules"][rule]["access"] = "Allow"
+                fake.journal.append({**wrote, "rule": rule})
+                raise TimeoutError("cut off")
+            return {"status": "release_partial"}
+
+        if lift in ("a deny turned", "the ports, not cut off"):
+            m._release(DB, DB, None, call=by_hand)
+        else:
+            m.release_by_the_cli(data=Script(DB, DB, (6, "after-crash")))
+        if lift == "under way, then the ports":
+            at = len(fake.journal)
+            m.release_by_the_cli(data=Script(DB, DB, (3, "after-crash")))
+            assert [e["rule"].split("-")[1] for e in fake.journal[at:]] == ["probation"]
+        if lift == "the ports, not cut off":
+            nsg, rule = a_deny()                     # by another hand: what the pass puts back
+            del fake.nsgs[nsg]["rules"][rule]
+        assert DB in m.releasing and m._footprint(DB) < whole
+
+        def put_back(*_a, **_k):
+            for g, n in isolated[0].items():
+                fake.nsgs[g]["rules"].update(copy.deepcopy(n["rules"]))
+            for k, nsg in isolated[1].items():
+                fake.nics[k]["nsg"] = nsg
+            return []
+
+        monkeypatch.setattr(reassert, "reassert_pass", put_back)
+        with pytest.raises(AssertionError, match="^I9: the reassertion isolated .*/Db--01 again mid-release"):
+            m.reassert(data=Script("non_disruptive", None))
+
+    _night_25_11(monkeypatch, net, [("isolate", DB, DB, None)], check)
 
 
 # N1228b (#2206), I3: the deep run of 27/12 (seed 687766040, unmutated code). api of rg-edge, no NSG of its own,

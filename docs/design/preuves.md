@@ -1396,6 +1396,34 @@ La règle du journal est testée seule, sur cinq cas (`test_a_lift_leaves_under_
 refusée sans rien écrire, elle sort ; ayant écrit, à côté d'une autre levée de la VM, en cours avant la
 course, ou devant l'écriture d'un fil inconnu, elle reste. M7577 retire le sens sûr, et ce test l'attrape.
 
+### Une levée coupée à la règle des ports de la probation n'a rien levé (N1228c)
+
+Le run planifié « Mutants » de `main` du 25/12 (run 51716417710, tranche 8/14, graine 396511322, sur c4b75196f, #2207),
+sur le code non muté : « I9: the reassertion isolated …/Db--01 again mid-release ». Vingt pas, réduits à la main à
+quatre : Db--01 isolée par règles ; `glorfindel release` coupée par un crash ; le client change l'adresse de
+db-nic-0 ; la réaffirmation, en `non_disruptive`, remet l'isolation sur la nouvelle adresse.
+
+**C'était l'oracle, pas le produit.** Une levée écrit et relit d'abord la règle des ports de la probation
+(`glorfindel-probation-*`, LEV4 §7.5), la VM encore entière dans son isolement. Coupée là, elle n'a rien ôté : la
+réaffirmation garde à raison l'isolement que l'opérateur avait demandé. Le journal du test tenait la levée pour
+commencée dès sa première écriture sur Azure, quelle qu'elle soit. **Ancien** : les mêmes tests sont rouges sur le
+produit de la v0.8.12.
+
+**Le correctif** (décision de Jonathan du 28/12, `tests/unit/test_invariants.py` seul, le code de Glorfindel
+inchangé) est tiré du journal de l'API (A0) : une levée coupée, qui n'était pas déjà en cours et n'a écrit que
+cette règle-là, n'a rien commencé (`_only_the_probations_ports`). Dès qu'elle a ôté ou changé une règle d'isolement, ou
+déplacé une carte, I9 refuse toujours que la réaffirmation la défasse. Une levée déjà en cours le reste, et une levée qui a
+répondu sans être coupée compte comme avant.
+
+Figées : `test_n1228c_a_lift_cut_off_at_the_probations_ports_leaves_the_isolation_kept` (la séquence réduite, coupée
+avant puis après la première règle ôtée) et
+`test_n1228c_the_oracle_still_refuses_an_isolation_put_back_mid_release` (l'oracle seul, face à une réaffirmation
+qui remet l'isolement d'avant la levée : I9 tombe dans les cinq cas). Le blob du run rejoue l'échec sans le correctif,
+plus avec. Mutants (`scripts/mutants/N1228c.py`) : **M10154** (l'exception retirée), **M10155** (toute levée coupée
+excusée), **M10156** (une carte sortie de la quarantaine ignorée), **M10157** (une règle d'isolement tournée en
+autorisation ignorée), **M10158** (une levée déjà en cours oubliée), **M10159** (une levée non coupée excusée) ;
+6/6 attrapés.
+
 ### Une voie de sortie vers l'attaquant que les sondes ne traversaient pas (I3X)
 
 La nuit « Invariants (deep) » du 14/11 (run 43585550169, sur f0df21d1, 10 000 exemples) est rouge sur
@@ -8235,6 +8263,67 @@ son original). Mutants (`scripts/mutants/N1224a.py`) : **M10093** (le défaut re
 **M10098** (chacun des cinq lecteurs suit l'état), **M10099** (l'ancienne quarantaine sans `managed-by`, remise),
 **M10100** (le NSG du client pris pour le nôtre), **M10101** (illisible prise pour absente), **M10102** (la raison de
 l'inconnu perdue) ; 10/10 attrapés.
+
+**N1228a (28/12, #2205) : une règle qu'aucune carte n'a dite partie ne finit pas un épisode acquitté (L1,
+l'oracle).** Le run « Invariants (deep) » de `main` du 25/12 (run 51771848603, tranche macOS, graine 652223948, sur
+c4b75196f), sur le code non muté : « L1: the block on …/rg-app1/…/web vanished from Azure; the reassertion neither put
+it back nor said so ». Quinze pas, réduits à la main à sept : web bloquée sur son sous-réseau et pour elle-même, ses
+propres règles restées sur une ancienne adresse, dites par une carte (« no longer blocked on web-nic ») ; la règle de
+périmètre, intacte à cette passe, rétrécie au port 22 ; l'opérateur acquitte la carte ; le blocage de batch, sur le même
+sous-réseau, réécrit la paire. **C'était l'oracle.** Ce qui manque est ce que la carte disait, rien de plus : la
+réaffirmation se tait à raison. `_ack_holds` (L1E) finissait l'épisode sur toute règle partie à l'acquittement et
+écrite depuis, sans demander si une carte l'avait dite partie. Le défaut ne se voit que si l'entrée de batch est lue
+avant celle de web (l'ordre d'un dossier : macOS) ; sinon web est redite pour une autre raison. Le blob du run le
+rejoue sous Linux, cet ordre donné. **Ancien** : les mêmes tests sont rouges sur le produit de la v0.8.12.
+**Correctif** (décision de Jonathan du 28/12, `tests/unit/test_invariants.py` seul, le code de Glorfindel inchangé) : le
+monde du test garde chaque blocage tel que la dernière passe l'a laissé (`passed_hold`, retenu à l'acquittement :
+`acked_passed`) ; une règle intacte à cette passe et intacte maintenant ne finit plus l'épisode. L1 l'exige toujours
+pour une règle repartie depuis, pour une règle partie à cette passe, et quand la passe ne dit rien d'elle (jouée sous
+une faute, coupée, ou la VM sautée, son verrou tenu). **La limite** : seule la dernière passe avant l'acquittement est
+lue, pas le texte de la carte. Une règle dite partie par une carte encore ouverte, revenue, lue intacte à la passe
+suivante, repartie avant l'acquittement puis réécrite, ne finit plus l'épisode : elle tient à ce moment-là, et
+aucune nouvelle carte n'est exigée (tranché par Jonathan le 28/12). Si elle repart après, L1 en exige une.
+**Une passe jouée en même temps qu'une autre opération** (`_race` ; relecture de #2210) est aussi la dernière passe, mais
+ce qu'elle a lu, le test ne le sait pas. La lecture d'avant restait telle quelle : une règle partie depuis, dite par la
+carte de cette passe, était excusée. Désormais (`_passed_in_a_race`), de ce que la passe d'avant a laissé intact, seul
+reste ce que celle-ci n'a pu lire qu'intact : une règle intacte avant et après les deux opérations, que rien n'a écrite
+pendant. Rien ne s'y ajoute. Tout vider aurait remis le défaut d'origine : la séquence réduite, deux réaffirmations en
+même temps avant que la paire soit rétrécie, retombait sur L1, le code non muté. **La limite de ce côté** : si la passe
+ordinaire d'avant a joué sous une faute, a été coupée ou n'a pas eu lieu, rien n'est noté, et la passe en concurrence ne
+note rien non plus ; de même pour une règle réécrite pendant elle. L'oracle est alors plus strict que la décision : au
+risque d'un faux rouge de nuit, jamais d'un défaut tu.
+Figées : `test_n1228a_a_rule_no_card_said_gone_never_ends_an_acknowledged_episode` (la séquence, sa réduction, et
+celle-ci avec deux réaffirmations en même temps, dans les deux ordres),
+`test_n1228a_the_oracle_lets_off_only_a_rule_intact_at_the_pass_and_now` (l'oracle seul, dans les deux sens, puis une
+réaffirmation muette : L1 tombe partout où l'acquittement ne tient plus) et
+`test_n1228a_a_pass_in_a_race_leaves_only_what_it_can_only_have_read_intact` (de même après une concurrence). Mutants
+(`scripts/mutants/N1228a.py`) : **M10134** (le défaut remis), **M10135** (repartie depuis, excusée), **M10136** (dite
+partie, excusée), **M10137** (une passe sous une faute garde la lecture d'avant), **M10138** (une VM sautée lue comme
+laissée intacte), **M10139** (une passe en concurrence garde la lecture d'avant telle quelle), **M10141** (elle la vide),
+**M10142** (une règle écrite pendant elle, gardée) ; 8/8 attrapés.
+
+**N1228d (28/12, #2208) : l'ancien nom d'une autre carte, dit par la levée, compté comme tu (I3).** Le run Mutants du
+26/12, graine 651449843, sur le code non muté : « I3: release said released, …/Db--01 is not back to its design ».
+Vingt-neuf pas, réduits à trois : une version antérieure isole Db--01 par règles, les paires de ses deux cartes sur
+nsg-subnet sous des noms de 6 hex ; le client donne un autre NSG au sous-réseau de db-nic-1 ; l'état est perdu. Puis la
+levée du démontage. **C'était l'oracle.** nsg-subnet gouverne encore db-nic-0 : la levée le lit, y trouve la paire de
+db-nic-1, que rien ne prouve à la VM et qui ne s'applique plus à elle, la laisse et la dit une fois avec sa commande
+(`older_left`), le verdict `released` : la décision du 07/12 (ISO30, R-C06, réponse A, « une note, pas un échec »).
+`_named_leftovers` compte les anciens noms, et `_loose` n'écarte qu'un NSG qui ne gouverne plus aucune carte de la VM.
+**Ancien** : la même séquence est rouge sur la v0.8.12 (machine de main) et sur la v0.8.0 (sa machine) ;
+avant ISO30 (39a50631c), rouge aussi, et la règle n'était pas dite. **Correctif** (accepté par
+Jonathan le 28/12, Glorfindel inchangé) : l'opérateur du test lance la
+commande que la levée dit (`_operator_takes_off_the_other_nics_older`, comme `_operator_takes_off_the_older_said` pour
+SEC-H), puis I3 juge comme avant. Le message n'est pas cru : seule part une règle que le test sait telle (A0), sous une
+marque ancienne d'une carte de la VM qui porte un NSG à elle, sur un NSG qui, sur le faux, ne gouverne plus cette
+carte, que l'état d'avant la levée n'enregistre pas, écrite avant la perte de l'état ou par une opération que la faute a
+coupée. Une règle sous 128 bits, sur le NSG de sa carte, enregistrée, écrite depuis, ou non dite, fait toujours tomber
+I3. Celle d'une carte sans NSG à elle aussi (relecture de #2210) : la levée cherche ses règles sur tous les NSG de
+l'abonnement (D80) et rend `release_partial`, jamais une note, que son sous-réseau ait un NSG ou non. Figées :
+`test_n1228d_…` (`test_invariant_regressions.py`). Mutants (`scripts/mutants/N1228d.py`) : **M10164** à **M10166** (le
+défaut remis, levée du démontage, levée, reset), **M10167** à **M10170** et **M10140** (chacune des cinq règles
+laissée passer), **M10171** (l'isolement coupé oublié), **M10172** et **M10173** (le produit ne dit plus la règle) ;
+11/11 attrapés.
 
 **N1228b (28/12, #2206) : une allow à un groupe avant le périmètre, lue comme ouvrant la carte (I3).** Le run profond
 planifié du 27/12, graine 687766040 à 500 exemples, sur le code non muté : « I3: the reassertion said 192.31.196.7 no

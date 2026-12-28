@@ -32,6 +32,8 @@ What must hold whatever happens:
       nothing of Glorfindel's left on the NICs, a verification that says True is true;
       what an unblock, a reset or a release keeps (taken off, another VM's flows would
       change) is said — partial, the rule named — never `unblocked`/`swept`/`released` (I4C);
+      an older name of another NIC of the VM, on an NSG that governs that NIC no more, is a note with
+      its command: `released`/`swept` is judged once the operator ran it (N1228d);
       nor is a NIC said reached, off a perimeter block, that our perimeter on its own subnet cuts
       off (L1Qs); nor an isolation said « reposée une fois » by the reassertion that does not
       hold (RW3);
@@ -56,7 +58,8 @@ What must hold whatever happens:
   I8  what Glorfindel leaves on Azure after an operation that returned is in its state —
       and after an isolation that raised on its own, no fault played, once it isolated part
       of the VM (ISO1);
-  I9  a release that has started is never undone by the reassertion;
+  I9  a release that has started is never undone by the reassertion — cut off when all it had
+      written was the probation's ports rule (LEV4 §7.5), every deny still there, it has not (N1228c);
   I10 the configuration is honoured: no quarantine NSG when the operator turned it off
       or when the configuration can't be read, and only in the group it names;
   I11 two operations at once (the watch, the War Room, the CLI) end as one of them
@@ -104,7 +107,8 @@ included: Q2, L1Nc reversed), and only a step that ends the block's episode drop
 isolation of the same VM taken off and put back by the test does not (MAK, #481). Values are not
 an episode (L1E, #485): the acknowledgement no longer counts once the test wrote the block whole
 again, or once Glorfindel wrote, after it, a rule it read gone (the fake's journal) — gone again
-the same way, it is a new disappearance, to be said (`_ack_holds`). An isolation's is the same,
+the same way, it is a new disappearance, to be said (`_ack_holds`) —, save a rule intact at
+Glorfindel's last pass before it and intact now: no card said it gone (N1228a, `acked_passed`). An isolation's is the same,
 for its episode: until the test isolates the VM again, or an unfaulted pass begins with it held.
 
 GLORFINDEL_INVARIANT_EXAMPLES raises the number of sequences (default 60);
@@ -517,6 +521,13 @@ def _writers(journal, writes: int, sched: "_Scheduler") -> set:
     doesn't know keeps its own name. The journal and its writers in step, or nothing is told (MAC1)."""
     assert len(journal.by) == len(journal), f"the journal's writers out of step: {len(journal.by)} for {len(journal)}"
     return {sched.short.get(t, t) for t in journal.by[writes:]}
+
+
+def _only_the_probations_ports(entries) -> bool:
+    """Every one of these writes to Azure is a probation's ports rule (LEV4 §7.5): written and read back
+    BEFORE the lift, on a VM still whole in its quarantine — it takes nothing off. Read in the test's
+    journal of the API (A0). Anything else — a deny taken off, a NIC, an NSG — is the lift's own."""
+    return all(e["op"] == "rule.write" and e["rule"].startswith("glorfindel-probation-") for e in entries)
 
 
 def _refused_lifts_started_nothing(releasing: set, ops, results: dict, under_way: set, wrote: set,
@@ -1617,12 +1628,17 @@ class IsolationMachine(RuleBasedStateMachine):
         self._check_authors()                      # which states held which NICs (I8F)
         flows, states = self._before()
         states_before_release = self._state(vm)
+        under_way = vm in self.releasing
         self.releasing.add(vm)
         writes = len(self.fake.journal)
         out, err = self._run(fault, call or (lambda: self.connector.release_isolation(rid)), "release")
         if (out or {}).get("status") == "released" or (err is not None and len(self.fake.journal) == writes):
             # Released — or failed before writing anything to Azure (its intent marker
             # refused by a full disk): nothing was started, nothing to undo (I9).
+            self.releasing.discard(vm)
+        elif err is not None and not under_way and _only_the_probations_ports(self.fake.journal[writes:]):
+            # N1228c (#2207): cut off while it prepared the probation — its ports rule written, no deny taken
+            # off: the VM is still in its quarantine, the lift not started. A release already under way stays so.
             self.releasing.discard(vm)
         recorded = self._recorded_rules(states_before_release)
         if (isinstance(states_before_release, dict) and "placements" not in states_before_release
@@ -1640,6 +1656,7 @@ class IsolationMachine(RuleBasedStateMachine):
                     self._gone_marked_said(vm, out, writes)
         else:
             if out and out.get("status") == "released":
+                self._operator_takes_off_the_other_nics_older(vm, out, states_before_release)     # N1228d
                 assert self._released(vm, own=True, groups=True), (
                     f"I3: release said released, {vm} is not back to its design")
             if err is None:
@@ -2178,6 +2195,10 @@ class IsolationMachine(RuleBasedStateMachine):
         named = {vm: self._named_block_rules(vm) for vm in self.live} if quiet else {}
         self.chain = None                       # the pass writes: the chain ends here
         report, err = self._run(fault, lambda: reassert.reassert_pass(self.connector, None))
+        # Each block as this pass left it, in the test's world (N1228a, `_acked_at`): nothing after a pass under
+        # a fault or cut off, nor of a VM it skipped — what a card says then stays judged as strictly as before.
+        self.passed_hold = {vm: block_rules(self, vm, at_ack=True) for vm in self.live
+                            if not _is_busy(vm)} if fault is None and err is None else {}
         for r in report or []:
             _note(f"reassert ({_CURRENT.mode}): {r['outcome']}")
         if fault is None and err is None:
@@ -2366,6 +2387,8 @@ class IsolationMachine(RuleBasedStateMachine):
         « worse » once turned (RSM3's night, 25/11, seed 290857850; `invariant_hold._placement_state`)."""
         self.acked_at = {**getattr(self, "acked_at", {}), vm: len(self.fake.journal)}
         self.acked_hold = {**getattr(self, "acked_hold", {}), vm: block_rules(self, vm, at_ack=True)}
+        # And as the last pass left it (N1228a): a rule intact then, gone at the ack, no card said gone.
+        self.acked_passed = {**getattr(self, "acked_passed", {}), vm: getattr(self, "passed_hold", {}).get(vm, {})}
 
     def _episode_over(self, vm: str):
         """The test wrote the VM's block whole (`_block`, `block_perimeter`): a new block, a new
@@ -2388,8 +2411,9 @@ class IsolationMachine(RuleBasedStateMachine):
         bytes changed (moved to another priority). Unread now is not gone (A0). The episode must also be the
         same (L1E, #485): no rule the acknowledgement read gone written since by Glorfindel (the fake's
         journal: a block put back, the pair another VM's perimeter wrote; removed again, the episode is not),
-        nor the block written whole by the test since (`_episode_over`). The test's own journal and the
-        fake's ground truth, never the code's marks (A0)."""
+        nor the block written whole by the test since (`_episode_over`). Such a rule intact at the last
+        pass before the acknowledgement (`acked_passed`) and intact now ends nothing: no card said it gone
+        (N1228a, #2205). The test's own journal and the fake's ground truth, never the code's marks (A0)."""
         if getattr(self, "acked_drift", {}).get(vm) is None:
             return False
         # Never a silent default (L1E, review): an acknowledgement written without its place in the journal
@@ -2400,6 +2424,10 @@ class IsolationMachine(RuleBasedStateMachine):
         if any(state == INTACT and now.get(k) == GONE for k, state in then.items()):
             return False
         absent = {k for k, state in then.items() if state == GONE}       # gone at the ack: absent, or not refusing
+        # Narrowed between the last pass and the acknowledgement, holding again now (N1228a): the card never said it
+        # gone, its going and its return left the acknowledged episode as it was. Gone now, it is not let off.
+        passed = self.acked_passed[vm]
+        absent -= {k for k in absent if passed.get(k) == INTACT and now.get(k) == INTACT}
         if any(e.get("op") == "rule.write" and (e["nsg"], e["rule"]) in absent for e in self.fake.journal[at:]):
             _note("an acknowledged episode ended: a rule it saw gone written since, gone again")
             return False
@@ -2759,7 +2787,7 @@ class IsolationMachine(RuleBasedStateMachine):
         """`glorfindel reset --from-azure`: Azure as the source of truth."""
         vm, rid, fault = self._draw(data)
         flows, states = self._before()
-        consistent = self._consistent(vm)
+        consistent, state = self._consistent(vm), self._state(vm)
         self.releasing.add(vm)
         writes = len(self.fake.journal)
         out, err = self._run(fault, lambda: self.connector.sweep_vm_rules(rid), "reset --from-azure")
@@ -2771,6 +2799,7 @@ class IsolationMachine(RuleBasedStateMachine):
             assert self._consistent(vm), f"I8: reset --from-azure left {vm} with a state that isn't Azure's"
         if out and out.get("status") == "swept":
             # Its own rules named for a NIC of the VM, left on an NSG it read, count as for the release (INV2).
+            self._operator_takes_off_the_other_nics_older(vm, out, state)     # N1228d
             assert self._released(vm, own=True), f"I3: reset --from-azure said swept, {vm} is not back to its design"
         self._kept_said(vm, out, fault, "reset --from-azure", *_LIFTS["reset"])
         self._others_unchanged(vm, flows, states, perimeter="lift")
@@ -2867,6 +2896,21 @@ class IsolationMachine(RuleBasedStateMachine):
         _CURRENT.mode = "non_disruptive"
         self._race(data, self._concurrent_op(data, 1, vm, one), self._concurrent_op(data, 2, vm, two))
 
+    def _blocks_held(self) -> dict:
+        return {vm: block_rules(self, vm, at_ack=True) for vm in self.live}
+
+    def _passed_in_a_race(self, before: dict, writes: int):
+        """A reassertion played beside another operation is Glorfindel's last pass too, what it read unknown to the
+        test (N1228a, the review of #2210). Of what the pass before left intact (`passed_hold`), only what it can
+        only have read intact stays: a rule intact before and after the two, that nothing wrote meanwhile (the
+        fake's journal from `writes`). Never a rule more than before. Not emptied: an acknowledged episode would
+        then end on a rule intact all along, as in N1228a."""
+        written = {(e.get("nsg"), e.get("rule")) for e in self.fake.journal[writes:]}
+        after = self._blocks_held()
+        self.passed_hold = {vm: {k: state for k, state in hold.items() if state == INTACT and k not in written
+                                 and before.get(vm, {}).get(k) == after.get(vm, {}).get(k) == INTACT}
+                            for vm, hold in getattr(self, "passed_hold", {}).items()}
+
     def _race(self, data, first, second):
         # A seed, not a list: Hypothesis keeps drawn lists short, and an empty one ran
         # the two operations one after the other.
@@ -2875,6 +2919,7 @@ class IsolationMachine(RuleBasedStateMachine):
         consistent = {vm: self._consistent(vm) for vm in involved}
         flows, states = self._before()
         self.chaos.arm(None)
+        held = self._blocks_held() if "reassert" in (first[1], second[1]) else None
         under_way = set(self.releasing)
         for vm, kind, _ in (first, second):
             if kind in ("release", "reset"):
@@ -2892,6 +2937,8 @@ class IsolationMachine(RuleBasedStateMachine):
             # ended whole first, then what was cut off or partial. The safe way: a hold either left stands.
             for note in sorted(notes, key=lambda n: _whole(n[0], n[2], n[3], n[5]), reverse=True):
                 self._held_by(*note)
+        if held is not None:
+            self._passed_in_a_race(held, writes)
         _refused_lifts_started_nothing(self.releasing, (("op-1", first), ("op-2", second)), results, under_way,
                                        _writers(self.fake.journal, writes, sched))
         # The journal: a release that ended released, or an isolation that ended
@@ -4449,9 +4496,11 @@ class IsolationMachine(RuleBasedStateMachine):
     def _release_until_done(self, vm: str) -> dict:
         out = {}
         for _ in range(4):
+            state = self._state(vm)
             out = self.connector.release_isolation(vm)
             if out["status"] == "released":
                 if vm not in self.deleted:
+                    self._operator_takes_off_the_other_nics_older(vm, out, state)     # N1228d
                     assert self._released(vm, own=True, groups=True), (
                         f"I3: release said released, {vm} is not back to its design")
                 break
@@ -4473,6 +4522,44 @@ class IsolationMachine(RuleBasedStateMachine):
             for rg, nsg, name in _re.findall(r"az network nsg rule delete -g (\S+) --nsg-name (\S+) -n (\S+)", text):
                 g = self.fake.nsgs.get(key(nsg_id(rg, nsg)))
                 if g is not None and g["rules"].pop(name.rstrip(" ;,"), None) is not None:
+                    taken.append(name)
+        return taken
+
+    def _operator_takes_off_the_other_nics_older(self, vm: str, out: dict, state: dict | None) -> list:
+        """N1228d (#2208), Jonathan's decision (07/12, ISO30, R-C06, answer A): a rule under an earlier version's
+        name of ANOTHER NIC of the VM, on an NSG the lift reads for one NIC and that no longer governs that other
+        one, is « a note, not a failure » — left, named once with the command that takes it off (`older_left`), the
+        verdict still `released` (`swept`). The operator runs the command, then I3 judges the lift as before.
+
+        Only a rule the test itself knows to be such a one (A0), whatever the message claims: under an OLDER mark
+        of a NIC of the VM (6 or 8 hex — never ours of 128 bits, INV1) that carries an NSG of its own (one that
+        carries none is looked for on every NSG, D80: `release_partial`, never a note); on an NSG that governs that
+        NIC no more, by the fake; that `state`, the VM's before the lift, does not record there; and written, by the fake's journal,
+        before the test lost the VM's state or by an operation its fault cut (`_loose`'s rule). Any other rule left
+        stays there, and fails I3 — and so does one of these that the lift did not say."""
+        import re as _re
+
+        from .fake_azure import nsg_id
+        lost_at = getattr(self, "state_lost_journal", {}).get(key(vm), -1)
+        spans = getattr(self, "faulted", [])
+        written = {(e["nsg"], e["rule"].lower()): i for i, e in enumerate(self.fake.journal) if e.get("op") == "rule.write"}
+        recorded = {(key(nsg_id(p["nsg_rg"], p["nsg_name"])), str(p.get(side) or "").lower())
+                    for p in (state or {}).get("placements") or [] if p.get("nsg_rg") and p.get("nsg_name")
+                    for side in ("rule_in", "rule_out")}
+        off = {}                                        # older mark: the NSGs that govern its NIC now
+        for n in self._nics(vm):
+            if n["nsg"] is None:        # its rules looked for on every NSG (D80): the lift is partial, never a note
+                continue
+            governs = {key(x) for x in (n["nsg"], self.fake.subnets[key(n["subnet"])]["nsg"]) if x}
+            off.update(dict.fromkeys(_nic_marks(n["id"])[1:], governs))
+        taken = []
+        for text in [*(out.get("older_left") or []), *(out.get("left") or [])]:       # the API's, the CLI's
+            for rg, nsg, name in _re.findall(r"az network nsg rule delete -g (\S+) --nsg-name (\S+) -n (\S+)", text):
+                g, rule = key(nsg_id(rg, nsg)), name.lower()
+                mark, at = rule.removesuffix("-out").rsplit("-", 1)[-1], written.get((g, rule), len(self.fake.journal))
+                if (rule.startswith("glorfindel-iso-") and mark in off and g not in off[mark]
+                        and (g, rule) not in recorded and (at < lost_at or any(a <= at < b for a, b in spans))
+                        and self.fake.nsgs.get(g, {}).get("rules", {}).pop(name, None) is not None):
                     taken.append(name)
         return taken
 
