@@ -5,6 +5,14 @@ and what couldn't be read.
 from __future__ import annotations
 
 
+def behind_a_group(v: dict) -> str:
+    """The sentence the « uncovered » card adds for the NICs whose own perimeter rule an allow of an application
+    security group precedes (`perimeter_group`, N1228b): the allow and the group by name. "" for any other check."""
+    group = v.get("perimeter_group") or {}
+    return (f" Whether the IP reaches {', '.join(sorted(group))} is not known: "
+            + "; ".join(dict.fromkeys(group[n] for n in sorted(group))) + ".") if group else ""
+
+
 def _block_drift(ip: str, vm: str, v: dict, again: bool = False, said: bool = False, partial: bool = False) -> str:
     """What a block's verification says is gone, and what still holds (RB1). Never « n'est
     plus bloquée » of an IP our perimeter (or the quarantine) still cuts off, nor of a NIC
@@ -20,6 +28,8 @@ def _block_drift(ip: str, vm: str, v: dict, again: bool = False, said: bool = Fa
     names = f" ({', '.join(gone)})" if gone else ""
     held, open_, unsure = (v.get("held_by_perimeter") or [], v.get("open_nics") or [],
                            v.get("perimeter_unread") or [])
+    group = v.get("perimeter_group") or {}       # of `unsure`, those read, an allow of a group before (N1228b)
+    behind = "; ".join(dict.fromkeys(group[n] for n in unsure if n in group))
     unknown = v.get("nics_unknown") or []        # their own rules unread: never left unsaid (I3P, review)
     by = f" by the perimeter rule {v.get('perimeter_rule')}" if held else ""
     twice = " a second time" if again else ""
@@ -45,6 +55,7 @@ def _block_drift(ip: str, vm: str, v: dict, again: bool = False, said: bool = Fa
         tail = f"the IP is no longer blocked on {', '.join(open_)}"
     elif unsure or unknown:
         tail = f"whether the IP is still blocked is not known on {', '.join(unsure + unknown)}"
+        tail += f" ({behind})" if behind else ""
         unsure, unknown = [], []
     elif held:
         tail = f"the IP stays blocked on {', '.join(held)}{by}" + (
@@ -55,8 +66,11 @@ def _block_drift(ip: str, vm: str, v: dict, again: bool = False, said: bool = Fa
     else:
         tail = "the IP is no longer blocked"
     tail += f"; it still is on {', '.join(held)}{by}" if held else ""
-    tail += (f"; on {', '.join(unsure)}, its block no longer holds and the perimeter rule could not be read"
-             if unsure else "")
+    blind, by_group = [n for n in unsure if n not in group], [n for n in unsure if n in group]
+    tail += (f"; on {', '.join(blind)}, its block no longer holds and the perimeter rule could not be read"
+             if blind else "")
+    tail += (f"; on {', '.join(by_group)}, its block no longer holds and whether the perimeter rule does is not known "
+             f"({behind})" if by_group else "")
     tail += f"; on {', '.join(unknown)}, its rules could not be read" if unknown else ""
     return head + tail + (f"{names}." if said else ".")
 

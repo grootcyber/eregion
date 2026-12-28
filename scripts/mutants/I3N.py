@@ -20,8 +20,9 @@ _FOUND = f"{_REG}test_a_perimeter_block_a_429_cut_short_never_says_reached_a_nic
 _MACHINE = f"{_REG}test_a_perimeter_block_whose_verification_is_cut_short_is_judged_by_the_machine"
 _SAID = f"{_REG}test_a_perimeter_block_whose_verification_is_cut_short_says_its_nics_unread"
 _RAISES = f"{_REG}test_a_perimeter_block_whose_verification_raises_says_its_nics_unread"
-_NONE = ("                uncovered = []\n"
-         '                unread = unread or check.get("error") or "illisible"\n')
+_NONE = ("                uncovered, unread_nics, said = self._sort_off_perimeter(\n"
+         '                    check, off, ip, threat_port, resource_id) if check.get("perimeter_group") else ([], [], "")\n'
+         '                unread = said or unread or check.get("error") or "illisible"\n')     # N1228b: a group
 _EXCEPT = '                check = {"verified": None, "error": _first_line(exc)}\n'
 _VBL = "glorfindel/providers/azure/verify_block.py"
 _PER = "glorfindel/providers/azure/perimeter.py"

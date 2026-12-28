@@ -231,6 +231,10 @@ def test_a_perimeter_alone_never_concludes_on_a_nic_behind_a_group(monkeypatch):
     assert "open_nics" not in v and "uncovered_nics" not in v and not v.get("held_by_perimeter"), v
 
 
+WHY = ("'allow-ops' (nsg-other) passes before the perimeter rule for the members of asg-nobody only (application security "
+       "group, its members not read)")
+
+
 def _cards(word: str) -> list[dict]:
     from glorfindel import escalations
     return [e for e in escalations.pending() if key(e.get("resource_id") or "") == key(API) and word in e["reason"]]
@@ -271,6 +275,135 @@ def test_the_pair_gone_again_is_said_again(monkeypatch, kind, mode, acknowledged
         v = c.verify_block_ip(ATTACKER, API)
         assert v["verified"] is None and v["perimeter_unread"] == ["api-nic-2"], v
     assert len(set(said)) == 3, said
+
+
+@pytest.mark.parametrize("own_nsg", [True, False], ids=["an NSG of its own", "the subnet's alone"])
+def test_a_perimeter_behind_a_group_is_never_said_unreadable(monkeypatch, own_nsg):
+    """The check names the allow, its NSG and the group; the « unverified » card says so, that the rules were read,
+    and what to do, with what it is worth — « périmètre … illisible » sent the operator after a read right that isn't
+    missing."""
+    from glorfindel import reassert
+    monkeypatch.setattr(reassert, "_mode", lambda *a, **k: "human_only")
+    f, c, edge, other = _beside_a_mate(monkeypatch)
+    if own_nsg:
+        f.nics[key(nic_id("rg-edge", "api-nic-2"))]["nsg"] = f.add_nsg("rg-edge", "nsg-own")
+    _allow_before(f, other, "group")
+    v = c.verify_block_ip(ATTACKER, API)
+    assert v["perimeter_group"] == {"api-nic-2": WHY}, v
+    assert v["error"] == f"block not verifiable: on api-nic-2, {WHY}", v
+    reassert.reassert_pass(c, None)
+    [card] = _cards("The check of the block")
+    assert WHY in card["reason"] and "illisible" not in card["reason"] and "unread" not in card["reason"], card
+    command = f"`glorfindel block {ATTACKER} rg-edge/api --scope vm --yes`"
+    assert "On api-nic-2 the rules were read" in card["reason"] and command in card["reason"], card
+    assert "application security group" in card["suggested_steps"][0], card
+    reassert.reassert_pass(c, None)
+    assert _cards("The check of the block") == [card], "the same words at the next pass: nothing written again"
+    assert "it holds on a NIC with an NSG of its own; on the subnet's NSG alone, that allow may pass" in card["reason"]
+    # What the card says to do is worth what it says: the VM's own block holds on the NIC's own NSG, and on the
+    # subnet's comes after the customer's allow — said bypassed by it, by name, never held.
+    assert c.block_suspicious_ip(ATTACKER, API, scope="vm", threat_port=22)["status"] == "blocked"
+    v = c.verify_block_ip(ATTACKER, API)
+    assert v["verified"] is own_nsg and [x["rule"] for x in v.get("shadowed_by", [])] == ["allow-ops"] * (not own_nsg), v
+    reassert.reassert_pass(c, None)
+    assert not _cards("The check of the block")
+
+
+def test_a_perimeter_that_could_not_be_read_keeps_its_words(monkeypatch):
+    """The other side: nsg-other's rules unread for real. « illisible » stays, no group is named, no advice added; and
+    a third NIC behind a group beside it, each has its own reason."""
+    from glorfindel.reassert_cards import _group_said_unverified
+    f, c, edge, other = _beside_a_mate(monkeypatch)
+    real = c._perimeter_holds
+    monkeypatch.setattr(c, "_perimeter_holds", lambda cache, t0, ip, port: "unknown")
+    v = c.verify_block_ip(ATTACKER, API)
+    assert v["error"] == "blocage non vérifiable : périmètre de api-nic-2 illisible" and "perimeter_group" not in v, v
+    assert _group_said_unverified(v, ATTACKER, API) == ""
+    _third_nic(f)
+    _allow_before(f, other, "group")
+    monkeypatch.setattr(c, "_perimeter_holds", lambda cache, t0, ip, port:
+                        "unknown" if t0["nic_short"] == "api-nic-3" else real(cache, t0, ip, port))
+    v = c.verify_block_ip(ATTACKER, API)
+    assert v["error"] == f"blocage non vérifiable : périmètre de api-nic-3 illisible; on api-nic-2, {WHY}", v
+
+
+def test_the_same_rules_in_another_order_are_the_same_words(monkeypatch):
+    """Azure lists the same rules in another order, a customer's renumbering swaps them: the same doubt, the same words
+    — else the card is written again for it."""
+    f, c, edge, other = _beside_a_mate(monkeypatch)
+    _allow_before(f, other, "group")
+    rules = f.nsgs[key(other)]["rules"]
+    f._put_rule(f.nsgs[key(other)], _record("allow-dev", 120, port="22"))
+    _by_group(rules["allow-dev"], "destination", MEMBER)
+    first = c.verify_block_ip(ATTACKER, API)["error"]
+    assert "'allow-dev', 'allow-ops' (nsg-other) passes" in first and "members of asg-api, asg-nobody only" in first, first
+    f.nsgs[key(other)]["rules"] = dict(reversed(rules.items()))
+    assert c.verify_block_ip(ATTACKER, API)["error"] == first
+    rules["allow-ops"]["priority"], rules["allow-dev"]["priority"] = 120, 110
+    assert c.verify_block_ip(ATTACKER, API)["error"] == first
+
+
+def _third_nic(f) -> None:
+    """A third NIC of api, on a subnet of its own: no perimeter there."""
+    third = f.add_nsg("rg-edge", "nsg-third")
+    subnet = f.add_subnet("rg-net", "vnet-edge", "third", third)
+    f.add_vm("rg-edge", "spare", [{"rg": "rg-edge", "name": "api-nic-3", "ips": ["10.3.0.9"], "subnet": subnet,
+                                   "nsg": None}])
+    f.vms.pop(key(vm_id("rg-edge", "spare")))
+    f.vms[key(API)]["nics"].append(nic_id("rg-edge", "api-nic-3"))
+
+
+def test_the_uncovered_card_names_the_nic_behind_a_group_too(monkeypatch):
+    """A NIC the IP reaches for sure, another behind a perimeter an allow of a group precedes: one card, both named,
+    each for what is known of it; said again when the doubt comes or goes, not at every pass."""
+    from glorfindel import reassert
+    monkeypatch.setattr(reassert, "_mode", lambda *a, **k: "human_only")
+    f, c, edge, other = _beside_a_mate(monkeypatch)
+    _third_nic(f)
+    reassert.reassert_pass(c, None)
+    [alone] = _cards("does not cover")
+    assert "api-nic-3" in alone["reason"] and "api-nic-2" not in alone["reason"], alone
+    _allow_before(f, other, "group")
+    reassert.reassert_pass(c, None)
+    [both] = _cards("does not cover")
+    assert "does not cover api-nic-3 of api" in both["reason"], both
+    assert f"Whether the IP reaches api-nic-2 is not known: {WHY}." in both["reason"], both
+    reassert.reassert_pass(c, None)
+    assert [e["id"] for e in _cards("does not cover")] == [both["id"]] != [alone["id"]]
+
+
+def test_a_drift_card_says_why_the_perimeter_is_not_known(monkeypatch):
+    """The VM's own rules gone behind a perimeter an allow of a group precedes: the allow and the group by name; beside
+    a NIC open for sure too, where the card said « the perimeter rule could not be read »."""
+    from glorfindel.reassert import _block_drift
+    f, c, edge, _, own = _blocked_both_ways(monkeypatch)
+    _by_group(f.nsgs[key(edge)]["rules"][f"{own}-out"], "source", NOBODY)
+    v = c.verify_block_ip(ATTACKER, API)
+    why = (f"'{own}-out' (nsg-edge) passes before the perimeter rule for the members of asg-nobody only (application "
+           "security group, its members not read)")
+    card = _block_drift(ATTACKER, "api", v)
+    assert f"whether the IP is still blocked is not known on api-nic ({why})" in card, card
+    card = _block_drift(ATTACKER, "api", {**v, "open_nics": ["api-nic-9"]})
+    assert f"on api-nic, its block no longer holds and whether the perimeter rule does is not known ({why})" in card, card
+    assert "could not be read" not in card, card
+    unread = {**v, "open_nics": ["api-nic-9"], "perimeter_unread": ["api-nic-8"], "perimeter_group": {}}
+    assert "on api-nic-8, its block no longer holds and the perimeter rule could not be read" in _block_drift(
+        ATTACKER, "api", unread)
+
+
+@pytest.mark.parametrize("bypassed", [False, True], ids=["the pair whole", "the pair bypassed"])
+def test_the_block_says_why_beside_its_nics_read(monkeypatch, bypassed):
+    """The perimeter block's own answer: its NICs were read. « api's NICs unreadable (périmètre … illisible) » was
+    false; the pair bypassed, « (périmètre illisible) » too."""
+    f, c, edge, other = _beside_a_mate(monkeypatch)
+    _allow_before(f, other, "group")
+    if bypassed:                          # no slot before the customer's allow at 100: the pair is written after it
+        f._put_rule(f.nsgs[key(edge)], _record("allow-first", 100, port="22"))
+    out = c.block_suspicious_ip(ATTACKER, API, scope="subnet", threat_port=22)
+    assert out["status"] == "blocked_partial" and out["nics_unread"] == f"api-nic-2 ({WHY})", out
+    assert (f"Not behind it, on another subnet, not verified: api-nic-2 ({WHY}) — whether {ATTACKER} reaches them is "
+            "unverified; block the VM too (scope vm), which holds on a NIC with an NSG of its own.") in out["note"], out
+    assert "unreadable" not in out["note"] and "illisible" not in out["note"], out
 
 
 def _record(name: str, priority: int, port: str, source: str = "*") -> dict:

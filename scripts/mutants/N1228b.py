@@ -9,8 +9,11 @@ M10149 loses what wasn't read behind a « group » (the subnet's NSG in M4867, r
 open again in the VM's check, M10151 the perimeter alone `True` on it, M10152 a NIC added since left out of what is
 put back, M10153 INV5b's « undecided » lost.
 
-M10174, the first review: the episode of a perimeter's pair put back kept open by the doubt on the VM's other NIC
-(`perimeter_unread`): taken off again, it was said no more."""
+M10174–M10183, the first review. M10174: the episode of a perimeter's pair put back kept open by the doubt on the VM's
+other NIC (`perimeter_unread`): taken off again, it was said no more. The others: a perimeter read, an allow of a group
+before it, said « illisible » — by the check (M10175), the « unverified » card (M10176), the drift card (M10177,
+M10178), the « uncovered » card (M10179), the answer of a block (M10180, M10181); M10182 the opposite, one that could
+not be read said read; M10183 the words of the same rules listed in another order, not the same."""
 _PER = "glorfindel/providers/azure/perimeter.py"
 _VBL = "glorfindel/providers/azure/verify_block.py"
 _U = "tests/unit/test_perimeter_behind_a_group.py::"
@@ -19,7 +22,13 @@ _SEQ = ("tests/unit/test_invariant_regressions.py::"
         "test_n1228b_an_allow_of_a_group_before_the_perimeter_is_never_read_as_opening_the_nic")
 _GROUP = '                if st == "present" and _only_for_a_group(rules, sure):\n'
 _RAS = "glorfindel/reassert.py"
+_SAI = "glorfindel/reassert_said.py"
+_CAR = "glorfindel/reassert_cards.py"
+_BLK = "glorfindel/providers/azure/blocks.py"
 _AGAIN = f"{_U}test_the_pair_gone_again_is_said_again"
+_WORDS = f"{_U}test_a_perimeter_behind_a_group_is_never_said_unreadable"
+_DRIFT = f"{_U}test_a_drift_card_says_why_the_perimeter_is_not_known"
+_BESIDE = f"{_U}test_the_block_says_why_beside_its_nics_read"
 _ADDED = '                        if perimeter and t1 and self._perimeter_holds(cache, t1, ip, port) == "unknown":\n'
 
 MUTANTS = [
@@ -60,6 +69,34 @@ MUTANTS = [
      "pair taken off again said no more (N1228b's review)", _RAS,
      '    doubt = verification.get("precedence_unknown") or verification.get("perimeter_unread")\n',
      '    doubt = verification.get("precedence_unknown")\n'),
+    ("M10175", "the perimeter alone: a NIC's own perimeter read, an allow by group before it, said « illisible » by the "
+     "check (N1228b's review)", _VBL,
+     "                        blind = [n for n in unsure if n not in group]\n",
+     "                        blind = list(unsure)\n"),
+    ("M10176", "the « unverified » card of a block silent on a perimeter behind an allow by group: neither « read » nor "
+     "what to do (N1228b's review)", _CAR,
+     "    perimeter = _perimeter_said_unverified(verification, ip) + behind\n",
+     "    perimeter = _perimeter_said_unverified(verification, ip)\n"),
+    ("M10177", "a drift card: « not known on » a NIC, the allow and the group behind it unsaid (N1228b's review)", _SAI,
+     '        tail += f" ({behind})" if behind else ""\n', ""),
+    ("M10178", "a drift card, a NIC open beside: « the perimeter rule could not be read » of one that was (N1228b's "
+     "review)", _SAI,
+     "    blind, by_group = [n for n in unsure if n not in group], [n for n in unsure if n in group]\n",
+     "    blind, by_group = list(unsure), []\n"),
+    ("M10179", "the « uncovered » card leaves out the NIC beside it whose own perimeter an allow by group precedes "
+     "(N1228b's review)", _RAS,
+     "                      + behind_a_group(verification))\n", "                      )\n"),
+    ("M10180", "the answer of a block names a NIC behind an allow by group « périmètre illisible » (N1228b's review)",
+     _VBL, "group.get(n, 'périmètre illisible') if n in unsure", "'périmètre illisible' if n in unsure"),
+    ("M10181", "the answer of a perimeter block, its check not concluded for a NIC behind an allow by group: « NICs "
+     "unreadable » (N1228b's review)", _BLK,
+     'resource_id) if check.get("perimeter_group") else ([], [], "")\n', 'resource_id) if False else ([], [], "")\n'),
+    ("M10182", "a perimeter that could not be read, beside one behind an allow by group, said read: no « illisible » "
+     "left (N1228b's review, the opposite)", _VBL,
+     "                                if blind else f", "                                if len(blind) == len(unsure) else f"),
+    ("M10183", "the allows and groups noted in the order Azure lists them: the same rules, other words, the card "
+     "written again (N1228b's review)", _PER,
+     '    names = sorted({x["rule"] for x in passing})\n', '    names = [x["rule"] for x in passing]\n'),
 ]
 
 TESTS = {
@@ -74,4 +111,13 @@ TESTS = {
     "M10152": f"{_U}test_a_nic_added_since_behind_a_group_is_still_put_back",
     "M10153": f"{_U}test_behind_a_quarantine_it_cant_judge_the_nic_stays_undecided",
     "M10174": _AGAIN,
+    "M10175": _WORDS,
+    "M10176": _WORDS,
+    "M10177": _DRIFT,
+    "M10178": _DRIFT,
+    "M10179": f"{_U}test_the_uncovered_card_names_the_nic_behind_a_group_too",
+    "M10180": _BESIDE,
+    "M10181": _BESIDE,
+    "M10182": f"{_U}test_a_perimeter_that_could_not_be_read_keeps_its_words",
+    "M10183": f"{_U}test_the_same_rules_in_another_order_are_the_same_words",
 }

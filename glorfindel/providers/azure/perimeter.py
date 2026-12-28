@@ -49,6 +49,30 @@ def _only_for_a_group(rules: list, bypass: list[dict]) -> bool:
     return all(x["rule"].lower() in named for x in bypass)
 
 
+def _aimed_groups(rules: list, names: set[str]) -> str:
+    """The application security groups these rules aim a side at, by name, sorted."""
+    ids = [str(getattr(g, "id", None) or "?") for r in rules if _rule_name(r).lower() in names
+           for side in ("source", "destination") for g in getattr(r, f"{side}_application_security_groups", None) or []]
+    return ", ".join(sorted({i.rstrip("/").rsplit("/", 1)[-1] for i in ids}))
+
+
+def _group_key(t0: dict) -> tuple:
+    """Where `_perimeter_holds` notes, in its listing cache, why a NIC reads « group »: never an NSG's key."""
+    return ("perimeter-group", (t0.get("nic_id") or t0.get("nic_short") or "").rstrip("/").lower(), None)
+
+
+def _note_group(cache: dict, t0: dict, nsg_name: str, rules: list, passing: list[dict]) -> None:
+    """Note the allows that make this NIC read « group » on this NSG, and their groups, by name (`_group_words`).
+    Sorted: the same rules listed in another order are the same words, no card written again for them."""
+    names = sorted({x["rule"] for x in passing})
+    said = ", ".join(f"'{n}'" for n in names)
+    why = (f"{said} ({nsg_name}) passes before the perimeter rule for the members of "
+           f"{_aimed_groups(rules, {n.lower() for n in names})} only")
+    noted = cache.setdefault(_group_key(t0), [])
+    if why not in noted:
+        noted.append(why)
+
+
 class PerimeterMixin:
     """The merged perimeter block (part of AzureConnector)."""
 
@@ -75,7 +99,7 @@ class PerimeterMixin:
         perimeter still cut off (I3P, #366).
         'group': all read, and what precedes it passes for the members of an application security group only
         (N1228b, #2206). Taken for one that covers the NIC, the card said « no longer blocked » of an IP the
-        perimeter cut off: not known, and never « holds » — the NIC may be in it."""
+        perimeter cut off: not known, and never « holds » — the NIC may be in it. Why, by name: `_group_words`."""
         if t0 is None:
             return "no"
         rule, out = self._block_rule_prefix(ip), "no"
@@ -94,10 +118,18 @@ class PerimeterMixin:
                 st = "unknown" if found is None or not (sure := _bypass_certain(found)) else st
                 if st == "present" and _only_for_a_group(rules, sure):
                     st = "group"
+                    _note_group(cache, t0, v["nsg_name"], rules, sure)
             out = st if st == "unknown" or (st == "group" and out == "no") else out
         # Its subnet's NSG unread (a 429), absent from its views: a perimeter there is not
         # known — never « no », which said the IP reached a NIC it cut off (I3N, #746).
         return "unknown" if out in ("no", "group") and t0.get("subnet_unreadable") else out
+
+    @staticmethod
+    def _group_words(cache: dict, t0: dict) -> str:
+        """Why `_perimeter_holds` answered « group » for this NIC on this cache: the allow, its NSG, the group. All
+        was read but who is in the group: never said « unreadable », which sent the operator after a read right
+        that isn't missing (N1228b's review). From the listing already read: no call."""
+        return " and ".join(sorted(cache.get(_group_key(t0)) or [])) + " (application security group, its members not read)"
 
     def _perimeter_names(self, cache: dict, t0: dict, ip: str, rule: str):
         """(view, name) of each perimeter pair that may hold `ip` on the NIC's NSGs: the pair per address; once

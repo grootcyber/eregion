@@ -351,8 +351,11 @@ class BlockMixin:
                 # Not concluded (a read answered 429): no NIC proven open, none proven held —
                 # neither « uncovered, the IP still reaches it » (another VM's perimeter may cut
                 # it off: I3N, #746) nor covered (I3P): unread, the status partial.
-                uncovered = []
-                unread = unread or check.get("error") or "illisible"
+                # The NICs read, one behind a perimeter an allow of a group precedes: each named with why,
+                # never « NICs unreadable » (N1228b's review).
+                uncovered, unread_nics, said = self._sort_off_perimeter(
+                    check, off, ip, threat_port, resource_id) if check.get("perimeter_group") else ([], [], "")
+                unread = said or unread or check.get("error") or "illisible"
         # Same precedence report as the VM-scoped block (verify fails on it as well).
         shadowed = _shadowing_rules(
             existing, priority, inbound_src=[ip], inbound_dst=None,
@@ -388,8 +391,11 @@ class BlockMixin:
                             "them; block the VM too (scope vm) to cut them off.")
         if unread:
             out["nics_unread"] = unread
-            out["note"] += (f" Not behind it, on another subnet, unread: {unread} — whether {ip} reaches them "
-                            "is unverified." if unread_nics else
+            group = set(unread_nics) & set(check.get("perimeter_group") or {})
+            kind = "unread" if set(unread_nics) - group else "not verified"
+            too = "; block the VM too (scope vm), which holds on a NIC with an NSG of its own" if group else ""
+            out["note"] += (f" Not behind it, on another subnet, {kind}: {unread} — whether {ip} reaches them "
+                            f"is unverified{too}." if unread_nics else
                             f" {vm_name}'s NICs unreadable ({unread}): what the perimeter covers of it is unverified.")
         if grouped_on():
             said_list(out, listed, resource_id, vm_name)
