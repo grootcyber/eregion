@@ -6,7 +6,7 @@
 # the release gate refuses a release whose packages carry a High or Critical CVE fixed upstream
 # (scripts/image_cves.py) — no apt-get upgrade here: the image stays what its digest says, but for
 # the three exceptions written and dated below (OSSL1, LIBC2, SHD1), each package at its exact version.
-FROM python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
+FROM python:3.12-slim@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76
 
 # OSSL1 (#1784) — the first exception, Jonathan's decision of 06/12. openssl, libssl3t64 and openssl-provider-legacy
 # carry seven High CVEs in the base's 3.5.9-1~deb13u1: CVE-2026-84786, CVE-2026-95691, CVE-2026-95692,
