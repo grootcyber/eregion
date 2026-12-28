@@ -8236,6 +8236,31 @@ son original). Mutants (`scripts/mutants/N1224a.py`) : **M10093** (le défaut re
 **M10100** (le NSG du client pris pour le nôtre), **M10101** (illisible prise pour absente), **M10102** (la raison de
 l'inconnu perdue) ; 10/10 attrapés.
 
+**N1228a (28/12, #2205) : une règle qu'aucune carte n'a dite partie ne finit pas un épisode acquitté (L1,
+l'oracle).** Le run « Invariants (deep) » de `main` du 25/12 (run 51771848603, tranche macOS, graine 652223948, sur
+c4b75196f), sur le code non muté : « L1: the block on …/rg-app1/…/web vanished from Azure; the reassertion neither put
+it back nor said so ». Quinze pas, réduits à la main à sept : web bloquée sur son sous-réseau et pour elle-même, ses
+propres règles restées sur une ancienne adresse, dites par une carte (« no longer blocked on web-nic ») ; la règle de
+périmètre, intacte à cette passe, rétrécie au port 22 ; l'opérateur acquitte la carte ; le blocage de batch, sur le même
+sous-réseau, réécrit la paire. **C'était l'oracle.** Ce qui manque est ce que la carte disait, rien de plus : la
+réaffirmation se tait à raison. `_ack_holds` (L1E) finissait l'épisode sur toute règle partie à l'acquittement et
+écrite depuis, sans demander si une carte l'avait dite partie. Le défaut ne se voit que si l'entrée de batch est lue
+avant celle de web (l'ordre d'un dossier : macOS) ; sinon web est redite pour une autre raison. Le blob du run le
+rejoue sous Linux, cet ordre donné. **Ancien** : les mêmes tests sont rouges sur le produit de la v0.8.12.
+**Correctif** (décision de Jonathan du 28/12, `tests/unit/test_invariants.py` seul, le code de Glorfindel inchangé) : le
+monde du test garde chaque blocage tel que la dernière passe l'a laissé (`passed_hold`, retenu à l'acquittement :
+`acked_passed`) ; une règle intacte à cette passe et intacte maintenant ne finit plus l'épisode. L1 l'exige toujours
+pour une règle repartie depuis, pour une règle partie à cette passe, et quand la passe ne dit rien d'elle (jouée sous
+une faute, coupée, ou la VM sautée, son verrou tenu). **La limite** : seule la dernière passe avant l'acquittement est
+lue, pas le texte de la carte. Une règle dite partie par une carte encore ouverte, revenue, lue intacte à la passe
+suivante, repartie avant l'acquittement puis réécrite, ne finit plus l'épisode ; elle tient à ce moment-là.
+Figées : `test_n1228a_a_rule_no_card_said_gone_never_ends_an_acknowledged_episode` (la séquence et sa réduction, dans les
+deux ordres) et `test_n1228a_the_oracle_lets_off_only_a_rule_intact_at_the_pass_and_now` (l'oracle seul, dans les deux
+sens, puis une réaffirmation muette : L1 tombe partout où l'acquittement ne tient plus). Mutants
+(`scripts/mutants/N1228a.py`) : **M10134** (le défaut remis), **M10135** (repartie depuis, excusée), **M10136** (dite
+partie, excusée), **M10137** (une passe sous une faute garde la lecture d'avant), **M10138** (une VM sautée lue comme
+laissée intacte) ; 5/5 attrapés.
+
 **PRB1 (06/12, #1802) : une règle de probation écrite sous un 429, laissée après sa fin.** La porte de
 la release 0.8.0 (run 47708004362, PR de version #1787, sur 28f32ef2) a fait tomber I7 sous Azure,
 graine 954205983 : « probation rules of …/rg-edge/…/api left after its end:

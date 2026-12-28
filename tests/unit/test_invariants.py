@@ -2178,6 +2178,10 @@ class IsolationMachine(RuleBasedStateMachine):
         named = {vm: self._named_block_rules(vm) for vm in self.live} if quiet else {}
         self.chain = None                       # the pass writes: the chain ends here
         report, err = self._run(fault, lambda: reassert.reassert_pass(self.connector, None))
+        # Each block as this pass left it, in the test's world (N1228a, `_acked_at`): nothing after a pass under
+        # a fault or cut off, nor of a VM it skipped — what a card says then stays judged as strictly as before.
+        self.passed_hold = {vm: block_rules(self, vm, at_ack=True) for vm in self.live
+                            if not _is_busy(vm)} if fault is None and err is None else {}
         for r in report or []:
             _note(f"reassert ({_CURRENT.mode}): {r['outcome']}")
         if fault is None and err is None:
@@ -2366,6 +2370,8 @@ class IsolationMachine(RuleBasedStateMachine):
         « worse » once turned (RSM3's night, 25/11, seed 290857850; `invariant_hold._placement_state`)."""
         self.acked_at = {**getattr(self, "acked_at", {}), vm: len(self.fake.journal)}
         self.acked_hold = {**getattr(self, "acked_hold", {}), vm: block_rules(self, vm, at_ack=True)}
+        # And as the last pass left it (N1228a): a rule intact then, gone at the ack, no card said gone.
+        self.acked_passed = {**getattr(self, "acked_passed", {}), vm: getattr(self, "passed_hold", {}).get(vm, {})}
 
     def _episode_over(self, vm: str):
         """The test wrote the VM's block whole (`_block`, `block_perimeter`): a new block, a new
@@ -2400,6 +2406,10 @@ class IsolationMachine(RuleBasedStateMachine):
         if any(state == INTACT and now.get(k) == GONE for k, state in then.items()):
             return False
         absent = {k for k, state in then.items() if state == GONE}       # gone at the ack: absent, or not refusing
+        # Narrowed between the last pass and the acknowledgement, holding again now (N1228a): the card never said it
+        # gone, its going and its return left the acknowledged episode as it was. Gone now, it is not let off.
+        passed = self.acked_passed[vm]
+        absent -= {k for k in absent if passed.get(k) == INTACT and now.get(k) == INTACT}
         if any(e.get("op") == "rule.write" and (e["nsg"], e["rule"]) in absent for e in self.fake.journal[at:]):
             _note("an acknowledged episode ended: a rule it saw gone written since, gone again")
             return False

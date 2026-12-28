@@ -7793,6 +7793,16 @@ briques:
     issue: 2197
     doc: docs/azure.md
 
+  - id: g-oracle-regle-jamais-dite-partie
+    composant: glorfindel
+    poste: g-verifier
+    nom: "The invariants no longer demand a new card for a block's rule intact at Glorfindel's last pass before the operator's acknowledgement and intact now: narrowed between the two, then written again by another VM's block on the same subnet, it was read as a new disappearance though no card had said it gone, and the reassertion, rightly silent, was blamed (L1 of the deep run of 25/12 on macOS, on unmutated code, the oracle's); a rule gone again since, one that pass read gone, or one it tells nothing of (a fault, the VM skipped) is still demanded; Glorfindel's code unchanged; mutants M10134-M10138 caught"
+    etat: main
+    release: "0.7"
+    lots: [N1228a]
+    issue: 2205
+    doc: docs/design/preuves.md
+
   - id: g-suites-tests-relectures
     composant: glorfindel
     poste: g-verifier

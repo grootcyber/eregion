@@ -13171,3 +13171,112 @@ def test_n1224a_our_quarantine_without_its_tag_is_never_taken_for_the_original(m
     quarantine NSG of rg-app2. The targeted tests outside the machine: test_quarantine_never_an_original.py."""
     steps = _N1224A_RUN if found == "run" else tuple(_N1224A_RUN[i] for i in (8, 9, 16, 20, 22, 23))
     _night_25_11(monkeypatch, _n1224a_net(), steps)
+
+
+# N1228a (#2205), L1: the deep run of 25/12 (macOS). web of rg-app1 blocked on its subnet and for itself, its own
+# rules on a former address: said, « no longer blocked on web-nic ». Then the perimeter pair, intact at that pass, is
+# narrowed to port 22; the operator acknowledges the card; batch of rg-app1 blocked on the same subnet writes the pair
+# again. What is gone is what the card said, nothing more: the reassertion is rightly silent. The oracle read « gone at
+# the ack, written since » of a rule no card had said gone. The run needs batch's entry read before web's (the listing
+# of a directory: macOS), or web's is said for another reason: the order is given here.
+_N1228A_SUB, _N1228A_PAIR = _NSG.format(rg="rg-net", name="nsg-subnet"), "glorfindel-block-192-31-196-7"
+_N1228A_W1, _N1228A_W2 = "eac6a0ca6f60403dd58999aa40946459", "02f385c8928d26d4248239ce6a9ddf29"
+_N1228A_BATCH = "/subscriptions/s/resourceGroups/rg-app1/providers/Microsoft.Compute/virtualMachines/batch"
+_N1228A_DATA = "/subscriptions/s/resourceGroups/rg-net/providers/Microsoft.Network/virtualNetworks/vnet-hub/subnets/data"
+
+
+def _n1228a_net() -> dict:
+    https, out, lateral = (_night_rule("allow-https", 100), _night_rule("allow-lateral-out", 100),
+                           _night_rule("deny-lateral-in", 130))
+    ssh = _night_rule("allow-ssh", 100)
+    return {"subnet_nsg": [https, out], "edge_nsg": None, "tier_rules": [https, lateral],
+            "nics": {"web-nic": {"own": None, "rules": [https, out, lateral], "policy": False},
+                     "db-nic-0": {"own": "dedicated", "rules": [ssh, lateral], "policy": False},
+                     "db-nic-1": {"own": "tier", "rules": [out, lateral], "policy": False},
+                     "api-nic": {"own": None, "rules": [ssh, out], "policy": False}},
+            "windows": None, "config": {"quarantine": False, "readable": True, "rg": "", "forensic": []},
+            "legacy": None, "data_subnet": [https, out], "data_primary": False, "data_shared": False,
+            "tag_allow": None}
+
+
+_N1228A_RUN = (
+    ("operator_acknowledges", 0), ("operator_acknowledges", 0),
+    ("redeploy_nic", _nic("rg-app1", "db-nic-0")),
+    ("someone_logs_in", WEB1, "192.31.196.7", "v4"),
+    ("customer_edits_rule", _NSG.format(rg="rg-app1", name="nsg-db-nic-0"), "allow-ssh",
+     ("source_address_prefix", "10.9.0.0/16")),
+    ("block_turned_then_reasserted", API, API, None, "both", 22, "non_disruptive"),
+    ("kept_at_the_lift", WEB1, WEB1, None, "unblock", 22, (_N1228A_SUB, f"{_N1228A_PAIR}-web-web-nic-{_N1228A_W1}"),
+     _nic("rg-app1", "web-nic"), 0, 4, "rg-app2", "batch", None, "Linux", True),
+    ("promoted_beside_a_turned_block", WEB1, WEB1, None, 22,
+     (_N1228A_SUB, f"{_N1228A_PAIR}-web-web-nic-b-{_N1228A_W1}"), True, 0, 4, _N1228A_DATA, "rg-app1", "api", "Linux"),
+    ("quarantine_change_comes_back", WEB1, WEB1, None, False, False, _H, "no"),
+    ("tamper_with_our_rule", "port", (_N1228A_SUB, _N1228A_PAIR)),
+    ("operator_acknowledges", 0),
+    ("kept_at_the_lift", WEB2, WEB2, None, "unblock", 22, (_N1228A_SUB, f"{_N1228A_PAIR}-web-web-nic-{_N1228A_W2}"),
+     _nic("rg-app2", "web-nic"), 0, 4, "rg-app1", "batch", None, "Linux", False),
+    ("a_hold_moved_under_it", WEB1, WEB1, None, "address", 22, _nic("rg-app1", "web-nic"), 0, 4),
+    ("create_vm", "westeurope"),
+    ("a_deny_narrowed_at_its_source", _N1228A_BATCH, _N1228A_BATCH, (1, "before-429"), "perimeter",
+     (_N1228A_SUB, f"{_N1228A_PAIR}-out"), "1024-65535", "non_disruptive"),
+)
+
+
+@pytest.mark.parametrize("first", [_N1228A_BATCH, WEB1], ids=["batch_first", "web_first"])
+@pytest.mark.parametrize("found", ["run", "shrunk"])
+def test_n1228a_a_rule_no_card_said_gone_never_ends_an_acknowledged_episode(monkeypatch, found, first):
+    """N1228a (#2205): the sequence as Hypothesis printed it, and shrunk to its seven steps, in the two orders the
+    entries can be read. Red with batch's first: « L1: the block on …/rg-app1/…/web vanished from Azure »."""
+    from glorfindel import actions
+    listed = actions.active_blocks
+    monkeypatch.setattr(actions, "active_blocks", lambda: sorted(listed(), key=lambda b: key(b["resource_id"]) != key(first)))
+    steps = _N1228A_RUN if found == "run" else tuple(_N1228A_RUN[i] for i in (6, 7, 8, 9, 10, 11, 14))
+    _night_25_11(monkeypatch, _n1228a_net(), steps)
+
+
+@pytest.mark.parametrize("since", ["written", "written, gone again", "said gone, written", "a pass under a fault, written",
+                                   "said gone, back, the pass skipped, written"])
+def test_n1228a_the_oracle_lets_off_only_a_rule_intact_at_the_pass_and_now(monkeypatch, since):
+    """The oracle alone, on web of rg-app2 blocked on its subnet and for itself, its own rules turned, said and
+    acknowledged. The pair's inbound rule, intact at the pass, turned before the acknowledgement, written since: holding,
+    the acknowledgement stands; gone again, it does not. Said gone by the card, written since: it does not (L1E, L1G).
+    Nor when the last pass tells nothing of the rule: played under a fault, or the VM skipped, another writer holding
+    its lock. Then a reassertion that says nothing: L1 falls wherever the acknowledgement does not stand."""
+    import shutil
+
+    from glorfindel import escalations, reassert
+    m = _merged_world(monkeypatch, _net(subnet_nsg=[]))
+    try:
+        rules = m.fake.nsgs[key(_SUBNET)]["rules"]
+        for n in (_WEB2_BLOCK, f"{_WEB2_BLOCK}-out"):
+            rules[n]["access"] = "Allow"
+        if since.startswith("said"):
+            rules[_PERIMETER]["access"] = "Allow"
+        m.reassert(Script("human_only", None))
+        assert len(_cards(m)) == 1
+        if "skipped" in since:
+            assert _PERIMETER in _cards(m)[0].replace(f"{_PERIMETER}-", "")      # the card names the pair's rule
+            rules[_PERIMETER]["access"] = "Deny"
+            assert m._pass_by_vm(Script("human_only"), fixed={v: "busy" if v == WEB2 else "human_only" for v in m.live},
+                                 fault=None) == {"web"}
+        rules[_PERIMETER]["access"] = "Allow"
+        if "fault" in since:
+            m.reassert(Script("human_only", (15, "before-429")))
+        for e in escalations.pending():
+            escalations.resolve(e["id"])
+        m.acked_drift = {WEB2: m._block_rules_now(WEB2)}
+        m._acked_at(WEB2)
+        assert m._ack_holds(WEB2)
+        rules[_PERIMETER]["access"] = "Deny"
+        m.fake.journal.append({"op": "rule.write", "nsg": key(_SUBNET), "rule": _PERIMETER})
+        if since.endswith("again"):
+            rules[_PERIMETER]["access"] = "Allow"
+        assert m._ack_holds(WEB2) is (since == "written")
+        monkeypatch.setattr(reassert, "reassert_pass", lambda *_a, **_k: [])
+        if since == "written":
+            m.reassert(Script("human_only", None))
+        else:
+            with pytest.raises(AssertionError, match="^L1: the block on .*/rg-app2/.*/web vanished from Azure"):
+                m.reassert(Script("human_only", None))
+    finally:
+        shutil.rmtree(m.home, ignore_errors=True)
