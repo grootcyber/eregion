@@ -91,14 +91,14 @@ class VerifyBlockMixin(BlockPairMixin):
                 if holds == "holds":
                     held_by.append(short)
                     return True
-                if short in q_unknown and holds == "no":
+                if short in q_unknown and holds in ("no", "group"):
                     # Its pair on a governing NSG gone or bypassed, the quarantine unread (INV5b): it may cut the IP
                     # off — unknown, never « plus bloquée » (as L26/L1Nd say it where no placement governs it).
                     undecided.append(short)
                     unknown_why[short] = _Q_UNREAD
                     return False
                 if short:
-                    (unsure if holds == "unknown" else open_nics).append(short)
+                    (unsure if holds in ("unknown", "group") else open_nics).append(short)
                 return False
 
             def _lost(t0, names: list[str]) -> None:
@@ -341,7 +341,7 @@ class VerifyBlockMixin(BlockPairMixin):
                              for t in targets}
                     held = [n for n, s in stand.items() if s == "holds"]
                     off = [n for n, s in stand.items() if s == "no"]
-                    unsure = [n for n, s in stand.items() if s == "unknown"]
+                    unsure = [n for n, s in stand.items() if s in ("unknown", "group")]
                     said = {**({"held_by_perimeter": held, "perimeter_rule": entry["rule"]} if held else {}),
                             **({"perimeter_unread": unsure} if unsure else {})}
                     also = f"; {doubt['error']}" if doubt else ""

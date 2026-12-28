@@ -13171,3 +13171,71 @@ def test_n1224a_our_quarantine_without_its_tag_is_never_taken_for_the_original(m
     quarantine NSG of rg-app2. The targeted tests outside the machine: test_quarantine_never_an_original.py."""
     steps = _N1224A_RUN if found == "run" else tuple(_N1224A_RUN[i] for i in (8, 9, 16, 20, 22, 23))
     _night_25_11(monkeypatch, _n1224a_net(), steps)
+
+
+# N1228b (#2206), I3: the deep run of 27/12 (seed 687766040, unmutated code). api of rg-edge, no NSG of its own,
+# blocked for itself and on its subnet, both pairs on nsg-edge; its own `-out`, aimed at a group nobody is in, is
+# turned into an allow before the perimeter's: Azure applies it to the group's members only, the perimeter still cuts
+# the IP off. The check took it for one that covers api-nic, read the perimeter « no », and the reassertion's card said
+# the IP no longer blocked on api-nic. Now an allow by group before the perimeter is « not known », never « no longer
+# blocked » nor held. The product's; the oracle, the machine and the fake unchanged.
+_N1228B_EDGE = _NSG.format(rg="rg-edge", name="nsg-edge")
+_N1228B_Q1 = _NSG.format(rg="rg-app1", name="nsg-glorfindel-quarantine-westeurope")
+_N1228B_Q2 = _NSG.format(rg="rg-app2", name="nsg-glorfindel-quarantine-westeurope")
+_N1228B_OWN = "glorfindel-block-192-31-196-7-api-api-nic-52b92bd666d22061a692e8a8d952ab5e"
+_N1228B_NOBODY = "/subscriptions/s/resourceGroups/rg-net/providers/Microsoft.Network/applicationSecurityGroups/asg-nobody"
+
+
+def _n1228b_net() -> dict:
+    tier = [_night_rule("allow-ssh", 100), _night_rule("allow-lateral-out", 100), _night_rule("deny-lateral-in", 130)]
+    return {"subnet_nsg": None, "edge_nsg": [_night_rule("deny-lateral-in", 130)],
+            "tier_rules": [_night_rule("allow-https", 100), *tier[1:]],
+            "nics": {"web-nic": {"own": None, "rules": [_night_rule("allow-https", 100)], "policy": False},
+                     "db-nic-0": {"own": "tier", "rules": tier, "policy": False},
+                     "db-nic-1": {"own": "tier", "rules": list(tier), "policy": False},
+                     "api-nic": {"own": None, "rules": [_night_rule("allow-ssh", 100)], "policy": False}},
+            "windows": None, "config": {"rg": "", "readable": True, "quarantine": True, "forensic": []},
+            "legacy": None, "data_subnet": None, "data_primary": True, "data_shared": False, "tag_allow": None}
+
+
+_N1228B_RUN = (
+    ("said_then_back_after_a_full_disk", "unreadable state", _H, False, _H, (4, "from-full"), _H),
+    ("a_way_narrowed_then_turned", API, API, 22, True, (_N1228B_EDGE, f"{_N1228B_OWN}-out"), "port",
+     "non_disruptive"),
+    ("an_old_isolations_vm_goes_away",),
+    ("customer_changes_ip", _nic("rg-edge", "api-nic"), 0, 4),
+    ("perimeters_on_two_subnets",),
+    ("block_then_isolate", DB, DB, ("nsg.get", "always-429"), None, None, True, _N1228B_Q1, False),
+    ("block_turned_then_reasserted", WEB2, WEB2, ("vm.get", "always-429"), "both", 22, (_N1228B_EDGE, _N1228B_OWN),
+     "non_disruptive"),
+    ("tamper_with_our_rule", "protocol", (_N1228B_Q1, "glorfindel-quarantine-deny-in")),
+    ("redeploy_nic", _nic("rg-app1", "db-nic-1")),
+    ("deleted_unknown_then_released", WEB2, WEB2, None, ("nic.get", "always-429")),
+    ("a_way_narrowed_then_turned", DB, DB.lower(), 22, True, (_NSG.format(rg="rg-net", name="nsg-tier"),
+     "glorfindel-block-192-31-196-7-db--01-1226071a55648029598364adf7c4dd07-out"), "port", "non_disruptive"),
+    ("customer_deletes_nsg", _N1228B_EDGE),
+    ("interrupted_release", API, API.lower(), (4, "after-crash"), 8, "after-crash", False),
+    ("bare_with_an_unknown_original", API, API.lower(), ("vm.get", "always-429"), _nic("rg-edge", "api-nic"),
+     "release twice"),
+    ("tamper_with_our_rule", "source", (_N1228B_Q2, "glorfindel-quarantine-deny-dns")),
+    ("taken_up_by_its_lowercase_id", DB, "block", None, "non_disruptive", DB, 22, _H, _H),
+    ("an_old_isolations_vm_goes_away",),
+    ("block_then_isolate", DB, DB.lower(), ("nsg.get", "always-429"), None, (15, "after-crash"), False, True),
+    ("access_changes", True),
+    ("redeploy_nic", _nic("rg-app1", "db-nic-0")),
+    ("a_deny_made_a_group", API, API, ("subnet.get", "always-429"), "perimeter", (_N1228B_EDGE, f"{_N1228B_OWN}-out"),
+     "source", _N1228B_NOBODY, _H),
+    ("blocked_again_after_an_acknowledged_drift", DB, DB, None, 22, WEB1, False, DB, 22, "non_disruptive"),
+    ("redeploy_nic", _nic("rg-app1", "web-nic")),
+    ("block_turned_then_reasserted", DB, DB, None, "both", None, (_N1228B_EDGE, f"{_N1228B_OWN}-out"), _H),
+)
+
+
+@pytest.mark.parametrize("found", ["run", "shrunk"])
+def test_n1228b_an_allow_of_a_group_before_the_perimeter_is_never_read_as_opening_the_nic(monkeypatch, found):
+    """N1228b (#2206), I3 at the reassertion: the sequence as Hypothesis printed it (« run »), and shrunk to three
+    steps. Red on `origin/main` c4b75196f, on v0.8.12 and, shrunk, on v0.7.5: « the reassertion said 192.31.196.7 no
+    longer blocked on …/rg-edge/…/api (['api-nic']); our perimeter block still cuts it off ». The targeted tests
+    outside the machine: test_perimeter_behind_a_group.py."""
+    steps = _N1228B_RUN if found == "run" else tuple(_N1228B_RUN[i] for i in (1, 20, 23))
+    _night_25_11(monkeypatch, _n1228b_net(), steps)

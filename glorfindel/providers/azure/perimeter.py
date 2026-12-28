@@ -41,6 +41,14 @@ def off_note(nsg: str, off: str, vm_name: str, cause: str | None) -> str:
     return f"NSG {nsg} — perimeter block written, but at its check its pair's NSG {off} {why}: not denied by it here."
 
 
+def _only_for_a_group(rules: list, bypass: list[dict]) -> bool:
+    """Whether each of these allows aims a side at an application security group: it passes for the group's members
+    only, and who is in it isn't read (N1228b)."""
+    named = {_rule_name(r).lower() for r in rules if getattr(r, "source_application_security_groups", None)
+             or getattr(r, "destination_application_security_groups", None)}
+    return all(x["rule"].lower() in named for x in bypass)
+
+
 class PerimeterMixin:
     """The merged perimeter block (part of AzureConnector)."""
 
@@ -58,13 +66,16 @@ class PerimeterMixin:
         return rg, name, entry["rule"]
 
     def _perimeter_holds(self, cache: dict, t0: dict | None, ip: str, port) -> str:
-        """'holds' | 'no' | 'unknown': a perimeter block of `ip` cuts it off this NIC — the
+        """'holds' | 'no' | 'unknown' | 'group': a perimeter block of `ip` cuts it off this NIC — the
         entry's own or another VM's of the same subnet (one rule for the whole subnet, its
         name the IP alone): on an NSG that governs the NIC now, both rules present and
         whole, no allow before them letting the threat through. One holds: it holds.
         An allow a customer's deny before it already drops for the attacker lets nothing
         through: read as passing, the card said « n'est plus bloquée » of a NIC the
-        perimeter still cut off (I3P, #366)."""
+        perimeter still cut off (I3P, #366).
+        'group': all read, and what precedes it passes for the members of an application security group only
+        (N1228b, #2206). Taken for one that covers the NIC, the card said « no longer blocked » of an IP the
+        perimeter cut off: not known, and never « holds » — the NIC may be in it."""
         if t0 is None:
             return "no"
         rule, out = self._block_rule_prefix(ip), "no"
@@ -80,11 +91,13 @@ class PerimeterMixin:
                 if found is not None and not self._threat_open(found):
                     return "holds"
                 # An allow by tag on the threat port, its membership unknown: never « no » (ISO4b).
-                st = "unknown" if found is None or not _bypass_certain(found) else st
-            out = "unknown" if st == "unknown" else out
+                st = "unknown" if found is None or not (sure := _bypass_certain(found)) else st
+                if st == "present" and _only_for_a_group(rules, sure):
+                    st = "group"
+            out = st if st == "unknown" or (st == "group" and out == "no") else out
         # Its subnet's NSG unread (a 429), absent from its views: a perimeter there is not
         # known — never « no », which said the IP reached a NIC it cut off (I3N, #746).
-        return "unknown" if out == "no" and t0.get("subnet_unreadable") else out
+        return "unknown" if out in ("no", "group") and t0.get("subnet_unreadable") else out
 
     def _perimeter_names(self, cache: dict, t0: dict, ip: str, rule: str):
         """(view, name) of each perimeter pair that may hold `ip` on the NIC's NSGs: the pair per address; once

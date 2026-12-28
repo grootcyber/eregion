@@ -58,7 +58,7 @@ MUTANTS = [
      _VBL, _UNSURE, "                    off_unsure = []\n"),
     ("M4867", "a NIC whose subnet couldn't be read is read off any perimeter: « no », the NIC said open "
               "behind one (I3N's neighbor, in _perimeter_holds)",
-     _PER, '        return "unknown" if out == "no" and t0.get("subnet_unreadable") else out\n',
+     _PER, '        return "unknown" if out in ("no", "group") and t0.get("subnet_unreadable") else out\n',
      "        return out\n"),
     ("M4868", "a NIC whose subnet couldn't be read, its block's placement off its views, taken for blocked: "
               "`blocked` on an unknown (I3N's neighbor, the other side, I3P)",
