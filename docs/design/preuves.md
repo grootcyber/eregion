@@ -1396,6 +1396,34 @@ La règle du journal est testée seule, sur cinq cas (`test_a_lift_leaves_under_
 refusée sans rien écrire, elle sort ; ayant écrit, à côté d'une autre levée de la VM, en cours avant la
 course, ou devant l'écriture d'un fil inconnu, elle reste. M7577 retire le sens sûr, et ce test l'attrape.
 
+### Une levée coupée à la règle des ports de la probation n'a rien levé (N1228c)
+
+Le run planifié « Mutants » de `main` du 25/12 (run 51716417710, tranche 8/14, graine 396511322, sur c4b75196f, #2207),
+sur le code non muté : « I9: the reassertion isolated …/Db--01 again mid-release ». Vingt pas, réduits à la main à
+quatre : Db--01 isolée par règles ; `glorfindel release` coupée par un crash ; le client change l'adresse de
+db-nic-0 ; la réaffirmation, en `non_disruptive`, remet l'isolation sur la nouvelle adresse.
+
+**C'était l'oracle, pas le produit.** Une levée écrit et relit d'abord la règle des ports de la probation
+(`glorfindel-probation-*`, LEV4 §7.5), la VM encore entière dans son isolement. Coupée là, elle n'a rien ôté : la
+réaffirmation garde à raison l'isolement que l'opérateur avait demandé. Le journal du test tenait la levée pour
+commencée dès sa première écriture sur Azure, quelle qu'elle soit. **Ancien** : les mêmes tests sont rouges sur le
+produit de la v0.8.12.
+
+**Le correctif** (décision de Jonathan du 28/12, `tests/unit/test_invariants.py` seul, le code de Glorfindel
+inchangé) est tiré du journal de l'API (A0) : une levée coupée, qui n'était pas déjà en cours et n'a écrit que
+cette règle-là, n'a rien commencé (`_only_the_probations_ports`). Dès qu'elle a ôté ou changé une règle d'isolement, ou
+déplacé une carte, I9 refuse toujours que la réaffirmation la défasse. Une levée déjà en cours le reste, et une levée qui a
+répondu sans être coupée compte comme avant.
+
+Figées : `test_n1228c_a_lift_cut_off_at_the_probations_ports_leaves_the_isolation_kept` (la séquence réduite, coupée
+avant puis après la première règle ôtée) et
+`test_n1228c_the_oracle_still_refuses_an_isolation_put_back_mid_release` (l'oracle seul, face à une réaffirmation
+qui remet l'isolement d'avant la levée : I9 tombe dans les cinq cas). Le blob du run rejoue l'échec sans le correctif,
+plus avec. Mutants (`scripts/mutants/N1228c.py`) : **M10154** (l'exception retirée), **M10155** (toute levée coupée
+excusée), **M10156** (une carte sortie de la quarantaine ignorée), **M10157** (une règle d'isolement tournée en
+autorisation ignorée), **M10158** (une levée déjà en cours oubliée), **M10159** (une levée non coupée excusée) ;
+6/6 attrapés.
+
 ### Une voie de sortie vers l'attaquant que les sondes ne traversaient pas (I3X)
 
 La nuit « Invariants (deep) » du 14/11 (run 43585550169, sur f0df21d1, 10 000 exemples) est rouge sur
@@ -8253,7 +8281,8 @@ monde du test garde chaque blocage tel que la dernière passe l'a laissé (`pass
 pour une règle repartie depuis, pour une règle partie à cette passe, et quand la passe ne dit rien d'elle (jouée sous
 une faute, coupée, ou la VM sautée, son verrou tenu). **La limite** : seule la dernière passe avant l'acquittement est
 lue, pas le texte de la carte. Une règle dite partie par une carte encore ouverte, revenue, lue intacte à la passe
-suivante, repartie avant l'acquittement puis réécrite, ne finit plus l'épisode ; elle tient à ce moment-là.
+suivante, repartie avant l'acquittement puis réécrite, ne finit plus l'épisode : elle tient à ce moment-là, et
+aucune nouvelle carte n'est exigée (tranché par Jonathan le 28/12). Si elle repart après, L1 en exige une.
 Figées : `test_n1228a_a_rule_no_card_said_gone_never_ends_an_acknowledged_episode` (la séquence et sa réduction, dans les
 deux ordres) et `test_n1228a_the_oracle_lets_off_only_a_rule_intact_at_the_pass_and_now` (l'oracle seul, dans les deux
 sens, puis une réaffirmation muette : L1 tombe partout où l'acquittement ne tient plus). Mutants

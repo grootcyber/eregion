@@ -56,7 +56,8 @@ What must hold whatever happens:
   I8  what Glorfindel leaves on Azure after an operation that returned is in its state —
       and after an isolation that raised on its own, no fault played, once it isolated part
       of the VM (ISO1);
-  I9  a release that has started is never undone by the reassertion;
+  I9  a release that has started is never undone by the reassertion — cut off when all it had
+      written was the probation's ports rule (LEV4 §7.5), every deny still there, it has not (N1228c);
   I10 the configuration is honoured: no quarantine NSG when the operator turned it off
       or when the configuration can't be read, and only in the group it names;
   I11 two operations at once (the watch, the War Room, the CLI) end as one of them
@@ -104,7 +105,8 @@ included: Q2, L1Nc reversed), and only a step that ends the block's episode drop
 isolation of the same VM taken off and put back by the test does not (MAK, #481). Values are not
 an episode (L1E, #485): the acknowledgement no longer counts once the test wrote the block whole
 again, or once Glorfindel wrote, after it, a rule it read gone (the fake's journal) — gone again
-the same way, it is a new disappearance, to be said (`_ack_holds`). An isolation's is the same,
+the same way, it is a new disappearance, to be said (`_ack_holds`) —, save a rule intact at
+Glorfindel's last pass before it and intact now: no card said it gone (N1228a, `acked_passed`). An isolation's is the same,
 for its episode: until the test isolates the VM again, or an unfaulted pass begins with it held.
 
 GLORFINDEL_INVARIANT_EXAMPLES raises the number of sequences (default 60);
@@ -517,6 +519,13 @@ def _writers(journal, writes: int, sched: "_Scheduler") -> set:
     doesn't know keeps its own name. The journal and its writers in step, or nothing is told (MAC1)."""
     assert len(journal.by) == len(journal), f"the journal's writers out of step: {len(journal.by)} for {len(journal)}"
     return {sched.short.get(t, t) for t in journal.by[writes:]}
+
+
+def _only_the_probations_ports(entries) -> bool:
+    """Every one of these writes to Azure is a probation's ports rule (LEV4 §7.5): written and read back
+    BEFORE the lift, on a VM still whole in its quarantine — it takes nothing off. Read in the test's
+    journal of the API (A0). Anything else — a deny taken off, a NIC, an NSG — is the lift's own."""
+    return all(e["op"] == "rule.write" and e["rule"].startswith("glorfindel-probation-") for e in entries)
 
 
 def _refused_lifts_started_nothing(releasing: set, ops, results: dict, under_way: set, wrote: set,
@@ -1617,12 +1626,17 @@ class IsolationMachine(RuleBasedStateMachine):
         self._check_authors()                      # which states held which NICs (I8F)
         flows, states = self._before()
         states_before_release = self._state(vm)
+        under_way = vm in self.releasing
         self.releasing.add(vm)
         writes = len(self.fake.journal)
         out, err = self._run(fault, call or (lambda: self.connector.release_isolation(rid)), "release")
         if (out or {}).get("status") == "released" or (err is not None and len(self.fake.journal) == writes):
             # Released — or failed before writing anything to Azure (its intent marker
             # refused by a full disk): nothing was started, nothing to undo (I9).
+            self.releasing.discard(vm)
+        elif err is not None and not under_way and _only_the_probations_ports(self.fake.journal[writes:]):
+            # N1228c (#2207): cut off while it prepared the probation — its ports rule written, no deny taken
+            # off: the VM is still in its quarantine, the lift not started. A release already under way stays so.
             self.releasing.discard(vm)
         recorded = self._recorded_rules(states_before_release)
         if (isinstance(states_before_release, dict) and "placements" not in states_before_release
@@ -2394,8 +2408,9 @@ class IsolationMachine(RuleBasedStateMachine):
         bytes changed (moved to another priority). Unread now is not gone (A0). The episode must also be the
         same (L1E, #485): no rule the acknowledgement read gone written since by Glorfindel (the fake's
         journal: a block put back, the pair another VM's perimeter wrote; removed again, the episode is not),
-        nor the block written whole by the test since (`_episode_over`). The test's own journal and the
-        fake's ground truth, never the code's marks (A0)."""
+        nor the block written whole by the test since (`_episode_over`). Such a rule intact at the last
+        pass before the acknowledgement (`acked_passed`) and intact now ends nothing: no card said it gone
+        (N1228a, #2205). The test's own journal and the fake's ground truth, never the code's marks (A0)."""
         if getattr(self, "acked_drift", {}).get(vm) is None:
             return False
         # Never a silent default (L1E, review): an acknowledgement written without its place in the journal

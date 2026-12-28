@@ -13280,3 +13280,93 @@ def test_n1228a_the_oracle_lets_off_only_a_rule_intact_at_the_pass_and_now(monke
                 m.reassert(Script("human_only", None))
     finally:
         shutil.rmtree(m.home, ignore_errors=True)
+
+
+# ── N1228c (#2207): a lift cut off while it prepares the probation has started nothing (I9) ────
+
+_N1228C_NIC = _nic("rg-app1", "db-nic-0")
+_N1228C_NET = {**_net(db_nic_0={"own": "tier"}, data_subnet=[_night_rule("allow-ssh", 150)]),
+               "config": {"quarantine": False, "rg": "", "forensic": ["10.9.0.0/16"], "readable": True}}
+
+
+@pytest.mark.parametrize("cut", [3, 4, 6, 7])
+def test_n1228c_a_lift_cut_off_at_the_probations_ports_leaves_the_isolation_kept(monkeypatch, cut):
+    """N1228c, the planned mutants run of 25/12 on unmutated code: « I9: the reassertion isolated …/Db--01 again
+    mid-release », its 20 steps shrunk by hand to four. `glorfindel release` crashes at its n-th write. 3, 4: only
+    the probation's ports rule was written (LEV4 §7.5), every deny still there: the lift is not started, and once the
+    customer changes the NIC's address the reassertion puts the isolation back on it. 6, 7: a deny is taken off, the
+    lift is under way and the reassertion leaves it alone. Told by the journal of the API, never the code's marks."""
+    started, seen = cut >= 6, {}
+
+    def journal(m, fn, name):
+        at = len(m.fake.journal)
+        fn()
+        seen[name] = [(e["op"], e["rule"].split("-")[1]) for e in m.fake.journal[at:] if "rule" in e]
+
+    def check(m):
+        journal(m, lambda: m.release_by_the_cli(data=Script(DB, DB, (cut, "after-crash"))), "release")
+        assert (("rule.delete", "iso") in seen["release"]) is started, seen
+        assert ("rule.write", "probation") in seen["release"], seen
+        assert (DB in m.releasing) is started
+        m.customer_changes_ip(data=Script(_N1228C_NIC, 0, 4))
+        journal(m, lambda: m.reassert(data=Script("non_disruptive", None)), "reassert")
+        assert (("rule.write", "iso") in seen["reassert"]) is not started, seen
+
+    _night_25_11(monkeypatch, _N1228C_NET, [("isolate", DB, DB, None)], check)
+
+
+@pytest.mark.parametrize("lift", ["a deny taken off", "a NIC taken out", "a deny turned", "under way, then the ports",
+                                  "the ports, not cut off"])
+def test_n1228c_the_oracle_still_refuses_an_isolation_put_back_mid_release(monkeypatch, lift):
+    """The oracle alone, under a real defect: a reassertion that puts Db--01's isolation back as it was before the lift.
+    The lift wrote the probation's ports rule and more — a deny taken off, a NIC taken out of our quarantine, a deny
+    turned into an allow —, or the ports rule alone on a lift already under way, or without being cut off: started,
+    I9 falls. N1228c lets off nothing but a lift cut off at its ports rule."""
+    import copy
+
+    from glorfindel import reassert
+    net = {**_N1228C_NET, "config": {**_N1228C_NET["config"], "quarantine": lift == "a NIC taken out"}}
+
+    def check(m):
+        fake = m.fake
+        isolated = copy.deepcopy((fake.nsgs, {k: n["nsg"] for k, n in fake.nics.items()}))
+        whole = m._footprint(DB)
+
+        def a_deny():
+            return next((g, r) for g, n in fake.nsgs.items() for r in n["rules"] if r.startswith("glorfindel-iso"))
+
+        def by_hand():
+            nsg, rule = a_deny()
+            wrote = {"op": "rule.write", "nsg": nsg, "existed": True, "authored": True}
+            fake.journal.append({**wrote, "rule": "glorfindel-probation-db"})
+            if lift == "a deny turned":
+                fake.nsgs[nsg]["rules"][rule]["access"] = "Allow"
+                fake.journal.append({**wrote, "rule": rule})
+                raise TimeoutError("cut off")
+            return {"status": "release_partial"}
+
+        if lift in ("a deny turned", "the ports, not cut off"):
+            m._release(DB, DB, None, call=by_hand)
+        else:
+            m.release_by_the_cli(data=Script(DB, DB, (6, "after-crash")))
+        if lift == "under way, then the ports":
+            at = len(fake.journal)
+            m.release_by_the_cli(data=Script(DB, DB, (3, "after-crash")))
+            assert [e["rule"].split("-")[1] for e in fake.journal[at:]] == ["probation"]
+        if lift == "the ports, not cut off":
+            nsg, rule = a_deny()                     # by another hand: what the pass puts back
+            del fake.nsgs[nsg]["rules"][rule]
+        assert DB in m.releasing and m._footprint(DB) < whole
+
+        def put_back(*_a, **_k):
+            for g, n in isolated[0].items():
+                fake.nsgs[g]["rules"].update(copy.deepcopy(n["rules"]))
+            for k, nsg in isolated[1].items():
+                fake.nics[k]["nsg"] = nsg
+            return []
+
+        monkeypatch.setattr(reassert, "reassert_pass", put_back)
+        with pytest.raises(AssertionError, match="^I9: the reassertion isolated .*/Db--01 again mid-release"):
+            m.reassert(data=Script("non_disruptive", None))
+
+    _night_25_11(monkeypatch, net, [("isolate", DB, DB, None)], check)

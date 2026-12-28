@@ -7803,6 +7803,16 @@ briques:
     issue: 2205
     doc: docs/design/preuves.md
 
+  - id: g-oracle-levee-coupee-avant-de-lever
+    composant: glorfindel
+    poste: g-verifier
+    nom: "The invariants no longer count as started a lift cut off by a crash when all it had written was the probation's rule on the administration ports, the VM still whole in its isolation: the reassertion, which rightly put that isolation back on a NIC whose address had changed, was blamed (I9 of the planned mutants run of 25/12, on unmutated code, the oracle's); a lift that took off or turned a deny, moved a NIC, was already under way or was not cut off may still never be undone; Glorfindel's code unchanged; mutants M10154-M10159 caught"
+    etat: main
+    release: "0.7"
+    lots: [N1228c]
+    issue: 2207
+    doc: docs/design/preuves.md
+
   - id: g-suites-tests-relectures
     composant: glorfindel
     poste: g-verifier
