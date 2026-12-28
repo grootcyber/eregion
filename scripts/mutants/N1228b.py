@@ -7,7 +7,10 @@ M10144 is the defect. M10145 is its opposite, the one that matters most: the dou
 look at one side of the rule only; M10148 calls « group » a view where an allow names the NIC for sure beside it.
 M10149 loses what wasn't read behind a « group » (the subnet's NSG in M4867, re-anchored). The readers: M10150 the NIC
 open again in the VM's check, M10151 the perimeter alone `True` on it, M10152 a NIC added since left out of what is
-put back, M10153 INV5b's « undecided » lost."""
+put back, M10153 INV5b's « undecided » lost.
+
+M10174, the first review: the episode of a perimeter's pair put back kept open by the doubt on the VM's other NIC
+(`perimeter_unread`): taken off again, it was said no more."""
 _PER = "glorfindel/providers/azure/perimeter.py"
 _VBL = "glorfindel/providers/azure/verify_block.py"
 _U = "tests/unit/test_perimeter_behind_a_group.py::"
@@ -15,6 +18,8 @@ _SAID = f"{_U}test_the_ip_is_never_said_unblocked_behind_an_allow_of_a_group"
 _SEQ = ("tests/unit/test_invariant_regressions.py::"
         "test_n1228b_an_allow_of_a_group_before_the_perimeter_is_never_read_as_opening_the_nic")
 _GROUP = '                if st == "present" and _only_for_a_group(rules, sure):\n'
+_RAS = "glorfindel/reassert.py"
+_AGAIN = f"{_U}test_the_pair_gone_again_is_said_again"
 _ADDED = '                        if perimeter and t1 and self._perimeter_holds(cache, t1, ip, port) == "unknown":\n'
 
 MUTANTS = [
@@ -51,6 +56,10 @@ MUTANTS = [
      "the quarantine's doubt unsaid (N1228b, INV5b)", _VBL,
      '                if short in q_unknown and holds in ("no", "group"):\n',
      '                if short in q_unknown and holds == "no":\n'),
+    ("M10174", "a perimeter's pair put back beside a NIC whose own perimeter is not known: its episode kept open, the "
+     "pair taken off again said no more (N1228b's review)", _RAS,
+     '    doubt = verification.get("precedence_unknown") or verification.get("perimeter_unread")\n',
+     '    doubt = verification.get("precedence_unknown")\n'),
 ]
 
 TESTS = {
@@ -64,4 +73,5 @@ TESTS = {
     "M10151": f"{_U}test_a_perimeter_alone_never_concludes_on_a_nic_behind_a_group",
     "M10152": f"{_U}test_a_nic_added_since_behind_a_group_is_still_put_back",
     "M10153": f"{_U}test_behind_a_quarantine_it_cant_judge_the_nic_stays_undecided",
+    "M10174": _AGAIN,
 }

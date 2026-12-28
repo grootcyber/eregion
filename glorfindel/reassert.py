@@ -59,10 +59,15 @@ def _unknown_in_place(verification: dict) -> bool:
     machine). Nothing gone nor unread beside it, ever: a rule missing is never read in place. The VM's NICs not
     judged beside it (`nics_unread`, `nics_unknown`, kept by the check since ISO4c) are seen and named by its
     error on the « unverified » card, never a reason to keep the episode open: open, a later disappearance would
-    go unsaid — the closure no wider, no narrower than before (said again, never silenced)."""
+    go unsaid — the closure no wider, no narrower than before (said again, never silenced).
+    A perimeter block alone, its own pair read in place, answers `None` too for a NIC of the VM on another subnet
+    whose own perimeter is not known (`perimeter_unread`: an allow by group or by tag before it, or a read that
+    failed): the doubt is about that NIC, never this pair. Its episode is over as well: kept open, the pair taken
+    off again was said no more (N1228b's review)."""
     if verification.get("verified") is not None:
         return False
-    return bool(verification.get("precedence_unknown")) and not any(verification.get(k) for k in (
+    doubt = verification.get("precedence_unknown") or verification.get("perimeter_unread")
+    return bool(doubt) and not any(verification.get(k) for k in (
         "missing_rules", "held_missing", "uncovered_nics", "unreadable_rules", "unreadable_nics", "pair_unread"))
 
 

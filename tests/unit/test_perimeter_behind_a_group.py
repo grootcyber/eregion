@@ -198,9 +198,8 @@ def test_a_nic_added_since_behind_a_group_is_still_put_back(monkeypatch):
     assert "10.1.0.9" in str(aimed), aimed
 
 
-def test_a_perimeter_alone_never_concludes_on_a_nic_behind_a_group(monkeypatch):
-    """A perimeter block alone; the VM's second NIC, on another subnet, is behind another perimeter that an allow of a
-    group precedes: neither « the IP reaches it » nor `True`."""
+def _beside_a_mate(monkeypatch):
+    """`api` on two subnets: its perimeter block on nsg-edge alone, its second NIC behind `mate`'s, on nsg-other."""
     f, c, edge, _ = _world(monkeypatch)
     other = f.add_nsg("rg-edge", "nsg-other")
     subnet = f.add_subnet("rg-net", "vnet-edge", "other", other)
@@ -210,13 +209,68 @@ def test_a_perimeter_alone_never_concludes_on_a_nic_behind_a_group(monkeypatch):
     assert c.block_suspicious_ip(ATTACKER, mate, scope="subnet", threat_port=22)["status"] == "blocked"
     f.vms[key(API)]["nics"].append(nic_id("rg-edge", "api-nic-2"))
     assert c.block_suspicious_ip(ATTACKER, API, scope="subnet", threat_port=22)["status"].startswith("blocked")
+    return f, c, edge, other
+
+
+def _allow_before(f, nsg, kind: str) -> None:
+    """The customer's allow before the pair, on the threat's port: by group (all read but its members), or by tag."""
+    f._put_rule(f.nsgs[key(nsg)], _record("allow-ops", 110, port="22", source="*" if kind == "group" else "AzureCloud"))
+    if kind == "group":
+        _by_group(f.nsgs[key(nsg)]["rules"]["allow-ops"], "destination", NOBODY)
+
+
+def test_a_perimeter_alone_never_concludes_on_a_nic_behind_a_group(monkeypatch):
+    """A perimeter block alone; the VM's second NIC, on another subnet, is behind another perimeter that an allow of a
+    group precedes: neither « the IP reaches it » nor `True`."""
+    f, c, edge, other = _beside_a_mate(monkeypatch)
     v = c.verify_block_ip(ATTACKER, API)
     assert v["verified"] is True and v["held_by_perimeter"] == ["api-nic-2"], v
-    f._put_rule(f.nsgs[key(other)], _record("allow-ops", 110, port="22"))
-    _by_group(f.nsgs[key(other)]["rules"]["allow-ops"], "destination", NOBODY)
+    _allow_before(f, other, "group")
     v = c.verify_block_ip(ATTACKER, API)
     assert v["verified"] is None and v["perimeter_unread"] == ["api-nic-2"], v
     assert "open_nics" not in v and "uncovered_nics" not in v and not v.get("held_by_perimeter"), v
+
+
+def _cards(word: str) -> list[dict]:
+    from glorfindel import escalations
+    return [e for e in escalations.pending() if key(e.get("resource_id") or "") == key(API) and word in e["reason"]]
+
+
+@pytest.mark.parametrize("acknowledged", [True, False])
+@pytest.mark.parametrize("mode", ["human_only", "non_disruptive"])
+@pytest.mark.parametrize("kind", ["group", "tag"])
+def test_the_pair_gone_again_is_said_again(monkeypatch, kind, mode, acknowledged):
+    """api's own pair taken off, put back, taken off again, while the check answers `None` for its other NIC alone:
+    each disappearance said. Its episode stayed open once the pair was back, and the next one went unsaid — the first
+    card acknowledged, no card waited while the IP was open on the whole subnet."""
+    from glorfindel import escalations, reassert
+    monkeypatch.setattr(reassert, "_mode", lambda *a, **k: mode)
+    f, c, edge, other = _beside_a_mate(monkeypatch)
+    _allow_before(f, other, kind)
+    rules = f.nsgs[key(edge)]["rules"]
+    pair = {n: copy.deepcopy(rules[n]) for n in (PAIR, f"{PAIR}-out")}
+    if mode == "non_disruptive":           # its one put-back, spent
+        rules.pop(PAIR), rules.pop(f"{PAIR}-out")
+        reassert.reassert_pass(c, None)
+        assert {PAIR, f"{PAIR}-out"} <= set(rules), "put back once"
+        reassert.reassert_pass(c, None)
+        for e in _cards("is gone from Azure"):
+            escalations.resolve(e["id"])
+    said = []
+    for _ in range(3):
+        rules.pop(PAIR), rules.pop(f"{PAIR}-out")
+        reassert.reassert_pass(c, None)
+        [card] = _cards("is gone from Azure")
+        said.append(card["id"])
+        reassert.reassert_pass(c, None)
+        assert [e["id"] for e in _cards("is gone from Azure")] == said[-1:], "one card per disappearance"
+        if acknowledged:
+            escalations.resolve(card["id"])
+        rules.update(copy.deepcopy(pair))
+        reassert.reassert_pass(c, None)
+        v = c.verify_block_ip(ATTACKER, API)
+        assert v["verified"] is None and v["perimeter_unread"] == ["api-nic-2"], v
+    assert len(set(said)) == 3, said
 
 
 def _record(name: str, priority: int, port: str, source: str = "*") -> dict:
