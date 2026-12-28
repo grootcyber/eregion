@@ -8290,6 +8290,26 @@ sens, puis une réaffirmation muette : L1 tombe partout où l'acquittement ne ti
 partie, excusée), **M10137** (une passe sous une faute garde la lecture d'avant), **M10138** (une VM sautée lue comme
 laissée intacte) ; 5/5 attrapés.
 
+**N1228d (28/12, #2208) : l'ancien nom d'une autre carte, dit par la levée, compté comme tu (I3).** Le run Mutants du
+26/12, graine 651449843, sur le code non muté : « I3: release said released, …/Db--01 is not back to its design ».
+Vingt-neuf pas, réduits à trois : une version antérieure isole Db--01 par règles, les paires de ses deux cartes sur
+nsg-subnet sous des noms de 6 hex ; le client donne un autre NSG au sous-réseau de db-nic-1 ; l'état est perdu. Puis la
+levée du démontage. **C'était l'oracle.** nsg-subnet gouverne encore db-nic-0 : la levée le lit, y trouve la paire de
+db-nic-1, que rien ne prouve à la VM et qui ne s'applique plus à elle, la laisse et la dit une fois avec sa commande
+(`older_left`), le verdict `released` : la décision du 07/12 (ISO30, R-C06, réponse A, « une note, pas un échec »).
+`_named_leftovers` compte les anciens noms, et `_loose` n'écarte qu'un NSG qui ne gouverne plus aucune carte de la VM.
+**Ancien** : la même séquence est rouge sur la v0.8.12 (machine de main) et sur la v0.8.0 (sa machine) ;
+avant ISO30 (39a50631c), rouge aussi, et la règle n'était pas dite. **Correctif** (accepté par
+Jonathan le 28/12, Glorfindel inchangé) : l'opérateur du test lance la
+commande que la levée dit (`_operator_takes_off_the_other_nics_older`, comme `_operator_takes_off_the_older_said` pour
+SEC-H), puis I3 juge comme avant. Le message n'est pas cru : seule part une règle que le test sait telle (A0), sous une
+marque ancienne d'une carte de la VM, sur un NSG qui, sur le faux, ne gouverne plus cette carte, que l'état d'avant la
+levée n'enregistre pas, écrite avant la perte de l'état ou par une opération que la faute a coupée. Une règle sous
+128 bits, sur le NSG de sa carte, enregistrée, écrite depuis, ou non dite, fait toujours tomber I3. Figées :
+`test_n1228d_…` (`test_invariant_regressions.py`). Mutants (`scripts/mutants/N1228d.py`) : **M10164** à **M10166** (le
+défaut remis, levée du démontage, levée, reset), **M10167** à **M10170** (chacune des quatre règles laissée passer),
+**M10171** (l'isolement coupé oublié), **M10172** et **M10173** (le produit ne dit plus la règle) ; 10/10 attrapés.
+
 **PRB1 (06/12, #1802) : une règle de probation écrite sous un 429, laissée après sa fin.** La porte de
 la release 0.8.0 (run 47708004362, PR de version #1787, sur 28f32ef2) a fait tomber I7 sous Azure,
 graine 954205983 : « probation rules of …/rg-edge/…/api left after its end:

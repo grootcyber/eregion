@@ -13096,6 +13096,152 @@ def test_inv18_a_pair_left_on_our_quarantine_no_state_names_goes_with_the_releas
     _night_25_11(monkeypatch, _inv18_net(), steps)
 
 
+# N1228d (#2208), I3: the Mutants run of 26/12 (seed 651449843, unmutated code). Db--01 isolated by rules by an earlier
+# version: the pairs of its two NICs on nsg-subnet, under names of 6 hex. The customer gives the subnet of db-nic-1
+# another NSG: nsg-subnet governs db-nic-0 alone. The state lost, nothing proves the pair of db-nic-1 the VM's: the
+# release leaves it, says it once with the command that takes it off, and says `released` — Jonathan's decision (07/12,
+# ISO30, answer A). The oracle counted that pair as left without a word. The product's unchanged.
+_N1228D_SUBNET = _NSG.format(rg="rg-net", name="nsg-subnet")
+_N1228D_Q1 = _NSG.format(rg="rg-app1", name="nsg-glorfindel-quarantine-westeurope")
+_N1228D_QE = _NSG.format(rg="rg-edge", name="nsg-glorfindel-quarantine-northeurope")
+_N1228D_DB1 = _NSG.format(rg="rg-app1", name="nsg-db-nic-1")
+_N1228D_BATCH = "/subscriptions/s/resourceGroups/rg-app2/providers/Microsoft.Compute/virtualMachines/batch"
+_N1228D_API1 = "/subscriptions/s/resourceGroups/rg-app1/providers/Microsoft.Compute/virtualMachines/api"
+_N1228D_DATA = "/subscriptions/s/resourcegroups/rg-net/providers/microsoft.network/virtualnetworks/vnet-hub/subnets/data"
+
+
+def _n1228d_net():
+    r = _night_rule
+    return {"subnet_nsg": [r("deny-lateral-in", 1300)], "edge_nsg": None, "tier_rules": [r("allow-https", 100)],
+            "nics": {"web-nic": {"own": "tier", "rules": [r("allow-https", 100), r("deny-lateral-in", 1300)], "policy": False},
+                     "db-nic-0": {"own": None, "rules": [r("allow-ssh", 1000), r("allow-https", 100), r("allow-lateral-out", 100), r("deny-lateral-in", 1300)], "policy": True},
+                     "db-nic-1": {"own": "dedicated", "rules": [r("allow-ssh", 1000), r("allow-https", 100)], "policy": True},
+                     "api-nic": {"own": None, "rules": [r("allow-lateral-out", 120), r("deny-lateral-in", 130)], "policy": False}},
+            "windows": "Db--01", "config": {"forensic": ["192.31.196.7"], "quarantine": True, "rg": "", "readable": True},
+            "legacy": None, "data_subnet": [r("allow-https", 100)], "data_primary": True, "data_shared": True, "tag_allow": None}
+
+
+_N1228D_RUN = (
+    ("customer_changes_subnet_nsg", "/subscriptions/s/resourcegroups/rg-edge/providers/microsoft.network/virtualnetworks/vnet-edge/subnets/edge", "back"),
+    ("a_deny_made_a_group", DB, DB, (2, "after-429"), "perimeter", (_N1228D_SUBNET, "glorfindel-block-192-31-196-7-out"), "destination",
+     "/subscriptions/s/resourceGroups/rg-net/providers/Microsoft.Network/applicationSecurityGroups/asg-nobody", "non_disruptive"),
+    ("block", API, API, None, 22),
+    ("someone_detaches_the_quarantine",),
+    ("reassert", "non_disruptive", (6, "after-429")),
+    ("an_earlier_version_isolates_or_blocks", DB, DB.lower(), (10, "before-429"), "isolate"),
+    ("isolate", DB, DB, ("nsg.get", "always-429")),
+    ("release_by_the_cli", WEB1, WEB1, ("subnet.get", "always-429")),
+    ("a_hold_moved_under_it", DB, DB.lower(), ("nic.get", "always-429"), "gone", 22),
+    ("guest_agent_held", False),
+    ("isolate_two", DB, DB, None, API, API, ("rule.list", "always-429"), False),
+    ("run_commands_end", True),
+    ("create_vm", "westeurope", "rg-app1", "api", "/subscriptions/s/resourceGroups/rg-net/providers/Microsoft.Network/networkSecurityGroups/nsg-tier", "Linux"),
+    ("joins_an_old_isolation",),
+    ("lose_everything", DB, DB.lower(), (13, "after-429"), WEB2, _N1228D_QE, "reisolate"),
+    ("promoted_beside_a_turned_block", DB, DB, ("rule.list", "always-429"), None,
+     (_N1228D_DB1, "glorfindel-block-192-31-196-7-db--01-1226071a55648029598364adf7c4dd07-out"), False,
+     "/subscriptions/s/resourceGroups/rg-net/providers/Microsoft.Network/virtualNetworks/vnet-hub/subnets/app", "rg-app2", "batch", "Windows"),
+    ("deleted_unknown_then_released", WEB1, WEB1.lower(), None, ("rule.list", "always-429")),
+    ("a_hold_moved_under_it", _N1228D_BATCH, _N1228D_BATCH, ("nic.get", "always-429"), "moved",
+     (_N1228D_SUBNET, "glorfindel-iso-batch-batch-nic-5-194a53e3d1e8ed7ec33540849dedaeb6-out"), True),
+    ("redeploy_nic", _nic("rg-app1", "db-nic-1")),
+    ("verify", DB, DB, (13, "after-429")),
+    ("a_deny_narrowed_at_its_source", _N1228D_BATCH, _N1228D_BATCH, ("rule.list", "always-429"), "block", 22,
+     (_N1228D_SUBNET, "glorfindel-block-192-31-196-7-out"), "22", _H),
+    ("customer_changes_subnet_nsg", _N1228D_DATA, "replaced"),
+    ("quarantine_change_comes_back", DB, DB, (14, "after-crash"), True, False, "source",
+     (_N1228D_Q1, "glorfindel-quarantine-deny-in"), "non_disruptive", "role removed"),
+    ("create_vm", "westeurope", "rg-app2", "web"),
+    ("an_old_isolations_vm_isolated_again",),
+    ("customer_changes_ip", _nic("rg-app1", "db-nic-0"), 0, 20),
+    ("block_turned_then_reasserted", _N1228D_API1, _N1228D_API1.lower(), None, "vm", 22,
+     (_N1228D_DB1, "glorfindel-block-192-31-196-7-batch-194a53e3d1e8ed7ec33540849dedaeb6-out"), "non_disruptive"),
+    ("verify", API, API.lower(), None),
+    ("strip_quarantine_nsg", _N1228D_Q1),
+)
+_N1228D_SHRUNK = (("an_earlier_version_isolates_or_blocks", DB, DB, None, "isolate"),
+                  ("customer_changes_subnet_nsg", _N1228D_DATA, "replaced"), ("lose_state", DB))
+
+
+@pytest.mark.parametrize("found", ["run", "shrunk", "cut"])
+def test_n1228d_an_older_name_of_the_other_nic_is_a_note_not_a_failure(monkeypatch, found):
+    """N1228d (#2208): the sequence as Hypothesis printed it, shrunk to its three steps, and with the isolation cut by a
+    crash before its state in place of the loss. Red on c4b75196f: « I3: release said released, …/Db--01 is not back
+    to its design ». The product's side of the decision, outside the machine: test_older_names_mates.py."""
+    cut = (("an_earlier_version_isolates_or_blocks", DB, DB, (4, "after-crash"), "isolate"), _N1228D_SHRUNK[1])
+    _night_25_11(monkeypatch, _n1228d_net(), {"run": _N1228D_RUN, "shrunk": _N1228D_SHRUNK, "cut": cut}[found])
+
+
+def _n1228d_world(monkeypatch):
+    """The three steps, then db-nic-0's pair taken off by hand: only db-nic-1's is left, on nsg-subnet. By the fake's
+    journal it was written before the state was lost. The two names."""
+    invariant_env(monkeypatch)
+    m = IsolationMachine()
+    m.build(_n1228d_net())
+    for rule, *draws in _N1228D_SHRUNK:
+        getattr(m, rule)(data=Script(*draws))
+    rules = m.fake.nsgs[key(_N1228D_SUBNET)]["rules"]
+    for n in [n for n in rules if "-db-nic-0-" in n]:
+        del rules[n]
+    left = sorted(n for n in rules if n.startswith("glorfindel-iso-db--01-db-nic-1-"))
+    assert len(left) == 2 and m._state(DB) is None, (left, m._state(DB))
+    at = [i for i, e in enumerate(m.fake.journal) if e["op"] == "rule.write" and e["rule"] in left]
+    assert len(at) == 2 and max(at) < m.state_lost_journal[key(DB)]
+    return m, rules, left
+
+
+@pytest.mark.parametrize("said", [True, False], ids=["said", "unsaid"])
+@pytest.mark.parametrize("by", ["release", "reset_from_azure", "release_by_the_cli"])
+def test_n1228d_the_lift_is_judged_once_the_rule_it_names_is_taken_off(monkeypatch, by, said):
+    """Each lift of the machine: it says `released` (`swept`) and names the pair, the operator takes it off, I3 holds.
+    The same lift, the pair not said: I3 fails, as before."""
+    m, rules, left = _n1228d_world(monkeypatch)
+    try:
+        if not said:
+            monkeypatch.setattr("glorfindel.providers.azure.older_names.mate_left", lambda *_a: "")
+            with pytest.raises(AssertionError, match="I3: "):
+                getattr(m, by)(data=Script(DB, DB, None))
+            assert set(left) <= set(rules)
+        else:
+            getattr(m, by)(data=Script(DB, DB, None))
+            assert not set(left) & set(rules)
+    finally:
+        for n in left:
+            rules.pop(n, None)
+        m.teardown()
+
+
+@pytest.mark.parametrize("why", ["the_note", "128_bits", "governs_its_nic", "recorded", "written_since"])
+def test_n1228d_the_oracle_takes_off_only_the_rule_the_decision_names(monkeypatch, why):
+    """The oracle alone: a message that names a rule is not believed. Under our 128-bit mark, on the NSG that governs
+    its NIC, recorded by the state before the lift, or written after the loss: left there, and I3 fails."""
+    from .test_invariants import _nic_hash
+    m, rules, left = _n1228d_world(monkeypatch)
+    nic, name, state = _nic("rg-app1", "db-nic-1"), left[0], None
+    try:
+        if why == "128_bits":
+            old, name = name, f"glorfindel-iso-db--01-db-nic-1-{_nic_hash(nic)}"
+            rules[name] = {**rules.pop(old), "name": name}
+            for e in m.fake.journal:
+                if e.get("rule") == old:
+                    e["rule"] = name
+        elif why == "governs_its_nic":
+            m.fake.subnets[key(m.fake.nics[key(nic)]["subnet"])]["nsg"] = _N1228D_SUBNET
+        elif why == "recorded":
+            state = {"placements": [{"nsg_rg": "rg-net", "nsg_name": "nsg-subnet", "nic_id": nic, "rule_in": name}]}
+        elif why == "written_since":
+            m.fake.journal.append(next(dict(e) for e in m.fake.journal if e.get("rule") == name))
+        out = {"status": "released", "older_left": [
+            f"left in place. If it is: az network nsg rule delete -g rg-net --nsg-name nsg-subnet -n {name}"]}
+        taken = m._operator_takes_off_the_other_nics_older(DB, out, state)
+        assert taken == ([name] if why == "the_note" else []), taken
+        assert (name in rules) is (why != "the_note")
+    finally:
+        for n in [n for n in rules if "-db-nic-1-" in n]:
+            rules.pop(n)
+        m.teardown()
+
+
 # N1224a (#2197), I3: the Mutants run of 24/12 (seed 464251803 at 1000, unmutated code). web of rg-app2, no NSG of its
 # own, isolated in our quarantine NSG of its group; the configuration names rg-sec; that quarantine NSG loses its tag
 # `managed-by` a moment and the reassertion isolates web again: our quarantine NSG, read without its tag, was taken for

@@ -32,6 +32,8 @@ What must hold whatever happens:
       nothing of Glorfindel's left on the NICs, a verification that says True is true;
       what an unblock, a reset or a release keeps (taken off, another VM's flows would
       change) is said — partial, the rule named — never `unblocked`/`swept`/`released` (I4C);
+      an older name of another NIC of the VM, on an NSG that governs that NIC no more, is a note with
+      its command: `released`/`swept` is judged once the operator ran it (N1228d);
       nor is a NIC said reached, off a perimeter block, that our perimeter on its own subnet cuts
       off (L1Qs); nor an isolation said « reposée une fois » by the reassertion that does not
       hold (RW3);
@@ -1654,6 +1656,7 @@ class IsolationMachine(RuleBasedStateMachine):
                     self._gone_marked_said(vm, out, writes)
         else:
             if out and out.get("status") == "released":
+                self._operator_takes_off_the_other_nics_older(vm, out, states_before_release)     # N1228d
                 assert self._released(vm, own=True, groups=True), (
                     f"I3: release said released, {vm} is not back to its design")
             if err is None:
@@ -2784,7 +2787,7 @@ class IsolationMachine(RuleBasedStateMachine):
         """`glorfindel reset --from-azure`: Azure as the source of truth."""
         vm, rid, fault = self._draw(data)
         flows, states = self._before()
-        consistent = self._consistent(vm)
+        consistent, state = self._consistent(vm), self._state(vm)
         self.releasing.add(vm)
         writes = len(self.fake.journal)
         out, err = self._run(fault, lambda: self.connector.sweep_vm_rules(rid), "reset --from-azure")
@@ -2796,6 +2799,7 @@ class IsolationMachine(RuleBasedStateMachine):
             assert self._consistent(vm), f"I8: reset --from-azure left {vm} with a state that isn't Azure's"
         if out and out.get("status") == "swept":
             # Its own rules named for a NIC of the VM, left on an NSG it read, count as for the release (INV2).
+            self._operator_takes_off_the_other_nics_older(vm, out, state)     # N1228d
             assert self._released(vm, own=True), f"I3: reset --from-azure said swept, {vm} is not back to its design"
         self._kept_said(vm, out, fault, "reset --from-azure", *_LIFTS["reset"])
         self._others_unchanged(vm, flows, states, perimeter="lift")
@@ -4474,9 +4478,11 @@ class IsolationMachine(RuleBasedStateMachine):
     def _release_until_done(self, vm: str) -> dict:
         out = {}
         for _ in range(4):
+            state = self._state(vm)
             out = self.connector.release_isolation(vm)
             if out["status"] == "released":
                 if vm not in self.deleted:
+                    self._operator_takes_off_the_other_nics_older(vm, out, state)     # N1228d
                     assert self._released(vm, own=True, groups=True), (
                         f"I3: release said released, {vm} is not back to its design")
                 break
@@ -4498,6 +4504,41 @@ class IsolationMachine(RuleBasedStateMachine):
             for rg, nsg, name in _re.findall(r"az network nsg rule delete -g (\S+) --nsg-name (\S+) -n (\S+)", text):
                 g = self.fake.nsgs.get(key(nsg_id(rg, nsg)))
                 if g is not None and g["rules"].pop(name.rstrip(" ;,"), None) is not None:
+                    taken.append(name)
+        return taken
+
+    def _operator_takes_off_the_other_nics_older(self, vm: str, out: dict, state: dict | None) -> list:
+        """N1228d (#2208), Jonathan's decision (07/12, ISO30, R-C06, answer A): a rule under an earlier version's
+        name of ANOTHER NIC of the VM, on an NSG the lift reads for one NIC and that no longer governs that other
+        one, is « a note, not a failure » — left, named once with the command that takes it off (`older_left`), the
+        verdict still `released` (`swept`). The operator runs the command, then I3 judges the lift as before.
+
+        Only a rule the test itself knows to be such a one (A0), whatever the message claims: under an OLDER mark
+        of a NIC of the VM (6 or 8 hex — never ours of 128 bits, INV1); on an NSG that governs that NIC no more, by
+        the fake; that `state`, the VM's before the lift, does not record there; and written, by the fake's journal,
+        before the test lost the VM's state or by an operation its fault cut (`_loose`'s rule). Any other rule left
+        stays there, and fails I3 — and so does one of these that the lift did not say."""
+        import re as _re
+
+        from .fake_azure import nsg_id
+        lost_at = getattr(self, "state_lost_journal", {}).get(key(vm), -1)
+        spans = getattr(self, "faulted", [])
+        written = {(e["nsg"], e["rule"].lower()): i for i, e in enumerate(self.fake.journal) if e.get("op") == "rule.write"}
+        recorded = {(key(nsg_id(p["nsg_rg"], p["nsg_name"])), str(p.get(side) or "").lower())
+                    for p in (state or {}).get("placements") or [] if p.get("nsg_rg") and p.get("nsg_name")
+                    for side in ("rule_in", "rule_out")}
+        off = {}                                        # older mark: the NSGs that govern its NIC now
+        for n in self._nics(vm):
+            governs = {key(x) for x in (n["nsg"], self.fake.subnets[key(n["subnet"])]["nsg"]) if x}
+            off.update(dict.fromkeys(_nic_marks(n["id"])[1:], governs))
+        taken = []
+        for text in [*(out.get("older_left") or []), *(out.get("left") or [])]:       # the API's, the CLI's
+            for rg, nsg, name in _re.findall(r"az network nsg rule delete -g (\S+) --nsg-name (\S+) -n (\S+)", text):
+                g, rule = key(nsg_id(rg, nsg)), name.lower()
+                mark, at = rule.removesuffix("-out").rsplit("-", 1)[-1], written.get((g, rule), len(self.fake.journal))
+                if (rule.startswith("glorfindel-iso-") and mark in off and g not in off[mark]
+                        and (g, rule) not in recorded and (at < lost_at or any(a <= at < b for a, b in spans))
+                        and self.fake.nsgs.get(g, {}).get("rules", {}).pop(name, None) is not None):
                     taken.append(name)
         return taken
 
