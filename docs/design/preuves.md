@@ -8236,6 +8236,31 @@ son original). Mutants (`scripts/mutants/N1224a.py`) : **M10093** (le défaut re
 **M10100** (le NSG du client pris pour le nôtre), **M10101** (illisible prise pour absente), **M10102** (la raison de
 l'inconnu perdue) ; 10/10 attrapés.
 
+**N1228b (28/12, #2206) : une allow à un groupe avant le périmètre, lue comme ouvrant la carte (I3).** Le run profond
+planifié du 27/12, graine 687766040 à 500 exemples, sur le code non muté : « I3: the reassertion said 192.31.196.7 no
+longer blocked on …/rg-edge/…/api (['api-nic']); our perimeter block still cuts it off ». Vingt-quatre pas, réduits à
+trois : api, sans NSG à elle, bloquée pour elle-même et sur son sous-réseau, les deux paires sur nsg-edge ; la source
+de sa propre `-out` devient un groupe de sécurité d'application où personne n'est, et la règle est retournée en allow
+(200), avant la paire de périmètre (210) ; une passe en `human_only`.
+**C'était le produit.** `_perimeter_holds` (`perimeter.py`) prenait une allow à un groupe pour une allow qui couvre la
+carte, sûrement ; il rendait « no », et la carte disait l'IP plus bloquée. Azure ne l'applique qu'aux membres du
+groupe : le périmètre coupait toujours. L'oracle, la machine et le faux Azure ont raison et ne changent pas.
+**Ancien** : la séquence est rouge sur la v0.8.12, sa réduction aussi sur la v0.7.5 (ISO5, `a_deny_made_a_group` ;
+avant, la machine ne savait pas la tirer) ; la lecture en cause date de RB1, et répond déjà « no » sur la v0.4.6.
+**Correctif** : une valeur de plus,
+`group`. Tout est lu, mais ce qui passe avant le périmètre ne vaut que pour les membres d'un groupe, que le produit ne
+lit pas (décision du 07/12, plus haut) : on ne sait pas. Jamais « no », jamais « holds » non plus, la carte peut en être
+membre. Ce que chaque lecteur en fait : la carte rejoint `perimeter_unread`, la règle partie reste dite et reposée ; un
+périmètre seul rend `None`, jamais `True` ; une carte ajoutée depuis reste reposée, alors qu'un `unknown` (rien de lu)
+la laisse. **La limite** : une carte vraiment membre du groupe, ouverte, est dite inconnue. Et la lecture prudente
+demeure ailleurs : `_shadowing_rules` (la pose, la carte « contourné ») suppose encore qu'un groupe couvre.
+Figées : `test_n1228b_an_allow_of_a_group_before_the_perimeter_is_never_read_as_opening_the_nic`
+(`test_invariant_regressions.py`, la séquence et sa réduction) ; hors de la machine,
+`test_perimeter_behind_a_group.py`, dont le monde opposé (la carte membre du groupe, sa sortie ouverte : jamais dite
+tenue). Mutants (`scripts/mutants/N1228b.py`) : **M10144** (le défaut), **M10145** (le doute lu « tenue »), **M10146** et
+**M10147** (un seul côté de la règle regardé), **M10148** (une allow sûre à côté, oubliée), **M10149** (l'inconnu perdu
+derrière un groupe), **M10150** à **M10153** (chacun des quatre lecteurs) ; 10/10 attrapés.
+
 **PRB1 (06/12, #1802) : une règle de probation écrite sous un 429, laissée après sa fin.** La porte de
 la release 0.8.0 (run 47708004362, PR de version #1787, sur 28f32ef2) a fait tomber I7 sous Azure,
 graine 954205983 : « probation rules of …/rg-edge/…/api left after its end:
