@@ -87,7 +87,7 @@ MUTANTS = [
     ("M9697", "rules read back in place under a precedence unknown (`verified` None) read « not back »: the episode "
               "kept open, the rules gone a second time « already said », never said (ISO4b, the machine r4, L1)",
      "glorfindel/reassert.py",
-     "    return bool(verification.get(\"precedence_unknown\")) and not any(verification.get(k) for k in (\n",
+     "    return bool(doubt) and not any(verification.get(k) for k in (\n",
      "    return False and not any(verification.get(k) for k in (\n"),
 ]
 TESTS = {**{mid: _UNIT for mid in ("M8923", "M8924", "M8925", "M8937", "M8938", "M8939", "M8940", "M9603")}, "M9602": _REG,

@@ -35,7 +35,7 @@ from glorfindel.reassert_perimeters import put_back_perimeters
 from glorfindel.response.block_intent import putting_back
 from glorfindel import reassert_protected   # ISO9 (R-B06): a block held, its address protected since
 from glorfindel.reassert_quarantine import _report_altered_quarantines
-from glorfindel.reassert_said import _block_drift, _situation, _worse, still_said
+from glorfindel.reassert_said import _block_drift, _situation, _worse, behind_a_group, still_said
 from glorfindel.response.same_address import same_address_said   # R-A08 said again on the put-back (ISO28)
 from glorfindel.vm_command import group_and_name   # a command to copy names its VM so (MSK3b)
 
@@ -59,10 +59,15 @@ def _unknown_in_place(verification: dict) -> bool:
     machine). Nothing gone nor unread beside it, ever: a rule missing is never read in place. The VM's NICs not
     judged beside it (`nics_unread`, `nics_unknown`, kept by the check since ISO4c) are seen and named by its
     error on the « unverified » card, never a reason to keep the episode open: open, a later disappearance would
-    go unsaid — the closure no wider, no narrower than before (said again, never silenced)."""
+    go unsaid — the closure no wider, no narrower than before (said again, never silenced).
+    A perimeter block alone, its own pair read in place, answers `None` too for a NIC of the VM on another subnet
+    whose own perimeter is not known (`perimeter_unread`: an allow by group or by tag before it, or a read that
+    failed): the doubt is about that NIC, never this pair. Its episode is over as well: kept open, the pair taken
+    off again was said no more (N1228b's review)."""
     if verification.get("verified") is not None:
         return False
-    return bool(verification.get("precedence_unknown")) and not any(verification.get(k) for k in (
+    doubt = verification.get("precedence_unknown") or verification.get("perimeter_unread")
+    return bool(doubt) and not any(verification.get(k) for k in (
         "missing_rules", "held_missing", "uncovered_nics", "unreadable_rules", "unreadable_nics", "pair_unread"))
 
 
@@ -488,12 +493,16 @@ def _reassert_block(connector, autonomy, vm: str, ip: str, report: list[dict], r
         # sorted, as the NICs are: the same rules read in another order are the same doubt, never said again (ISO4d).
         uncovered, doubt = list(nics), sorted(str(n) for n in verification.get("precedence_unknown") or [])
         nics += [f"precedence unknown: {', '.join(doubt)}"] if doubt else []
+        # A NIC beside them whose own perimeter an allow of a group precedes: not known, said with them (N1228b).
+        behind = sorted(verification.get("perimeter_group") or {})
+        nics += [f"behind a group: {', '.join(behind)}"] if behind else []
         if b.get("uncovered_said") != nics:
             reason = (f"The perimeter block of {ip} does not cover {', '.join(uncovered)} of {vm}: uncovered "
                       f"since the block (another subnet), the IP reaches them. Block the VM too (scope vm): "
                       f"`glorfindel block {ip} {group_and_name(rid)} --scope vm --yes`." + (
                           f" Behind it, its precedence is unknown ({', '.join(doubt)}: an allow by tag, or its "
-                          "order unread): whether it holds on its own subnet is unverified." if doubt else ""))
+                          "order unread): whether it holds on its own subnet is unverified." if doubt else "")
+                      + behind_a_group(verification))
             _alert(_alert_id(vm, rid, ip), resource_id=rid, action="block_suspicious_ip",
                    reason=reason, action_params={"ip": ip})
             report.append({"kind": "block", "vm": vm, "ip": ip, "outcome": "escalated", "detail": reason})

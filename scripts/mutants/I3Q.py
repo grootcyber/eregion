@@ -32,8 +32,8 @@ _OWN = f"{_REG}test_a_nic_with_a_block_of_its_own_its_verification_did_not_judge
 _CONSOLE = "tests/unit/test_console_blocks.py::test_a_promotion_says_the_open_nics_and_the_unread_ones_each_apart"
 _RETURN = "        return [n for n in names if n in opened], unread, said\n"
 _OPENED = '        opened, unsure = set(check.get("open_nics") or []), set(check.get("perimeter_unread") or [])\n'
-_WHY = ("        said = \", \".join(f\"{n} ({'périmètre illisible' if n in unsure else why.get(n, other)})\" "
-        "for n in unread)\n")
+_WHY = ("        said = \", \".join(f\"{n} ({group.get(n, 'périmètre illisible') if n in unsure else why.get(n, other)})\"\n"
+        "                         for n in unread)\n")
 _OTHER = '        other = "cartes illisibles" if check.get("nics_unread") else "non lue"\n'
 _NAMES = '        names = [t["nic_short"] for t in off if t["nic_short"] not in held]\n'
 _SKIP = '            if n in held | opened | unsure or n in why or t["nic_id"].rstrip("/").lower() in own:\n'
@@ -42,9 +42,9 @@ _ASK = ('            stand = self._perimeter_holds(cache, t, ip, port)\n'
 _KEY = ('        if unread:\n'
         '            out["nics_unread"] = unread\n')
 _STATUS = '        if uncovered or unread:\n'    # the pair gone: verify_block._say_gone (I3W)
-_PHRASE = ('            out["note"] += (f" Not behind it, on another subnet, unread: {unread} — whether {ip} '
+_PHRASE = ('            out["note"] += (f" Not behind it, on another subnet, {kind}: {unread} — whether {ip} '
            'reaches them "\n'
-           '                            "is unverified." if unread_nics else\n')
+           '                            f"is unverified{too}." if unread_nics else\n')
 
 MUTANTS = [
     ("M5030", "a perimeter block whose verification concludes False keeps every NIC off it not proven held "
@@ -65,7 +65,7 @@ MUTANTS = [
                     'or []), *(check.get("nics_unknown") or [])}, set()\n'),
     ("M5035", "a perimeter block says « still reaches them » of the NICs it names unread (I3Q, the sentence)",
      _BLK, _PHRASE, _PHRASE.replace("— whether {ip} reaches them \"\n", "— {ip} still reaches them \"\n")
-                           .replace('"is unverified." if', '"." if')),
+                           .replace('f"is unverified{too}." if', '"." if')),
     ("M5036", "a perimeter block names its unread NICs without why: neither « périmètre illisible » nor "
               "« NSG du subnet illisible » (I3Q)",
      _VBL, _WHY, '        said = ", ".join(f"{n} ({other})" for n in unread)\n'),
