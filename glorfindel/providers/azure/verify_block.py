@@ -76,6 +76,7 @@ class VerifyBlockMixin(BlockPairMixin):
             # blocks any more.
             perimeter = self._merged_perimeter(entry)
             held_by, open_nics, unsure = [], [], []
+            by_group: dict = {}             # why each of `unsure` that was read is not known, by name (N1228b)
             # NICs not judged (rules or precedence unread), and those proven blocked: a bypass or a
             # rule gone elsewhere dropped them — the perimeter block took an unread NIC for covered,
             # the card left it out (I3P, review).
@@ -91,14 +92,15 @@ class VerifyBlockMixin(BlockPairMixin):
                 if holds == "holds":
                     held_by.append(short)
                     return True
-                if short in q_unknown and holds == "no":
+                if short in q_unknown and holds in ("no", "group"):
                     # Its pair on a governing NSG gone or bypassed, the quarantine unread (INV5b): it may cut the IP
                     # off — unknown, never « plus bloquée » (as L26/L1Nd say it where no placement governs it).
                     undecided.append(short)
                     unknown_why[short] = _Q_UNREAD
                     return False
                 if short:
-                    (unsure if holds == "unknown" else open_nics).append(short)
+                    (unsure if holds in ("unknown", "group") else open_nics).append(short)
+                    by_group.update({short: self._group_words(cache, t0)} if holds == "group" else {})
                 return False
 
             def _lost(t0, names: list[str]) -> None:
@@ -261,6 +263,7 @@ class VerifyBlockMixin(BlockPairMixin):
             # NICs unread: no perimeter checked for them — not known, never « plus bloquée » (I3P).
             said = {**({"held_by_perimeter": held_by, "perimeter_rule": self._block_rule_prefix(ip)} if held_by else {}),
                     **({"perimeter_unread": unsure} if unsure else {}),
+                    **({"perimeter_group": by_group} if by_group else {}),
                     **({"nics_unread": nics_unread} if nics_unread else {}),
                     **({"nics_unknown": undecided, "nics_unknown_why": unknown_why} if undecided else {}),
                     **({"blocked_nics": proven} if proven else {}), **pair}
@@ -341,17 +344,24 @@ class VerifyBlockMixin(BlockPairMixin):
                              for t in targets}
                     held = [n for n, s in stand.items() if s == "holds"]
                     off = [n for n, s in stand.items() if s == "no"]
-                    unsure = [n for n, s in stand.items() if s == "unknown"]
+                    unsure = [n for n, s in stand.items() if s in ("unknown", "group")]
                     said = {**({"held_by_perimeter": held, "perimeter_rule": entry["rule"]} if held else {}),
                             **({"perimeter_unread": unsure} if unsure else {})}
-                    also = f"; {doubt['error']}" if doubt else ""
+                    # Read, but behind an allow of a group: why, by name, never « illisible » (N1228b's review).
+                    group = {t["nic_short"]: self._group_words(pair_cache, t) for t in targets
+                             if stand[t["nic_short"]] == "group"}
+                    said |= {"perimeter_group": group} if group else {}
+                    also = "".join([f"; on {n}, {why}" for n, why in group.items()]
+                                   + ([f"; {doubt['error']}"] if doubt else []))
                     if off:
                         return {**doubt, "verified": False, "method": "nsg_check", "uncovered_nics": off,
                                 "open_nics": off, **said,
                                 "error": f"le périmètre ne couvre pas {', '.join(off)} (autre subnet)" + also}
                     if unsure:
+                        blind = [n for n in unsure if n not in group]
                         return {**doubt, "verified": None, "method": "nsg_check", **said,
-                                "error": f"blocage non vérifiable : périmètre de {', '.join(unsure)} illisible" + also}
+                                "error": f"blocage non vérifiable : périmètre de {', '.join(blind)} illisible" + also
+                                if blind else f"block not verifiable: {also[2:]}"}
                 if doubt:
                     return {**doubt, **({"held_by_perimeter": held, "perimeter_rule": entry["rule"]} if held else {})}
                 return {"verified": True, "method": "nsg_check", "rule": entry["rule"],
@@ -415,7 +425,8 @@ class VerifyBlockMixin(BlockPairMixin):
         verification before the NICs off it (`_block_bypassed`, « rules missing »). Each is asked
         here, as that verification would have: held, unknown, or open — open, nothing else of ours
         blocks it (I3Q's review: a NIC the IP reached was said « unverified »). One that holds a
-        block of its own is never read open on its perimeter alone: unread."""
+        block of its own is never read open on its perimeter alone: unread. Its perimeter read, an allow of a
+        group before it: why, by name (`perimeter_group`, noted on `check`), never « illisible » (N1228b)."""
         held = {*(check.get("blocked_nics") or []), *(check.get("held_by_perimeter") or [])}
         opened, unsure = set(check.get("open_nics") or []), set(check.get("perimeter_unread") or [])
         known = dict(check.get("nics_unknown_why") or {})
@@ -423,16 +434,19 @@ class VerifyBlockMixin(BlockPairMixin):
         entry = next((e for e in _load_block_entries(resource_id) if e.get("ip") == ip), {})
         own = {(p.get("nic_id") or "").rstrip("/").lower() for p in entry.get("placements") or []}
         cache: dict = {}
+        group = check["perimeter_group"] = dict(check.get("perimeter_group") or {})
         for t in off:
             n = t["nic_short"]
             if n in held | opened | unsure or n in why or t["nic_id"].rstrip("/").lower() in own:
                 continue
             stand = self._perimeter_holds(cache, t, ip, port)
             (held if stand == "holds" else opened if stand == "no" else unsure).add(n)
+            group.update({n: self._group_words(cache, t)} if stand == "group" else {})
         names = [t["nic_short"] for t in off if t["nic_short"] not in held]
         unread = [n for n in names if n not in opened]
         other = "cartes illisibles" if check.get("nics_unread") else "non lue"
-        said = ", ".join(f"{n} ({'périmètre illisible' if n in unsure else why.get(n, other)})" for n in unread)
+        said = ", ".join(f"{n} ({group.get(n, 'périmètre illisible') if n in unsure else why.get(n, other)})"
+                         for n in unread)
         return [n for n in names if n in opened], unread, said
 
     @staticmethod

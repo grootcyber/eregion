@@ -448,6 +448,20 @@ def _perimeter_said_unverified(verification: dict | None, ip: str) -> str:
             "bypassed: the other VMs of the subnet are reached.")
 
 
+def _group_said_unverified(verification: dict | None, ip: str, rid: str) -> str:
+    """The sentence a block's « unverified » card adds when an allow of an application security group precedes the
+    perimeter rule on a NIC (`perimeter_group`, N1228b; the error names both): the rules were read, no read right
+    is missing — and the VM's own block, as the « uncovered » card advises it, with what it is worth: it ends the doubt
+    on a NIC with an NSG of its own; on the subnet's, a customer's allow passes before our priorities. "" else."""
+    from glorfindel.vm_command import group_and_name
+    group = (verification or {}).get("perimeter_group") or {}
+    if not group:
+        return ""
+    return (f" On {', '.join(sorted(group))} the rules were read: only who is in that group is not known. Block the VM "
+            f"too (scope vm): `glorfindel block {ip} {group_and_name(rid)} --scope vm --yes` — it holds on a NIC with an "
+            "NSG of its own; on the subnet's NSG alone, that allow may pass before it too: look at the allow itself.")
+
+
 @_card_write_may_fail
 def say_unverified(vm: str, rid: str, exc, report: list[dict], ip: str = "", verification: dict | None = None) -> None:
     """The check of `vm`'s isolation (or, with `ip`, its block) raised — a right removed, the
@@ -461,7 +475,8 @@ def say_unverified(vm: str, rid: str, exc, report: list[dict], ip: str = "", ver
     log.warning("reassert: %s not checked (%s)", what, exc)
     sid = _unverified_id(vm, rid, ip)
     error = (str(exc).strip().splitlines() or [type(exc).__name__])[0][:300]
-    perimeter = _perimeter_said_unverified(verification, ip)
+    behind = _group_said_unverified(verification, ip, rid)
+    perimeter = _perimeter_said_unverified(verification, ip) + behind
     cards = [e for e in _history() if same_sid(e.get("signal_id"), sid)]       # this card's, any case
     waiting = next((e for e in cards if e.get("status") == "pending"), None)
     if waiting is not None:                     # said: its text kept to the last error
@@ -484,6 +499,9 @@ def say_unverified(vm: str, rid: str, exc, report: list[dict], ip: str = "", ver
              "the subnet), an API unavailable, a resource deleted.",
              "The card closes by itself when the check passes again; acknowledged, it comes back only at "
              "the next failure."]
+    if behind:
+        steps.insert(0, "Look up who is in the application security group named above (its NICs, in Azure): a NIC of "
+                        f"{vm} in it, the allow lets the IP through.")
     card = escalations.record(signal_id=sid, resource_id=rid, action=_UNVERIFIED_ACTION,
                               escalation_type=UNVERIFIED_TYPE, reason=reason, severity="high",
                               suggested_steps=steps, action_params={"ip": ip} if ip else None)

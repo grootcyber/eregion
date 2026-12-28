@@ -10069,6 +10069,19 @@
    "doc": "docs/azure.md"
   },
   {
+   "id": "g-perimetre-derriere-un-groupe",
+   "composant": "glorfindel",
+   "poste": "g-verifier",
+   "nom": "An allow aimed at an application security group, before a perimeter block, no longer makes the card say the IP is no longer blocked on a NIC the perimeter still cuts off (I3 of the deep invariants run of 27/12, on unmutated code, present since 0.4.6): who is in the group is not read, so the card says it is not known, never open nor held, and names the allow and the group; the rule gone is still named and put back once outside human_only, a perimeter pair gone a second time is said again; mutants M10144-M10153 and M10174-M10183 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "N1228b"
+   ],
+   "issue": 2206,
+   "doc": "docs/azure.md"
+  },
+  {
    "id": "g-suites-tests-relectures",
    "composant": "glorfindel",
    "poste": "g-verifier",

@@ -16,7 +16,7 @@ MUTANTS = [
     ("M9026", "behind a quarantine whose verdict is unknown, a pair gone or bypassed on an NSG that governs the NIC "
               "says the NIC open: « the IP is no longer blocked », though the quarantine may cut it off (INV5b, the "
               "old path back)",
-     _VBL, '                if short in q_unknown and holds == "no":\n', "                if False:\n"),
+     _VBL, '                if short in q_unknown and holds in ("no", "group"):\n', "                if False:\n"),
     ("M9033", "the NIC behind an unknown quarantine said unknown, its rules gone held and not said: the check "
               "« blocked », nothing put back (INV5b)",
      _VBL, _UNKNOWN + "                    return False\n", _UNKNOWN + "                    return True\n"),
