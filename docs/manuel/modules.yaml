@@ -7816,7 +7816,7 @@ briques:
   - id: g-ancien-nom-autre-carte-dit
     composant: glorfindel
     poste: g-verifier
-    nom: "The invariants machine follows what a lift says of an older rule of another NIC of the VM, then judges it: left on an NSG that no longer governs that NIC, its state lost, the rule is a note with the command that takes it off, the verdict still released (the decision of 07/12), and the oracle read it as left without a word (I3 of the Mutants run of 26/12, the oracle's, red since before v0.8.0); any other rule left, or one not said, still fails I3; Glorfindel's code unchanged; mutants M10164-M10173 caught"
+    nom: "The invariants machine follows what a lift says of an older rule of another NIC of the VM, then judges it: left on an NSG that no longer governs that NIC, its state lost, the rule is a note with the command that takes it off, the verdict still released (the decision of 07/12), and the oracle read it as left without a word (I3 of the Mutants run of 26/12, the oracle's, red since before v0.8.0); any other rule left, or one not said, still fails I3; Glorfindel's code unchanged; mutants M10140, M10164-M10173 caught"
     etat: main
     release: "0.7"
     lots: [N1228d]

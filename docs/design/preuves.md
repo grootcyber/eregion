@@ -8303,12 +8303,15 @@ avant ISO30 (39a50631c), rouge aussi, et la règle n'était pas dite. **Correcti
 Jonathan le 28/12, Glorfindel inchangé) : l'opérateur du test lance la
 commande que la levée dit (`_operator_takes_off_the_other_nics_older`, comme `_operator_takes_off_the_older_said` pour
 SEC-H), puis I3 juge comme avant. Le message n'est pas cru : seule part une règle que le test sait telle (A0), sous une
-marque ancienne d'une carte de la VM, sur un NSG qui, sur le faux, ne gouverne plus cette carte, que l'état d'avant la
-levée n'enregistre pas, écrite avant la perte de l'état ou par une opération que la faute a coupée. Une règle sous
-128 bits, sur le NSG de sa carte, enregistrée, écrite depuis, ou non dite, fait toujours tomber I3. Figées :
+marque ancienne d'une carte de la VM qui porte un NSG à elle, sur un NSG qui, sur le faux, ne gouverne plus cette
+carte, que l'état d'avant la levée n'enregistre pas, écrite avant la perte de l'état ou par une opération que la faute a
+coupée. Une règle sous 128 bits, sur le NSG de sa carte, enregistrée, écrite depuis, ou non dite, fait toujours tomber
+I3. Celle d'une carte sans NSG à elle aussi (relecture de #2210) : la levée cherche ses règles sur tous les NSG de
+l'abonnement (D80) et rend `release_partial`, jamais une note, que son sous-réseau ait un NSG ou non. Figées :
 `test_n1228d_…` (`test_invariant_regressions.py`). Mutants (`scripts/mutants/N1228d.py`) : **M10164** à **M10166** (le
-défaut remis, levée du démontage, levée, reset), **M10167** à **M10170** (chacune des quatre règles laissée passer),
-**M10171** (l'isolement coupé oublié), **M10172** et **M10173** (le produit ne dit plus la règle) ; 10/10 attrapés.
+défaut remis, levée du démontage, levée, reset), **M10167** à **M10170** et **M10140** (chacune des cinq règles
+laissée passer), **M10171** (l'isolement coupé oublié), **M10172** et **M10173** (le produit ne dit plus la règle) ;
+11/11 attrapés.
 
 **PRB1 (06/12, #1802) : une règle de probation écrite sous un 429, laissée après sa fin.** La porte de
 la release 0.8.0 (run 47708004362, PR de version #1787, sur 28f32ef2) a fait tomber I7 sous Azure,

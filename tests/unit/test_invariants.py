@@ -4514,8 +4514,9 @@ class IsolationMachine(RuleBasedStateMachine):
         verdict still `released` (`swept`). The operator runs the command, then I3 judges the lift as before.
 
         Only a rule the test itself knows to be such a one (A0), whatever the message claims: under an OLDER mark
-        of a NIC of the VM (6 or 8 hex — never ours of 128 bits, INV1); on an NSG that governs that NIC no more, by
-        the fake; that `state`, the VM's before the lift, does not record there; and written, by the fake's journal,
+        of a NIC of the VM (6 or 8 hex — never ours of 128 bits, INV1) that carries an NSG of its own (one that
+        carries none is looked for on every NSG, D80: `release_partial`, never a note); on an NSG that governs that
+        NIC no more, by the fake; that `state`, the VM's before the lift, does not record there; and written, by the fake's journal,
         before the test lost the VM's state or by an operation its fault cut (`_loose`'s rule). Any other rule left
         stays there, and fails I3 — and so does one of these that the lift did not say."""
         import re as _re
@@ -4529,6 +4530,8 @@ class IsolationMachine(RuleBasedStateMachine):
                     for side in ("rule_in", "rule_out")}
         off = {}                                        # older mark: the NSGs that govern its NIC now
         for n in self._nics(vm):
+            if n["nsg"] is None:        # its rules looked for on every NSG (D80): the lift is partial, never a note
+                continue
             governs = {key(x) for x in (n["nsg"], self.fake.subnets[key(n["subnet"])]["nsg"]) if x}
             off.update(dict.fromkeys(_nic_marks(n["id"])[1:], governs))
         taken = []

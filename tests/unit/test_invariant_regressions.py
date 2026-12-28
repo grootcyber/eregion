@@ -13211,10 +13211,30 @@ def test_n1228d_the_lift_is_judged_once_the_rule_it_names_is_taken_off(monkeypat
         m.teardown()
 
 
-@pytest.mark.parametrize("why", ["the_note", "128_bits", "governs_its_nic", "recorded", "written_since"])
+@pytest.mark.parametrize("subnet", ["replaced", "off"])
+@pytest.mark.parametrize("lift", ["release_isolation", "sweep_vm_rules"])
+def test_n1228d_an_older_rule_of_a_nic_with_no_nsg_of_its_own_makes_the_lift_partial(monkeypatch, lift, subnet):
+    """The product's side of what the oracle never lets off: db-nic-1 with no NSG of its own, another NSG on its subnet
+    or none. Its older pair is looked for on every NSG (D80), said among what failed, never a note."""
+    invariant_env(monkeypatch)
+    net = _n1228d_net()
+    net["nics"]["db-nic-1"]["own"] = None
+    m = IsolationMachine()
+    m.build(net)
+    for rule, *draws in (_N1228D_SHRUNK[0], (*_N1228D_SHRUNK[1][:2], subnet), _N1228D_SHRUNK[2]):
+        getattr(m, rule)(data=Script(*draws))
+    out = getattr(m.connector, lift)(DB)
+    assert out["status"].endswith("_partial") and not out.get("older_left"), out
+    assert sum("-db-nic-1-" in s for s in out["failed"]) == 2, out
+    m.teardown()
+
+
+@pytest.mark.parametrize("why", ["the_note", "128_bits", "governs_its_nic", "recorded", "written_since",
+                                 "no_nsg_of_its_own"])
 def test_n1228d_the_oracle_takes_off_only_the_rule_the_decision_names(monkeypatch, why):
     """The oracle alone: a message that names a rule is not believed. Under our 128-bit mark, on the NSG that governs
-    its NIC, recorded by the state before the lift, or written after the loss: left there, and I3 fails."""
+    its NIC, recorded by the state before the lift, written after the loss, or of a NIC that carries no NSG of its
+    own (the lift is partial for it, never a note): left there, and I3 fails."""
     from .test_invariants import _nic_hash
     m, rules, left = _n1228d_world(monkeypatch)
     nic, name, state = _nic("rg-app1", "db-nic-1"), left[0], None
@@ -13231,6 +13251,8 @@ def test_n1228d_the_oracle_takes_off_only_the_rule_the_decision_names(monkeypatc
             state = {"placements": [{"nsg_rg": "rg-net", "nsg_name": "nsg-subnet", "nic_id": nic, "rule_in": name}]}
         elif why == "written_since":
             m.fake.journal.append(next(dict(e) for e in m.fake.journal if e.get("rule") == name))
+        elif why == "no_nsg_of_its_own":
+            m.fake.nics[key(nic)]["nsg"] = None
         out = {"status": "released", "older_left": [
             f"left in place. If it is: az network nsg rule delete -g rg-net --nsg-name nsg-subnet -n {name}"]}
         taken = m._operator_takes_off_the_other_nics_older(DB, out, state)

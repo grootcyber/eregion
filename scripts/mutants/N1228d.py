@@ -4,7 +4,8 @@ on the NSG that governs db-nic-0 alone, its verdict `released` — Jonathan's de
 oracle read it as left without a word. Now the operator runs the command the lift says, then I3 judges.
 
 M10164–M10166 put the defect back, one lift each. M10167–M10170 let off a rule the decision does not name: under our
-128-bit mark, on the NSG that governs its NIC, recorded by the state, written since the loss. M10171 forgets an isolation
+128-bit mark, on the NSG that governs its NIC, recorded by the state, written since the loss; so does M10140, of a NIC
+that carries no NSG of its own (the lift is partial for it: the review of #2210). M10171 forgets an isolation
 a crash cut before its state. M10172 and M10173 are the product's: the lift no longer says the rule, I3 catches it."""
 _TI = "tests/unit/test_invariants.py"
 _AZ = "glorfindel/providers/azure/"
@@ -33,6 +34,10 @@ MUTANTS = [
     ("M10170", "an older rule written since the state was lost let off (N1228d)", _TI,
      "and (at < lost_at or any(a <= at < b for a, b in spans))\n                        and self.fake.nsgs.get(g, {})",
      "and at < len(self.fake.journal)\n                        and self.fake.nsgs.get(g, {})"),
+    ("M10140", "an older rule of a NIC that carries no NSG of its own let off: a note where the lift must be partial "
+     "(N1228d, D80)", _TI,
+     '            if n["nsg"] is None:        # its rules looked for on every NSG (D80): the lift is partial, never a note\n'
+     "                continue\n", ""),
     ("M10171", "an isolation a crash cut before its state: its older rule no longer let off (N1228d)", _TI,
      "and (at < lost_at or any(a <= at < b for a, b in spans))\n                        and self.fake.nsgs.get(g, {})",
      "and at < lost_at\n                        and self.fake.nsgs.get(g, {})"),
@@ -47,6 +52,7 @@ TESTS = {
     "M10165": f"{_LIFT}[release-said] {_LIFT}[release_by_the_cli-said]",
     "M10166": f"{_LIFT}[reset_from_azure-said]",
     "M10167": f"{_ONLY}[128_bits]", "M10168": f"{_ONLY}[governs_its_nic]", "M10169": f"{_ONLY}[recorded]",
-    "M10170": f"{_ONLY}[written_since]", "M10171": f"{_SEQ}[cut]",
+    "M10170": f"{_ONLY}[written_since]", "M10140": f"{_ONLY}[no_nsg_of_its_own]",
+    "M10171": f"{_SEQ}[cut]",
     "M10172": f"{_LIFT}[release-said]", "M10173": f"{_LIFT}[reset_from_azure-said]",
 }
